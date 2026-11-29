@@ -160,9 +160,10 @@ public struct SKSymmetryCell: CustomStringConvertible
     self.a = length1
     self.b = length2
     self.c = length3
-    self.alpha = acos(dot(column2, column3) / (length2 * length3))
-    self.beta = acos(dot(column1, column3) / (length1 * length3))
-    self.gamma = acos(dot(column1, column2) / (length1 * length2))
+    // round-off can put the cosine a little beyond +-1 for (nearly) collinear axes, where acos gives NaN
+    self.alpha = acos(max(-1.0, min(1.0, dot(column2, column3) / (length2 * length3))))
+    self.beta = acos(max(-1.0, min(1.0, dot(column1, column3) / (length1 * length3))))
+    self.gamma = acos(max(-1.0, min(1.0, dot(column1, column2) / (length1 * length2))))
   }
   
   public init(metricTensor: double3x3)
@@ -174,18 +175,25 @@ public struct SKSymmetryCell: CustomStringConvertible
     self.a = sqrt(A)
     self.b = sqrt(B)
     self.c = sqrt(C)
-    self.alpha = acos(metricTensor[1][2]/(sqrt(B)*sqrt(C)))
-    self.beta = acos(metricTensor[0][2]/(sqrt(A)*sqrt(C)))
-    self.gamma = acos(metricTensor[0][1]/(sqrt(A)*sqrt(B)))
+    // round-off can put the cosine a little beyond +-1 for (nearly) collinear axes, where acos gives NaN
+    self.alpha = acos(max(-1.0, min(1.0, metricTensor[1][2]/(sqrt(B)*sqrt(C)))))
+    self.beta = acos(max(-1.0, min(1.0, metricTensor[0][2]/(sqrt(A)*sqrt(C)))))
+    self.gamma = acos(max(-1.0, min(1.0, metricTensor[0][1]/(sqrt(A)*sqrt(B)))))
   }
   
   public var unitCell: double3x3
   {
-    let temp: Double = (cos(alpha) - cos(gamma) * cos(beta)) / sin(gamma)
+    // exact zeros for right angles: cos(pi/2) is 6e-17 in floating point, sin(0) is 0 (as SKCell builds its cell)
+    let cosAlpha: Double = sin(0.5 * Double.pi - alpha)
+    let cosBeta: Double = sin(0.5 * Double.pi - beta)
+    let cosGamma: Double = sin(0.5 * Double.pi - gamma)
+    let sinGamma: Double = cos(0.5 * Double.pi - gamma)
+    
+    let temp: Double = (cosAlpha - cosGamma * cosBeta) / sinGamma
     
     let v1: SIMD3<Double> = SIMD3<Double>(x: a, y: 0.0, z: 0.0)
-    let v2: SIMD3<Double> = SIMD3<Double>(x: b * cos(gamma), y: b * sin(gamma), z: 0.0)
-    let v3: SIMD3<Double> = SIMD3<Double>(x: c * cos(beta), y: c * temp, z: c * sqrt(1.0 - cos(beta)*cos(beta)-temp*temp))
+    let v2: SIMD3<Double> = SIMD3<Double>(x: b * cosGamma, y: b * sinGamma, z: 0.0)
+    let v3: SIMD3<Double> = SIMD3<Double>(x: c * cosBeta, y: c * temp, z: c * sqrt(max(0.0, 1.0 - cosBeta * cosBeta - temp * temp)))
     return double3x3([v1, v2, v3])
   }
   
@@ -201,7 +209,8 @@ public struct SKSymmetryCell: CustomStringConvertible
       let cb: Double = cos(beta)
       let ca: Double = cos(alpha)
       let sg: Double = sin(gamma)
-      let temp: Double = c * sqrt(1.0 - ca * ca - cb * cb - cg * cg + 2.0 * ca * cb * cg) / sg
+      // (clamped: the rounding of a nearly flat cell puts the radicand below zero)
+      let temp: Double = c * sqrt(max(0.0, 1.0 - ca * ca - cb * cb - cg * cg + 2.0 * ca * cb * cg)) / sg
       return SKSymmetryCell(unitCell: double3x3([SIMD3<Double>(a,0.0,0.0),SIMD3<Double>(b * cg,b * sg,0.0),SIMD3<Double>(c * cb,c * (ca - cb * cg) / sg, temp)]))
     case .monoclinic:
       return SKSymmetryCell(unitCell: double3x3([SIMD3<Double>(a,0.0,0.0),SIMD3<Double>(0.0,b,0.0),SIMD3<Double>(c * cos(beta),0.0,c * sin(beta))]))
@@ -211,10 +220,11 @@ public struct SKSymmetryCell: CustomStringConvertible
       return SKSymmetryCell(unitCell: double3x3([SIMD3<Double>(0.5*(a+b),0.0,0.0),SIMD3<Double>(0.0,0.5*(a+b),0.0),SIMD3<Double>(0.0,0.0,c)]))
     case .trigonal where spaceGroup.spaceGroupSetting.qualifier == "R":
       let avg: Double = (a+b+c)/3.0
-      let angle: Double = acos((cos(gamma) + cos(beta) + cos(alpha)) / 3.0)
+      let angle: Double = acos(max(-1.0, min(1.0, (cos(gamma) + cos(beta) + cos(alpha)) / 3.0)))
       // Reference, https://homepage.univie.ac.at/michael.leitner/lattice/struk/rgr.html
       let ahex: Double = 2.0 * avg * sin(0.5 * angle)
-      let chex: Double = (a+b+c)/3.0 * sqrt(3.0 * (1.0 + 2.0 * cos(angle)))
+      // (clamped: for a flat cell, angle near 120 degrees, rounding puts the radicand below zero)
+      let chex: Double = (a+b+c)/3.0 * sqrt(max(0.0, 3.0 * (1.0 + 2.0 * cos(angle))))
       return  SKSymmetryCell(unitCell: double3x3([SIMD3<Double>(ahex / 2.0,-ahex / (2.0 * sqrt(3.0)),chex / 3.0),SIMD3<Double>(0.0,ahex / sqrt(3.0),chex / 3.0),SIMD3<Double>(-ahex / 2.0,-ahex / (2.0 * sqrt(3.0)),chex / 3.0)]))
     case .trigonal where spaceGroup.spaceGroupSetting.qualifier != "R", .hexagonal:
       return SKSymmetryCell(unitCell: double3x3([SIMD3<Double>(0.5*(a+b),0.0,0.0),SIMD3<Double>(-(a+b)/4.0,(a+b)/4.0*sqrt(3.0),0.0),SIMD3<Double>(0.0,0.0,c)]))
@@ -368,11 +378,17 @@ public struct SKSymmetryCell: CustomStringConvertible
   
   public var cell: double3x3
   {
-    let temp: Double = (cos(alpha) - cos(gamma) * cos(beta)) / sin(gamma)
+    // exact zeros for right angles: cos(pi/2) is 6e-17 in floating point, sin(0) is 0 (as SKCell builds its cell)
+    let cosAlpha: Double = sin(0.5 * Double.pi - alpha)
+    let cosBeta: Double = sin(0.5 * Double.pi - beta)
+    let cosGamma: Double = sin(0.5 * Double.pi - gamma)
+    let sinGamma: Double = cos(0.5 * Double.pi - gamma)
+    
+    let temp: Double = (cosAlpha - cosGamma * cosBeta) / sinGamma
     
     let v1: SIMD3<Double> = SIMD3<Double>(x: a, y: 0.0, z: 0.0)
-    let v2: SIMD3<Double> = SIMD3<Double>(x: b * cos(gamma), y: b * sin(gamma), z: 0.0)
-    let v3: SIMD3<Double> = SIMD3<Double>(x: c * cos(beta), y: c * temp, z: c * sqrt(1.0 - cos(beta)*cos(beta)-temp*temp))
+    let v2: SIMD3<Double> = SIMD3<Double>(x: b * cosGamma, y: b * sinGamma, z: 0.0)
+    let v3: SIMD3<Double> = SIMD3<Double>(x: c * cosBeta, y: c * temp, z: c * sqrt(max(0.0, 1.0 - cosBeta * cosBeta - temp * temp)))
     return double3x3([v1, v2, v3])
   }
   
@@ -410,7 +426,7 @@ public struct SKSymmetryCell: CustomStringConvertible
     let cosBeta: Double = cos(beta)
     let cosGamma: Double = cos(gamma)
     let temp: Double = 1.0 - cosAlpha*cosAlpha - cosBeta*cosBeta - cosGamma*cosGamma + 2.0 * cosAlpha * cosBeta * cosGamma
-    return  a * b * c * sqrt(temp)
+    return  a * b * c * sqrt(max(0.0, temp))
   }
   
   
@@ -481,7 +497,7 @@ public struct SKSymmetryCell: CustomStringConvertible
       }
       else // step 4:
       {
-        var p: Int = -1
+        var p: Int = 0  // (was -1: an index out of range when the product of the signs is negative and no term is zero)
         var f: [Int32] = [1,1,1]
         if (SKSymmetryCell.isLargerThen(x: xi, y: 0.0)) {f[0] = -1}
         else if (!SKSymmetryCell.isSmallerThen(x: xi, y: 0.0)) {p=0}
@@ -561,6 +577,24 @@ public struct SKSymmetryCell: CustomStringConvertible
     return rotatedUnitCell
   }
   
+  /// Sorts vectors by length, with lengths within 1e-10 (squared) of each other counting as equal. The vectors are
+  /// ranked by exact length, consecutive ranks closer than the tolerance form one group, and the vectors are then
+  /// ordered by group, the vectors of one group staying in the order given: a strict weak ordering that decides every
+  /// pair as the former comparator "a + 1e-10 < b" did whenever that one was consistent. The former comparator was
+  /// not a strict weak ordering (intransitive for lengths in steps smaller than the tolerance), which a sort may
+  /// answer with garbage.
+  static func sortedByLengthWithinTolerance(_ vectors: [SIMD3<Double>]) -> [SIMD3<Double>]
+  {
+    let ranked: [Int] = vectors.indices.sorted{ a, b in (length_squared(vectors[a]), a) < (length_squared(vectors[b]), b) }
+    var group: [Int] = [Int](repeating: 0, count: vectors.count)
+    for i in stride(from: 1, to: ranked.count, by: 1)
+    {
+      let separate: Bool = length_squared(vectors[ranked[i]]) - length_squared(vectors[ranked[i - 1]]) >= 1e-10
+      group[ranked[i]] = group[ranked[i - 1]] + (separate ? 1 : 0)
+    }
+    return vectors.indices.sorted{ a, b in (group[a], a) < (group[b], b) }.map{vectors[$0]}
+  }
+  
   /// Compute the Delaunay reduced cell
   ///
   /// - parameter unitCell:          the original unit cell
@@ -609,9 +643,9 @@ public struct SKSymmetryCell: CustomStringConvertible
     }while(somePositive)
     
     // Search in the array {b1, b2, b3, b4, b1+b2, b2+b3, b3+b1}, sorted by length (using a small epsilon to amke sure they are really different)
-    let b: [SIMD3<Double>] = [extendedBasis[0], extendedBasis[1], extendedBasis[2], extendedBasis[3],
+    let b: [SIMD3<Double>] = SKSymmetryCell.sortedByLengthWithinTolerance([extendedBasis[0], extendedBasis[1], extendedBasis[2], extendedBasis[3],
                               extendedBasis[0] + extendedBasis[1], extendedBasis[1] + extendedBasis[2],
-                              extendedBasis[2] + extendedBasis[0]].sorted(by: {length_squared($0) + 1e-10 < (length_squared($1) )})
+                              extendedBasis[2] + extendedBasis[0]])
     
     // take the first two vectors, combined with a vector that has a non-zero, positive volume
     for i in 2..<7
@@ -657,8 +691,8 @@ public struct SKSymmetryCell: CustomStringConvertible
     
     
     // Search in the set {b1, b2, b3, b1+b2}
-    let b: [SIMD3<Double>] = [extendedBasis[0], extendedBasis[1], extendedBasis[2],
-                              extendedBasis[0]+extendedBasis[1]].sorted(by: {length_squared($0) + 1e-10 < length_squared($1)})
+    let b: [SIMD3<Double>] = SKSymmetryCell.sortedByLengthWithinTolerance([extendedBasis[0], extendedBasis[1], extendedBasis[2],
+                              extendedBasis[0]+extendedBasis[1]])
     
     for i in 1..<4
     {
@@ -850,6 +884,25 @@ public struct SKSymmetryCell: CustomStringConvertible
     var xi: Double = (2.0*b*c*cos(alpha))
     var eta: Double = (2.0*a*c*cos(beta))
     var zeta: Double = (2.0*a*b*cos(gamma))
+    
+    // Every branch condition below is homogeneous of degree one in (A, B, C, xi, eta, zeta), so scaling all six
+    // quantities by a common positive factor leaves the chosen integer change-of-basis matrices unchanged. We
+    // normalize by a characteristic squared length (the geometric mean of A, B, C) so that the fixed absolute
+    // tolerance `epsilon` behaves as a relative tolerance. This follows the recommendation of Grosse-Kunstleve
+    // et al. (2004) to scale the tolerance by (a b c)^(1/3), which in squared-length units equals (A B C)^(1/3).
+    // The scale is only used for the comparisons; the metric quantities are restored to absolute units before
+    // constructing the reduced cell, and the returned change-of-basis matrix is unaffected.
+    var scale: Double = cbrt(A * B * C)
+    if !(scale > 0.0)
+    {
+      scale = 1.0
+    }
+    A /= scale
+    B /= scale
+    C /= scale
+    xi /= scale
+    eta /= scale
+    zeta /= scale
         
     var changeOfBasisMatrix: SKTransformationMatrix = SKTransformationMatrix.identity
     
@@ -901,7 +954,7 @@ public struct SKSymmetryCell: CustomStringConvertible
       }
       else // step 4:
       {
-        var p: Int = -1
+        var p: Int = 0  // (was -1: an index out of range when the product of the signs is negative and no term is zero)
         var f: [Int32] = [1,1,1]
         if (SKSymmetryCell.isLargerThen(x: xi, y: 0.0)) {f[0] = -1}
         else if (!SKSymmetryCell.isSmallerThen(x: xi, y: 0.0)) {p=0}
@@ -979,7 +1032,20 @@ public struct SKSymmetryCell: CustomStringConvertible
       }
     }
         
-    let cell: SKSymmetryCell = SKSymmetryCell(a: sqrt(A), b: sqrt(B), c: sqrt(C), alpha: acos(xi/(2.0*sqrt(B)*sqrt(C))) * 180.0/Double.pi, beta: acos(eta/(2.0*sqrt(A)*sqrt(C))) * 180.0/Double.pi, gamma: acos(zeta/(2.0*sqrt(A)*sqrt(B))) * 180.0/Double.pi)
+    // Restore absolute (squared-length) units. Angles are scale-invariant, but lengths must be rescaled.
+    A *= scale
+    B *= scale
+    C *= scale
+    xi *= scale
+    eta *= scale
+    zeta *= scale
+    
+    func safeAcosDegrees(_ cosine: Double) -> Double
+    {
+      return acos(max(-1.0, min(1.0, cosine))) * 180.0/Double.pi
+    }
+    
+    let cell: SKSymmetryCell = SKSymmetryCell(a: sqrt(A), b: sqrt(B), c: sqrt(C), alpha: safeAcosDegrees(xi/(2.0*sqrt(B)*sqrt(C))), beta: safeAcosDegrees(eta/(2.0*sqrt(A)*sqrt(C))), gamma: safeAcosDegrees(zeta/(2.0*sqrt(A)*sqrt(B))))
     
     
     return (cell, changeOfBasisMatrix)
@@ -1047,7 +1113,7 @@ public struct SKSymmetryCell: CustomStringConvertible
     // is then obtained as the product: C_{old->new} = C_{new}^{-1} C_{old}
     let changeOfBasis: double3x3 = to.inverse * from
         
-    let trimmedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = atoms.map{(fract(changeOfBasis * $0.fractionalPosition), $0.type, $0.occupancy)}
+    let trimmedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = atoms.map{(SKSymmetryCell.fractWrapped(changeOfBasis * $0.fractionalPosition), $0.type, $0.occupancy)}
     var overlapTable: [Int] = [Int](repeating: -1, count: trimmedAtoms.count)
     
     var result: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = []
@@ -1056,9 +1122,13 @@ public struct SKSymmetryCell: CustomStringConvertible
       overlapTable[i] = i
       for j in 0..<trimmedAtoms.count
       {
+        // only atoms of one type are translation copies of each other. Partial occupancies let the symmetry search
+        // (testTranslationalSymmetry, testSymmetry) treat a site shared by several elements as one site, but the
+        // primitive cell must keep every element on it
         if trimmedAtoms[i].type == trimmedAtoms[j].type
         {
-          var dr: SIMD3<Double> = abs(trimmedAtoms[i].fractionalPosition - trimmedAtoms[j].fractionalPosition)
+          // signed difference, see isOverlap: an absolute value here changes the distance in a non-orthogonal cell
+          var dr: SIMD3<Double> = trimmedAtoms[i].fractionalPosition - trimmedAtoms[j].fractionalPosition
           dr.x -= rint(dr.x)
           dr.y -= rint(dr.y)
           dr.z -= rint(dr.z)
@@ -1109,13 +1179,14 @@ public struct SKSymmetryCell: CustomStringConvertible
     
     if (reducedAtoms.count>0)
     {
+      let grid: AtomGrid = AtomGrid(atoms: atoms, unitCell: unitCell, tolerance: symmetryPrecision)
       let origin: SIMD3<Double> = reducedAtoms[0].fractionalPosition
       
-      for i in 1..<reducedAtoms.count
+      for i in stride(from: 1, to: reducedAtoms.count, by: 1)
       {
         let vec: SIMD3<Double> = reducedAtoms[i].fractionalPosition - origin
         
-        if SKSymmetryCell.testTranslationalSymmetry(of: vec, on: atoms, and: unitCell, allowPartialOccupancies: allowPartialOccupancies, with: symmetryPrecision)
+        if grid.everyImageOnAnAtom(image: {$0 + vec}, allowPartialOccupancies: allowPartialOccupancies, precision: symmetryPrecision)
         {
           var a: SIMD3<Double> = SIMD3<Double>(vec.x-rint(vec.x), vec.y-rint(vec.y), vec.z-rint(vec.z))
           if (a.x < 0.0 - 1e-10) {a.x += 1.0}
@@ -1131,22 +1202,34 @@ public struct SKSymmetryCell: CustomStringConvertible
     let size: Int = translationVectors.count
     
     var smallestCell: double3x3 = unitCell
-    let initialVolume: Double = unitCell.determinant
+    // the volume, not the signed determinant: a left-handed cell gave a negative minimum that no candidate undercut
+    let initialVolume: Double = abs(unitCell.determinant)
     var minimumVolume: Double = initialVolume
+    // a cell of lattice translations holds at least one atom, so anything smaller than half of that volume is a
+    // (nearly) coplanar triple rather than a cell; the former absolute threshold of 1 Angstrom^3 rejected the
+    // primitive cell of small or reduced-unit cells
+    let smallestPossibleVolume: Double = initialVolume / Double(max(1, atoms.count))
     
     for i in 0..<size
     {
-      for j in i+1..<size
+      let tmpv1: SIMD3<Double> = unitCell * translationVectors[i]
+      for j in stride(from: i+1, to: size, by: 1)
       {
-        for k in j+1..<size
+        let tmpv2: SIMD3<Double> = unitCell * translationVectors[j]
+        let faceArea12: Double = length(cross(tmpv1, tmpv2))
+        for k in stride(from: j+1, to: size, by: 1)
         {
-          let tmpv1: SIMD3<Double> = unitCell * translationVectors[i]
-          let tmpv2: SIMD3<Double> = unitCell * translationVectors[j]
           let tmpv3: SIMD3<Double> = unitCell * translationVectors[k]
           let cell: double3x3 = double3x3([tmpv1,tmpv2,tmpv3])
           let volume: Double = abs(cell.determinant)
+          
+          // a translation, another and (nearly) their sum, read off noisy coordinates, span a sliver whose volume
+          // passed the threshold below when the given basis was long and skewed: its smallest height, the volume over
+          // the largest face, is within the precision, where no cell of a structure resolved at that precision is
+          let largestFaceArea: Double = max(faceArea12, length(cross(tmpv2, tmpv3)), length(cross(tmpv1, tmpv3)))
+          if volume < 2.0 * symmetryPrecision * largestFaceArea {continue}
                     
-          if((volume>1.0) && (volume<minimumVolume))
+          if((volume > 0.5 * smallestPossibleVolume) && (volume<minimumVolume))
           {
             minimumVolume=volume
             smallestCell = double3x3([tmpv1,tmpv2,tmpv3])
@@ -1180,19 +1263,45 @@ public struct SKSymmetryCell: CustomStringConvertible
     
     if reducedAtoms.count>0
     {
+      // wide enough for the refinement at twice the precision below
+      let grid: AtomGrid = AtomGrid(atoms: atoms, unitCell: unitCell, tolerance: 2.0 * symmetryPrecision)
       let origin: SIMD3<Double> = rotationMatrix * reducedAtoms[0].fractionalPosition
       
       for i in 0..<reducedAtoms.count
       {
+        // the translation read off one pair of atoms carries the positional errors of both; averaged over every atom
+        // it carries a fraction of them, which keeps the found operations, and the origin derived from them,
+        // within the precision for noisy coordinates. A pair whose translation misses the precision by its own error
+        // is refined at twice the precision first and then held to the precision.
+        //
+        // The refinement at the precision has a value exactly when every atom's image has an atom of its type within
+        // the precision, which is the test of the operation; a separate test used to run the same search once more.
         let vec: SIMD3<Double> = reducedAtoms[i].fractionalPosition - origin
-        
-        if SKSymmetryCell.testSymmetry(of: vec, and: rotationMatrix, on: atoms, and: unitCell, allowPartialOccupancies: allowPartialOccupancies, with: symmetryPrecision)
+        var refined: SIMD3<Double>? = grid.refinedTranslation(translationVector: vec, rotationMatrix: rotationMatrix, allowPartialOccupancies: allowPartialOccupancies, tolerance: symmetryPrecision)
+        if refined == nil
         {
-          translationVectors.append(vec)
+          refined = grid.refinedTranslation(translationVector: vec, rotationMatrix: rotationMatrix, allowPartialOccupancies: allowPartialOccupancies, tolerance: 2.0 * symmetryPrecision)
+          if let candidate: SIMD3<Double> = refined,
+             !grid.everyImageOnAnAtom(image: {rotationMatrix * $0 + candidate}, allowPartialOccupancies: allowPartialOccupancies, precision: symmetryPrecision)
+          {
+            refined = nil
+          }
+        }
+        if let refined: SIMD3<Double> = refined
+        {
+          translationVectors.append(refined)
         }
       }
     }
     return translationVectors
+  }
+  
+  /// The translation of a symmetry operation averaged over all atoms: each atom's image under the rotation and the
+  /// given translation is matched to the nearest atom of its type within the tolerance, and the mean of the remaining
+  /// offsets is added to the translation. Without a match for every atom there is no refinement.
+  public static func refinedTranslation(translationVector: SIMD3<Double>, rotationMatrix: SKRotationMatrix, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], unitCell: double3x3, allowPartialOccupancies: Bool, tolerance: Double) -> SIMD3<Double>?
+  {
+    return AtomGrid(atoms: atoms, unitCell: unitCell, tolerance: tolerance).refinedTranslation(translationVector: translationVector, rotationMatrix: rotationMatrix, allowPartialOccupancies: allowPartialOccupancies, tolerance: tolerance)
   }
   
   /// Determines  whether a translation vector and rotation matrix is a symmetry element for the given atomic configuration.
@@ -1204,77 +1313,36 @@ public struct SKSymmetryCell: CustomStringConvertible
   /// - returns: whether the rotation+translation is a symmetry operation for the system or not
   ///
   /// - A symmetry operation, after applying the rotation and then translation on any atom, should lead to an overlap with another atom.
-  ///   For each atom, we loop over all atoms. If no overlaps are found, the total result is false. As soon as an overlap is found, we can stop the current loop and continue with the next atom to check.
-  private static func testSymmetry(of translationVector: SIMD3<Double>, and rotationMatrix: SKRotationMatrix, on atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], and unitCell: double3x3, allowPartialOccupancies: Bool, with precision: Double = 1e-2) -> Bool
-  {    
-    for i in 0..<atoms.count
-    {
-      let rotatedAndTranslatedPosition: SIMD3<Double> = rotationMatrix * atoms[i].fractionalPosition + translationVector
-      
-      var isFound: Bool = false
-      for j in 0..<atoms.count
-      {
-        if allowPartialOccupancies || atoms[i].type == atoms[j].type
-        {
-          var dr: SIMD3<Double> = rotatedAndTranslatedPosition - atoms[j].fractionalPosition
-          dr.x -= rint(dr.x)
-          dr.y -= rint(dr.y)
-          dr.z -= rint(dr.z)
-          if (length_squared(unitCell * dr) < precision * precision)
-          {
-            isFound = true
-            break
-          }
-        }
-      }
-      
-      // if no overlap is found then we can immediately return 'false'
-      if(!isFound)
-      {
-        return false
-      }
-    }
-    return true
-  }
-  
-  private static func testTranslationalSymmetry(of translationVector: SIMD3<Double>, on atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], and unitCell: double3x3, allowPartialOccupancies: Bool, with precision: Double) -> Bool
+  ///   The image of every atom is looked up in the bin of a grid over the cell (and the bins around it) instead of in a pass over every atom.
+  static func testSymmetry(of translationVector: SIMD3<Double>, and rotationMatrix: SKRotationMatrix, on atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], and unitCell: double3x3, allowPartialOccupancies: Bool, with precision: Double = 1e-2) -> Bool
   {
-    let squared_precision: Double = precision * precision
-    
-    for i in 0..<atoms.count
-    {
-      let translatedPosition: SIMD3<Double> = atoms[i].fractionalPosition + translationVector
-      
-      var isFound: Bool = false
-      for j in 0..<atoms.count
-      {
-        if allowPartialOccupancies || atoms[i].type == atoms[j].type
-        {
-          var dr: SIMD3<Double> = translatedPosition - atoms[j].fractionalPosition
-          dr.x -= rint(dr.x)
-          dr.y -= rint(dr.y)
-          dr.z -= rint(dr.z)
-          if (length_squared(unitCell * dr) < squared_precision)
-          {
-            isFound = true
-            break
-          }
-        }
-      }
-      
-      // if no overlap is found then we can immediately return 'false'
-      if(!isFound)
-      {
-        return false
-      }
-    }
-    return true
+    let grid: AtomGrid = AtomGrid(atoms: atoms, unitCell: unitCell, tolerance: precision)
+    return grid.everyImageOnAnAtom(image: {rotationMatrix * $0 + translationVector}, allowPartialOccupancies: allowPartialOccupancies, precision: precision)
   }
   
+  static func testTranslationalSymmetry(of translationVector: SIMD3<Double>, on atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], and unitCell: double3x3, allowPartialOccupancies: Bool, with precision: Double) -> Bool
+  {
+    let grid: AtomGrid = AtomGrid(atoms: atoms, unitCell: unitCell, tolerance: precision)
+    return grid.everyImageOnAnAtom(image: {$0 + translationVector}, allowPartialOccupancies: allowPartialOccupancies, precision: precision)
+  }
+  
+  /// The fractional part of each component in [0, 1): x - floor(x), and 0 where the rounding of that gives 1 (for a
+  /// tiny negative x; simd's fract gives the largest number below 1 there).
+  public static func fractWrapped(_ v: SIMD3<Double>) -> SIMD3<Double>
+  {
+    var s: SIMD3<Double> = SIMD3<Double>(v.x - floor(v.x), v.y - floor(v.y), v.z - floor(v.z))
+    if s.x >= 1.0 {s.x = 0.0}
+    if s.y >= 1.0 {s.y = 0.0}
+    if s.z >= 1.0 {s.z = 0.0}
+    return s
+  }
   
   public static func isOverlap(a: SIMD3<Double>, b: SIMD3<Double>, lattice: double3x3, symmetryPrecision: Double = 1e-2) -> Bool
   {
-    var dr: SIMD3<Double> = abs(a - b)
+    // the signed fractional difference: a component-wise absolute value before the wrap flips the relative signs of
+    // the components (0.01, -0.99 wraps to 0.01, 0.01 but |.| gives 0.01, 0.99 and then 0.01, -0.01), which in a
+    // non-orthogonal cell changes the Cartesian distance
+    var dr: SIMD3<Double> = a - b
     dr.x -= rint(dr.x)
     dr.y -= rint(dr.y)
     dr.z -= rint(dr.z)
@@ -1288,24 +1356,29 @@ public struct SKSymmetryCell: CustomStringConvertible
   /// Ref: A. V. Kupriyanov, D. V. Kirsh, “Estimating the similarity measure of crystal lattices by coordinates of their nodes in three-dimensional space,” Computer Optics. Vol. 36, No. 4, pp. 590-595, 2012.
   static func checkMetricSimilarity(transformedMetricMatrix transformedMetricTensor: double3x3, metricMatrix metricTensor: double3x3, symmetryPrecision: Double) -> Bool
   {
-    let metricCell: SKSymmetryCell = SKSymmetryCell(metricTensor: metricTensor)
-    let transformedMetricCell: SKSymmetryCell = SKSymmetryCell(metricTensor: transformedMetricTensor)
-    
-    let lengthDifference: SIMD3<Double> = SIMD3<Double>(abs(metricCell.a - transformedMetricCell.a),
-                                                        abs(metricCell.b - transformedMetricCell.b),
-                                                        abs(metricCell.c - transformedMetricCell.c))
-    let angleDifference: SIMD3<Double> = SIMD3<Double>(sin(abs(metricCell.alpha - transformedMetricCell.alpha)),
-                                                       sin(abs(metricCell.beta - transformedMetricCell.beta)),
-                                                       sin(abs(metricCell.gamma - transformedMetricCell.gamma)))
-    
+    return metricsSimilar(metricCell: SKSymmetryCell(metricTensor: metricTensor), transformedMetricTensor: transformedMetricTensor, symmetryPrecision: symmetryPrecision)
+  }
+  
+  /// Whether a transformed metric describes the cell within the precision: the lengths first, since most candidates
+  /// fail on them, and the angles, which take arc-cosines, only for the ones that pass.
+  private static func metricsSimilar(metricCell: SKSymmetryCell, transformedMetricTensor: double3x3, symmetryPrecision: Double) -> Bool
+  {
+    let lengthDifference: SIMD3<Double> = SIMD3<Double>(abs(metricCell.a - sqrt(transformedMetricTensor[0][0])),
+                                                        abs(metricCell.b - sqrt(transformedMetricTensor[1][1])),
+                                                        abs(metricCell.c - sqrt(transformedMetricTensor[2][2])))
     // check on lengths
     if(length(lengthDifference) > symmetryPrecision)
     {
       return false
     }
     
+    let transformedMetricCell: SKSymmetryCell = SKSymmetryCell(metricTensor: transformedMetricTensor)
+    let angleDifference: SIMD3<Double> = SIMD3<Double>(sin(abs(metricCell.alpha - transformedMetricCell.alpha)),
+                                                       sin(abs(metricCell.beta - transformedMetricCell.beta)),
+                                                       sin(abs(metricCell.gamma - transformedMetricCell.gamma)))
+    
     // check on angles
-    if(abs(reduce_max(angleDifference)) > symmetryPrecision)
+    if(abs(max(angleDifference.x, angleDifference.y, angleDifference.z)) > symmetryPrecision)
     {
       return false
     }
@@ -1380,7 +1453,9 @@ public struct SKSymmetryCell: CustomStringConvertible
   /// 10.1107/s2053273315001096
   /// Le Page, Y. (1982). J. Appl. Cryst. 15, 255-259.
   /// Lebedev, A.A., Vagin, A.A. & Murshudov, G.N. (2006). Acta Cryst. D62, 83-95.
-  static func findLatticeSymmetry(unitCell reducedLattice: double3x3, symmetryPrecision: Double = 1e-2) -> SKPointSymmetrySet
+  /// Note: no default precision here (the default made the call ambiguous with the angle-based search above, whose
+  /// default of 3.0 would make the angle test of the metric comparison impossible to fail).
+  static func findLatticeSymmetry(unitCell reducedLattice: double3x3, symmetryPrecision: Double) -> SKPointSymmetrySet
   {
     let latticeAxes: [SIMD3<Int32>] = [
       SIMD3<Int32>( 1, 0, 0),
@@ -1414,6 +1489,9 @@ public struct SKSymmetryCell: CustomStringConvertible
     var pointSymmetries: OrderedSet<SKRotationMatrix> = OrderedSet<SKRotationMatrix>()
     
     let latticeMetricMatrix: double3x3 = reducedLattice.transpose * reducedLattice
+    // the cell of the lattice's metric, which every candidate is compared with, derived once: it used to be derived
+    // again, with its square roots and arc-cosines, for each of the 6960 candidates
+    let metricCell: SKSymmetryCell = SKSymmetryCell(metricTensor: latticeMetricMatrix)
     
     // uses a stored list of all possible lattice vectors and loop over all possible permutations
     for firstAxis in latticeAxes
@@ -1434,7 +1512,7 @@ public struct SKSymmetryCell: CustomStringConvertible
             let newLattice: double3x3 = reducedLattice * transformationMatrix
             let transformedLatticeMetricMatrix: double3x3 = newLattice.transpose * newLattice
             
-            if (SKSymmetryCell.checkMetricSimilarity(transformedMetricMatrix: transformedLatticeMetricMatrix, metricMatrix: latticeMetricMatrix, symmetryPrecision: symmetryPrecision))
+            if (SKSymmetryCell.metricsSimilar(metricCell: metricCell, transformedMetricTensor: transformedLatticeMetricMatrix, symmetryPrecision: symmetryPrecision))
             {
               pointSymmetries.append(axes)
             }
@@ -1443,18 +1521,182 @@ public struct SKSymmetryCell: CustomStringConvertible
       }
     }
           
-    let transform: double3x3 = (reducedLattice.inverse * reducedLattice)
-    var newpointSymmetries: OrderedSet<SKRotationMatrix> = OrderedSet<SKRotationMatrix>()
-    for pointSymmetry in pointSymmetries
+    // distinct axis triples are distinct matrices; the former conjugation by lattice^-1 * lattice was the identity
+    // up to inversion noise, rounded back to the same integers
+    return SKPointSymmetrySet(rotations: pointSymmetries)
+  }
+
+}
+
+/// The atoms binned by their wrapped fractional position. The tests of a candidate symmetry operation ask, for every
+/// atom, whether an atom of its type lies within the precision of the atom's image, and read that from the bin of
+/// the image and the bins around it instead of from a pass over every atom, which made each test cost the square of
+/// the atom count. A bin is at least the grid's tolerance wide measured across the cell (the perpendicular width of
+/// the cell along an axis over the number of bins along it), so that two points within that tolerance of each other,
+/// by the component-wise wrapped difference the tests take, are in the same or in adjacent bins; and about an atom's
+/// share of the volume wide, so that few atoms are looked at. A query may ask for any tolerance up to the grid's.
+struct AtomGrid
+{
+  typealias Atom = (fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)
+  
+  let atoms: [Atom]
+  let unitCell: double3x3
+  var bins: SIMD3<Int32> = SIMD3<Int32>(1, 1, 1)
+  // how near a bin's face, in bins, a point has to be for a match of it to lie in the bin beyond that face
+  var margin: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
+  var first: [Int] = []    // where each bin's atoms start in 'ordered', with one entry past the last bin
+  var ordered: [Int] = []  // the atom indices, bin by bin
+  
+  init(atoms: [Atom], unitCell: double3x3, tolerance: Double)
+  {
+    self.atoms = atoms
+    self.unitCell = unitCell
+    
+    let volume: Double = abs(unitCell.determinant)
+    if volume > 0.0 && !atoms.isEmpty
     {
-      let mat = SKRotationMatrix(transform.inverse * double3x3(rotationMatrix: pointSymmetry) * transform)
-      if (!newpointSymmetries.contains(mat))
+      let inverse: double3x3 = unitCell.inverse
+      let width: Double = max(tolerance, cbrt(volume / Double(atoms.count)))
+      for k in 0..<3
       {
-        newpointSymmetries.append(mat)
+        // the perpendicular width of the cell along axis k is one over the length of row k of the inverse
+        let rowLength: Double = sqrt(inverse[0][k] * inverse[0][k] + inverse[1][k] * inverse[1][k] + inverse[2][k] * inverse[2][k])
+        // at most 64 along an axis, a quarter of a million bins in all; beyond that the bins hold more than an atom
+        let count: Double = floor(1.0 / (rowLength * width))
+        // (a count that is not a number, for a degenerate cell, is one bin)
+        bins[k] = Int32(count.isNaN ? 1.0 : max(1.0, min(64.0, count)))
+        // the tolerance across the cell in bins, with a little to spare for the rounding of the comparisons
+        margin[k] = (1.01 * tolerance * rowLength + 1.0e-12) * Double(bins[k])
       }
     }
     
-    return SKPointSymmetrySet(rotations: newpointSymmetries)
+    first = [Int](repeating: 0, count: Int(bins[0]) * Int(bins[1]) * Int(bins[2]) + 1)
+    for atom in atoms
+    {
+      first[binOf(cellOf(atom.fractionalPosition)) + 1] += 1
+    }
+    for b in stride(from: 1, to: first.count, by: 1)
+    {
+      first[b] += first[b - 1]
+    }
+    var next: [Int] = Array(first.dropLast())
+    ordered = [Int](repeating: 0, count: atoms.count)
+    for i in 0..<atoms.count
+    {
+      let bin: Int = binOf(cellOf(atoms[i].fractionalPosition))
+      ordered[next[bin]] = i
+      next[bin] += 1
+    }
   }
-
+  
+  private static func binIndex(_ scaled: Double, _ n: Int32) -> Int32
+  {
+    // (a coordinate that is not finite has no bin of its own: the first one, where it matches nothing)
+    guard scaled.isFinite else {return 0}
+    return min(n - 1, max(0, Int32(scaled)))
+  }
+  
+  func cellOf(_ position: SIMD3<Double>) -> SIMD3<Int32>
+  {
+    let wrapped: SIMD3<Double> = SKSymmetryCell.fractWrapped(position)
+    return SIMD3<Int32>(AtomGrid.binIndex(wrapped.x * Double(bins[0]), bins[0]),
+                        AtomGrid.binIndex(wrapped.y * Double(bins[1]), bins[1]),
+                        AtomGrid.binIndex(wrapped.z * Double(bins[2]), bins[2]))
+  }
+  
+  func binOf(_ cell: SIMD3<Int32>) -> Int
+  {
+    return Int((cell[2] * bins[1] + cell[1]) * bins[0] + cell[0])
+  }
+  
+  /// The offset, atom minus position wrapped component-wise, to the nearest atom within the tolerance, of the type
+  /// unless any type will do.
+  func nearest(_ position: SIMD3<Double>, type: Int, anyType: Bool, tolerance: Double) -> SIMD3<Double>?
+  {
+    // the bins to look in along each axis: the point's own, and the one beyond each face of it that the point is
+    // within the margin of. A match is within the tolerance of the point on every axis, so a point further than
+    // that from a face has its matches on its own side of it; the bins are wider than the tolerance, so for most
+    // points that is one bin, where visiting all twenty-seven around the point cost more than the atoms in them.
+    let wrapped: SIMD3<Double> = SKSymmetryCell.fractWrapped(position)
+    var around: [SIMD3<Int32>] = [SIMD3<Int32>(0,0,0), SIMD3<Int32>(0,0,0), SIMD3<Int32>(0,0,0)]
+    var counts: SIMD3<Int32> = SIMD3<Int32>(1, 1, 1)
+    for k in 0..<3
+    {
+      let n: Int32 = bins[k]
+      let scaled: Double = wrapped[k] * Double(n)
+      let centre: Int32 = AtomGrid.binIndex(scaled, n)
+      let lower: Int32 = (centre + n - 1) % n
+      let upper: Int32 = (centre + 1) % n
+      around[k][0] = centre
+      counts[k] = 1
+      if lower != centre && scaled - Double(centre) < margin[k]
+      {
+        around[k][Int(counts[k])] = lower
+        counts[k] += 1
+      }
+      if upper != centre && (upper != lower || counts[k] == 1) && 1.0 - (scaled - Double(centre)) < margin[k]
+      {
+        around[k][Int(counts[k])] = upper
+        counts[k] += 1
+      }
+    }
+    
+    var closestDistanceSquared: Double = tolerance * tolerance
+    var closest: SIMD3<Double>? = nil
+    for iz in 0..<Int(counts[2])
+    {
+      for iy in 0..<Int(counts[1])
+      {
+        for ix in 0..<Int(counts[0])
+        {
+          let bin: Int = binOf(SIMD3<Int32>(around[0][ix], around[1][iy], around[2][iz]))
+          for slot in first[bin]..<first[bin + 1]
+          {
+            let atom: Atom = atoms[ordered[slot]]
+            if !anyType && atom.type != type {continue}
+            var dr: SIMD3<Double> = atom.fractionalPosition - position
+            dr.x -= rint(dr.x)
+            dr.y -= rint(dr.y)
+            dr.z -= rint(dr.z)
+            let distanceSquared: Double = length_squared(unitCell * dr)
+            if distanceSquared < closestDistanceSquared
+            {
+              closestDistanceSquared = distanceSquared
+              closest = dr
+            }
+          }
+        }
+      }
+    }
+    return closest
+  }
+  
+  /// Whether the image of every atom under an operation lies within the precision of an atom of its type (of any atom,
+  /// when partial occupancies are allowed).
+  func everyImageOnAnAtom(image: (SIMD3<Double>) -> SIMD3<Double>, allowPartialOccupancies: Bool, precision: Double) -> Bool
+  {
+    for atom in atoms
+    {
+      if nearest(image(atom.fractionalPosition), type: atom.type, anyType: allowPartialOccupancies, tolerance: precision) == nil
+      {
+        return false
+      }
+    }
+    return true
+  }
+  
+  /// The translation of a symmetry operation averaged over all atoms (see SKSymmetryCell.refinedTranslation).
+  func refinedTranslation(translationVector: SIMD3<Double>, rotationMatrix: SKRotationMatrix, allowPartialOccupancies: Bool, tolerance: Double) -> SIMD3<Double>?
+  {
+    // without atoms there is nothing to refine on; the mean below was 0 / 0
+    if atoms.isEmpty {return translationVector}
+    
+    var offsetSum: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
+    for atom in atoms
+    {
+      guard let closest: SIMD3<Double> = nearest(rotationMatrix * atom.fractionalPosition + translationVector, type: atom.type, anyType: allowPartialOccupancies, tolerance: tolerance) else {return nil}
+      offsetSum += closest
+    }
+    return translationVector + offsetSum / Double(atoms.count)
+  }
 }

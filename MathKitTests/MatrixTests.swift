@@ -9,6 +9,7 @@
 
 import Foundation
 import XCTest
+import simd
 @testable import MathKit
 
 class MatrixTests: XCTestCase
@@ -961,5 +962,96 @@ extension MatrixTests {
     let A = copy(a)
     assertEqual(a.std(), [8.7177978871, 19.9749843554, 11.7898261226], accuracy: 1e-10)
     assertEqual(a, A)
+  }
+}
+
+// MARK: - raspa3 regression tests (mathkit_fixes.cpp)
+
+extension MatrixTests {
+  // raspa3: matrix_inverse_inverts_and_refuses_singular_and_non_square_matrices (a singular or non-square matrix
+  // is an assertion/precondition here and cannot be tested)
+  func testInverseTimesMatrixIsIdentity() {
+    let a = Matrix([[4.0, 1.0, 2.0], [1.0, 3.0, 0.5], [2.0, 0.5, 5.0]])
+    let A = copy(a)
+    assertEqual(a <*> a.inverse(), Matrix.identity(size: 3), accuracy: 1e-12)
+    assertEqual(a.inverse() <*> a, Matrix.identity(size: 3), accuracy: 1e-12)
+    assertEqual(a, A)
+  }
+
+  // raspa3: matrix_products_refuse_mismatched_shapes (mismatched shapes are a precondition here); matching shapes
+  // multiply: a 2 x 3 of ones times a 3 x 2 of twos is a 2 x 2 of sixes
+  func testProductsOfMatchingShapes() {
+    let wide = Matrix(rows: 2, columns: 3, repeatedValue: 1.0)
+    let tall = Matrix(rows: 3, columns: 2, repeatedValue: 2.0)
+    let ringWide = RingMatrix(rows: 2, columns: 3, repeatedValue: 1)
+    let ringTall = RingMatrix(rows: 3, columns: 2, repeatedValue: 2)
+    let sixes = Matrix(rows: 2, columns: 2, repeatedValue: 6.0)
+    assertEqual(wide <*> tall, sixes)
+    assertEqual(ringWide <*> tall, sixes)
+    assertEqual(wide <*> ringTall, sixes)
+  }
+
+  // raspa3: the_zero_quaternion_is_the_identity_rotation
+  func testZeroQuaternionIsTheIdentityRotation() {
+    let zero = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 0.0)
+
+    let m3 = double3x3(simd_quatd: zero)
+    let f3 = float3x3(simd_quatd: zero)
+    let m4 = double4x4(simd_quatd: zero)
+    let t4 = double4x4(quaternion: zero, translation: SIMD3<Double>(1.0, 2.0, 3.0))
+    for i in 0..<3 {
+      for j in 0..<3 {
+        XCTAssertEqual(m3[i, j], i == j ? 1.0 : 0.0)
+        XCTAssertEqual(f3[i, j], i == j ? 1.0 : 0.0)
+        XCTAssertEqual(m4[i, j], i == j ? 1.0 : 0.0)
+        XCTAssertEqual(t4[i, j], i == j ? 1.0 : 0.0)
+      }
+    }
+    XCTAssertEqual(m4[3, 3], 1.0)
+    XCTAssertEqual(t4[3], SIMD4<Double>(1.0, 2.0, 3.0, 1.0))
+
+    // a non-zero quaternion is unchanged: the rotation of the normalised quaternion
+    let q = simd_quatd(ix: 1.0, iy: -2.0, iz: 3.0, r: 4.0)
+    let R = double3x3(simd_quatd: q)
+    let N = double3x3(simd_quatd: q.normalized)
+    let R4 = double4x4(simd_quatd: q)
+    let F = float3x3(simd_quatd: q)
+    for i in 0..<3 {
+      for j in 0..<3 {
+        XCTAssertEqual(R[i, j], N[i, j], accuracy: 1e-14)
+        XCTAssertEqual(R4[i, j], N[i, j], accuracy: 1e-14)
+        XCTAssertEqual(Double(F[i, j]), N[i, j], accuracy: 1e-6)
+      }
+    }
+    XCTAssertEqual(R.determinant, 1.0, accuracy: 1e-14)
+    // the same rotation as the quaternion itself
+    let v = SIMD3<Double>(0.3, -1.2, 2.5)
+    let rotated = q.normalized.act(v)
+    let Rv = R * v
+    XCTAssertEqual(Rv.x, rotated.x, accuracy: 1e-13)
+    XCTAssertEqual(Rv.y, rotated.y, accuracy: 1e-13)
+    XCTAssertEqual(Rv.z, rotated.z, accuracy: 1e-13)
+  }
+
+  // raspa3: euler_angles_return_the_attitude_angle and
+  // zero_vector_and_zero_quaternion_normalize_to_zero_instead_of_nan (Euler angles of the zero quaternion)
+  func testEulerAnglesAttitudeAndZeroQuaternion() {
+    // a rotation by 0.6 about z: the attitude (second) angle is 0.6
+    let angle = 0.6
+    let q = simd_quatd(ix: 0.0, iy: 0.0, iz: sin(0.5 * angle), r: cos(0.5 * angle))
+    XCTAssertEqual(q.EulerAngles.y, angle, accuracy: 1e-12)
+
+    // the Euler angles of the zero quaternion were asin(0 / 0)
+    let angles = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 0.0).EulerAngles
+    XCTAssertEqual(angles.x, 0.0)
+    XCTAssertEqual(angles.y, 0.0)
+    XCTAssertEqual(angles.z, 0.0)
+
+    // Euler angles round trip
+    let e = SIMD3<Double>(0.4, -0.3, 1.1)
+    let back = simd_quatd(EulerAngles: e).EulerAngles
+    XCTAssertEqual(back.x, e.x, accuracy: 1e-12)
+    XCTAssertEqual(back.y, e.y, accuracy: 1e-12)
+    XCTAssertEqual(back.z, e.z, accuracy: 1e-12)
   }
 }

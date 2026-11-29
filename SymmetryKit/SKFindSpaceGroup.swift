@@ -53,6 +53,28 @@ import MathKit
 
 extension SKSpacegroup
 {
+  /// The atoms the search for translations starts from: all of them when partial occupancies are allowed, otherwise
+  /// the atoms of the type that occurs least (of the lowest type number among those that occur equally often: the
+  /// minimum over a Dictionary depended on its order, which differs from run to run).
+  static func reducedAtoms(of atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool) -> [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]
+  {
+    if allowPartialOccupancies
+    {
+      return atoms
+    }
+    
+    var histogram:[Int:Int] = [:]
+    for atom in atoms
+    {
+      histogram[atom.type] = (histogram[atom.type] ?? 0) + 1
+    }
+    
+    // Find least occurent element
+    guard let minType: Int = histogram.min(by: {a, b in (a.value, a.key) < (b.value, b.key)})?.key else {return []}
+    
+    return atoms.filter{$0.type == minType}
+  }
+  
   /// Find the space group of a list of fractional atom positions/types and a given unitcell
   ///
   /// - parameter unitCell:                the unitcell
@@ -64,20 +86,38 @@ extension SKSpacegroup
   /// - note: unitCell = tuple.rotationMatrix * tuple.cell.unitCell * tuple.transformationMatrix
   ///
   /// The transformation matrix can be a non-integer matrix if the structure has a centring.
-  
+  ///
+  /// The search at the requested precision and, when that finds no consistent group, at a precision shrunk by five
+  /// percent at a time, up to thirty times, as spglib does. Coordinates whose errors are around the precision give some
+  /// rotations a translation and others none; the operations then do not close into a group, match no setting, and the
+  /// search came back with nothing. At a smaller precision the doubtful operations drop out and the group the structure
+  /// does support is found, at worst P 1.
   public static func SKFindSpaceGroup(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)])?
   {
-    var histogram:[Int:Int] = [:]
-    
-    for atom in atoms
+    return SKFindSpaceGroupWithPrecision(unitCell: unitCell, atoms: atoms, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)?.found
+  }
+  
+  /// As SKFindSpaceGroup, with the precision the group was found at: the requested one, or a shrunken one.
+  public static func SKFindSpaceGroupWithPrecision(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> (found: (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]), symmetryPrecision: Double)?
+  {
+    var precision: Double = symmetryPrecision
+    for _ in 0..<30
     {
-      histogram[atom.type] = (histogram[atom.type] ?? 0) + 1
+      if let found: (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]) = SKFindSpaceGroupAtPrecision(unitCell: unitCell, atoms: atoms, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: precision)
+      {
+        return (found, precision)
+      }
+      precision *= 0.95
     }
+    return nil
+  }
+  
+  public static func SKFindSpaceGroupAtPrecision(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double) -> (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)])?
+  {
+    // without atoms there is no least-occurring atom type to start from
+    if atoms.isEmpty {return nil}
     
-    // Find least occurent element
-    guard let minType: Int = histogram.min(by: {a, b in a.value < b.value})?.key else {return nil}
-    
-    let reducedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = allowPartialOccupancies ? atoms : atoms.filter{$0.type == minType}
+    let reducedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = SKSpacegroup.reducedAtoms(of: atoms, allowPartialOccupancies: allowPartialOccupancies)
     
     // search for a primitive cell based on the positions of the atoms
     let primitiveUnitCell: double3x3 = SKSymmetryCell.findSmallestPrimitiveCell(reducedAtoms: reducedAtoms, atoms: atoms, unitCell: unitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
@@ -90,119 +130,92 @@ extension SKSpacegroup
     
     // adjust the input positions to the reduced Delaunay cell (possibly trimming it, reducing the number of atoms)
     let positionInDelaunayCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = SKSymmetryCell.trim(atoms: atoms, from: unitCell, to: DelaunayUnitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
-    let reducedPositionsInDelaunayCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = allowPartialOccupancies ? positionInDelaunayCell : positionInDelaunayCell.filter{$0.type == minType}
     
     // find the rotational and translational symmetries for the atoms in the reduced Delaunay cell (based on the symmetries of the lattice, omtting the ones that are not compatible)
     // the point group of the lattice cannot be lower than the point group of the crystal
-    let spaceGroupSymmetries: SKSymmetryOperationSet = SKSpacegroup.findSpaceGroupSymmetry(unitCell: DelaunayUnitCell, reducedAtoms: reducedPositionsInDelaunayCell, atoms: positionInDelaunayCell, latticeSymmetries: latticeSymmetries, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
+    let spaceGroupSymmetries: SKSymmetryOperationSet = SKSpacegroup.findSpaceGroupSymmetry(unitCell: DelaunayUnitCell, reducedAtoms: positionInDelaunayCell, atoms: positionInDelaunayCell, latticeSymmetries: latticeSymmetries, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
         
     // create the point symmetry set
     let pointSymmetry: SKPointSymmetrySet = SKPointSymmetrySet(rotations: spaceGroupSymmetries.rotations)
     
     // get the point group from the point symmetry set
-    if let pointGroup: SKPointGroup = SKPointGroup(pointSymmetry: pointSymmetry)
+    guard let pointGroup: SKPointGroup = SKPointGroup(pointSymmetry: pointSymmetry) else {return nil}
+    
+    // Use the axes directions of the Laue group-specific symmetry as a new basis
+    guard var Mprime: SKTransformationMatrix = pointGroup.constructAxes(using: spaceGroupSymmetries.operations.map{$0.rotation.proper}) else {return nil}
+    
+    // adjustment of (M',0) to (M,0) for certain combination of Laue and centring types
+    switch(pointGroup.laue)
     {
-      // Use the axes directions of the Laue group-specific symmetry as a new basis
-      var Mprime: SKTransformationMatrix = pointGroup.constructAxes(using: spaceGroupSymmetries.operations.map{$0.rotation.proper})
+    case .laue_1:
+      // change the basis to the Niggli cell. The reduction's change of basis is relative to the cell it was given,
+      // M', so it composes with M' (which is the identity for this Laue class, so the assignment that replaced M'
+      // happened to be right)
+      guard let symmetryCell: (cell: SKSymmetryCell, changeOfBasis: SKTransformationMatrix) = SKSymmetryCell(unitCell: DelaunayUnitCell * Mprime).computeReducedNiggliCellAndChangeOfBasisMatrix else {return nil}
+      Mprime = Mprime * symmetryCell.changeOfBasis
+    case .laue_2m:
+      // Change the basis for this monoclinic centrosymmetric point group using Delaunay reduction in 2D (algorithm of Atsushi Togo used)
+      // The unique axis is chosen as b, choose shortest a, c lattice vectors (|a| < |c|)
+      guard let computedDelaunayReducedCell2D: double3x3 = SKSymmetryCell.computeDelaunayReducedCell2D(unitCell: DelaunayUnitCell * Mprime, symmetryPrecision: symmetryPrecision) else {return nil}
+      Mprime = SKTransformationMatrix(DelaunayUnitCell.inverse * computedDelaunayReducedCell2D)
+    default:
+      break
+    }
+    
+    var centering: SKSpacegroup.Centring = pointGroup.computeCentering(of: Mprime)
+    let correctedBasis: SKTransformationMatrix = pointGroup.computeBasisCorrection(of: Mprime, withCentering: &centering)
+          
+    let primitiveLattice: double3x3 = DelaunayUnitCell * correctedBasis
+    
+    // transform the symmetries (rotation and translation) from the primtive cell to the conventional cell
+    // the centering is used to add the additional translations
+    let symmetryInConventionalCell: SKSymmetryOperationSet = spaceGroupSymmetries.changedBasis(transformationMatrix: correctedBasis).addingCenteringOperations(centering: centering)
+    
+    func result(HallNumber: Int, origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis) -> (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)])
+    {
+      let conventionalBravaisLattice: double3x3 = primitiveLattice * changeOfBasis.inverseRotationMatrix
       
-      // adjustment of (M',0) to (M,0) for certain combination of Laue and centring types
-      switch(pointGroup.laue)
+      let transformationMatrix: double3x3 = conventionalBravaisLattice.inverse * unitCell
+      
+      let spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: HallNumber)
+      
+      let dataBaseSpaceGroupSymmetries: SKIntegerSymmetryOperationSet = spaceGroup.spaceGroupSetting.fullSeitzMatrices
+      
+      let transform: double3x3 = conventionalBravaisLattice.inverse * DelaunayUnitCell
+      let atomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = positionInDelaunayCell.map{(SKSymmetryCell.fractWrapped(transform*($0.fractionalPosition) + origin),$0.type,$0.occupancy)}
+      
+      let symmetrizedAtomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = dataBaseSpaceGroupSymmetries.symmetrize(lattice: conventionalBravaisLattice, atoms: atomsInConventionalCell, symmetryPrecision: symmetryPrecision)
+      
+      let asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = dataBaseSpaceGroupSymmetries.asymmetricAtoms(asymmetricUnit: spaceGroup.spaceGroupSetting.asymmetricUnit, atoms: symmetrizedAtomsInConventionalCell, lattice: conventionalBravaisLattice, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
+      
+      let cell: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLattice).idealized(spaceGroup: spaceGroup)
+      
+      // (must be a rigid rotation)
+      let rotationMatrix: double3x3 = conventionalBravaisLattice * cell.unitCell.inverse
+      
+      return (HallNumber, origin, cell, changeOfBasis, transformationMatrix, rotationMatrix, symmetrizedAtomsInConventionalCell, asymmetricAtoms)
+    }
+    
+    for spaceGroupNumber in 1...230
+    {
+      if let HallNumber: Int = spaceGroupHallData[spaceGroupNumber]?.first,
+         SKSpacegroup.spaceGroupData[HallNumber].pointGroupNumber == pointGroup.number,
+         let value: (origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis) = SKSpacegroup.matchSpaceGroup(HallNumber: HallNumber, lattice: primitiveLattice, centering: centering, seitzMatrices: symmetryInConventionalCell.operations, symmetryPrecision: symmetryPrecision)
       {
-      case .laue_1:
-        // change the basis to Niggli cell
-        let symmetryCell: (cell: SKSymmetryCell, changeOfBasis: SKTransformationMatrix)? =  SKSymmetryCell(unitCell: DelaunayUnitCell * Mprime).computeReducedNiggliCellAndChangeOfBasisMatrix
-        if symmetryCell == nil
-        {
-          return nil
-        }
-        Mprime = symmetryCell!.changeOfBasis
-      case .laue_2m:
-        // Change the basis for this monoclinic centrosymmetric point group using Delaunay reduction in 2D (algorithm of Atsushi Togo used)
-        // The unique axis is chosen as b, choose shortest a, c lattice vectors (|a| < |c|)
-        let computedDelaunayReducedCell2D: double3x3? = SKSymmetryCell.computeDelaunayReducedCell2D(unitCell: DelaunayUnitCell * Mprime)
-        if computedDelaunayReducedCell2D == nil
-        {
-          return nil
-        }
-        Mprime = SKTransformationMatrix(DelaunayUnitCell.inverse * computedDelaunayReducedCell2D!)
-      default:
-        break
+        return result(HallNumber: HallNumber, origin: value.origin, changeOfBasis: value.changeOfBasis)
       }
-      
-      var centering: SKSpacegroup.Centring = pointGroup.computeCentering(of: Mprime)
-      let correctedBasis: SKTransformationMatrix = pointGroup.computeBasisCorrection(of: Mprime, withCentering: &centering)
-            
-      let primitiveLattice: double3x3 = DelaunayUnitCell * correctedBasis
-      
-      // transform the symmetries (rotation and translation) from the primtive cell to the conventional cell
-      // the centering is used to add the additional translations
-      let symmetryInConventionalCell: SKSymmetryOperationSet = spaceGroupSymmetries.changedBasis(transformationMatrix: correctedBasis).addingCenteringOperations(centering: centering)
-      
-      for spaceGroupNumber in 1...230
+    }
+    
+    // special cases
+    // Gross-Kunstleve: special case Pa-3 (205) hallSymbol 501
+    // (with the centring found, the change of basis that is matched also returned, and the atoms wrapped into the cell)
+    if let HallNumber: Int = spaceGroupHallData[205]?.first,
+       SKSpacegroup.spaceGroupData[HallNumber].pointGroupNumber == pointGroup.number
+    {
+      let changeOfBasis: SKRotationalChangeOfBasis = SKRotationalChangeOfBasis(rotation: SKRotationMatrix([SIMD3<Int32>(0,0, 1),SIMD3<Int32>(0,-1,0),SIMD3<Int32>(1,0,0)]))
+      if let origin: SIMD3<Double> = ((try? getOriginShift(HallNumber: HallNumber, centering: centering, changeOfBasis: changeOfBasis, seitzMatrices: symmetryInConventionalCell.operations, metric: primitiveLattice, symmetryPrecision: symmetryPrecision)) ?? nil)
       {
-        if let HallNumber: Int = spaceGroupHallData[spaceGroupNumber]?.first,
-           SKSpacegroup.spaceGroupData[HallNumber].pointGroupNumber == pointGroup.number,
-           let value: (origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis) = SKSpacegroup.matchSpaceGroup(HallNumber: HallNumber, lattice: primitiveLattice, centering: centering, seitzMatrices: Array(symmetryInConventionalCell.operations), symmetryPrecision: symmetryPrecision)
-        {
-          let conventionalBravaisLattice: double3x3 = primitiveLattice * value.changeOfBasis.inverseRotationMatrix
-          
-          let transformationMatrix: double3x3 = conventionalBravaisLattice.inverse * unitCell
-          
-          let spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: HallNumber)
-
-          let spaceGroupSymmetries: SKIntegerSymmetryOperationSet = spaceGroup.spaceGroupSetting.fullSeitzMatrices
-          
-          let transform: double3x3 = conventionalBravaisLattice.inverse * DelaunayUnitCell
-          let atomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = positionInDelaunayCell.map{(fract(transform*($0.fractionalPosition) + value.origin),$0.type,$0.occupancy)}
-          
-          let symmetrizedAtomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = spaceGroupSymmetries.symmetrize(lattice: conventionalBravaisLattice, atoms: atomsInConventionalCell, symmetryPrecision: symmetryPrecision)
-          
-          let asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = spaceGroupSymmetries.asymmetricAtoms(HallNumber: HallNumber, atoms: symmetrizedAtomsInConventionalCell, lattice: conventionalBravaisLattice, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
-          
-          let cell: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLattice).idealized(spaceGroup: spaceGroup)
-          
-          let rotationMatrix: double3x3 = conventionalBravaisLattice * cell.unitCell.inverse
-        
-          // must be a rigid rotation
-          assert((rotationMatrix.determinant-1.0)<1e-5)
-          
-          return (HallNumber, value.origin, cell, value.changeOfBasis, transformationMatrix, rotationMatrix, symmetrizedAtomsInConventionalCell, asymmetricAtoms)
-        }
-      }
-      
-      // special cases
-      // Gross-Kunstleve: special case Pa-3 (205) hallSymbol 501
-      for spaceGroupNumber in [205]
-      {
-        if let HallNumber: Int = spaceGroupHallData[spaceGroupNumber]?.first,
-           let origin: SIMD3<Double> = try? getOriginShift(HallNumber: HallNumber, centering: .primitive, changeOfBasis: SKRotationalChangeOfBasis(rotation: SKRotationMatrix([SIMD3<Int32>(0,0, 1),SIMD3<Int32>(0,-1,0),SIMD3<Int32>(1,0,0)])), seitzMatrices: Array(symmetryInConventionalCell.operations), symmetryPrecision: symmetryPrecision)
-        {
-          let changeOfBasis: SKRotationalChangeOfBasis = SKRotationalChangeOfBasis(rotation: SKRotationMatrix([SIMD3<Int32>(0,0, 1),SIMD3<Int32>(0,-1,0),SIMD3<Int32>(1,0,0)]))
-          
-          let conventionalBravaisLattice: double3x3 = primitiveLattice * changeOfBasis.inverseRotationMatrix
-          
-          let transformationMatrix: double3x3 = conventionalBravaisLattice.inverse * unitCell
-          
-          let spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: HallNumber)
-
-          let spaceGroupSymmetries: SKIntegerSymmetryOperationSet = spaceGroup.spaceGroupSetting.fullSeitzMatrices
-          
-          let transform: double3x3 = conventionalBravaisLattice.inverse * DelaunayUnitCell
-          let atomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = positionInDelaunayCell.map{(fract(transform*($0.fractionalPosition) + origin),$0.type,$0.occupancy)}
-          
-          let symmetrizedAtomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = spaceGroupSymmetries.symmetrize(lattice: conventionalBravaisLattice, atoms: atomsInConventionalCell, symmetryPrecision: symmetryPrecision)
-          
-          let asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = spaceGroupSymmetries.asymmetricAtoms(HallNumber: HallNumber, atoms: symmetrizedAtomsInConventionalCell, lattice: conventionalBravaisLattice, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
-          
-          let cell: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLattice).idealized(spaceGroup: spaceGroup)
-                    
-          let rotationMatrix: double3x3 = conventionalBravaisLattice * cell.unitCell.inverse
-          
-          // must be a rigid rotation
-          assert((rotationMatrix.determinant-1.0)<1e-5)
-          
-          return (HallNumber, origin, cell, changeOfBasis, transformationMatrix, rotationMatrix, symmetrizedAtomsInConventionalCell, asymmetricAtoms)
-        }
+        return result(HallNumber: HallNumber, origin: origin, changeOfBasis: changeOfBasis)
       }
     }
     return nil
@@ -211,8 +224,9 @@ extension SKSpacegroup
   
   public static func SKFindPrimitive(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> (cell: SKSymmetryCell, primitiveAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)])?
   {
-    if let spaceGroupData: (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]) = SKFindSpaceGroup(unitCell: unitCell, atoms: atoms, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
+    if let foundSpaceGroup: (found: (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]), symmetryPrecision: Double) = SKFindSpaceGroupWithPrecision(unitCell: unitCell, atoms: atoms, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
     {
+      let spaceGroupData: (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]) = foundSpaceGroup.found
       let centring: Centring = SKSpacegroup(HallNumber: spaceGroupData.hall).spaceGroupSetting.centring
 
       let transformation: double3x3
@@ -240,8 +254,9 @@ extension SKSpacegroup
       
       let primitiveUnitCell: double3x3 = spaceGroupData.cell.unitCell * transformation
       let cell: SKSymmetryCell = SKSymmetryCell(unitCell: primitiveUnitCell)
-            
-      let positionInPrimitiveCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = SKSymmetryCell.trim(atoms: spaceGroupData.atoms, from: spaceGroupData.cell.unitCell, to: primitiveUnitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
+      
+      // at the precision the group was found at: the requested one merged atoms that the shrunken search had kept apart
+      let positionInPrimitiveCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = SKSymmetryCell.trim(atoms: spaceGroupData.atoms, from: spaceGroupData.cell.unitCell, to: primitiveUnitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: foundSpaceGroup.symmetryPrecision)
       
       return (cell: cell, primitiveAtoms: positionInPrimitiveCell)
     }
@@ -250,17 +265,10 @@ extension SKSpacegroup
   
   public static func SKFindNiggli(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> (HallNumber: Int, cell: SKSymmetryCell, asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)])?
   {
-    var histogram:[Int:Int] = [:]
+    // without atoms there is no least-occurring atom type to start from
+    if atoms.isEmpty {return nil}
     
-    for atom in atoms
-    {
-      histogram[atom.type] = (histogram[atom.type] ?? 0) + 1
-    }
-    
-    // Find least occurent element
-    guard let minType: Int = histogram.min(by: {a, b in a.value < b.value})?.key else {return nil}
-    
-    let reducedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = allowPartialOccupancies ? atoms : atoms.filter{$0.type == minType}
+    let reducedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = SKSpacegroup.reducedAtoms(of: atoms, allowPartialOccupancies: allowPartialOccupancies)
     
     // search for a primitive cell based on the positions of the atoms
     let smallestUnitCell: double3x3 = SKSymmetryCell.findSmallestPrimitiveCell(reducedAtoms: reducedAtoms, atoms: atoms, unitCell: unitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
@@ -274,42 +282,17 @@ extension SKSpacegroup
     // convert the reduced Delaunay cell to a reduced Niggli cell
     guard let NiggliSymmetryCell: (cell: SKSymmetryCell, changeOfBasis: SKTransformationMatrix) =  SKSymmetryCell(unitCell: primitiveDelaunayUnitCell).computeReducedNiggliCellAndChangeOfBasisMatrix else {return nil}
     
-    debugPrint("primitiveDelaunayUnitCell",primitiveDelaunayUnitCell)
-    debugPrint("changeOfBasis", NiggliSymmetryCell)
-    
     let NiggliUnitCell: double3x3 = NiggliSymmetryCell.cell.unitCell
-    let positionInNiggliCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = positionInPrimitiveDelaunayCell.map{(fract(NiggliSymmetryCell.changeOfBasis.int3x3.inverse * $0.fractionalPosition), $0.type, $0.occupancy)}
-    let reducedPositionsInNiggliCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = allowPartialOccupancies ? positionInNiggliCell : positionInNiggliCell.filter{$0.type == minType}
+    let inverseChangeOfBasis: double3x3 = double3x3(int3x3: NiggliSymmetryCell.changeOfBasis.int3x3).inverse
+    let positionInNiggliCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = positionInPrimitiveDelaunayCell.map{(inverseChangeOfBasis * $0.fractionalPosition, $0.type, $0.occupancy)}
     
-    // find the rotational symmetry of the reduced Delaunay cell
-    let latticeSymmetries: SKPointSymmetrySet = SKSymmetryCell.findLatticeSymmetry(unitCell: NiggliUnitCell, symmetryPrecision: symmetryPrecision)
-        
-    // find the rotational and translational symmetries for the atoms in the reduced Delaunay cell (based on the symmetries of the lattice, omtting the ones that are not compatible)
-    // the point group of the lattice cannot be lower than the point group of the crystal
-    let spaceGroupSymmetries: SKSymmetryOperationSet = SKSpacegroup.findSpaceGroupSymmetry(unitCell: NiggliUnitCell, reducedAtoms: reducedPositionsInNiggliCell, atoms: positionInNiggliCell, latticeSymmetries: latticeSymmetries, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
-    
-    for spaceGroupNumber in (1...230).reversed()
+    // Identify the space group of the Niggli cell with the procedure of SKFindSpaceGroup: point group, conventional
+    // basis, centring translations, origin shift. Matching the operations of the primitive Niggli cell directly
+    // against the settings, with the identity basis and a primitive centring, could reach none of the 112 centred
+    // groups and missed a primitive group whenever the Niggli order put its principal axis along a or b.
+    if let found: (hall: Int, origin: SIMD3<Double>, cell: SKSymmetryCell, changeOfBasis: SKRotationalChangeOfBasis, transformationMatrix: double3x3, rotationMatrix: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]) = SKFindSpaceGroup(unitCell: NiggliUnitCell, atoms: positionInNiggliCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
     {
-      if let HallNumber: Int = spaceGroupHallData[spaceGroupNumber]?.first,
-         let value: (origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis) = SKSpacegroup.matchSpaceGroup(HallNumber: HallNumber, lattice: NiggliUnitCell, centering: .primitive, seitzMatrices: Array(spaceGroupSymmetries.operations), symmetryPrecision: symmetryPrecision)
-      {
-        let conventionalBravaisLattice: double3x3 = NiggliUnitCell * value.changeOfBasis.inverseRotationMatrix
-          
-        let spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: HallNumber)
-
-        let dataBaseSpaceGroupSymmetries: SKIntegerSymmetryOperationSet = spaceGroup.spaceGroupSetting.fullSeitzMatrices
-          
-        let transform: double3x3 = conventionalBravaisLattice.inverse * NiggliUnitCell
-        let atomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = positionInNiggliCell.map{(fract(transform*($0.fractionalPosition) + value.origin),$0.type,$0.occupancy)}
-          
-        let symmetrizedAtomsInConventionalCell: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = dataBaseSpaceGroupSymmetries.symmetrize(lattice: conventionalBravaisLattice, atoms: atomsInConventionalCell, symmetryPrecision: symmetryPrecision)
-          
-        let asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = dataBaseSpaceGroupSymmetries.asymmetricAtoms(HallNumber: HallNumber, atoms: symmetrizedAtomsInConventionalCell, lattice: conventionalBravaisLattice, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
-          
-        let cell: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLattice).idealized(spaceGroup: spaceGroup)
-        
-        return (HallNumber, cell, asymmetricAtoms)
-      }
+      return (found.hall, found.cell, found.asymmetricAtoms)
     }
     return nil
   }
@@ -332,30 +315,70 @@ extension SKSpacegroup
       
       for translation in translations
       {
-        spaceGroupSymmetries.append(SKSeitzMatrix(rotation: rotationMatrix, translation: translation))
+        // avoid duplicate Seitz-matrices: the same rotation with a translation within the precision, as a distance.
+        // The translations are accepted within that distance, so two of one operation can be that far apart; kept
+        // both, a small cell had two identities and no point group
+        let isDuplicate: Bool = spaceGroupSymmetries.contains(where: { other in
+          if !(other.rotation == rotationMatrix) {return false}
+          var dr: SIMD3<Double> = other.translation - translation
+          dr = dr - rint(dr)
+          return length_squared(unitCell * dr) < symmetryPrecision * symmetryPrecision
+        })
+        if !isDuplicate
+        {
+          spaceGroupSymmetries.append(SKSeitzMatrix(rotation: rotationMatrix, translation: translation))
+        }
       }
     }
     return SKSymmetryOperationSet(operations: spaceGroupSymmetries)
   }
   
   
-  
-  public static func getOriginShift(HallNumber: Int, centering: SKSpacegroup.Centring, changeOfBasis: SKRotationalChangeOfBasis, seitzMatrices: [SKSeitzMatrix], symmetryPrecision: Double = 1e-2) throws -> SIMD3<Double>?
+  /// The origin shift that takes the given operations onto the setting numbered 'HallNumber' in the given change of
+  /// basis, or nil when they are not that group.
+  ///
+  /// 'metric' is the lattice the residual translations are measured with, as a distance against the precision: the
+  /// lattice of the given operations for a precision in Angstrom (operations found from the coordinates), the
+  /// identity (the default) for a tolerance on the fractional translations themselves (operations listed in a file).
+  /// The fractional residuals used to be compared with the precision in Angstrom directly: at a precision of 0.2 the
+  /// screw translation 1/6 of P 6_1 passed for none, whatever the length of the axis.
+  public static func getOriginShift(HallNumber: Int, centering: SKSpacegroup.Centring, changeOfBasis: SKRotationalChangeOfBasis, seitzMatrices: [SKSeitzMatrix], metric: double3x3 = double3x3(1.0), symmetryPrecision: Double = 1e-2) throws -> SIMD3<Double>?
   {
     var translationsnew: double3x3 = double3x3()
     
-    let dataBaseSpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: HallNumber)
-    var dataBaseSpaceGroupGenerators = SKSeitzIntegerMatrix.SeitzMatrices(generatorEncoding: dataBaseSpaceGroup.spaceGroupSetting.encodedGenerators)
+    if HallNumber < 0 || HallNumber >= SKSpacegroup.spaceGroupData.count {return nil}
+    let setting: SKSpaceGroupSetting = SKSpacegroup.spaceGroupData[HallNumber]
     
-    // P 1 and P -1 have no Hall generators; origin is arbitrary at zero.
-    if dataBaseSpaceGroup.spaceGroupSetting.encodedGenerators.isEmpty
+    // the operations must have the order of the candidate: its generators are found in every supergroup as well, and
+    // the empty generator list of P 1 in every group; the operations may be listed with the centring translations
+    // (the full order) or without them
+    let order: Int = setting.order
+    let centringTranslations: Int = max(1, setting.latticeTranslations.count)
+    if seitzMatrices.count != order && seitzMatrices.count * centringTranslations != order
     {
-      if centering != dataBaseSpaceGroup.spaceGroupSetting.centring
+      return nil
+    }
+    
+    if setting.encodedGenerators.isEmpty
+    {
+      if centering != setting.centring
       {
         return nil
       }
+      // P 1 has no generators to compare, and its one operation is the identity: any single operation, an inversion
+      // or a glide listed alone, used to pass for it
+      for given in seitzMatrices
+      {
+        let translation: SIMD3<Double> = given.translation - rint(given.translation)
+        if !(given.rotation == SKRotationMatrix.identity) || length(metric * translation) > symmetryPrecision
+        {
+          return nil
+        }
+      }
       return SIMD3<Double>(0, 0, 0)
     }
+    
+    var dataBaseSpaceGroupGenerators = SKSeitzIntegerMatrix.SeitzMatrices(generatorEncoding: setting.encodedGenerators)
     
     // apply change-of-basis to generators
     for i in 0..<dataBaseSpaceGroupGenerators.count
@@ -364,30 +387,42 @@ extension SKSpacegroup
     }
     
     // apply change-of-basis to lattice translations
-    var spaceGroupLatticeTranslations = dataBaseSpaceGroup.spaceGroupSetting.latticeTranslations
+    var spaceGroupLatticeTranslations = setting.latticeTranslations
     for i in 0..<spaceGroupLatticeTranslations.count
     {
       spaceGroupLatticeTranslations[i] = changeOfBasis * spaceGroupLatticeTranslations[i]
     }
     
-    // apply change-of-basis to centring
-    var dataBaseSpaceGroupCentering = dataBaseSpaceGroup.spaceGroupSetting.centring
+    // apply change-of-basis to centring: the transformed second lattice translation names it. A zero component is
+    // the face the translation lies in, and three non-zero components are a body centring: the monoclinic changes of
+    // basis turn a C centring into an I centring and back, which used to be left labelled as C (and I as I)
+    var dataBaseSpaceGroupCentering = setting.centring
     switch(dataBaseSpaceGroupCentering)
     {
-    case .a_face, .b_face, .c_face:
-      if spaceGroupLatticeTranslations[1].x == 0
+    case .a_face, .b_face, .c_face, .body:
+      if spaceGroupLatticeTranslations.count > 1
       {
-        dataBaseSpaceGroupCentering = .a_face
+        let translation: SIMD3<Int32> = spaceGroupLatticeTranslations[1]
+        let x: Bool = translation.x % 24 != 0
+        let y: Bool = translation.y % 24 != 0
+        let z: Bool = translation.z % 24 != 0
+        if x && y && z
+        {
+          dataBaseSpaceGroupCentering = .body
+        }
+        else if !x
+        {
+          dataBaseSpaceGroupCentering = .a_face
+        }
+        else if !y
+        {
+          dataBaseSpaceGroupCentering = .b_face
+        }
+        else
+        {
+          dataBaseSpaceGroupCentering = .c_face
+        }
       }
-      if spaceGroupLatticeTranslations[1].y == 0
-      {
-        dataBaseSpaceGroupCentering = .b_face
-      }
-      if spaceGroupLatticeTranslations[1].z == 0
-      {
-        dataBaseSpaceGroupCentering = .c_face
-      }
-      break
     default:
       break
     }
@@ -398,15 +433,9 @@ extension SKSpacegroup
       return nil
     }
     
-    // apply change-of-basis to the Seitz-matrices
-    var dataBaseSpaceGroupSeitzMatrices: [SKSeitzIntegerMatrix] =  dataBaseSpaceGroup.spaceGroupSetting.SeitzMatricesWithoutTranslation
-    for i in 0..<dataBaseSpaceGroupSeitzMatrices.count
-    {
-      dataBaseSpaceGroupSeitzMatrices[i] = changeOfBasis * dataBaseSpaceGroupSeitzMatrices[i]
-    }
-    
     for i in 0..<dataBaseSpaceGroupGenerators.count
     {
+      // match the rotational part of the generator with the Seitz-matrices, and then take the translation part
       guard let index: Int = seitzMatrices.firstIndex(where: {$0.rotation == dataBaseSpaceGroupGenerators[i].rotation}) else {return nil}
       translationsnew[i] = seitzMatrices[index].translation
     }
@@ -434,6 +463,15 @@ extension SKSpacegroup
       break
     }
     
+    if dataBaseSpaceGroupCentering == .r || dataBaseSpaceGroupCentering == .h
+    {
+      // the primitive cell of the setting's rhombohedral lattice, in the given basis: a rotation by 180 degrees about
+      // c turns the obverse lattice into the reverse one, a different lattice, so the primitive cell has to follow the
+      // change of basis (the face and body centrings are the same lattice in every permutation, so theirs need not).
+      // The matrix holds the conventional basis in primitive coordinates, so the rotation multiplies from the right.
+      transformation = SKTransformationMatrix(transformation.int3x3 * changeOfBasis.rotationMatrix.int3x3)
+    }
+    
     let changeToPrimitive: SKIntegerChangeOfBasis = SKIntegerChangeOfBasis(inversionTransformation: transformation)
     
     let r1: SKRotationMatrix = dataBaseSpaceGroupGenerators[0].rotation
@@ -448,7 +486,7 @@ extension SKSpacegroup
     // m is a 9x3 matrix
     let m: RingMatrix = RingMatrix(Int3x3: [t1.int3x3,t2.int3x3,t3.int3x3])
     
-    // The system M * cp = b (mod Z) can be solved by computing the Smith normal form D = PMQ.
+    // The system M * cp = b (mod Z) can be solved by computing the Smith normal form D = PMQ.
     // b is the translation difference, cp the origin shift
     // D is a matrix in diagonal form with diagonal entries d1, . . . , dn.
     // P is square, 9x9, invertible matrix
@@ -458,14 +496,17 @@ extension SKSpacegroup
     var b: Matrix = Matrix(rows: 9, columns: 1, repeatedValue: 0.0)
     for i in 0..<dataBaseSpaceGroupGenerators.count
     {
-      //let seitzMatrix: SKSeitzIntegerMatrix? = dataBaseSpaceGroupSeitzMatrices.filter{$0.rotation == dataBaseSpaceGroupGenerators[i].rotation}.first
-      //guard seitzMatrix != nil else {return nil}
-      
       let transPrimitive: SIMD3<Double> = changeToPrimitive * translationsnew[i]
       
       let dataBaseTranslation: SIMD3<Int32>  = changeToPrimitive * dataBaseSpaceGroupGenerators[i].translation
       
-      let translationDifference: SIMD3<Double> = fract(transPrimitive - SIMD3<Double>(dataBaseTranslation) / 24.0)
+      // the difference modulo the lattice as the residue nearest to zero. Wrapped into [0, 1) instead, a difference
+      // of zero that the rounding of the listed translations left just below it ("0.24999" for 1/4) became 0.99999,
+      // and the division by the invariant factors of the Smith normal form below turned that into a shift of 1/2 or
+      // 1/3: a shift of the normaliser, so still a solution, but not the zero shift by which the setting that the
+      // operations are listed in is told from the other settings of the group
+      var translationDifference: SIMD3<Double> = transPrimitive - SIMD3<Double>(dataBaseTranslation) / 24.0
+      translationDifference = translationDifference - rint(translationDifference)
       b[3*i,0] = translationDifference.x
       b[3*i+1,0] = translationDifference.y
       b[3*i+2,0] = translationDifference.z
@@ -474,16 +515,45 @@ extension SKSpacegroup
     // v (9x1) =  P (9x9) x b (9,1)
     let v: Matrix = sol.P <*> b
     
-    // The system P * b = v, v = [v1,...,vn] has solutions(mod Z) if and only if vi==0 whenever di=0
-    if (sol.D[0,0] == 0 && abs(v[0,0] - rint(v[0,0])) > symmetryPrecision) ||
-       (sol.D[1,1] == 0 && abs(v[1,0] - rint(v[1,0])) > symmetryPrecision) ||
-       (sol.D[2,2] == 0 && abs(v[2,0] - rint(v[2,0])) > symmetryPrecision)
+    // The system P * b = v, v = [v1,...,vn] has solutions(mod Z) if and only if vi==0 whenever di=0.
+    // The entries of v are dimensionless and the precision is a distance in the units of 'metric': it is taken to the
+    // largest residual of each v_k that translations within the precision leave, through the inverse lattice (a
+    // displacement d of length <= precision has the fractional components |r_l| <= precision |row_l(metric^-1)|), the
+    // change to the primitive basis and the rows of P. (The raw entries were compared with the precision in Angstrom;
+    // the comparison of every operation below, with the metric, is the one that decides.)
+    let inverseMetric: double3x3 = metric.inverse
+    let fractionalBound: [Double] = [
+      symmetryPrecision * sqrt(inverseMetric[0][0] * inverseMetric[0][0] + inverseMetric[1][0] * inverseMetric[1][0] + inverseMetric[2][0] * inverseMetric[2][0]),
+      symmetryPrecision * sqrt(inverseMetric[0][1] * inverseMetric[0][1] + inverseMetric[1][1] * inverseMetric[1][1] + inverseMetric[2][1] * inverseMetric[2][1]),
+      symmetryPrecision * sqrt(inverseMetric[0][2] * inverseMetric[0][2] + inverseMetric[1][2] * inverseMetric[1][2] + inverseMetric[2][2] * inverseMetric[2][2])]
+    let primitiveColumns: [SIMD3<Double>] = [changeToPrimitive * SIMD3<Double>(1.0, 0.0, 0.0),
+                                             changeToPrimitive * SIMD3<Double>(0.0, 1.0, 0.0),
+                                             changeToPrimitive * SIMD3<Double>(0.0, 0.0, 1.0)]
+    var primitiveBound: [Double] = [0.0, 0.0, 0.0]
+    for l in 0..<3
+    {
+      primitiveBound[0] += abs(primitiveColumns[l].x) * fractionalBound[l]
+      primitiveBound[1] += abs(primitiveColumns[l].y) * fractionalBound[l]
+      primitiveBound[2] += abs(primitiveColumns[l].z) * fractionalBound[l]
+    }
+    func residualTolerance(_ k: Int) -> Double
+    {
+      var tolerance: Double = 0.0
+      for j in 0..<9
+      {
+        tolerance += abs(Double(sol.P[k,j])) * primitiveBound[j % 3]
+      }
+      return tolerance
+    }
+    if (sol.D[0,0] == 0 && abs(v[0,0] - rint(v[0,0])) > residualTolerance(0)) ||
+       (sol.D[1,1] == 0 && abs(v[1,0] - rint(v[1,0])) > residualTolerance(1)) ||
+       (sol.D[2,2] == 0 && abs(v[2,0] - rint(v[2,0])) > residualTolerance(2))
     {
       return nil
     }
     for i in 3..<9
     {
-      if abs(v[i,0] - rint(v[i,0])) > symmetryPrecision
+      if abs(v[i,0] - rint(v[i,0])) > residualTolerance(i)
       {
         return nil
       }
@@ -501,75 +571,142 @@ extension SKSpacegroup
     // sol.Q (3x3), T (3x9), sol.P (9x9), bm (9x1) -> (3x1)
     let cp: Matrix = (sol.Q <*> Dinv <*> sol.P) <*> b
     
-    let originShift: SIMD3<Double> = fract(SIMD3<Double>(cp[0], cp[1], cp[2]))
+    // the residue nearest to zero here as well: a shift just below zero in the primitive basis, wrapped to just below
+    // one, is taken by the centring to a centring translation of the conventional basis, (1/2, 1/2, 0) for no shift
+    var originShift: SIMD3<Double> = SIMD3<Double>(cp[0], cp[1], cp[2])
+    originShift = originShift - rint(originShift)
     let basis: SKIntegerChangeOfBasis = SKIntegerChangeOfBasis(inverse: changeToPrimitive)
-    return fract(changeOfBasis.inverse * (basis * originShift))
+    // the shift in the basis of the given operations, and (the returned value) in the basis of the candidate setting
+    let shift: SIMD3<Double> = SKSymmetryCell.fractWrapped(basis * originShift)
+    let shiftInSettingBasis: SIMD3<Double> = SKSymmetryCell.fractWrapped(changeOfBasis.inverse * shift)
+    
+    // The generators and a consistent shift are also found in a supergroup, and a centred subgroup has the same
+    // order as a primitive group with as many operations: the groups are equal only when every operation of the
+    // one is an operation of the other. An operation is compared by its rotation and by where it takes a probe
+    // point, modulo lattice translations; the candidate's operation m acts in the given coordinates as
+    // x -> m(x + s) - s with the origin shift s.
+    let probe: SIMD3<Double> = SIMD3<Double>(0.1234, 0.2345, 0.3456)
+    var candidateOperations: [(rotation: SKRotationMatrix, image: SIMD3<Double>)] = []
+    for operation in SKSeitzIntegerMatrix.SeitzMatrices(fullEncoding: setting.encodedSeitz)
+    {
+      // (the change of basis without the wrap of the translation into 24ths, which is a wrap modulo the lattice)
+      let transformed: SKSeitzIntegerMatrix = changeOfBasis * operation
+      candidateOperations.append((transformed.rotation, transformed * (probe + shift) - shift))
+    }
+    func sameOperation(_ candidate: (rotation: SKRotationMatrix, image: SIMD3<Double>), _ given: SKSeitzMatrix) -> Bool
+    {
+      if !(candidate.rotation == given.rotation) {return false}
+      let difference: SIMD3<Double> = candidate.image - (given.rotation * probe + given.translation)
+      return length(metric * (difference - rint(difference))) < symmetryPrecision
+    }
+    if seitzMatrices.count == order
+    {
+      // the full groups: every operation of the candidate is given
+      for candidate in candidateOperations
+      {
+        if !seitzMatrices.contains(where: {sameOperation(candidate, $0)})
+        {
+          return nil
+        }
+      }
+    }
+    else
+    {
+      // the operations are given without the centring translations: every given operation is in the candidate,
+      // which then is the given operations combined with its centring
+      for given in seitzMatrices
+      {
+        if !candidateOperations.contains(where: {sameOperation($0, given)})
+        {
+          return nil
+        }
+      }
+    }
+    return shiftInSettingBasis
   }
   
-    
-  public static func matchSpaceGroup(HallNumber: Int, lattice: double3x3, centering: SKSpacegroup.Centring, seitzMatrices: [SKSeitzMatrix], symmetryPrecision: Double = 1e-2)  -> (origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis)?
+  
+  /// The origin shift and change of basis that take the given operations (in the basis of 'lattice') onto the
+  /// setting numbered 'HallNumber'. The precision is a distance in 'lattice', or, with 'fractionalPrecision', a
+  /// tolerance on the fractional translations (operations as listed in a file).
+  public static func matchSpaceGroup(HallNumber: Int, lattice: double3x3, centering: SKSpacegroup.Centring, seitzMatrices: [SKSeitzMatrix], symmetryPrecision: Double = 1e-2, fractionalPrecision: Bool = false)  -> (origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis)?
   {
+    if HallNumber < 0 || HallNumber >= SKSpacegroup.spaceGroupData.count {return nil}
+    
+    // the operations are in the basis of 'lattice': a precision in Angstrom is a distance in that lattice
+    let metric: double3x3 = fractionalPrecision ? double3x3(1.0) : lattice
+    
+    func originShift(_ changeOfBasis: SKRotationalChangeOfBasis) -> SIMD3<Double>?
+    {
+      return (try? getOriginShift(HallNumber: HallNumber, centering: centering, changeOfBasis: changeOfBasis, seitzMatrices: seitzMatrices, metric: metric, symmetryPrecision: symmetryPrecision)) ?? nil
+    }
+    
     let pointGroupNumber = SKSpacegroup.spaceGroupData[HallNumber].pointGroupNumber
     switch(SKPointGroup.pointGroupData[pointGroupNumber].holohedry)
     {
     case .none:
       break
-    case .triclinic, .tetragonal, .trigonal, .hexagonal, .cubic:
-      if let originShift: SIMD3<Double> = try? getOriginShift(HallNumber: HallNumber, centering: centering, changeOfBasis: SKRotationalChangeOfBasis(rotation: SKRotationMatrix.identity), seitzMatrices: seitzMatrices, symmetryPrecision: symmetryPrecision)
+    case .triclinic:
+      let identity: SKRotationalChangeOfBasis = SKRotationalChangeOfBasis(rotation: SKRotationMatrix.identity)
+      if let shift: SIMD3<Double> = originShift(identity)
       {
-        return (originShift, SKRotationalChangeOfBasis(rotation: SKRotationMatrix.identity))
+        return (shift, identity)
+      }
+    case .trigonal, .hexagonal:
+      // the identity, and the rotation by 180 degrees about c that takes the obverse rhombohedral setting into the
+      // reverse one (operations listed in a reverse setting used to match nothing)
+      let changesOfHexagonalSetting: [SKRotationalChangeOfBasis] = [
+        SKRotationalChangeOfBasis(rotation: SKRotationMatrix.identity),
+        SKRotationalChangeOfBasis(rotation: SKRotationMatrix([SIMD3<Int32>(-1,0,0),SIMD3<Int32>(0,-1,0),SIMD3<Int32>(0,0,1)]))]
+      for changeOfBasis in changesOfHexagonalSetting
+      {
+        if let shift: SIMD3<Double> = originShift(changeOfBasis)
+        {
+          return (shift, changeOfBasis)
+        }
+      }
+    case .tetragonal, .cubic:
+      // the identity first, then the permutations of the axes, for operations listed with the principal axis along
+      // a or b (which used to match nothing)
+      for changeOfBasis in SKRotationalChangeOfBasis.changeOfOrthorhombicCentering
+      {
+        if let shift: SIMD3<Double> = originShift(changeOfBasis)
+        {
+          return (shift, changeOfBasis)
+        }
       }
     case .monoclinic:
-      var solutions: [(SIMD3<Double>, SKRotationalChangeOfBasis)] = []
+      var solutions: [(origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis, key: Double)] = []
       for changeOfMonoclinicCentering in SKRotationalChangeOfBasis.changeOfMonoclinicCentering
       {
-        if let originShift: SIMD3<Double> = try? getOriginShift(HallNumber: HallNumber, centering: centering, changeOfBasis: changeOfMonoclinicCentering, seitzMatrices: seitzMatrices, symmetryPrecision: symmetryPrecision)
+        if let shift: SIMD3<Double> = originShift(changeOfMonoclinicCentering)
         {
-          //let conventionalBravaisLatticeA: double3x3 = lattice * changeOfMonoclinicCentering.inverseRotationMatrix
-          //let cellA: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLatticeA)
-          //print("Solution:", cellA.unitCell, cellA)
-          
-          solutions.append((originShift, changeOfMonoclinicCentering))
+          let cell: SKSymmetryCell = SKSymmetryCell(unitCell: lattice * changeOfMonoclinicCentering.inverseRotationMatrix)
+          solutions.append((shift, changeOfMonoclinicCentering, cell.a + cell.c))
         }
       }
-      return solutions.sorted(by: { a, b in
-        let conventionalBravaisLatticeA: double3x3 = lattice * a.1.inverseRotationMatrix
-        let cellA: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLatticeA)
-        let conventionalBravaisLatticeB: double3x3 = lattice * b.1.inverseRotationMatrix
-        let cellB: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLatticeB)
-        
-        return (cellA.a + cellA.c) < (cellB.a + cellB.c)
-        /*
-        if [18,39,72,81,90].contains(HallNumber)
-        {
-          return (cellA.a, cellA.c, cellA.beta) < (cellB.a, cellB.c, cellB.beta)
-         
-        }
-        else
-        {
-          return ((cellA.a < cellA.c) ? 1.0 : 0.0, cellA.a, cellB.c) < ((cellB.a < cellB.c) ? 1.0 : 0.0, cellB.a, cellB.c)
-          
-        }*/
-      }).first
+      // the solution with the shortest a + c; the first of those that tie
+      if let best = solutions.enumerated().min(by: {($0.element.key, $0.offset) < ($1.element.key, $1.offset)})?.element
+      {
+        return (best.origin, best.changeOfBasis)
+      }
     case .orthorhombic:
       // try six orthorhombic orientations
-      var solutions: [(SIMD3<Double>, SKRotationalChangeOfBasis)] = []
+      var solutions: [(origin: SIMD3<Double>, changeOfBasis: SKRotationalChangeOfBasis, a: Double, b: Double)] = []
       for changeOfOrthorhombicCentering in SKRotationalChangeOfBasis.changeOfOrthorhombicCentering
       {
-        if let originShift: SIMD3<Double> = try? getOriginShift(HallNumber: HallNumber, centering: centering, changeOfBasis: changeOfOrthorhombicCentering, seitzMatrices: seitzMatrices, symmetryPrecision: symmetryPrecision)
+        if let shift: SIMD3<Double> = originShift(changeOfOrthorhombicCentering)
         {
-          solutions.append((originShift, changeOfOrthorhombicCentering))
+          let cell: SKSymmetryCell = SKSymmetryCell(unitCell: lattice * changeOfOrthorhombicCentering.inverseRotationMatrix)
+          solutions.append((shift, changeOfOrthorhombicCentering, cell.a, cell.b))
         }
       }
       
-      // return the solution that is most like a<b<c
-      return solutions.sorted(by: { a, b in
-        let conventionalBravaisLatticeA: double3x3 = lattice * a.1.inverseRotationMatrix
-        let cellA: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLatticeA)
-        let conventionalBravaisLatticeB: double3x3 = lattice * b.1.inverseRotationMatrix
-        let cellB: SKSymmetryCell = SKSymmetryCell(unitCell: conventionalBravaisLatticeB)
-        return (cellA.a, cellA.b) < (cellB.a, cellB.b)
-      }).first
+      // return the solution that is most like a<b<c; the first of those that tie
+      if let best = solutions.enumerated().min(by: {($0.element.a, $0.element.b, $0.offset) < ($1.element.a, $1.element.b, $1.offset)})?.element
+      {
+        return (best.origin, best.changeOfBasis)
+      }
     }
     
     return nil

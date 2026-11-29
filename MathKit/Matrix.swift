@@ -468,11 +468,15 @@ extension Matrix: Sequence {
 extension Matrix {
   public func inverse() -> Matrix {
     precondition(rows == columns, "Matrix must be square")
+    // the empty matrix is its own inverse (LAPACK refuses a leading dimension of zero)
+    if rows == 0 { return self }
 
     var results = self
     results.grid.withUnsafeMutableBufferPointer { ptr in
-      var ipiv = [__CLPK_integer](repeating: 0, count: rows * rows)
-      var lwork = __CLPK_integer(columns * columns)
+      var ipiv = [__CLPK_integer](repeating: 0, count: rows)
+      // dgetri needs a workspace of at least N (N times the block size is optimal): N * N does not fit a 32-bit
+      // LAPACK integer from N = 46341 on
+      var lwork = __CLPK_integer(Swift.min(columns * columns, columns * 64))
       var work = [CDouble](repeating: 0, count: Int(lwork))
       var error: __CLPK_integer = 0
       var nc = __CLPK_integer(columns)
@@ -480,7 +484,12 @@ extension Matrix {
       var n = nc
 
       dgetrf_(&m, &n, ptr.baseAddress, &nc, &ipiv, &error)
-      dgetri_(&m, ptr.baseAddress, &nc, &ipiv, &work, &lwork, &error)
+      // a zero pivot in the LU factorization (error > 0): the matrix is singular and dgetri must not be run on
+      // the factors; its result used to overwrite the error of the factorization
+      if error == 0
+      {
+        dgetri_(&m, ptr.baseAddress, &nc, &ipiv, &work, &lwork, &error)
+      }
 
       assert(error == 0, "Matrix not invertible")
     }

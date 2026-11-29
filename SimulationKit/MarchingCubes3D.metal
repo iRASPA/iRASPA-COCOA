@@ -98,8 +98,11 @@ inline bool lewinerTestInterior(thread const float cube[8], int _case, int confi
     a = (cube[4] - cube[0]) * (cube[6] - cube[2]) - (cube[7] - cube[3]) * (cube[5] - cube[1]);
     b = cube[2] * (cube[4] - cube[0]) + cube[0] * (cube[6] - cube[2])
       - cube[1] * (cube[7] - cube[3]) - cube[3] * (cube[5] - cube[1]);
-    t = -b / (2.0f * a + LEWINER_EPS);
-    if (t < 0.0f || t > 1.0f)
+    t = -b / (2.0f * a);
+    // a == 0: the quadratic has no interior extremum (t is infinite, or not a number when b is nought too,
+    // which would make At..Dt not numbers and skip every comparison below); the components are then not
+    // connected through the interior
+    if (a == 0.0f || t < 0.0f || t > 1.0f)
       return s > 0;
     At = cube[0] + (cube[4] - cube[0]) * t;
     Bt = cube[3] + (cube[7] - cube[3]) * t;
@@ -116,51 +119,51 @@ inline bool lewinerTestInterior(thread const float cube[8], int _case, int confi
     switch (edge)
     {
       case 0:
-        t = cube[0] / (cube[0] - cube[1] + LEWINER_EPS);
+        t = cube[0] / (cube[0] - cube[1]);
         At = 0; Bt = cube[3] + (cube[2] - cube[3]) * t; Ct = cube[7] + (cube[6] - cube[7]) * t; Dt = cube[4] + (cube[5] - cube[4]) * t;
         break;
       case 1:
-        t = cube[1] / (cube[1] - cube[2] + LEWINER_EPS);
+        t = cube[1] / (cube[1] - cube[2]);
         At = 0; Bt = cube[0] + (cube[3] - cube[0]) * t; Ct = cube[4] + (cube[7] - cube[4]) * t; Dt = cube[5] + (cube[6] - cube[5]) * t;
         break;
       case 2:
-        t = cube[2] / (cube[2] - cube[3] + LEWINER_EPS);
+        t = cube[2] / (cube[2] - cube[3]);
         At = 0; Bt = cube[1] + (cube[0] - cube[1]) * t; Ct = cube[5] + (cube[4] - cube[5]) * t; Dt = cube[6] + (cube[7] - cube[6]) * t;
         break;
       case 3:
-        t = cube[3] / (cube[3] - cube[0] + LEWINER_EPS);
+        t = cube[3] / (cube[3] - cube[0]);
         At = 0; Bt = cube[2] + (cube[1] - cube[2]) * t; Ct = cube[6] + (cube[5] - cube[6]) * t; Dt = cube[7] + (cube[4] - cube[7]) * t;
         break;
       case 4:
-        t = cube[4] / (cube[4] - cube[5] + LEWINER_EPS);
+        t = cube[4] / (cube[4] - cube[5]);
         At = 0; Bt = cube[7] + (cube[6] - cube[7]) * t; Ct = cube[3] + (cube[2] - cube[3]) * t; Dt = cube[0] + (cube[1] - cube[0]) * t;
         break;
       case 5:
-        t = cube[5] / (cube[5] - cube[6] + LEWINER_EPS);
+        t = cube[5] / (cube[5] - cube[6]);
         At = 0; Bt = cube[4] + (cube[7] - cube[4]) * t; Ct = cube[0] + (cube[3] - cube[0]) * t; Dt = cube[1] + (cube[2] - cube[1]) * t;
         break;
       case 6:
-        t = cube[6] / (cube[6] - cube[7] + LEWINER_EPS);
+        t = cube[6] / (cube[6] - cube[7]);
         At = 0; Bt = cube[5] + (cube[4] - cube[5]) * t; Ct = cube[1] + (cube[0] - cube[1]) * t; Dt = cube[2] + (cube[3] - cube[2]) * t;
         break;
       case 7:
-        t = cube[7] / (cube[7] - cube[4] + LEWINER_EPS);
+        t = cube[7] / (cube[7] - cube[4]);
         At = 0; Bt = cube[6] + (cube[5] - cube[6]) * t; Ct = cube[2] + (cube[1] - cube[2]) * t; Dt = cube[3] + (cube[0] - cube[3]) * t;
         break;
       case 8:
-        t = cube[0] / (cube[0] - cube[4] + LEWINER_EPS);
+        t = cube[0] / (cube[0] - cube[4]);
         At = 0; Bt = cube[3] + (cube[7] - cube[3]) * t; Ct = cube[2] + (cube[6] - cube[2]) * t; Dt = cube[1] + (cube[5] - cube[1]) * t;
         break;
       case 9:
-        t = cube[1] / (cube[1] - cube[5] + LEWINER_EPS);
+        t = cube[1] / (cube[1] - cube[5]);
         At = 0; Bt = cube[0] + (cube[4] - cube[0]) * t; Ct = cube[3] + (cube[7] - cube[3]) * t; Dt = cube[2] + (cube[6] - cube[2]) * t;
         break;
       case 10:
-        t = cube[2] / (cube[2] - cube[6] + LEWINER_EPS);
+        t = cube[2] / (cube[2] - cube[6]);
         At = 0; Bt = cube[1] + (cube[5] - cube[1]) * t; Ct = cube[0] + (cube[4] - cube[0]) * t; Dt = cube[3] + (cube[7] - cube[3]) * t;
         break;
       case 11:
-        t = cube[3] / (cube[3] - cube[7] + LEWINER_EPS);
+        t = cube[3] / (cube[3] - cube[7]);
         At = 0; Bt = cube[2] + (cube[6] - cube[2]) * t; Ct = cube[1] + (cube[5] - cube[1]) * t; Dt = cube[0] + (cube[4] - cube[0]) * t;
         break;
       default:
@@ -253,12 +256,12 @@ inline LewinerMesh lewinerProcessCube(thread const float cube[8])
     switch (subconfig)
     {
       case 0: lewinerAppend(mesh, &lewinerTiling7_1[config][0], 3); break;
-      case 1: lewinerAppend(mesh, &lewinerTiling7_2[config][0][0], 5); break;
-      case 2: lewinerAppend(mesh, &lewinerTiling7_2[config][1][0], 5); break;
-      case 3: lewinerAppend(mesh, &lewinerTiling7_3[config][0][0], 9); break;
-      case 4: lewinerAppend(mesh, &lewinerTiling7_2[config][2][0], 5); break;
-      case 5: lewinerAppend(mesh, &lewinerTiling7_3[config][1][0], 9); break;
-      case 6: lewinerAppend(mesh, &lewinerTiling7_3[config][2][0], 9); break;
+      case 1: lewinerAppend(mesh, &lewinerTiling7_2[3 * config + 0][0], 5); break;
+      case 2: lewinerAppend(mesh, &lewinerTiling7_2[3 * config + 1][0], 5); break;
+      case 3: lewinerAppend(mesh, &lewinerTiling7_3[3 * config + 0][0], 9); break;
+      case 4: lewinerAppend(mesh, &lewinerTiling7_2[3 * config + 2][0], 5); break;
+      case 5: lewinerAppend(mesh, &lewinerTiling7_3[3 * config + 1][0], 9); break;
+      case 6: lewinerAppend(mesh, &lewinerTiling7_3[3 * config + 2][0], 9); break;
       case 7:
         if (lewinerTestInterior(cube, _case, config, subconfig, lewinerTest7[config][3]))
           lewinerAppend(mesh, &lewinerTiling7_4_2[config][0], 9);
@@ -417,32 +420,15 @@ inline float3 lewinerGridGradient(texture3d<float, access::read> rawData,
     rawData.read((p + dimensions - pz) % dimensions).x - rawData.read((p + pz) % dimensions).x);
 }
 
-inline void lewinerEdgeVertex(texture3d<float, access::read> rawData,
-                              thread const float cube[8],
-                              uint3 cubePos,
-                              uint3 dimensions,
-                              int edge,
-                              thread float3 &outPos,
-                              thread float3 &outN)
+// The point where the surface crosses one of the twelve edges of a cube, and the field's gradient there.
+inline void lewinerInterpolateEdge(texture3d<float, access::read> rawData,
+                                   thread const float cube[8],
+                                   uint3 cubePos,
+                                   uint3 dimensions,
+                                   int edge,
+                                   thread float3 &outPos,
+                                   thread float3 &outN)
 {
-  if (edge == 12)
-  {
-    float ff = 0.0f;
-    float3 pos = float3(0.0f);
-    float3 nrm = float3(0.0f);
-    for (int c = 0; c < 8; c++)
-    {
-      float w = 1.0f / (LEWINER_EPS + fabs(cube[c]));
-      ff += w;
-      uint3 corner = (cubePos + lewinerCornerOffset[c]) % dimensions;
-      pos += float3(lewinerCornerOffset[c]) * w;
-      nrm += lewinerGridGradient(rawData, corner, dimensions) * w;
-    }
-    outPos = float3(cubePos) + pos / ff;
-    outN = nrm;
-    return;
-  }
-
   int2 ends = lewinerEdgeCorners[edge];
   float v0 = cube[ends.x];
   float v1 = cube[ends.y];
@@ -458,6 +444,54 @@ inline void lewinerEdgeVertex(texture3d<float, access::read> rawData,
              lewinerGridGradient(rawData, point1, dimensions), u);
 }
 
+inline void lewinerEdgeVertex(texture3d<float, access::read> rawData,
+                              thread const float cube[8],
+                              uint3 cubePos,
+                              uint3 dimensions,
+                              int edge,
+                              thread float3 &outPos,
+                              thread float3 &outN)
+{
+  if (edge == 12)
+  {
+    // The vertex a cube is given inside itself (Lewiner's centre vertex): the average of the points where
+    // the surface crosses the cube's edges, and of the field's gradient at them. It is the gradients that
+    // are averaged and not the normals made of them: the gradient is close to linear across a cube, so the
+    // mean of it over the edges is the gradient at the mean of the points, which is what the normal there
+    // is. A mean weighted by the corner values, which is what this was, puts the vertex somewhere else in
+    // the cube than the processor's marching cubes does and turns its normal by tens of degrees.
+    float3 pos = float3(0.0f);
+    float3 nrm = float3(0.0f);
+    float weight = 0.0f;
+    for (int e = 0; e < 12; e++)
+    {
+      int2 ends = lewinerEdgeCorners[e];
+      if (cube[ends.x] * cube[ends.y] > 0.0f) continue;
+      float3 edgePos, edgeN;
+      lewinerInterpolateEdge(rawData, cube, cubePos, dimensions, e, edgePos, edgeN);
+      pos += edgePos;
+      nrm += edgeN;
+      weight += 1.0f;
+    }
+    if (weight > 0.0f)
+    {
+      pos /= weight;
+      nrm /= weight;
+    }
+    else
+    {
+      // no edge of the cube carries an intersection point, which a case that needs a centre vertex does not
+      // produce; guard the division and place the vertex at the cube's centre with a zero gradient
+      pos = float3(cubePos) + float3(0.5f);
+    }
+    outPos = pos;
+    outN = nrm;
+    return;
+  }
+
+  lewinerInterpolateEdge(rawData, cube, cubePos, dimensions, edge, outPos, outN);
+}
+
 inline void sampleLewinerCube(texture3d<float, access::read> rawData,
                               uint3 gid,
                               uint3 dimensions,
@@ -468,8 +502,10 @@ inline void sampleLewinerCube(texture3d<float, access::read> rawData,
   {
     uint3 p = (gid + lewinerCornerOffset[c]) % dimensions;
     cube[c] = rawData.read(p).x - isolevel;
+    // a corner on the level itself is put just above it, whichever side rounding left it on, as the
+    // processor's marching cubes does
     if (fabs(cube[c]) < LEWINER_EPS)
-      cube[c] = (cube[c] >= 0.0f) ? LEWINER_EPS : -LEWINER_EPS;
+      cube[c] = LEWINER_EPS;
   }
 }
 

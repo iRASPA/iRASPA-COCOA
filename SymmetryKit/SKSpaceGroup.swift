@@ -148,104 +148,411 @@ public struct SKSpacegroup
   
   public init?(Hall: String)
   {
-    var spacesGroupFiltered = SKSpacegroup.spaceGroupData.filter{$0.Hall.removeWhitespace() == Hall.removeWhitespace()}
-    
-    switch(spacesGroupFiltered.count)
-    {
-    case 0:
-      break
-    case 1:
-      spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    default:
-      spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    }
-    
-    spacesGroupFiltered = SKSpacegroup.spaceGroupData.filter{"\'"+$0.Hall.removeWhitespace()+"\'" == Hall.removeWhitespace()}
-    
-    switch(spacesGroupFiltered.count)
-    {
-    case 0:
-      break
-    case 1:
-      spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    default:
-      spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    }
-    return nil
+    guard let HallNumber: Int = SKSpacegroup.HallNumber(Hall) else {return nil}
+    self.spaceGroupSetting = SKSpacegroup.spaceGroupData[HallNumber]
   }
   
   public init?(H_M: String)
   {
-    var spacesGroupFiltered: [SKSpaceGroupSetting] = []
-    
-    spacesGroupFiltered = SKSpacegroup.spaceGroupData.filter{$0.HM.removeWhitespace() == H_M.removeWhitespace()}
-   
-    guard (spacesGroupFiltered.count == 0) else
-    {
-      self.spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    }
-    
-    
-    spacesGroupFiltered = SKSpacegroup.spaceGroupData.filter{($0.HM.removeWhitespace()+":"+String(UnicodeScalar($0.ext))).lowercased() == H_M.removeWhitespace().lowercased()}
-    guard (spacesGroupFiltered.count == 0) else
-    {
-      self.spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    }
-    
-    switch(spacesGroupFiltered.count)
-    {
-    case 0:
-      break
-    case 1:
-      self.spaceGroupSetting = spacesGroupFiltered[0]
-      return
-    default:
-      break
-    }
-
-    
-    let spacesGroupFiltered2 = SKSpacegroup.spaceGroupData.filter{"\'"+$0.HM.removeWhitespace()+"\'" == H_M.removeWhitespace()}
-    
-    switch(spacesGroupFiltered2.count)
-    {
-    case 0:
-      break
-    case 1:
-      self.spaceGroupSetting = spacesGroupFiltered2[0]
-      return
-    default:
-      break
-    }
-    return nil
+    guard let HallNumber: Int = SKSpacegroup.HallNumberFromHMString(H_M) else {return nil}
+    self.spaceGroupSetting = SKSpacegroup.spaceGroupData[HallNumber]
   }
   
   public init()
   {
-    self.init(Hall: "\' P 1\'")!
+    self.spaceGroupSetting = SKSpacegroup.spaceGroupData[1]
   }
   
+  /// The setting numbered 'HallNumber'. The table holds the settings 1..530 (and a placeholder at 0); a number
+  /// beyond it used to be read past the end of the table (after an assert that a release build drops) and now gives
+  /// P 1, an initializer that cannot fail being what the callers rely on.
   public init(HallNumber: Int, cifSymmetryOperations: [SKSeitzIntegerMatrix]? = nil)
   {
-    assert(HallNumber >= 0 && HallNumber <= 530)
-    self.spaceGroupSetting = SKSpacegroup.spaceGroupData[HallNumber]
+    self.spaceGroupSetting = (HallNumber >= 0 && HallNumber < SKSpacegroup.spaceGroupData.count) ? SKSpacegroup.spaceGroupData[HallNumber] : SKSpacegroup.spaceGroupData[1]
     self.cifSymmetryOperations = cifSymmetryOperations
   }
   
   public init?(number: Int)
   {
-    assert(number >= 0 && number <= 230)
-    if let HallNumber: Int = SKSpacegroup.spaceGroupHallData[number]?.first
+    guard let HallNumber: Int = SKSpacegroup.HallNumberFromSpaceGroupNumber(number) else {return nil}
+    self.spaceGroupSetting = SKSpacegroup.spaceGroupData[HallNumber]
+  }
+  
+  /// The setting numbered 'HallNumber', or the placeholder "unknown" for a number outside the table.
+  static func checkedSetting(_ HallNumber: Int) -> SKSpaceGroupSetting
+  {
+    return (HallNumber >= 0 && HallNumber < SKSpacegroup.spaceGroupData.count) ? SKSpacegroup.spaceGroupData[HallNumber] : SKSpacegroup.spaceGroupData[0]
+  }
+  
+  // MARK: symbol lookups
+  
+  private static func simplified(_ string: String) -> String
+  {
+    return string.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+  }
+  
+  private static func matchSpacegroup(_ spaceSearchGroupString: String, _ storedSpaceGroupString: String) -> Bool
+  {
+    return storedSpaceGroupString == spaceSearchGroupString ||
+           "'" + storedSpaceGroupString + "'" == spaceSearchGroupString ||
+           "\"" + storedSpaceGroupString + "\"" == spaceSearchGroupString
+  }
+  
+  /// Whether 'qualifier' (lower case, as "ba-c", "2" or "r") names this setting: its axis qualifier, or its origin
+  /// choice (stored as the number 1 or 2)
+  private static func settingHasQualifier(_ setting: SKSpaceGroupSetting, _ qualifier: String) -> Bool
+  {
+    if setting.qualifier.lowercased() == qualifier {return true}
+    let ext: UInt8 = setting.ext
+    if ext == 0 {return false}
+    let extQualifier: String = (ext > 0 && ext < 10) ? String(Int(ext)) : String(UnicodeScalar(ext)).lowercased()
+    return extQualifier == qualifier
+  }
+  
+  /// Splits a trailing ":qualifier" off a (lower-case, simplified) symbol; a quoted symbol closes after the qualifier
+  private static func splitQualifier(_ symbol: inout String) -> String
+  {
+    var qualifier: String = ""
+    if let colon: String.Index = symbol.lastIndex(of: ":")
     {
-      self.spaceGroupSetting = SKSpacegroup.spaceGroupData[HallNumber]
-      return
+      qualifier = simplified(String(symbol[symbol.index(after: colon)...]))
+      symbol = simplified(String(symbol[..<colon]))
+      if let last: Character = qualifier.last, (last == "'" || last == "\""), symbol.first == last
+      {
+        symbol.append(last)
+        qualifier.removeLast()
+        qualifier = simplified(qualifier)
+      }
+    }
+    return qualifier
+  }
+  
+  /// The number of the setting with the given Hall symbol.
+  ///
+  /// Three pairs of origin-choice-1 settings of group 68 (C c c a / C c c b, A b a a / A c a a, B b c b / B b a b)
+  /// share a Hall symbol, their operations being identical; the bare symbol gives the first of a pair, and a
+  /// setting qualifier after a colon ("C 2 2 -1ac :ba-c") selects the other, as for the Hermann-Mauguin symbols.
+  public static func HallNumber(_ string: String) -> Int?
+  {
+    var spaceSearchGroupString: String = simplified(string).lowercased()
+    let qualifier: String = splitQualifier(&spaceSearchGroupString)
+    let spaceStrippedSearchString: String = spaceSearchGroupString.removeWhitespace()
+    
+    // Every symbol is compared as written before any is compared with its spaces removed: the stripped forms collide
+    // (" P 3 2" of P 3 1 2 and " P 32" of P 3_2 both become "p32"), so a stripped match of an earlier setting must not
+    // pre-empt an exact match of a later one. The stripped pass serves symbols written like "P21/c".
+    for stripped in [false, true]
+    {
+      // entry 0 is the placeholder "unknown", which has no operations: matched, it expanded every atom to none
+      for i in 1...530
+      {
+        let setting: SKSpaceGroupSetting = SKSpacegroup.spaceGroupData[i]
+        if !qualifier.isEmpty && !settingHasQualifier(setting, qualifier) {continue}
+        var storedSpaceGroupString: String = simplified(setting.Hall).lowercased()
+        if stripped {storedSpaceGroupString = storedSpaceGroupString.removeWhitespace()}
+        if matchSpacegroup(stripped ? spaceStrippedSearchString : spaceSearchGroupString, storedSpaceGroupString)
+        {
+          return i
+        }
+      }
     }
     return nil
+  }
+  
+  /// The number of the setting with the given Hermann-Mauguin symbol.
+  ///
+  /// The symbol may carry a setting qualifier after a colon, as in "F d -3 m :2" or "R -3 m :R"; several settings
+  /// share a bare symbol (the two origin choices, the hexagonal and rhombohedral axes, the axis permutations), so
+  /// the qualifier selects among them and, without one, the standard setting is preferred.
+  public static func HallNumberFromHMString(_ string: String) -> Int?
+  {
+    var spaceSearchGroupString: String = simplified(string).lowercased()
+    let qualifier: String = splitQualifier(&spaceSearchGroupString)
+    let spaceStrippedSearchString: String = spaceSearchGroupString.removeWhitespace()
+    
+    // Two passes, as in HallNumber: the symbols as written first, and only when none matches, with the spaces removed
+    // (the stripped forms collide, "P 3 1 2" and "P 31 1 2" both becoming "p312")
+    for stripped in [false, true]
+    {
+      var firstMatch: Int? = nil
+      for i in 1...530
+      {
+        let setting: SKSpaceGroupSetting = SKSpacegroup.spaceGroupData[i]
+        var storedSpaceGroupString: String = simplified(setting.HM).lowercased()
+        if stripped {storedSpaceGroupString = storedSpaceGroupString.removeWhitespace()}
+        let searchString: String = stripped ? spaceStrippedSearchString : spaceSearchGroupString
+        
+        var matches: Bool = matchSpacegroup(searchString, storedSpaceGroupString)
+        // the H-prefixed symbol of the hexagonal-axes setting ("H -3 m", and without spaces "H-3m")
+        if !matches && setting.qualifier == "H" && !storedSpaceGroupString.isEmpty
+        {
+          matches = matchSpacegroup(searchString, "h" + storedSpaceGroupString.dropFirst())
+        }
+        if !matches {continue}
+        
+        if !qualifier.isEmpty
+        {
+          if settingHasQualifier(setting, qualifier) {return i}
+          continue
+        }
+        if setting.standard {return i}
+        if firstMatch == nil {firstMatch = i}
+      }
+      if let firstMatch: Int = firstMatch {return firstMatch}
+    }
+    return nil
+  }
+  
+  public static func HallNumberFromSpaceGroupNumber(_ number: Int) -> Int?
+  {
+    if number > 0 && number <= 230
+    {
+      return SKSpacegroup.spaceGroupHallData[number]?.first
+    }
+    return nil
+  }
+  
+  /// The centring as the database stores it for the setting the symbol names: a rhombohedral group on rhombohedral
+  /// axes ("R -3 m :R") is a primitive lattice there, and an H-prefixed symbol is its hexagonal-axes setting (as
+  /// HallNumberFromHMString reads it), which the database stores as an R lattice; no setting is H-centred
+  public static func centringFromHMString(_ string: String) -> Centring
+  {
+    var hmString: String = String(string.filter{!($0 == "'" || $0 == "\"" || $0.isWhitespace)})
+    if hmString.isEmpty {return .primitive}
+    
+    var qualifier: String = ""
+    if let colon: String.Index = hmString.lastIndex(of: ":")
+    {
+      qualifier = String(hmString[hmString.index(after: colon)...]).lowercased()
+      hmString = String(hmString[..<colon])
+    }
+    guard let first: Character = hmString.uppercased().first else {return .primitive}
+    
+    switch(first)
+    {
+    case "P":
+      return .primitive
+    case "I":
+      return .body
+    case "F":
+      return .face
+    case "A":
+      return .a_face
+    case "B":
+      return .b_face
+    case "C":
+      return .c_face
+    case "R":
+      return qualifier == "r" ? .primitive : .r
+    case "H":
+      return .r
+    default:
+      return .primitive
+    }
+  }
+  
+  // MARK: symmetry operations as listed in a CIF
+  
+  /// A number in a CIF symmetry operation: an integer, a fraction "1/2", or a decimal "0.5" or ".5"
+  private static func parseCifRational(_ expression: [UInt8], _ position: inout Int) -> Double?
+  {
+    func isDigit(_ c: UInt8) -> Bool {return c >= 48 && c <= 57}
+    
+    let start: Int = position
+    while position < expression.count && isDigit(expression[position])
+    {
+      position += 1
+    }
+    if position < expression.count && expression[position] == UInt8(ascii: ".")
+    {
+      position += 1
+      let fractionStart: Int = position
+      while position < expression.count && isDigit(expression[position])
+      {
+        position += 1
+      }
+      if position == start + 1 && position == fractionStart
+      {
+        return nil  // a lone '.'
+      }
+      // a number that does not fit is no number
+      guard let value: Double = Double(String(decoding: expression[start..<position], as: UTF8.self)), value.isFinite else {return nil}
+      return value
+    }
+    if position == start
+    {
+      return nil
+    }
+    
+    // (an integer that does not fit in 32 bits is no number)
+    guard let numerator: Int32 = Int32(String(decoding: expression[start..<position], as: UTF8.self)) else {return nil}
+    if position < expression.count && expression[position] == UInt8(ascii: "/")
+    {
+      position += 1
+      let denominatorStart: Int = position
+      while position < expression.count && isDigit(expression[position])
+      {
+        position += 1
+      }
+      if position == denominatorStart
+      {
+        return nil
+      }
+      guard let denominator: Int32 = Int32(String(decoding: expression[denominatorStart..<position], as: UTF8.self)) else {return nil}
+      if denominator == 0
+      {
+        return nil
+      }
+      return Double(numerator) / Double(denominator)
+    }
+    
+    return Double(numerator)
+  }
+  
+  private static func parseCifCoordinateExpression(_ string: String) -> (coefficients: SIMD3<Int32>, translation: Double)?
+  {
+    let expression: [UInt8] = [UInt8](string.filter{!$0.isWhitespace}.utf8)
+    if expression.isEmpty
+    {
+      return nil
+    }
+    
+    var coefficients: SIMD3<Int32> = SIMD3<Int32>(0, 0, 0)
+    var translation: Double = 0.0
+    var position: Int = 0
+    while position < expression.count
+    {
+      var sign: Int32 = 1
+      if expression[position] == UInt8(ascii: "+")
+      {
+        position += 1
+      }
+      else if expression[position] == UInt8(ascii: "-")
+      {
+        sign = -1
+        position += 1
+      }
+      else if position > 0
+      {
+        // terms are joined by a sign: "xx" was read as 2x and "x1/2" as x+1/2
+        return nil
+      }
+      
+      if position >= expression.count
+      {
+        return nil
+      }
+      
+      if (expression[position] >= 48 && expression[position] <= 57) || expression[position] == UInt8(ascii: ".")
+      {
+        guard let value: Double = parseCifRational(expression, &position) else {return nil}
+        translation += Double(sign) * value
+        continue
+      }
+      
+      switch(expression[position])
+      {
+      case UInt8(ascii: "x"), UInt8(ascii: "X"):
+        coefficients.x += sign
+      case UInt8(ascii: "y"), UInt8(ascii: "Y"):
+        coefficients.y += sign
+      case UInt8(ascii: "z"), UInt8(ascii: "Z"):
+        coefficients.z += sign
+      default:
+        return nil
+      }
+      position += 1
+    }
+    
+    return (coefficients, translation)
+  }
+  
+  /// The operation that a CIF lists as, e.g., '-x,1/2+y,-z+0.25', or nil for what is no symmetry operation
+  /// (a malformed expression, or a rotation part that does not map the lattice onto itself). Nothing is thrown.
+  public static func parseCifSymmetryOperation(_ string: String) -> SKSeitzMatrix?
+  {
+    var expression: String = String(string.filter{!$0.isWhitespace})
+    if expression.count >= 2,
+       let first: Character = expression.first, let last: Character = expression.last,
+       (first == "'" && last == "'") || (first == "\"" && last == "\"")
+    {
+      expression = String(expression.dropFirst().dropLast())
+    }
+    
+    // the last field also when it is empty: "x,y,z," has four fields
+    let coordinates: [String] = expression.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+    if coordinates.count != 3
+    {
+      return nil
+    }
+    
+    var parsed: [(coefficients: SIMD3<Int32>, translation: Double)] = []
+    for coordinate in coordinates
+    {
+      guard let parsedCoordinate = parseCifCoordinateExpression(coordinate) else {return nil}
+      parsed.append(parsedCoordinate)
+    }
+    
+    let rotation: SKRotationMatrix = SKRotationMatrix([SIMD3<Int32>(parsed[0].coefficients.x, parsed[1].coefficients.x, parsed[2].coefficients.x),
+                                                       SIMD3<Int32>(parsed[0].coefficients.y, parsed[1].coefficients.y, parsed[2].coefficients.y),
+                                                       SIMD3<Int32>(parsed[0].coefficients.z, parsed[1].coefficients.z, parsed[2].coefficients.z)])
+    // a symmetry operation maps the lattice onto itself: "x,x,x" (determinant 0) and "2x,y,z" are none
+    if abs(rotation.determinant) != 1
+    {
+      return nil
+    }
+    return SKSeitzMatrix(rotation: rotation, translation: SIMD3<Double>(parsed[0].translation, parsed[1].translation, parsed[2].translation))
+  }
+  
+  /// The setting of the group that the listed operations form, up to an origin shift and a change of basis.
+  ///
+  /// Preference among the settings that match (origin choice 1 and 2, or the axis permutations of a monoclinic or
+  /// orthorhombic group, all match): the setting that reproduces the operations as listed, with no origin shift in
+  /// the given basis; otherwise the standard setting; otherwise the first match.
+  public static func HallNumberFromSymmetryOperations(_ operations: [SKSeitzMatrix], lattice: double3x3, centering: Centring, internationalNumber: Int? = nil, symmetryPrecision: Double = 1e-2) -> Int?
+  {
+    if operations.isEmpty
+    {
+      return nil
+    }
+    
+    var hallNumbers: [Int] = []
+    if let internationalNumber: Int = internationalNumber, internationalNumber > 0 && internationalNumber <= 230
+    {
+      hallNumbers = SKSpacegroup.spaceGroupHallData[internationalNumber] ?? []
+    }
+    else
+    {
+      for internationalTableNumber in 1...230
+      {
+        hallNumbers += SKSpacegroup.spaceGroupHallData[internationalTableNumber] ?? []
+      }
+    }
+    
+    var standardMatch: Int? = nil
+    var firstMatch: Int? = nil
+    for hallNumber in hallNumbers
+    {
+      // (listed operations: the precision is a tolerance on their fractional translations, the rounding of "0.3333")
+      if matchSpaceGroup(HallNumber: hallNumber, lattice: lattice, centering: centering, seitzMatrices: operations, symmetryPrecision: symmetryPrecision, fractionalPrecision: true) == nil
+      {
+        continue
+      }
+      
+      if let shift: SIMD3<Double> = ((try? getOriginShift(HallNumber: hallNumber, centering: centering, changeOfBasis: SKRotationalChangeOfBasis.identity, seitzMatrices: operations, metric: double3x3(1.0), symmetryPrecision: symmetryPrecision)) ?? nil),
+         abs(shift.x - rint(shift.x)) < symmetryPrecision && abs(shift.y - rint(shift.y)) < symmetryPrecision && abs(shift.z - rint(shift.z)) < symmetryPrecision
+      {
+        return hallNumber
+      }
+      
+      if firstMatch == nil {firstMatch = hallNumber}
+      if standardMatch == nil && SKSpacegroup.spaceGroupData[hallNumber].standard
+      {
+        standardMatch = hallNumber
+      }
+    }
+    
+    return standardMatch ?? firstMatch
   }
   
   public var number: Int
@@ -1074,40 +1381,40 @@ public struct SKSpacegroup
   
   public static func SpaceGroupNumberForHallNumber(_ number: Int) -> Int
   {
-    return SKSpacegroup.spaceGroupData[number].spaceGroupNumber
+    return checkedSetting(number).spaceGroupNumber
   }
   
   
   
   public static func SpaceGroupQualifierForHallNumber(_ HallNumber: Int) -> Int
   {
-    let spaceGroupNumber: Int = SKSpacegroup.spaceGroupData[HallNumber].spaceGroupNumber
+    let spaceGroupNumber: Int = checkedSetting(HallNumber).spaceGroupNumber
     return HallNumber - (SKSpacegroup.spaceGroupData.filter{$0.spaceGroupNumber == spaceGroupNumber}.first?.number ?? 0)
   }
   
   public static func SchoenfliesString(HallNumber: Int) -> String
   {
-    return spaceGroupData[HallNumber].schoenflies
+    return checkedSetting(HallNumber).schoenflies
   }
   
   public static func PointGroupString(HallNumber: Int) -> String
   {
-    return spaceGroupData[HallNumber].pointGroup.symbol
+    return checkedSetting(HallNumber).pointGroup.symbol
   }
   
   public static func CentrosymmetricString(HallNumber: Int) -> String
   {
-    return spaceGroupData[HallNumber].pointGroup.centrosymmetric ? "yes" : "no"
+    return checkedSetting(HallNumber).pointGroup.centrosymmetric ? "yes" : "no"
   }
   
   public static func EnantionmorphicString(HallNumber: Int) -> String
   {
-    return spaceGroupData[HallNumber].pointGroup.enantiomorphic ? "yes" : "no"
+    return checkedSetting(HallNumber).pointGroup.enantiomorphic ? "yes" : "no"
   }
   
   public static func SymmorphicityString(HallNumber: Int) -> String
   {
-    switch(spaceGroupData[HallNumber].symmorphicity)
+    switch(checkedSetting(HallNumber).symmorphicity)
     {
     case .asymmorphic:
       return "asymmorphic"
@@ -1120,17 +1427,17 @@ public struct SKSpacegroup
   
   public static func hasInversion(HallNumber: Int) -> Bool
   {
-    return spaceGroupData[HallNumber].pointGroup.centrosymmetric
+    return checkedSetting(HallNumber).pointGroup.centrosymmetric
   }
   
   public static func hasInversionString(HallNumber: Int) -> String
   {
-    return spaceGroupData[HallNumber].pointGroup.centrosymmetric ? "yes" : "no"
+    return checkedSetting(HallNumber).pointGroup.centrosymmetric ? "yes" : "no"
   }
   
   public static func InversionCenterString(HallNumber: Int) -> String
   {
-    let vector: SIMD3<Int32> = spaceGroupData[HallNumber].inversionCenter
+    let vector: SIMD3<Int32> = checkedSetting(HallNumber).inversionCenter
     let gcdx: Int32 = Int32.greatestCommonDivisor(a: vector.x,b: 24)
     let gcdy: Int32 = Int32.greatestCommonDivisor(a: vector.y,b: 24)
     let gcdz: Int32 = Int32.greatestCommonDivisor(a: vector.z,b: 24)
@@ -1142,12 +1449,12 @@ public struct SKSpacegroup
   
   public static func NumberOfElementsString(HallNumber: Int) -> String
   {
-    return String(describing: spaceGroupData[HallNumber].order)
+    return String(describing: checkedSetting(HallNumber).order)
   }
   
   public static func LaueGroupString(HallNumber: Int) -> String
   {
-    switch(spaceGroupData[HallNumber].pointGroup.laue)
+    switch(checkedSetting(HallNumber).pointGroup.laue)
     {
     case .none:
       return "none"
@@ -1178,7 +1485,7 @@ public struct SKSpacegroup
   
   public static func HolohedryString(HallNumber: Int) -> String
   {
-    switch(spaceGroupData[HallNumber].pointGroup.holohedry)
+    switch(checkedSetting(HallNumber).pointGroup.holohedry)
     {
     case .none:
       return "none"
@@ -1202,7 +1509,7 @@ public struct SKSpacegroup
 
   public static func CentringString(HallNumber: Int) -> String
   {
-    switch(spaceGroupData[HallNumber].centring)
+    switch(checkedSetting(HallNumber).centring)
     {
     case .none:
       return "none"
@@ -1234,9 +1541,9 @@ public struct SKSpacegroup
   public static func LatticeTranslationStrings(HallNumber: Int) -> [String]
   {
     var latticeTranslationStrings: [String] = ["","","",""]
-    for i in 0..<spaceGroupData[HallNumber].latticeTranslations.count
+    for i in 0..<checkedSetting(HallNumber).latticeTranslations.count
     {
-      let vector: SIMD3<Int32> = spaceGroupData[HallNumber].latticeTranslations[i]
+      let vector: SIMD3<Int32> = checkedSetting(HallNumber).latticeTranslations[i]
       let gcdx: Int32 = Int32.greatestCommonDivisor(a: vector.x,b: 24)
       let gcdy: Int32 = Int32.greatestCommonDivisor(a: vector.y,b: 24)
       let gcdz: Int32 = Int32.greatestCommonDivisor(a: vector.z,b: 24)
@@ -1478,7 +1785,7 @@ public struct SKSpacegroup
     225: [523],
     226: [524],
     227: [526, 525],  // second origin as default
-    228: [527, 528],
+    228: [528, 527], // second origin as default
     229: [529],
     230: [530]
   ]

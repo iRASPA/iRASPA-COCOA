@@ -33,8 +33,11 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// The energy of a point the probe cannot occupy, and the ceiling on the accumulated energy.
-constant float overlapEnergy = 10000000.0f;
+// The energy of a point the probe cannot occupy, and the ceiling on the accumulated energy: well above any
+// barrier a molecule crosses and well below what a float cannot hold, so that the overlap region stays finite
+// and orderable without any real answer depending on where it was put. Every builder of an energy field uses
+// this same figure (raspa3's probeEnergyCeilingInKelvin), or the fields would not be comparable.
+constant float overlapEnergy = 1.0e10f;
 
 // What a point inside a blocking pocket is worth per angstrom of the depth it lies at, rather than one flat
 // overlap energy for the whole sphere.
@@ -57,21 +60,60 @@ constant float blockedEnergyPerAngstrom = 1000.0f;
 // A pocket is a sphere given as a fractional position of the unit cell with a radius in angstrom, and it is a
 // feature of the framework, so it repeats with the unit cell. The atoms are wrapped over the replica cell
 // instead, which is a whole number of unit cells wide, so the nearest image here has to be taken in unit-cell
-// coordinates: the grid position is scaled up out of the replica cell, wrapped, and scaled back to measure
-// the distance with the replica cell matrix the kernels already carry.
+// coordinates: the grid position is scaled up out of the replica cell, and the displacement to the sphere is
+// scaled back to measure it with the replica cell matrix the kernels already carry.
+//
+// The nearest copy of a sphere is the one nearest in angstrom, which is not always the one nearest in
+// fractions of the cell: in a skewed cell the two part company, and a point inside a wide sphere was put
+// outside it. The displacement is brought to the image nearest in fractions of the unit cell's obtuse
+// superbase (Selling-reduced on the host, see SKMetalFramework.obtuseSuperbase), and whichever of that base's
+// seven vectors shortens it most is then taken off until none does, which leaves the shortest there is.
 static float blockingPocketDistance(float3 gridpos,
                                     int numberOfBlockingPockets,
                                     const device float4* blockingPockets,
                                     float3x3 cell,
-                                    float3 replicaCorrection)
+                                    float3 replicaCorrection,
+                                    float3x3 obtuseCell,
+                                    float3x3 obtuseInverse)
 {
   float nearest = 1.0e10f;
+  if (numberOfBlockingPockets <= 0) return nearest;
+
+  float3 shorteners[7];
+  shorteners[0] = obtuseCell[0];
+  shorteners[1] = obtuseCell[1];
+  shorteners[2] = obtuseCell[2];
+  shorteners[3] = obtuseCell[0] + obtuseCell[1];
+  shorteners[4] = obtuseCell[0] + obtuseCell[2];
+  shorteners[5] = obtuseCell[1] + obtuseCell[2];
+  shorteners[6] = obtuseCell[0] + obtuseCell[1] + obtuseCell[2];
+  float halfSquares[7];
+  for(int k=0;k<7;k++) halfSquares[k] = 0.5f * dot(shorteners[k], shorteners[k]);
+
   const float3 unitCellPosition = gridpos / replicaCorrection;
   for(int i=0;i<numberOfBlockingPockets;i++)
   {
-    float3 dr = unitCellPosition - blockingPockets[i].xyz;
-    dr -= rint(dr);
-    dr = cell * (dr * replicaCorrection);
+    float3 dr = cell * ((unitCellPosition - blockingPockets[i].xyz) * replicaCorrection);
+    dr -= obtuseCell * rint(obtuseInverse * dr);
+    for(int step=0;step<16;step++)
+    {
+      int best = -1;
+      float mostGained = 0.0f;
+      float sign = 1.0f;
+      for(int k=0;k<7;k++)
+      {
+        const float along = dot(dr, shorteners[k]);
+        const float gained = fabs(along) - halfSquares[k];
+        if (gained > mostGained && gained > 1.0e-5f * halfSquares[k])
+        {
+          mostGained = gained;
+          best = k;
+          sign = along > 0.0f ? 1.0f : -1.0f;
+        }
+      }
+      if (best < 0) break;
+      dr -= sign * shorteners[best];
+    }
     nearest = min(nearest, length(dr) - blockingPockets[i].w);
   }
   return nearest;
@@ -88,6 +130,9 @@ kernel void ComputeEnergyGrid(constant int& numberOfAtoms [[ buffer(0) ]],
                               constant int& numberOfBlockingPockets [[ buffer(8) ]],
                               const device float4* blockingPockets [[ buffer(9) ]],
                               constant float3& replicaCorrection [[ buffer(10) ]],
+                              constant int& lastBatch [[ buffer(11) ]],
+                              constant float3x3& obtuseCell [[ buffer(12) ]],
+                              constant float3x3& obtuseInverse [[ buffer(13) ]],
                               uint igrid [[thread_position_in_grid]],
                               uint lsize [[threads_per_threadgroup]],
                               uint lid [[thread_position_in_threadgroup]])
@@ -96,16 +141,6 @@ kernel void ComputeEnergyGrid(constant int& numberOfAtoms [[ buffer(0) ]],
   float3 t,dr,pos;
 
   float3 gridpos =  gridPosition[igrid].xyz;
-
-  // A blocked pocket is pore the probe is not allowed into, so the point counts as an overlap and no atom is
-  // summed into it. The energy is assigned rather than accumulated, which keeps it the same value however many
-  // atom batches the caller runs over the same grid.
-  const float pocket = blockingPocketDistance(gridpos, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection);
-  if (pocket < 0.0f)
-  {
-    output[ igrid ] = min(-pocket * blockedEnergyPerAngstrom, overlapEnergy);
-    return;
-  }
 
   for(int j=0;j<numberOfReplicas;j++)
   {
@@ -123,19 +158,43 @@ kernel void ComputeEnergyGrid(constant int& numberOfAtoms [[ buffer(0) ]],
       
       dr = cell * t;
       
-      float rr = dot(dr,dr);
+      // A grid point can lie on an atom's centre, where the pair energy has no value. Held off zero the
+      // separation gives an energy far above the ceiling, which is what the point is worth. A pair with no
+      // strength is skipped outright: its bracket overflows there and nought times that is not a number.
+      float rr = max(dot(dr,dr), 1.0e-6f);
       
-      if (rr<12.0*12.0)
+      if (rr<12.0*12.0 && eps != 0.0f)
       {
         float temp = size*size/rr;
         float rri3 = temp * temp * temp;
         
-        value += eps*(rri3*(rri3-1.0f));
+        // Each term is held down before it is added, so that none overflows to something a later addition
+        // would turn into a value that is not a number.
+        value += min(eps*(rri3*(rri3-1.0f)), overlapEnergy);
       }
     }
   }
   
-  output[ igrid ] += min(value,overlapEnergy);
+  // The atoms come a batch at a time and the field is their sum over all of the batches, so it is the sum
+  // that is held at the ceiling, once, when the last of them is in. Holding each batch down by itself made
+  // the field depend on which atoms happened to share a batch: two overlaps in two batches came to twice
+  // the ceiling, and in one batch to once.
+  float total = output[ igrid ] + value;
+  if (lastBatch != 0)
+  {
+    total = min(total, overlapEnergy);
+
+    // A blocked pocket is pore the probe is not allowed into, and it is written onto the finished field: the
+    // pocket's ramp, and no lower than what the framework makes of the point. A sphere reaches into the walls
+    // round its pocket, and the foot of the ramp, nought at the sphere's surface, written over the energy of
+    // an atom's core there left a rim of void inside the wall.
+    const float pocket = blockingPocketDistance(gridpos, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
+    if (pocket < 0.0f)
+    {
+      total = max(total, min(-pocket * blockedEnergyPerAngstrom, overlapEnergy));
+    }
+  }
+  output[ igrid ] = total;
 }
 
 // ============================================================================
@@ -171,6 +230,10 @@ kernel void ComputeEnergyGrid(constant int& numberOfAtoms [[ buffer(0) ]],
 // too narrow for the contact sheet and the well degenerates into a 1D filament (the tube overlay).
 // The weights exp(-(r - rmin)/tau) share no per-point reference, so they accumulate across atom batches;
 // the common factor cancels in the ratio. The caller initializes the buffers to (0, +large) and zero.
+//
+// What is said of the whole sum is said once, in the last batch: the energy is held at the ceiling, the
+// blocking pockets are written onto it, and a point with no atom within the cut-off or deep inside a wall is
+// marked as no medial or filament voxel.
 kernel void ComputeWellFieldGrid(constant int& numberOfAtoms [[ buffer(0) ]],
                                  const device float4* atomPosition [[ buffer(1) ]],
                                  const device float4* gridPosition [[ buffer(2) ]],
@@ -183,9 +246,13 @@ kernel void ComputeWellFieldGrid(constant int& numberOfAtoms [[ buffer(0) ]],
                                  constant int& numberOfBlockingPockets [[ buffer(9) ]],
                                  const device float4* blockingPockets [[ buffer(10) ]],
                                  constant float3& replicaCorrection [[ buffer(11) ]],
+                                 constant int& lastBatch [[ buffer(12) ]],
+                                 constant float3x3& obtuseCell [[ buffer(13) ]],
+                                 constant float3x3& obtuseInverse [[ buffer(14) ]],
                                  uint igrid [[thread_position_in_grid]])
 {
   float value = 0.0f;
+  bool overlap = false;
   float distance = 1.0e10f;
   float3 directionSum = float3(0.0f);
   float weightSum = 0.0f;
@@ -199,8 +266,6 @@ kernel void ComputeWellFieldGrid(constant int& numberOfAtoms [[ buffer(0) ]],
   // sphere, and its interior is an overlap so the depth trim discards it as well. Because the energy inside a
   // pocket ramps at the reciprocal of the scale the trim converts the distance with, the two agree there and
   // the combined field stays a distance to the sphere.
-  const float pocket = blockingPocketDistance(gridpos, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection);
-
   for(int j=0;j<numberOfReplicas;j++)
   {
     float3 replica = replicas[j].xyz;
@@ -209,6 +274,10 @@ kernel void ComputeWellFieldGrid(constant int& numberOfAtoms [[ buffer(0) ]],
       pos = atomPosition[iatom].xyz;
       float eps = potparameters[iatom].x;
       float size = potparameters[iatom].y;
+
+      // A pair with no strength has no dispersion energy and no wall: it is left out of the energy (nought
+      // times an overflowed bracket is not a number), out of the clearance and out of the softmin.
+      if (eps == 0.0f) continue;
 
       dr = (gridpos - pos) - replica;
 
@@ -225,7 +294,10 @@ kernel void ComputeWellFieldGrid(constant int& numberOfAtoms [[ buffer(0) ]],
         float temp = size*size/rr;
         float rri3 = temp * temp * temp;
 
-        value += eps*(rri3*(rri3-1.0f));
+        // Each pair is held to the ceiling, and a pair that has reached it is an overlap.
+        const float pairEnergy = eps*(rri3*(rri3-1.0f));
+        value += min(pairEnergy, overlapEnergy);
+        if (pairEnergy >= overlapEnergy) overlap = true;
         float r = sqrt(rr);
         float contact = r - 1.12246204831f * size;
         distance = min(distance, contact);
@@ -237,10 +309,42 @@ kernel void ComputeWellFieldGrid(constant int& numberOfAtoms [[ buffer(0) ]],
   }
 
   float2 previous = accumulated[igrid];
-  const float energy = pocket < 0.0f ? min(-pocket * blockedEnergyPerAngstrom, overlapEnergy) : previous.x + min(value, overlapEnergy);
-  accumulated[igrid] = float2(energy, min(min(previous.y, distance), pocket));
+  // An overlap is the ceiling itself: the attraction of the other pairs, in this batch or a later one, is not
+  // left under it.
+  float energy = (overlap || previous.x >= overlapEnergy) ? overlapEnergy : previous.x + value;
+  float clearance = min(previous.y, distance);
   float4 previousSoftmin = softmin[igrid];
-  softmin[igrid] = float4(previousSoftmin.xyz + directionSum, previousSoftmin.w + weightSum);
+  float4 summedSoftmin = float4(previousSoftmin.xyz + directionSum, previousSoftmin.w + weightSum);
+
+  if (lastBatch != 0)
+  {
+    // Each pair is held to the ceiling, and so is their sum: a voxel on top of several atoms is at the
+    // ceiling, not several times it.
+    energy = min(energy, overlapEnergy);
+
+    // No neighbour, or deep inside a wall, is not a medial or filament voxel and the softmin is not consulted
+    // (a voxel on top of an atom sees a direction of no length and comes out with a reliability of zero, the
+    // mark of a tight channel): reliability nought without a neighbour, one inside a wall.
+    if (!(clearance < 1.0e9f))
+    {
+      summedSoftmin = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    else if (clearance < -0.5f)
+    {
+      summedSoftmin = float4(1.0f, 0.0f, 0.0f, 1.0f);
+    }
+
+    // (the pocket's ramp, and no lower than the framework's own energy)
+    const float pocket = blockingPocketDistance(gridpos, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
+    if (pocket < 0.0f)
+    {
+      energy = max(energy, min(-pocket * blockedEnergyPerAngstrom, overlapEnergy));
+    }
+    clearance = min(clearance, pocket);
+  }
+
+  accumulated[igrid] = float2(energy, clearance);
+  softmin[igrid] = summedSoftmin;
 }
 
 
@@ -277,11 +381,14 @@ static float wellPotentialEnergy(float3 point,
                                  constant float4* replicas)
 {
   float value = 0.0f;
+  bool overlap = false;
   for(int j=0;j<numberOfReplicas;j++)
   {
     float3 replica = replicas[j].xyz;
     for(int iatom = 0; iatom < numberOfAtoms; iatom++)
     {
+      // (a pair with no strength is left out, as in the field)
+      if (potparameters[iatom].x == 0.0f) continue;
       float3 dr = (point - atomPosition[iatom].xyz) - replica;
       float3 t = dr - rint(dr);
       dr = cell * t;
@@ -290,11 +397,36 @@ static float wellPotentialEnergy(float3 point,
       {
         float temp = potparameters[iatom].y*potparameters[iatom].y/rr;
         float rri3 = temp * temp * temp;
-        value += potparameters[iatom].x*(rri3*(rri3-1.0f));
+        const float pairEnergy = potparameters[iatom].x*(rri3*(rri3-1.0f));
+        value += min(pairEnergy, overlapEnergy);
+        if (pairEnergy >= overlapEnergy) overlap = true;
       }
     }
   }
-  return value;
+  // held at the ceiling as the field is, and an overlap is the ceiling itself
+  return overlap ? overlapEnergy : min(value, overlapEnergy);
+}
+
+// The energy of a ray sample: the blocked ramp inside a blocking pocket where that is above the framework's
+// own energy, as on the field, so that a refined vertex does not slide across a sphere's surface into the
+// cage it blocks.
+static float blockedOrEnergy(float energy,
+                             float3 point,
+                             int numberOfBlockingPockets,
+                             const device float4* blockingPockets,
+                             float3x3 cell,
+                             float3 replicaCorrection,
+                             float3x3 obtuseCell,
+                             float3x3 obtuseInverse)
+{
+  if (numberOfBlockingPockets == 0) return energy;
+  const float pocket = blockingPocketDistance(point, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
+  if (pocket < 0.0f)
+  {
+    const float ramp = min(-pocket * blockedEnergyPerAngstrom, overlapEnergy);
+    if (energy < ramp) return ramp;
+  }
+  return energy;
 }
 
 kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]],
@@ -310,6 +442,8 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
                                       device float4* VBOBuffer [[ buffer(10) ]],
                                       constant int& numberOfBlockingPockets [[ buffer(11) ]],
                                       const device float4* blockingPockets [[ buffer(12) ]],
+                                      constant float3x3& obtuseCell [[ buffer(13) ]],
+                                      constant float3x3& obtuseInverse [[ buffer(14) ]],
                                       uint vertexId [[thread_position_in_grid]])
 {
   if (vertexId >= numberOfVertices) return;
@@ -322,6 +456,12 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
 
   // vertices on or near the trim cap lie on the U = iso isosurface, not the well sheet: skip them
   const float energyHere = wellPotentialEnergy(point, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas);
+
+  // A vertex in a blocking pocket has the blocked ramp's energy, as on the field, and no well floor to slide
+  // onto: it is left where the distance field put it.
+  const float pocket = blockingPocketDistance(point, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
+  if (pocket < 0.0f) return;
+
   if (energyHere > isovalue - 0.02f * fabs(isovalue)) return;
 
   // the line: softmin-weighted direction into the wall
@@ -332,6 +472,8 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
     float3 replica = replicas[j].xyz;
     for(int iatom = 0; iatom < numberOfAtoms; iatom++)
     {
+      // (a pair with no strength has no wall)
+      if (potparameters[iatom].x == 0.0f) continue;
       float3 dr = (point - atomPosition[iatom].xyz) - replica;
       float3 t = dr - rint(dr);
       dr = cell * t;
@@ -341,8 +483,10 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
 
   // A blocking pocket has no potential, so there is no well floor to slide onto against one. Vertices whose
   // closest wall is a pocket rather than an atom are the ones on its sphere, and they are left where the
-  // distance field put them.
-  if (blockingPocketDistance(point, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection) < nearest) return;
+  // distance field put them. The samples along the ray below climb the blocked ramp inside a pocket.
+  if (pocket < nearest) return;
+  // no dispersing atom at all: the softmin would weigh against the sentinel
+  if (!(nearest < 1.0e9f)) return;
 
   float3 directionSum = float3(0.0f);
   float weightSum = 0.0f;
@@ -351,6 +495,7 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
     float3 replica = replicas[j].xyz;
     for(int iatom = 0; iatom < numberOfAtoms; iatom++)
     {
+      if (potparameters[iatom].x == 0.0f) continue;
       float3 dr = (point - atomPosition[iatom].xyz) - replica;
       float3 t = dr - rint(dr);
       dr = cell * t;
@@ -366,7 +511,7 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
   if (!(weightSum > 0.0f)) return;
   const float reliability = length(directionSum) / weightSum;   // 1 one wall, 0 opposing walls cancelling
   const float span = 0.7f * smoothstep(0.25f, 0.6f, reliability);
-  if (span < 0.05f) return;
+  if (span < 0.05f || dot(directionSum, directionSum) < 1.0e-16f) return;
   const float3 rayFractional = inverseCell * normalize(directionSum);   // replica-cell fractional step per angstrom
 
   // bracket the 1D minimum of U along the ray by coarse sampling of s in [-span, span]
@@ -376,7 +521,7 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
   for (int i = -coarse; i <= coarse; i++)
   {
     const float s = span * float(i) / float(coarse);
-    const float u = wellPotentialEnergy(point + s * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas);
+    const float u = blockedOrEnergy(wellPotentialEnergy(point + s * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas), point + s * rayFractional, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
     if (u < uBest) { uBest = u; sBest = s; }
   }
   // an interior minimum only; if the best sample is an endpoint the floor is out of reach, leave the vertex
@@ -388,8 +533,8 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
   float b = sBest + span / float(coarse);
   float x1 = b - invphi * (b - a);
   float x2 = a + invphi * (b - a);
-  float f1 = wellPotentialEnergy(point + x1 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas);
-  float f2 = wellPotentialEnergy(point + x2 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas);
+  float f1 = blockedOrEnergy(wellPotentialEnergy(point + x1 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas), point + x1 * rayFractional, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
+  float f2 = blockedOrEnergy(wellPotentialEnergy(point + x2 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas), point + x2 * rayFractional, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
   // enough iterations that the final interval (0.05 A * 0.618^n) is well under 1e-5 A: twin copies of a
   // shared vertex differ by an ulp across cubes, and the search tolerance bounds how far they can split
   for (int iteration = 0; iteration < 20; iteration++)
@@ -398,13 +543,13 @@ kernel void RefineWellSurfaceVertices(constant int& numberOfAtoms [[ buffer(0) ]
     {
       b = x2; x2 = x1; f2 = f1;
       x1 = b - invphi * (b - a);
-      f1 = wellPotentialEnergy(point + x1 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas);
+      f1 = blockedOrEnergy(wellPotentialEnergy(point + x1 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas), point + x1 * rayFractional, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
     }
     else
     {
       a = x1; x1 = x2; f1 = f2;
       x2 = a + invphi * (b - a);
-      f2 = wellPotentialEnergy(point + x2 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas);
+      f2 = blockedOrEnergy(wellPotentialEnergy(point + x2 * rayFractional, numberOfAtoms, atomPosition, potparameters, cell, numberOfReplicas, replicas), point + x2 * rayFractional, numberOfBlockingPockets, blockingPockets, cell, replicaCorrection, obtuseCell, obtuseInverse);
     }
   }
   const float s = 0.5f * (a + b);

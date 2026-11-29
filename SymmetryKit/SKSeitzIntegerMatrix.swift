@@ -130,16 +130,15 @@ public struct SKSeitzIntegerMatrix: Equatable, Hashable
   {
     let referenceValue: UInt8 = UTF8Char(ascii: "0")
     
+    // the encoded characters index the table of rows: one outside it is a corrupt encoding (a character below "0"
+    // used to wrap in the subtraction, and the checks were asserts that a release build drops)
+    precondition(encoding.0 >= referenceValue && encoding.1 >= referenceValue && encoding.2 >= referenceValue, "SKSeitzIntegerMatrix: an encoded symmetry operation outside the table")
+    
     let x: UInt8 = encoding.0 - referenceValue
     let y: UInt8 = encoding.1 - referenceValue
     let z: UInt8 = encoding.2 - referenceValue
     
-    assert(Int(x)>=0)
-    assert(Int(y)>=0)
-    assert(Int(z)>=0)
-    assert(Int(x)<SKSeitzIntegerMatrix.SeitzData.count)
-    assert(Int(y)<SKSeitzIntegerMatrix.SeitzData.count)
-    assert(Int(z)<SKSeitzIntegerMatrix.SeitzData.count)
+    precondition(Int(x)<SKSeitzIntegerMatrix.SeitzData.count && Int(y)<SKSeitzIntegerMatrix.SeitzData.count && Int(z)<SKSeitzIntegerMatrix.SeitzData.count, "SKSeitzIntegerMatrix: an encoded symmetry operation outside the table")
     
     let r1: SIMD3<Int32> = SIMD3<Int32>(x: Int32(SKSeitzIntegerMatrix.SeitzData[Int(x)].r1), y: Int32(SKSeitzIntegerMatrix.SeitzData[Int(y)].r1), z: Int32(SKSeitzIntegerMatrix.SeitzData[Int(z)].r1))
     let r2: SIMD3<Int32> = SIMD3<Int32>(x: Int32(SKSeitzIntegerMatrix.SeitzData[Int(x)].r2), y: Int32(SKSeitzIntegerMatrix.SeitzData[Int(y)].r2), z: Int32(SKSeitzIntegerMatrix.SeitzData[Int(z)].r2))
@@ -327,38 +326,13 @@ public struct SKSeitzIntegerMatrix: Equatable, Hashable
     return matrices
   }
   
+  /// The operations of an encoding. The encoding of a setting holds all of its operations, the inversions of a
+  /// centrosymmetric group included, so nothing is appended for 'centroSymmetric': this used to add an inverted copy
+  /// of every operation with the translation t + R c (an inversion through c is (-I, 2c): the copies were no
+  /// operations of the group, and doubled it). The two extra parameters are kept for source compatibility.
   public static func SeitzMatrices(encoding: [UInt8], centroSymmetric: Bool, inversionCenter: SIMD3<Int32>) -> [SKSeitzIntegerMatrix]
   {
-    let m: Int = encoding.count/3
-    let size: Int = centroSymmetric ? 2 * m : m
-    
-    var matrices: [SKSeitzIntegerMatrix] = [SKSeitzIntegerMatrix](repeating: SKSeitzIntegerMatrix(), count: size)
-    
-    for i in 0..<m
-    {
-      let x: UInt8 = encoding[3 * i]
-      let y: UInt8 = encoding[3 * i + 1]
-      let z: UInt8 = encoding[3 * i + 2]
-      
-      matrices[i] = SKSeitzIntegerMatrix(encoding: (x,y,z))
-    }
-    
-    if (centroSymmetric)
-    {
-      for i in 0..<m
-      {
-        let x: UInt8 = encoding[3 * i]
-        let y: UInt8 = encoding[3 * i + 1]
-        let z: UInt8 = encoding[3 * i + 2]
-        
-        let seitz:SKSeitzIntegerMatrix = SKSeitzIntegerMatrix(encoding: (x,y,z))
-        
-        let translation: SIMD3<Int32> = seitz.translation + seitz.rotation * inversionCenter
-        matrices[m+i] = SKSeitzIntegerMatrix(rotation: -seitz.rotation, translation: translation)
-      }
-    }
-    
-    return matrices
+    return SeitzMatrices(fullEncoding: encoding)
   }
 
   public static func * (left: SKSeitzIntegerMatrix, right: SIMD3<Double>) -> SIMD3<Double>

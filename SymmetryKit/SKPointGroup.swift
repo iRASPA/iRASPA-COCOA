@@ -127,6 +127,10 @@ public struct SKPointGroup
     
     if pointGroup.isEmpty {return nil}
     
+    // nothing when the rotation types match no point group: an empty set matches the placeholder numbered 0, which
+    // callers took for a point group
+    if let pointGroup = pointGroup.first, pointGroup.number == 0 {return nil}
+    
     if let pointGroup = pointGroup.first
     {
       number = pointGroup.number
@@ -196,7 +200,7 @@ public struct SKPointGroup
   ///     m-3                     2                3, 2
   ///     m-3m                  2                3, 4
   /// Ref: R.W. Grosse-Kunstleve, "Algorithms for deriving crystallographic space-group information", Acta Cryst. A55, 383-395, 1999
-  public func constructAxes(using properRotations: [SKRotationMatrix]) -> SKTransformationMatrix
+  public func constructAxes(using properRotations: [SKRotationMatrix]) -> SKTransformationMatrix?
   {
     switch(self.laue)
     {
@@ -206,90 +210,100 @@ public struct SKPointGroup
       // Look for all proper rotation matrices of rotation type 2
       let properRotationMatrices: [SKRotationMatrix] = properRotations.filter{$0.type == SKRotationMatrix.RotationType.axis_2}
       
-      if let properRotationmatrix: SKRotationMatrix = properRotationMatrices.first
+      guard let properRotationmatrix: SKRotationMatrix = properRotationMatrices.first else {return nil}
+      
+      var axes: SKTransformationMatrix = SKTransformationMatrix()
+      
+      // set the rotation axis as the first axis
+      axes.int3x3[1] = properRotationmatrix.rotationAxis
+      
+      // possible candidates for the second axis are vectors that are orthogonal to the axes of rotation, sorted
+      // according to smallest length (a strict comparison: "<=" is no ordering, and reversed the axes of equal length)
+      let orthogonalAxes: [SIMD3<Int32>] = SKPointGroup.sortedByLength(properRotationmatrix.orthogonalToAxisDirection(rotationOrder: 2))
+      
+      // the second and third axis are the two shortest orthogonal axes, so there have to be two
+      if orthogonalAxes.count < 2 {return nil}
+      axes.int3x3[0] = orthogonalAxes[0]
+      axes.int3x3[2] = orthogonalAxes[1]
+      if axes.determinant < 0
       {
-        var axes: SKTransformationMatrix = SKTransformationMatrix()
+        return SKTransformationMatrix([axes.int3x3[2],axes.int3x3[1],axes.int3x3[0]])
+      }
+      return axes
+    case .laue_mmm, .laue_m3, .laue_m3m:
+      // The vectors are immediately available for these cases.
+      guard let rotationalTypeForBasis: Int = self.rotationTypeForBasis[self.laue] else {return nil}
+      
+      // look for all proper rotation matrices of the wanted rotation type and take their rotation axes, each once.
+      // The axes are taken in the order of the table of all possible rotation axes and then sorted by length, the
+      // axes of equal length keeping that order: they used to pass through a Set, whose order differs from run to
+      // run, so that the basis (and with it the cell found) depended on the hash seed of the process.
+      let foundAxes: [SIMD3<Int32>] = properRotations.filter{$0.type.rawValue == rotationalTypeForBasis}.map{$0.rotationAxis}
+      let allAxes: [SIMD3<Int32>] = SKRotationMatrix.allPossibleRotationAxes.filter{foundAxes.contains($0)}
+      let uniqueAxis: [SIMD3<Int32>] = SKPointGroup.sortedByLength(allAxes)
+      
+      if uniqueAxis.count >= 3
+      {
+        let axes: SKTransformationMatrix = SKTransformationMatrix([uniqueAxis[0], uniqueAxis[1], uniqueAxis[2]])
         
-        // set the rotation axis as the first axis
-        axes.int3x3[1] = properRotationmatrix.rotationAxis
-       
-        
-        // possible candidates for the second axis are vectors that are orthogonal to the axes of rotation
-        let orthogonalAxes: [SIMD3<Int32>] = properRotationmatrix.orthogonalToAxisDirection(rotationOrder: 2).sorted {length_squared($0) <=  length_squared($1)}
-        
-        // the second axis is the shortest orthogonal axis
-        axes.int3x3[0] = orthogonalAxes[0]
-        axes.int3x3[2] = orthogonalAxes[1]
         if axes.determinant < 0
         {
-          return SKTransformationMatrix([axes.int3x3[2],axes.int3x3[1],axes.int3x3[0]])
+          return SKTransformationMatrix([axes.int3x3[0],axes.int3x3[2],axes.int3x3[1]])
         }
         return axes
       }
-    case .laue_mmm, .laue_m3, .laue_m3m:
-      // The vectors are immediately available for these cases.
-      if let rotationalTypeForBasis: Int = self.rotationTypeForBasis[self.laue]
-      {
-        // look for all proper rotation matrices of the wanted rotation type and take their rotation axes (use a set to avoid duplicates)
-        let allAxes: Set<SIMD3<Int32>> = Set(properRotations.filter{$0.type.rawValue == rotationalTypeForBasis}.map{$0.rotationAxis})
-                
-        //let uniqueAxis: [SIMD3<Int32>] = Array(Set(allAxes)).sorted{SKRotationMatrix.allPossibleRotationAxes.firstIndex(of: $0)! < SKRotationMatrix.allPossibleRotationAxes.firstIndex(of: $1)!}
-        let uniqueAxis: [SIMD3<Int32>] = allAxes.sorted{length_squared($0) < length_squared($1)}
-        
-        if uniqueAxis.count >= 3
-        {
-          let axes: SKTransformationMatrix = SKTransformationMatrix([uniqueAxis[0], uniqueAxis[1], uniqueAxis[2]])
-          
-          if axes.determinant < 0
-          {
-            return SKTransformationMatrix([axes.int3x3[0],axes.int3x3[2],axes.int3x3[1]])
-          }
-          return axes
-        }
-      }
+      return nil
     case .laue_4m,  .laue_4mmm, .laue_3, .laue_3m, .laue_6m, .laue_6mmm:
-      if let rotationalTypeForBasis: Int = self.rotationTypeForBasis[self.laue]
+      guard let rotationalTypeForBasis: Int = self.rotationTypeForBasis[self.laue] else {return nil}
+      
+      // look for all proper rotation matrices of the wanted rotation type
+      let properRotationMatrices: [SKRotationMatrix] = properRotations.filter{$0.type.rawValue == rotationalTypeForBasis}
+      
+      guard let properRotationmatrix: SKRotationMatrix = properRotationMatrices.first else {return nil}
+      
+      var axes: SKTransformationMatrix = SKTransformationMatrix()
+      
+      // set the rotation axis as the first axis
+      axes.int3x3[2] = properRotationmatrix.rotationAxis
+      
+      // possible candidates for the second axis are vectors that are orthogonal to the axes of rotation
+      let orthogonalAxes: [SIMD3<Int32>] = properRotationmatrix.orthogonalToAxisDirection(rotationOrder: rotationalTypeForBasis)
+      
+      for orthogonalAxis in orthogonalAxes
       {
-        // look for all proper rotation matrices of the wanted rotation type
-        let properRotationMatrices: [SKRotationMatrix] = properRotations.filter{$0.type.rawValue == rotationalTypeForBasis}
+        axes.int3x3[0] = orthogonalAxis
         
-        if let properRotationmatrix: SKRotationMatrix = properRotationMatrices.first
+        let axisVector: SIMD3<Int32> =  properRotationmatrix * orthogonalAxis
+        
+        if SKRotationMatrix.allPossibleRotationAxes.contains(axisVector) || SKRotationMatrix.allPossibleRotationAxes.contains(0 &- axisVector)
         {
-          var axes: SKTransformationMatrix = SKTransformationMatrix()
+          axes.int3x3[1] = axisVector
           
-          // set the rotation axis as the first axis
-          axes.int3x3[2] = properRotationmatrix.rotationAxis
-          
-          // possible candidates for the second axis are vectors that are orthogonal to the axes of rotation
-          let orthogonalAxes: [SIMD3<Int32>] = properRotationmatrix.orthogonalToAxisDirection(rotationOrder: rotationalTypeForBasis)
-          
-          for orthogonalAxis in orthogonalAxes
+          // to avoid F-center choice det=4
+          if abs(int3x3([axes.int3x3[0],axes.int3x3[1],axes.int3x3[2]]).determinant) < 4
           {
-            axes.int3x3[0] = orthogonalAxis
-            
-            let axisVector: SIMD3<Int32> =  properRotationmatrix * orthogonalAxis
-            
-            if SKRotationMatrix.allPossibleRotationAxes.contains(axisVector) || SKRotationMatrix.allPossibleRotationAxes.contains(0 &- axisVector)
+            if axes.determinant < 0
             {
-              axes.int3x3[1] = axisVector
-
-              // to avoid F-center choice det=4
-              if abs(int3x3([axes.int3x3[0],axes.int3x3[1],axes.int3x3[2]]).determinant) < 4
-              {
-                if axes.determinant < 0
-                {
-                  return SKTransformationMatrix([axes.int3x3[1],axes.int3x3[0],axes.int3x3[2]])
-                }
-                return axes
-              }
+              return SKTransformationMatrix([axes.int3x3[1],axes.int3x3[0],axes.int3x3[2]])
             }
+            return axes
           }
         }
       }
+      return nil
     case .none:
-      break
+      return nil
     }
-    return SKTransformationMatrix.identity
+  }
+  
+  /// The vectors sorted by length, the ones of equal length in the order given.
+  private static func sortedByLength(_ vectors: [SIMD3<Int32>]) -> [SIMD3<Int32>]
+  {
+    return vectors.enumerated().sorted{ a, b in
+      let lengthA: Int32 = a.element.x * a.element.x + a.element.y * a.element.y + a.element.z * a.element.z
+      let lengthB: Int32 = b.element.x * b.element.x + b.element.y * b.element.y + b.element.z * b.element.z
+      return (lengthA, a.offset) < (lengthB, b.offset)
+    }.map{$0.element}
   }
   
   private static func getBaseCentering(transformMatrix: int3x3) -> SKSpacegroup.Centring
@@ -355,42 +369,21 @@ public struct SKPointGroup
     case 1:
       return .primitive
     case 2:
-      // detect a-center
-      for i in 0..<3
+      // The columns of 'basis' are the conventional axes in the primitive basis: a centring vector t (in the
+      // conventional basis) is a lattice vector when basis * t is integer, i.e. when basis * (2 t) is even. With two
+      // lattice points per cell exactly one of the four candidates is. (The tests on single rows of the matrix,
+      // after spglib, hold for the matrices with entries in {0, +-1} only and misclassified a skewed or reduced
+      // basis such as the A-centred one with the columns (0, 1, 0), (1, 1, 0), (1, 1, 2), which they took for body
+      // centred. A basis that doubles a single axis, which none of the four fits, is no centring.)
+      func even(_ n: SIMD3<Int32>) -> Bool
       {
-        // if (1,0,0) is found, then 'a' is detected
-        if (abs(basis.int3x3[0,i]) == 1 && basis.int3x3[1,i] == 0 && basis.int3x3[2,i] == 0)
-        {
-          return .a_face
-        }
+        let m: SIMD3<Int32> = basis.int3x3 * n
+        return m.x % 2 == 0 && m.y % 2 == 0 && m.z % 2 == 0
       }
-      
-      // detect b-center
-      for i in 0..<3
-      {
-        // if (0,1,0) is found, then 'b' is detected
-        if (basis.int3x3[0,i] == 0 && abs(basis.int3x3[1,i]) == 1 && basis.int3x3[2,i] == 0)
-        {
-          return .b_face
-        }
-      }
-      
-      // detect c-center
-      for i in 0..<3
-      {
-        // if (0,0,1) is found, then 'b' is detected
-        if (basis.int3x3[0,i] == 0 && basis.int3x3[1,i] == 0 && abs(basis.int3x3[2,i]) == 1)
-        {
-          return .c_face
-        }
-      }
-      
-      // detect body-center
-      let sum: Int32 = abs(basis.int3x3[0,0]) + abs(basis.int3x3[1,0]) + abs(basis.int3x3[2,0])
-      if  sum == Int32(2)
-      {
-        return .body
-      }
+      if even(SIMD3<Int32>(0, 1, 1)) {return .a_face}
+      if even(SIMD3<Int32>(1, 0, 1)) {return .b_face}
+      if even(SIMD3<Int32>(1, 1, 0)) {return .c_face}
+      if even(SIMD3<Int32>(1, 1, 1)) {return .body}
       return .none
     case 3:
       return .r
@@ -463,9 +456,30 @@ public struct SKPointGroup
   }
 
 
+  /// The point group at the requested precision, or at a shrunken one when the rotations found match no point group
+  /// (see SKSpacegroup.SKFindSpaceGroup).
   public static func findPointGroup(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> SKPointGroup?
   {
-    let primitiveUnitCell: double3x3 = SKSymmetryCell.findSmallestPrimitiveCell(reducedAtoms: atoms, atoms: atoms, unitCell: unitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
+    var precision: Double = symmetryPrecision
+    for _ in 0..<30
+    {
+      if let found: SKPointGroup = findPointGroupAtPrecision(unitCell: unitCell, atoms: atoms, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: precision)
+      {
+        return found
+      }
+      precision *= 0.95
+    }
+    return nil
+  }
+  
+  public static func findPointGroupAtPrecision(unitCell: double3x3, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)], allowPartialOccupancies: Bool, symmetryPrecision: Double) -> SKPointGroup?
+  {
+    // without atoms there is no least-occurring atom type to start from
+    if atoms.isEmpty {return nil}
+    
+    let reducedAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = SKSpacegroup.reducedAtoms(of: atoms, allowPartialOccupancies: allowPartialOccupancies)
+    
+    let primitiveUnitCell: double3x3 = SKSymmetryCell.findSmallestPrimitiveCell(reducedAtoms: reducedAtoms, atoms: atoms, unitCell: unitCell, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
     guard let primitiveDelaunayUnitCell: double3x3 = SKSymmetryCell.computeDelaunayReducedCell(unitCell: primitiveUnitCell, symmetryPrecision: symmetryPrecision) else { return nil}
     let latticeSymmetries: SKPointSymmetrySet = SKSymmetryCell.findLatticeSymmetry(unitCell: primitiveDelaunayUnitCell, symmetryPrecision: symmetryPrecision)
                                                                                      
@@ -473,6 +487,7 @@ public struct SKPointGroup
     
     let spaceGroupSymmetries: SKSymmetryOperationSet = SKSpacegroup.findSpaceGroupSymmetry(unitCell: primitiveDelaunayUnitCell, reducedAtoms: positionInPrimitiveCell, atoms: positionInPrimitiveCell, latticeSymmetries: latticeSymmetries, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
     
+    // nothing when the rotations match no point group, rather than a point group numbered 0
     let pointSymmetry: SKPointSymmetrySet = SKPointSymmetrySet(rotations: spaceGroupSymmetries.rotations)
     return SKPointGroup(pointSymmetry: pointSymmetry)
   }
@@ -512,7 +527,7 @@ public struct SKPointGroup
       SKPointGroup(table: RotationalOccuranceTable.pointGroup23, number: 23, symbol: "6/m",   schoenflies: "C6h", holohedry: .hexagonal,    laue: .laue_6m,    centrosymmetric: true,  enantiomorphic: false),
       SKPointGroup(table: RotationalOccuranceTable.pointGroup24, number: 24, symbol: "622",   schoenflies: "D6",  holohedry: .hexagonal,    laue: .laue_6mmm,  centrosymmetric: false, enantiomorphic: true),
       SKPointGroup(table: RotationalOccuranceTable.pointGroup25, number: 25, symbol: "6mm",   schoenflies: "C6v", holohedry: .hexagonal,    laue: .laue_6mmm,  centrosymmetric: false, enantiomorphic: false),
-      SKPointGroup(table: RotationalOccuranceTable.pointGroup26, number: 26, symbol: "-6m",   schoenflies: "D3h", holohedry: .hexagonal,    laue: .laue_6mmm,  centrosymmetric: false, enantiomorphic: false),
+      SKPointGroup(table: RotationalOccuranceTable.pointGroup26, number: 26, symbol: "-6m2",  schoenflies: "D3h", holohedry: .hexagonal,    laue: .laue_6mmm,  centrosymmetric: false, enantiomorphic: false),
       SKPointGroup(table: RotationalOccuranceTable.pointGroup27, number: 27, symbol: "6/mmm", schoenflies: "D6h", holohedry: .hexagonal,    laue: .laue_6mmm,  centrosymmetric: true,  enantiomorphic: false),
       SKPointGroup(table: RotationalOccuranceTable.pointGroup28, number: 28, symbol: "23",    schoenflies: "T",   holohedry: .cubic,        laue: .laue_m3,    centrosymmetric: false, enantiomorphic: true),
       SKPointGroup(table: RotationalOccuranceTable.pointGroup29, number: 29, symbol: "m-3",   schoenflies: "Th",  holohedry: .cubic,        laue: .laue_m3,    centrosymmetric: true,  enantiomorphic: false),

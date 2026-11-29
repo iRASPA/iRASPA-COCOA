@@ -53,7 +53,9 @@ public struct SKSymmetryOperationSet
     case .r:
       shifts = [SIMD3<Double>(0,0,0),SIMD3<Double>(8.0/12.0,4.0/12.0,4.0/12.0),SIMD3<Double>(4.0/12.0,8.0/12.0,8.0/12.0)]
     case .h:
-      shifts = [SIMD3<Double>(0,0,0),SIMD3<Double>(8.0/12.0,4.0/12.0,0),SIMD3<Double>(0,8.0/12.0,4.0/12.0)]
+      // the H-centring translations lie in the ab-plane: (2/3, 1/3, 0) and (1/3, 2/3, 0); the third one had its
+      // components shifted by one slot to (0, 2/3, 1/3)
+      shifts = [SIMD3<Double>(0,0,0),SIMD3<Double>(8.0/12.0,4.0/12.0,0),SIMD3<Double>(4.0/12.0,8.0/12.0,0)]
     case .d:
       shifts = [SIMD3<Double>(0,0,0),SIMD3<Double>(4.0/12.0,4.0/12.0,4.0/12.0),SIMD3<Double>(8.0/12.0,8.0/12.0,8.0/12.0)]
     case .body:

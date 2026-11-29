@@ -174,50 +174,12 @@ public final class SKVASPXDATCARParser: SKParser, ProgressReporting
       }
     }
     
-    // scan scaleFactor
-    var scaleFactor: Double = 1.0
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 1, let scale = Double(words[0])
-    {
-      scaleFactor = scale
-    }
-    else
-    {
-      throw SKParserError.VASPMissingScaleFactor
-    }
-    
-    // read box first vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let ax = Double(words[0]), let ay = Double(words[1]), let az = Double(words[2])
-    {
-      a = scaleFactor *  SIMD3<Double>(ax,ay,az)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-    
-    // read box second vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let bx = Double(words[0]), let by = Double(words[1]), let bz = Double(words[2])
-    {
-      b = scaleFactor *  SIMD3<Double>(bx,by,bz)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-    
-    // read box third vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let cx = Double(words[0]), let cy = Double(words[1]), let cz = Double(words[2])
-    {
-      c = scaleFactor *  SIMD3<Double>(cx,cy,cz)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
+    // the scaling factor and the lattice vectors (as a POSCAR: whole-token finite numbers with the Fortran 'D'
+    // exponent, a negative scaling factor as the volume, no zero scaling factor or volume)
+    let lattice: (unitCell: double3x3, scale: Double) = try SKVASPPOSCARParser.readLattice(scanner: scanner)
+    a = lattice.unitCell[0]
+    b = lattice.unitCell[1]
+    c = lattice.unitCell[2]
     
     let cell = SKCell(unitCell: double3x3(a, b, c))
     
@@ -310,50 +272,12 @@ public final class SKVASPXDATCARParser: SKParser, ProgressReporting
       throw SKParserError.containsNoData
     }
     
-    // scan scaleFactor
-    var scaleFactor: Double = 1.0
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 1, let scale = Double(words[0])
-    {
-      scaleFactor = scale
-    }
-    else
-    {
-      throw SKParserError.VASPMissingScaleFactor
-    }
-    
-    // read box first vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let ax = Double(words[0]), let ay = Double(words[1]), let az = Double(words[2])
-    {
-      a = scaleFactor *  SIMD3<Double>(ax,ay,az)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-    
-    // read box second vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let bx = Double(words[0]), let by = Double(words[1]), let bz = Double(words[2])
-    {
-      b = scaleFactor *  SIMD3<Double>(bx,by,bz)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-    
-    // read box third vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let cx = Double(words[0]), let cy = Double(words[1]), let cz = Double(words[2])
-    {
-      c = scaleFactor *  SIMD3<Double>(cx,cy,cz)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
+    // the scaling factor and the lattice vectors (as a POSCAR: whole-token finite numbers with the Fortran 'D'
+    // exponent, a negative scaling factor as the volume, no zero scaling factor or volume)
+    let lattice: (unitCell: double3x3, scale: Double) = try SKVASPPOSCARParser.readLattice(scanner: scanner)
+    a = lattice.unitCell[0]
+    b = lattice.unitCell[1]
+    c = lattice.unitCell[2]
     debugPrint("a: \(a)")
     debugPrint("b: \(b)")
     debugPrint("c: \(c)")

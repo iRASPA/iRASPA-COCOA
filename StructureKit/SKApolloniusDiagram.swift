@@ -174,8 +174,12 @@ import MathKit
 // Every candidate is then certified against an exhaustive neighbourhood search, so adjacency only
 // influences which vertices are *found*, never whether a found vertex is real.
 
-/// One edge leaving a vertex: the triple of the vertex's sites whose trisector it runs along, named by
-/// position in the vertex's site list, and the direction it sets off in.
+/// One edge leaving a vertex: the vertex's sites whose common curve it runs along, named by position in the
+/// vertex's site list, and the direction it sets off in. That is three sites in the general case. It is more
+/// where further sites stay at the same clearance along the whole of the curve rather than only at the vertex,
+/// as the four corners of the square round a line of a cubic lattice do, and every triple of them then names the
+/// one curve. They are kept in cyclic order round `direction`, in which neighbours are the sites whose cells meet
+/// along the edge; sites that are not neighbours touch only along it and share no face.
 ///
 /// The trisector runs through the vertex both ways but only one half need be in the diagram, since on
 /// the other half a site outside the triple may be the nearer. `direction` is a half that is, following
@@ -183,12 +187,18 @@ import MathKit
 /// whose vertex record likewise carries a tangent per outgoing edge.
 public struct SKApolloniusBranch
 {
-  public var sites: (Int, Int, Int)
+  public var sites: [Int]  // positions within the vertex's site list, in cyclic order
   public var direction: SIMD3<Double>
+  
+  public init(sites: [Int], direction: SIMD3<Double>)
+  {
+    self.sites = sites
+    self.direction = direction
+  }
   
   public init(sites: (Int, Int, Int), direction: SIMD3<Double>)
   {
-    self.sites = sites
+    self.sites = [sites.0, sites.1, sites.2]
     self.direction = direction
   }
 }
@@ -201,8 +211,10 @@ public struct SKApolloniusBranch
 /// vertex of the diagram belonging to all of them, not several vertices at one point, and it is held as
 /// one here: `siteIndices` carries the whole cotangent set. It is then no longer true that every triple
 /// of the sites carries an edge, so the edges are listed explicitly in `branches` rather than being
-/// implied by the sites. Where the tangency points are in general position on the tangent sphere their
-/// convex hull is simplicial and a set of n sites yields 2n - 4 branches, which is 4 when n is 4.
+/// implied by the sites. There is one branch to a facet of the convex hull of the tangency points. Where
+/// those points are in general position the hull is simplicial and a set of n sites yields 2n - 4
+/// branches, which is 4 when n is 4; a facet with more corners, a square of a cube say, is fewer branches
+/// and more sites to each of them.
 public struct SKApolloniusVertex
 {
   public var position: SIMD3<Double>
@@ -225,9 +237,10 @@ public struct SKApolloniusVertex
   }
 }
 
-/// An edge: the arc of the trisector curve of three sites running between two vertices. Along it
-/// the clearance is stationary with respect to those three sites, so its narrowest point is the
-/// bottleneck a probe must pass to travel between the two vertices.
+/// An edge: the arc of the trisector curve of three or more sites running between two vertices. Along it
+/// the clearance is stationary with respect to those sites, so its narrowest point is the bottleneck a
+/// probe must pass to travel between the two vertices. Each geometric arc is one edge, however many sites
+/// lie on its curve; those sites are in cyclic order round it, as on `SKApolloniusBranch`.
 ///
 /// An edge need not have endpoints. When no fourth site ever intrudes on a trisector, the curve is
 /// closed and carries no vertex, and the whole of it is one edge: a ring-shaped channel. Then `isLoop`
@@ -244,8 +257,8 @@ public struct SKApolloniusEdge
   public var from: Int
   public var to: Int
   public var toImage: SIMD3<Int32>
-  public var siteIndices: (Int, Int, Int)
-  public var siteImages: (SIMD3<Int32>, SIMD3<Int32>, SIMD3<Int32>)
+  public var siteIndices: [Int]
+  public var siteImages: [SIMD3<Int32>]  // images as seen from `from`
   public var bottleneckRadius: Double
   public var bottleneckPosition: SIMD3<Double>
   public var bottleneckDirection: SIMD3<Double>
@@ -255,8 +268,8 @@ public struct SKApolloniusEdge
   public init(from: Int,
               to: Int,
               toImage: SIMD3<Int32>,
-              siteIndices: (Int, Int, Int),
-              siteImages: (SIMD3<Int32>, SIMD3<Int32>, SIMD3<Int32>),
+              siteIndices: [Int],
+              siteImages: [SIMD3<Int32>],
               bottleneckRadius: Double,
               bottleneckPosition: SIMD3<Double>,
               bottleneckDirection: SIMD3<Double>,
@@ -274,6 +287,24 @@ public struct SKApolloniusEdge
     self.length = length
     self.isLoop = isLoop
   }
+  
+  public init(from: Int,
+              to: Int,
+              toImage: SIMD3<Int32>,
+              siteIndices: (Int, Int, Int),
+              siteImages: (SIMD3<Int32>, SIMD3<Int32>, SIMD3<Int32>),
+              bottleneckRadius: Double,
+              bottleneckPosition: SIMD3<Double>,
+              bottleneckDirection: SIMD3<Double>,
+              length: Double,
+              isLoop: Bool)
+  {
+    self.init(from: from, to: to, toImage: toImage,
+              siteIndices: [siteIndices.0, siteIndices.1, siteIndices.2],
+              siteImages: [siteImages.0, siteImages.1, siteImages.2],
+              bottleneckRadius: bottleneckRadius, bottleneckPosition: bottleneckPosition,
+              bottleneckDirection: bottleneckDirection, length: length, isLoop: isLoop)
+  }
 }
 
 /// A face: a connected region of the clearance bisector sheet between two sites, one face per site so
@@ -288,8 +319,9 @@ public struct SKApolloniusEdge
 /// face per sheet instead of one per region is what makes Euler's formula miss.
 ///
 /// A region need not be a disc either. Its boundary can have several components: an outer rim of arcs
-/// together with holes bitten out of its middle, each hole a closed trisector carrying no vertex. All of
-/// them appear in `edgeIndices`, which is why that is a set and not a cycle.
+/// together with holes bitten out of its middle, each hole a closed trisector carrying no vertex or a loop
+/// of arcs with vertices on it. All of them appear in `edgeIndices`, which is why that is a set and not a
+/// cycle.
 public struct SKApolloniusFace
 {
   public var site1: Int
@@ -362,8 +394,20 @@ public struct SKApolloniusDiagram
   {
     public var vertexCount: Int
     public var verticesOfFullValence: Int
+    /// Triples that could not be paired along their trisector. Over `entireSpace` that includes a triple
+    /// carrying a single vertex: nothing is clipped there, so an arc with one end found is an arc whose
+    /// other end was missed. A triple may carry more than two vertices and that is no defect, several
+    /// arcs of one curve being several edges; what would be one, a vertex whose branch along the curve
+    /// ends up in no edge, shows as that vertex falling short of full valence.
     public var unpairedTriples: Int
+    /// Arcs clipped by the boundary of the free region; none over all of space.
     public var truncatedTriples: Int
+    /// Branches of vertices that carry no edge, over all vertices. Each clipped arc accounts for one of them, the
+    /// branch of the vertex at its surviving end; any beyond those is an edge that is missing.
+    public var branchesWithoutEdge: Int
+    /// Bisector sheets the clipped arcs border, one per neighbouring pair of sites.
+    public var truncatedSheets: Int
+    /// No longer counted (raspa3 dropped it); kept, always zero, for source compatibility.
     public var overpairedTriples: Int
     public var coincidentVertices: Int
     public var unclosedFaces: Int
@@ -383,6 +427,9 @@ public struct SKApolloniusDiagram
     /// A bottleneck read from the samples that did land can only come out too wide, never too narrow,
     /// and a bottleneck too wide is a passage reported open that is shut.
     public var unsampledArcs: Int
+    /// The spheres cover the whole of the crystal, so there is no free space for a diagram of it to describe.
+    /// Read off the radical cells, which is exact, and it is what makes a diagram with no vertex a complete one.
+    public var solidThroughout: Bool
     
     public init(vertexCount: Int = 0,
                 verticesOfFullValence: Int = 0,
@@ -396,7 +443,10 @@ public struct SKApolloniusDiagram
                 degenerateSweepBoxes: Int = 0,
                 degenerateVertices: Int = 0,
                 ambiguousBranches: Int = 0,
-                unsampledArcs: Int = 0)
+                unsampledArcs: Int = 0,
+                branchesWithoutEdge: Int = 0,
+                truncatedSheets: Int = 0,
+                solidThroughout: Bool = false)
     {
       self.vertexCount = vertexCount
       self.verticesOfFullValence = verticesOfFullValence
@@ -411,22 +461,28 @@ public struct SKApolloniusDiagram
       self.degenerateVertices = degenerateVertices
       self.ambiguousBranches = ambiguousBranches
       self.unsampledArcs = unsampledArcs
+      self.branchesWithoutEdge = branchesWithoutEdge
+      self.truncatedSheets = truncatedSheets
+      self.solidThroughout = solidThroughout
     }
     
     /// True when the complex closes as far as the free region allows: every triple is paired except
     /// those clipped by the boundary, every vertex carries an edge along each of its branches except
-    /// where a clipped arc leaves it one short, and no face is left open except around a clipped arc. An
-    /// arc lies on the trisector of three sites and so borders three bisector patches, one for each pair
-    /// among them, which bounds how many faces one clipped arc can leave unclosed.
+    /// where a clipped arc leaves it one short, and no face is left open except around a clipped arc.
+    /// The branches are counted against the clipped arcs, one for one: counted as vertices short of full
+    /// valence, one vertex with all four of its arcs clipped excused three other vertices that were short of
+    /// an edge for no reason. An
+    /// arc borders one bisector patch per neighbouring pair of its sites, three of them in the general case,
+    /// which bounds how many faces one clipped arc can leave unclosed.
     ///
     /// Two vertices at one point would be a cotangent set that failed to be gathered into the single
     /// vertex it is, and a branch of undecided direction is an edge that may have been sent the wrong way,
     /// so both are disqualifying.
     public func isComplete() -> Bool
     {
-      return vertexCount > 0 && coincidentVertices == 0 && ambiguousBranches == 0 && unpairedTriples == 0 &&
-             overpairedTriples == 0 && unsampledArcs == 0 &&
-             verticesOfFullValence + truncatedTriples >= vertexCount && unclosedFaces <= 3 * truncatedTriples
+      return (vertexCount > 0 || solidThroughout) && coincidentVertices == 0 && ambiguousBranches == 0 &&
+             unpairedTriples == 0 && unsampledArcs == 0 && branchesWithoutEdge <= truncatedTriples &&
+             unclosedFaces <= truncatedSheets
     }
   }
   
@@ -451,19 +507,23 @@ public struct SKApolloniusDiagram
   
   /// Radius of the largest sphere that fits anywhere, and where it sits. This is the diagram's
   /// deepest vertex, and it is exact rather than approximated from a discretisation.
+  ///
+  /// The radius and the position describe the same vertex, the one of largest radius, whatever its sign: in the
+  /// diagram of the entire space the radii are negative inside the spheres, and the two used to start from
+  /// different floors (0 and -1), so that the radius could belong to no vertex and the position to another one.
   public func largestEmptySphereRadius() -> Double
   {
-    var maximum = 0.0
+    var maximum = -Double.greatestFiniteMagnitude
     for vertex in vertices
     {
       maximum = max(maximum, vertex.radius)
     }
-    return maximum
+    return vertices.isEmpty ? 0.0 : maximum
   }
   
   public func largestEmptySpherePosition() -> SIMD3<Double>
   {
-    var maximum = -1.0
+    var maximum = -Double.greatestFiniteMagnitude
     var position = SIMD3<Double>()
     for vertex in vertices
     {
@@ -615,19 +675,22 @@ public func skApolloniusTrisectorPoint(centres: (SIMD3<Double>, SIMD3<Double>, S
 
 // MARK: - File-private algebra and search helpers
 
+// Comparisons of two Doubles, for this file, as the standard library makes them.
+//
+// MathKit's `Fraction` can be written as a floating-point literal and compares with a Double, and in a file that
+// imports MathKit the type checker prefers that pairing for `x < 1.0e-12` over comparing two Doubles. A Fraction
+// holds nine decimals, so every tolerance below a billionth written into a comparison was read as zero: the guards
+// on vanishing lengths, minors and determinants here never fired, and the tolerances of the tangency solve were
+// not the ones written. Declaring the comparison of two Doubles at file scope makes it the better match, the
+// literal then being a Double as it reads. (SKVoronoi.swift does not import MathKit and is not affected.)
+@inline(__always) fileprivate func < (lhs: Double, rhs: Double) -> Bool { return lhs.isLess(than: rhs) }
+@inline(__always) fileprivate func <= (lhs: Double, rhs: Double) -> Bool { return lhs.isLessThanOrEqualTo(rhs) }
+@inline(__always) fileprivate func > (lhs: Double, rhs: Double) -> Bool { return rhs.isLess(than: lhs) }
+@inline(__always) fileprivate func >= (lhs: Double, rhs: Double) -> Bool { return rhs.isLessThanOrEqualTo(lhs) }
+
 fileprivate func skFract(_ p: SIMD3<Double>) -> SIMD3<Double>
 {
   return SIMD3<Double>(p.x - floor(p.x), p.y - floor(p.y), p.z - floor(p.z))
-}
-
-fileprivate func skTripleGet<T>(_ values: (T, T, T), _ i: Int) -> T
-{
-  switch i
-  {
-  case 0: return values.0
-  case 1: return values.1
-  default: return values.2
-  }
 }
 
 fileprivate func skSiteImageLess(_ lhs: (Int, SIMD3<Int32>), _ rhs: (Int, SIMD3<Int32>)) -> Bool
@@ -700,7 +763,8 @@ fileprivate func skFindMapParent(_ parent: inout [Int: Int], _ node: Int) -> Int
 ///
 /// The four sites alone are not an identity. A quadruple admits up to two distinct tangent spheres,
 /// the two roots of the quadratic, and both can be empty and so both be genuine vertices; Kamarianakis
-/// distinguishes them as v_ijkl and v_ikjl by the orientation of the tetrahedron of tangency points.
+/// distinguishes them as v_ijkl and v_ikjl by the orientation of the tetrahedron of tangency points, taken here
+/// on their directions from the centre.
 /// Keying on the sites alone therefore collides two different vertices and silently drops one, which
 /// leaves the arcs between them unpaired. `orientation` separates them.
 fileprivate struct SKApolloniusSiteTuple: Hashable, Comparable
@@ -781,19 +845,27 @@ fileprivate func skCanonicalTuple(indices: [Int], images: [SIMD3<Int32>], count:
 ///
 /// A grid of the tolerance's own size is laid over the cell and the points are dropped into it, so a point
 /// can only coincide with the points in its own cell of the grid or in one of the twenty-six around it, and
-/// what has to be searched does not grow with how many points coincide. Nothing is gained by looking further
-/// than the first match, the rest of the set being reached through it.
+/// what has to be searched does not grow with how many points coincide. Every match is united, not only the
+/// first: two copies slightly further apart than the tolerance belong to one set when a third lies between them.
 ///
 /// The grid may be coarser than the tolerance and still be right, since what it has to do is put every pair
 /// closer than the tolerance within a cell of each other, which a coarser grid also does; that is what lets
 /// the division count be capped, and it is capped so that a very large cell cannot ask for more divisions
 /// than there are numbers to count them with. Only the occupied cells are held, so the count costs nothing.
-fileprivate func skCoincidentGroups(unitCell: double3x3,
-                                    inverseCell: double3x3,
-                                    perpendicularWidths: SIMD3<Double>,
-                                    positions: [SIMD3<Double>],
-                                    tolerance: Double) -> [Int]
+///
+/// Internal rather than file-private, so that the grouping can be tested on its own.
+func skApolloniusCoincidentGroups(unitCell: double3x3,
+                                  inverseCell: double3x3,
+                                  perpendicularWidths: SIMD3<Double>,
+                                  positions: [SIMD3<Double>],
+                                  tolerance: Double) -> [Int]
 {
+  // no positive tolerance: nothing coincides, and the bucket width below would divide by it
+  if !(tolerance > 0.0)
+  {
+    return Array(0..<positions.count)
+  }
+  
   let mostDivisions: Int32 = 1 << 20
   func divisionsAlong(_ width: Double) -> Int32
   {
@@ -813,14 +885,16 @@ fileprivate func skCoincidentGroups(unitCell: double3x3,
   }
   
   var occupants: [SIMD3<Int32>: [Int]] = [:]
-  var group = [Int](repeating: 0, count: positions.count)
+  
+  // Coincidence is transitive: a vertex within tolerance of two earlier copies that are slightly further apart
+  // than the tolerance from each other joins them into one group. Every match is united (union-find), not only
+  // the first, which used to leave such copies in separate groups.
+  var parent = Array(0..<positions.count)
   for p in 0..<positions.count
   {
-    group[p] = p
     let own = cellOf(positions[p])
     
-    var found = false
-    oxLoop: for ox in Int32(-1)...1
+    for ox in Int32(-1)...1
     {
       for oy in Int32(-1)...1
       {
@@ -838,21 +912,118 @@ fileprivate func skCoincidentGroups(unitCell: double3x3,
                                   delta.z - Darwin.round(delta.z))
             if simd_length(unitCell * delta) < tolerance
             {
-              group[p] = other
-              found = true
-              break oxLoop
+              let left = skFindParent(&parent, p)
+              let right = skFindParent(&parent, other)
+              if left != right
+              {
+                parent[left] = right
+              }
             }
           }
         }
       }
     }
     occupants[own, default: []].append(p)
-    if found
-    {
-      continue
-    }
+  }
+  
+  // the representative of each vertex's group (a vertex alone in its group is its own)
+  var group = [Int](repeating: 0, count: positions.count)
+  for p in 0..<positions.count
+  {
+    group[p] = skFindParent(&parent, p)
   }
   return group
+}
+
+/// Whether site m, tangent where sites i, j and k are, lies on their curve all along it. The curve is what the two
+/// equations of the trisector cut out, and every one of them is a row (c_m - c_i, r_m - r_i, K_m - K_i). A site
+/// tangent at a point of the curve has its K settled by its other two entries, so it adds no equation exactly when
+/// its first two entries are a combination of those of the two others in the triple.
+///
+/// Internal rather than file-private, so that it can be tested on its own.
+func skApolloniusOnCurveOf(centres: [SIMD3<Double>], radii: [Double], i: Int, j: Int, k: Int, m: Int) -> Bool
+{
+  let sameCurveTolerance = 1.0e-9
+  func row(_ site: Int) -> [Double]
+  {
+    let offset = centres[site] - centres[i]
+    return [offset.x, offset.y, offset.z, radii[site] - radii[i]]
+  }
+  func inner(_ lhs: [Double], _ rhs: [Double]) -> Double
+  {
+    return lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2] + lhs[3] * rhs[3]
+  }
+  // Gram-Schmidt. A zero row (a site coinciding with site i) has no direction to remove along; the division by its
+  // norm gave 0/0.
+  func remove(_ from: inout [Double], _ along: [Double])
+  {
+    let norm = inner(along, along)
+    if norm == 0.0
+    {
+      return
+    }
+    let share = inner(from, along) / norm
+    for c in 0..<4
+    {
+      from[c] -= share * along[c]
+    }
+  }
+  
+  let first = row(j)
+  var second = row(k)
+  var candidate = row(m)
+  let size = inner(candidate, candidate)
+  let secondSize = inner(second, second)
+  remove(&second, first)
+  // a second row that is a multiple of the first (three sites in line with radii changing linearly) leaves only
+  // round-off, along which the candidate would be divided by nearly nothing: the rows then span one direction and
+  // the candidate is tested against that
+  if inner(second, second) <= sameCurveTolerance * sameCurveTolerance * secondSize
+  {
+    second = [0.0, 0.0, 0.0, 0.0]
+  }
+  remove(&candidate, first)
+  remove(&candidate, second)
+  return inner(candidate, candidate) <= sameCurveTolerance * sameCurveTolerance * size
+}
+
+/// The sites on one curve in cyclic order round its direction, from their unit directions at a point of it.
+///
+/// Internal rather than file-private, so that it can be tested on its own.
+func skApolloniusCyclicOrder(unitToSite: [SIMD3<Double>], sites: [Int], direction: SIMD3<Double>) -> [Int]
+{
+  var middle = SIMD3<Double>()
+  for s in sites
+  {
+    middle = middle + unitToSite[s]
+  }
+  middle = (1.0 / Double(sites.count)) * middle
+  // the angles are measured from the first site that does not sit at the middle; when every site does (all their
+  // directions coincide) there is no order to decide, and the normalisation divided by zero
+  var across = SIMD3<Double>()
+  for s in sites
+  {
+    across = unitToSite[s] - middle
+    if simd_length_squared(across) > 0.0
+    {
+      break
+    }
+  }
+  if !(simd_length_squared(across) > 0.0)
+  {
+    return sites
+  }
+  across = (1.0 / simd_length(across)) * across
+  let round = simd_cross(direction, across)
+  var byAngle: [(Double, Int)] = []
+  byAngle.reserveCapacity(sites.count)
+  for s in sites
+  {
+    let offset = unitToSite[s] - middle
+    byAngle.append((atan2(simd_dot(offset, round), simd_dot(offset, across)), s))
+  }
+  byAngle.sort { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
+  return byAngle.map { $0.1 }
 }
 
 /// The edges leaving a vertex: which triples of its sites carry one, and in which direction.
@@ -871,11 +1042,16 @@ fileprivate func skCoincidentGroups(unitCell: double3x3,
 /// lose both halves, to different sites, and only those triples whose tangency points span a facet of
 /// the hull of all of them keep one.
 ///
-/// A rate too small to have a reliable sign leaves the half undecided: the gap is then governed by
-/// curvature rather than slope, which this test cannot see. Rather than guess, such a branch is admitted
-/// and reported through `ambiguous`, so that a diagram resting on a guess cannot claim to be consistent.
+/// A rate too small to have a reliable sign means one of two things. The site can lie on the same curve as the
+/// triple, in which case it is tied with them along the whole of it and there is nothing to decide: every triple
+/// of such a set names one curve, so they are one branch and it holds them all, in cyclic order round the direction.
+/// The tangency points of those sites are the corners of one facet of the hull, and neighbours along that facet
+/// are the cells that meet along the edge. Otherwise the gap is governed by curvature rather than slope, which
+/// this test cannot see. Rather than guess, such a branch is admitted and reported through `ambiguous`, so that a
+/// diagram resting on a guess cannot claim to be consistent.
 fileprivate func skVertexBranches(centre: SIMD3<Double>,
                                   siteCentres: [SIMD3<Double>],
+                                  siteRadii: [Double],
                                   ambiguous: inout Int) -> [SKApolloniusBranch]
 {
   let count = siteCentres.count
@@ -889,6 +1065,7 @@ fileprivate func skVertexBranches(centre: SIMD3<Double>,
   
   let decidableRate = 1.0e-9
   var branches: [SKApolloniusBranch] = []
+  var facets: [[Int]] = []  // the sites of each branch by position, to know one seen before
   for i in 0..<count
   {
     for j in (i + 1)..<count
@@ -908,6 +1085,7 @@ fileprivate func skVertexBranches(centre: SIMD3<Double>,
           let direction = sign * tangent
           var outgoing = true
           var undecided = false
+          var facet = [i, j, k]
           var m = 0
           while m < count && outgoing
           {
@@ -920,7 +1098,14 @@ fileprivate func skVertexBranches(centre: SIMD3<Double>,
               }
               else if rate <= decidableRate
               {
-                undecided = true
+                if skApolloniusOnCurveOf(centres: siteCentres, radii: siteRadii, i: i, j: j, k: k, m: m)
+                {
+                  facet.append(m)
+                }
+                else
+                {
+                  undecided = true
+                }
               }
             }
             m += 1
@@ -929,11 +1114,29 @@ fileprivate func skVertexBranches(centre: SIMD3<Double>,
           {
             continue
           }
+          
+          // The same curve leaving the same way, reached again through another triple of its sites.
+          facet.sort()
+          var seen = false
+          var b = 0
+          while b < branches.count && !seen
+          {
+            seen = facets[b] == facet && simd_dot(branches[b].direction, direction) > 0.0
+            b += 1
+          }
+          if seen
+          {
+            continue
+          }
+          
           if undecided
           {
             ambiguous += 1
           }
-          branches.append(SKApolloniusBranch(sites: (i, j, k), direction: direction))
+          facets.append(facet)
+          branches.append(SKApolloniusBranch(sites: skApolloniusCyclicOrder(unitToSite: unitToSite, sites: facet,
+                                                                            direction: direction),
+                                             direction: direction))
         }
       }
     }
@@ -941,28 +1144,49 @@ fileprivate func skVertexBranches(centre: SIMD3<Double>,
   return branches
 }
 
-/// Orientation of the tetrahedron formed by the points at which a tangent sphere touches its four
-/// sites, taken in canonical site order. This is the sign that distinguishes the two vertices a
-/// quadruple can support.
+/// Orientation of the tetrahedron of unit directions from the centre of a tangent sphere to its four sites,
+/// taken in canonical site order. This is the sign that distinguishes the two vertices a quadruple can support.
+///
+/// The directions and not the tangency points themselves, which stand at the signed radius along them. A negative
+/// radius puts each point on the far side of the centre, turning the tetrahedron inside out, so one root of each
+/// sign would come out with the same sign here and the second to be found be taken for the first. The roots of a
+/// quadruple have opposite orientations of their directions whatever the signs of their radii.
 fileprivate func skTangencyOrientation(centre: SIMD3<Double>,
-                                       radius: Double,
                                        siteCentres: [SIMD3<Double>],
                                        permutation: [Int]) -> Int64
 {
-  var tangency = [SIMD3<Double>](repeating: SIMD3<Double>(), count: 4)
+  var direction = [SIMD3<Double>](repeating: SIMD3<Double>(), count: 4)
   for i in 0..<4
   {
     let delta = siteCentres[permutation[i]] - centre
     let length = simd_length(delta)
-    tangency[i] = (length > 1.0e-12) ? centre + (radius / length) * delta : centre
+    direction[i] = (length > 1.0e-12) ? (1.0 / length) * delta : SIMD3<Double>()
   }
-  let determinant = simd_dot(tangency[1] - tangency[0],
-                             simd_cross(tangency[2] - tangency[0], tangency[3] - tangency[0]))
+  let determinant = simd_dot(direction[1] - direction[0],
+                             simd_cross(direction[2] - direction[0], direction[3] - direction[0]))
   return (determinant >= 0.0) ? 1 : -1
 }
 
 fileprivate enum SKApolloniusAlgebra
 {
+  /// The two roots of a s^2 + b s + c = 0, the one written (-b + root) / 2a first and the one with the root
+  /// taken away second, for a not zero and `squareRoot` the root of the discriminant.
+  ///
+  /// Written that way, one of the two is a difference of numbers nearly alike whenever a c is small beside b^2,
+  /// and what is left of it is the rounding of the other. A small a is that case: one root goes off to infinity
+  /// and the one that stays, the tangent sphere there actually is, came out with the digits that the size of
+  /// 1/a had taken from it, a millionth of an Ångström gone at an a of 1e-10. So the sum that does not cancel is
+  /// formed once, and gives one root divided by a and the other as c divided by it.
+  static func quadraticRoots(_ a: Double, _ b: Double, _ c: Double, _ squareRoot: Double) -> (Double, Double)
+  {
+    let sum = -0.5 * (b + copysign(squareRoot, b))
+    if sum == 0.0
+    {
+      return (0.0, 0.0)  // b and the discriminant both nothing, so c is too: a double root at zero
+    }
+    return (b >= 0.0) ? (c / sum, sum / a) : (sum / a, c / sum)
+  }
+  
   /// Solves three rows that are linear in the four unknowns (c, t) together with the tangency condition for
   /// the reference site, returning the at most two (c, t), restricted to t >= 0 unless negative clearance is
   /// admitted. Rows are given as `rows[i]·c + timeCoefficients[i] * t = constants[i]`.
@@ -1088,15 +1312,25 @@ fileprivate enum SKApolloniusAlgebra
     }
     else
     {
-      let discriminant = b * b - 4.0 * a * c
+      var discriminant = b * b - 4.0 * a * c
+      // A double root is a discriminant of zero formed as the difference of two equal numbers, and comes out as
+      // their rounding, of either sign: four spheres in a plane whose tangent sphere has its centre in that plane
+      // (a planar ring of four atoms of two kinds) lost it whenever the rounding fell below zero. What is nothing
+      // against the terms it is formed of is taken as nothing; those are the two squares that c is itself the
+      // difference of, c being as small as b there.
+      let discriminantScale = b * b + 4.0 * abs(a) * (simd_dot(offset, offset) + reach * reach)
+      if discriminant < 0.0 && discriminant >= -1.0e-11 * discriminantScale
+      {
+        discriminant = 0.0
+      }
       if discriminant < 0.0
       {
         return []
       }
-      let squareRoot = sqrt(discriminant)
-      roots[rootCount] = (-b + squareRoot) / (2.0 * a)
+      let (withRootAdded, withRootTaken) = quadraticRoots(a, b, c, sqrt(discriminant))
+      roots[rootCount] = withRootAdded
       rootCount += 1
-      roots[rootCount] = (-b - squareRoot) / (2.0 * a)
+      roots[rootCount] = withRootTaken
       rootCount += 1
     }
     
@@ -1139,22 +1373,26 @@ fileprivate enum SKApolloniusAlgebra
                (simd_dot(referenceCentre, referenceCentre) - referenceRadius * referenceRadius)
   }
   
-  /// The points of the trisector of three sites at one value of the clearance.
+  /// The line the centre of a sphere tangent to three sites lies on at one clearance, and the quadratic that
+  /// places it along that line: a t^2 + b t + c = 0 for the centre base + t direction. Nothing where the two linear
+  /// conditions do not meet in a line, which is where the three centres are collinear.
   ///
-  /// Imposing all three tangencies at a fixed clearance leaves two linear conditions on the centre, whose
-  /// intersection is a line, and one quadratic, so a trisector meets each clearance level in at most two
-  /// points, one on each of the two branches that make up the curve. Sweeping the clearance therefore
-  /// traverses the whole curve, and, usefully, the sweep runs out at a finite clearance exactly when the
-  /// curve is closed: an open trisector reaches every clearance above its minimum.
-  static func trisectorPointsAtClearance(centres: [SIMD3<Double>],
-                                         radii: [Double],
-                                         clearance: Double) -> [SIMD3<Double>]
+  /// The base is linear in the clearance and the direction does not depend on it, so the discriminant
+  /// b^2 - 4 a c is a quadratic polynomial of the clearance: the clearances at which the trisector exists are an
+  /// interval between its roots (or what lies outside them).
+  struct TrisectorLevel
+  {
+    var base: SIMD3<Double>
+    var direction: SIMD3<Double>
+    var directionLength: Double
+    var a: Double
+    var b: Double
+    var discriminant: Double
+  }
+  
+  static func trisectorLevel(centres: [SIMD3<Double>], radii: [Double], clearance: Double) -> TrisectorLevel?
   {
     let referenceDistance = radii[0] + clearance
-    if referenceDistance < 0.0
-    {
-      return []
-    }
     
     var rows = [SIMD3<Double>(), SIMD3<Double>()]
     var constants = [0.0, 0.0]
@@ -1172,7 +1410,7 @@ fileprivate enum SKApolloniusAlgebra
     let scale = max(simd_length(rows[0]), simd_length(rows[1]))
     if scale <= 0.0 || directionLength < 1.0e-12 * scale * scale
     {
-      return []
+      return nil
     }
     
     // Any point on the line where the two planes meet; the third row pins it down along the line.
@@ -1181,7 +1419,7 @@ fileprivate enum SKApolloniusAlgebra
                            SIMD3<Double>(rows[0].z, rows[1].z, direction.z))
     if abs(matrix.determinant) < 1.0e-30
     {
-      return []
+      return nil
     }
     let base = matrix.inverse * SIMD3<Double>(constants[0], constants[1], 0.0)
     
@@ -1189,20 +1427,114 @@ fileprivate enum SKApolloniusAlgebra
     let a = simd_dot(direction, direction)
     let b = 2.0 * simd_dot(offset, direction)
     let c = simd_dot(offset, offset) - referenceDistance * referenceDistance
-    let discriminant = b * b - 4.0 * a * c
-    if discriminant < 0.0
+    return TrisectorLevel(base: base, direction: direction, directionLength: directionLength,
+                          a: a, b: b, discriminant: b * b - 4.0 * a * c)
+  }
+  
+  /// The points of the trisector of three sites at one value of the clearance.
+  ///
+  /// Imposing all three tangencies at a fixed clearance leaves two linear conditions on the centre, whose
+  /// intersection is a line, and one quadratic, so a trisector meets each clearance level in at most two
+  /// points, one on each of the two branches that make up the curve. Sweeping the clearance therefore
+  /// traverses the whole curve, and, usefully, the sweep runs out at a finite clearance exactly when the
+  /// curve is closed: an open trisector reaches every clearance above its minimum.
+  static func trisectorPointsAtClearance(centres: [SIMD3<Double>],
+                                         radii: [Double],
+                                         clearance: Double) -> [SIMD3<Double>]
+  {
+    // The conditions below are the tangencies squared, so a clearance deeper than any of the three radii would be
+    // answered with the extraneous roots of the squaring.
+    let referenceDistance = radii[0] + clearance
+    if referenceDistance < 0.0 || radii[1] + clearance < 0.0 || radii[2] + clearance < 0.0
     {
       return []
     }
     
-    let root = sqrt(discriminant)
+    guard let level = trisectorLevel(centres: centres, radii: radii, clearance: clearance),
+          !(level.discriminant < 0.0) else
+    {
+      return []
+    }
+    let base = level.base
+    let direction = level.direction
+    let directionLength = level.directionLength
+    let a = level.a
+    let b = level.b
+    
+    let root = sqrt(level.discriminant)
     var points: [SIMD3<Double>] = []
     points.append(base + ((-b + root) / (2.0 * a)) * direction)
-    if root > 1.0e-9 * (abs(b) + a)
+    
+    // The two are one where they lie within a billionth of an Ångström of each other. That is a distance and has
+    // to be asked as one: the coefficients of the quadratic are of different powers of a length, so against a sum
+    // of them how near the two have to be to count as one would depend on how large the structure is.
+    if (root / a) * directionLength > 1.0e-9
     {
       points.append(base + ((-b - root) / (2.0 * a)) * direction)
     }
     return points
+  }
+  
+  /// The trisector of three sites whose centres lie on one line: a circle about that line, of one clearance the
+  /// whole way round. With x the place along the line and rho the distance from it, the tangencies are
+  /// (x - t_i)^2 + rho^2 = (r_i + clearance)^2 with t_i the places of the centres, and the differences of them are
+  /// two linear conditions on x and the clearance. Nothing where the centres are not on a line (to the tolerance at
+  /// which `trisectorLevel` gives up), or where there is no such circle.
+  struct TrisectorCircle
+  {
+    var centre: SIMD3<Double>
+    var axis: SIMD3<Double>
+    var radius: Double
+    var clearance: Double
+  }
+  
+  static func collinearTrisectorCircle(centres: [SIMD3<Double>], radii: [Double]) -> TrisectorCircle?
+  {
+    let first = centres[1] - centres[0]
+    let second = centres[2] - centres[0]
+    let scale = 2.0 * max(simd_length(first), simd_length(second))
+    if scale <= 0.0 || 4.0 * simd_length(simd_cross(first, second)) >= 1.0e-12 * scale * scale
+    {
+      return nil
+    }
+    
+    let longer = simd_length(first) > simd_length(second) ? first : second
+    let axis = longer / simd_length(longer)
+    let t1 = simd_dot(first, axis)
+    let t2 = simd_dot(second, axis)
+    let d1 = radii[1] - radii[0]
+    let d2 = radii[2] - radii[0]
+    // -2 t_i x - 2 d_i clearance = r_i^2 - r_0^2 - t_i^2
+    let rhs1 = radii[1] * radii[1] - radii[0] * radii[0] - t1 * t1
+    let rhs2 = radii[2] * radii[2] - radii[0] * radii[0] - t2 * t2
+    let determinant = 4.0 * (t1 * d2 - t2 * d1)
+    let size = max(max(abs(t1), abs(t2)), max(abs(d1), abs(d2)))
+    if abs(determinant) <= 1.0e-12 * size * size
+    {
+      return nil
+    }
+    let x = (-2.0 * d2 * rhs1 + 2.0 * d1 * rhs2) / determinant
+    let clearance = (-2.0 * t1 * rhs2 + 2.0 * t2 * rhs1) / determinant
+    if radii[0] + clearance < 0.0 || radii[1] + clearance < 0.0 || radii[2] + clearance < 0.0
+    {
+      return nil
+    }
+    let radiusSquared = (radii[0] + clearance) * (radii[0] + clearance) - x * x
+    if !(radiusSquared > 1.0e-18)
+    {
+      return nil
+    }
+    return TrisectorCircle(centre: centres[0] + x * axis, axis: axis, radius: sqrt(radiusSquared),
+                           clearance: clearance)
+  }
+  
+  /// The pair of directions the angle about the axis of a bisector sheet is measured in.
+  static func sheetAngleFrame(axis: SIMD3<Double>) -> (SIMD3<Double>, SIMD3<Double>)
+  {
+    let reference = abs(axis.x) < 0.9 ? SIMD3<Double>(1.0, 0.0, 0.0) : SIMD3<Double>(0.0, 1.0, 0.0)
+    var inPlane = simd_cross(axis, reference)
+    inPlane = (1.0 / simd_length(inPlane)) * inPlane
+    return (inPlane, simd_cross(axis, inPlane))
   }
   
   /// A point of the bisector sheet of two sites, at one clearance and one angle about the axis joining their
@@ -1240,12 +1572,29 @@ fileprivate enum SKApolloniusAlgebra
     }
     let radial = sqrt(radialSquared)
     
-    let reference = abs(axis.x) < 0.9 ? SIMD3<Double>(1.0, 0.0, 0.0) : SIMD3<Double>(0.0, 1.0, 0.0)
-    var inPlane = simd_cross(axis, reference)
-    inPlane = (1.0 / simd_length(inPlane)) * inPlane
-    let across = simd_cross(axis, inPlane)
-    
+    let (inPlane, across) = sheetAngleFrame(axis: axis)
     return firstCentre + along * axis + (radial * cos(angle)) * inPlane + (radial * sin(angle)) * across
+  }
+  
+  /// A point of a bisector sheet the other way about: the sheet laid flat as a disc, with the distance from the
+  /// centre the clearance above the apex and the angle the angle about the axis. The sheet is one branch of a
+  /// hyperboloid of revolution, or a plane, and either way this is one to one, so curves on the sheet keep their
+  /// nesting on the disc.
+  static func flattenedOnSheet(firstCentre: SIMD3<Double>,
+                               firstRadius: Double,
+                               secondCentre: SIMD3<Double>,
+                               secondRadius: Double,
+                               point: SIMD3<Double>) -> SIMD2<Double>
+  {
+    var axis = secondCentre - firstCentre
+    let separation = simd_length(axis)
+    axis = (1.0 / separation) * axis
+    let (inPlane, across) = sheetAngleFrame(axis: axis)
+    let offset = point - firstCentre
+    let apex = 0.5 * (separation - firstRadius - secondRadius)
+    let height = max(0.0, simd_length(offset) - firstRadius - apex)
+    let angle = atan2(simd_dot(offset, across), simd_dot(offset, inPlane))
+    return SIMD2<Double>(height * cos(angle), height * sin(angle))
   }
   
   /// The spheres tangent to four sites, as `skApolloniusTangentSpheres` gives them.
@@ -1514,6 +1863,13 @@ fileprivate enum SKApolloniusBuild
       return diagram
     }
     
+    // A cell without volume has no inverse: its 0 / 0 went on into the bin counts, the conversion of a NaN to an
+    // integer, before anything refused the cell. raspa3 throws here; this entry point does not throw, so the
+    // cell is refused with an empty diagram instead.
+    if !(abs(unitCell.determinant) > 1.0e-12)
+    {
+      return diagram
+    }
     let inverseCell = unitCell.inverse
     let volume = abs(unitCell.determinant)
     
@@ -1560,6 +1916,28 @@ fileprivate enum SKApolloniusBuild
           adjacency[i].append((face.neighborIndex, face.neighborImage))
         }
       }
+      
+      // Whether the spheres leave any free space at all, which the radical cells say exactly. A point is outside
+      // every sphere when its power to the nearest site is positive; within a cell that power is the cell's own
+      // site's, |x - c|^2 - r^2, a convex function, so over the cell it is greatest at a corner. Where no corner
+      // of any cell is outside its own sphere the spheres cover the crystal, and a diagram of the free space
+      // then has no vertex because there is none to have, not because one was missed.
+      var anyFreeCorner = false
+      var i = 0
+      while i < siteCount && !anyFreeCorner
+      {
+        // (the corners of a cell are given from its site)
+        for corner in radicalCells[i].verticesCartesian
+        {
+          if simd_length_squared(corner) > radii[i] * radii[i] * (1.0 + 1.0e-12)
+          {
+            anyFreeCorner = true
+            break
+          }
+        }
+        i += 1
+      }
+      diagram.verification.solidThroughout = !anyFreeCorner
     }
     catch
     {
@@ -1667,6 +2045,17 @@ fileprivate enum SKApolloniusBuild
       }
     }
     
+    // Each branch of a vertex runs along the trisector of its sites, a one-dimensional locus whose two ends
+    // are vertices. So each curve should be met by exactly two branches, and that pairing is the edge. The
+    // branch is carried alongside the vertex, since it holds the direction the arc leaves in, and since a
+    // vertex may meet one curve with two branches when the trisector passes through it.
+    //
+    // A curve with more than three sites on it is named by three of them, the first three once its sites are
+    // sorted. Sorting by site and then by image is unmoved by a lattice translation, so both ends of an arc, which
+    // see the same sites in frames a translation apart, pick the same three. `carriedTriples` has every triple of
+    // a curve's sites, for the search below for curves that carry no vertex, to which any of them would otherwise
+    // look like a curve of its own.
+    var carriedTriples = Set<SKApolloniusSiteTuple>()
     func buildTripleLookup() -> [SKApolloniusSiteTuple: [IncidentBranch]]
     {
       var lookup: [SKApolloniusSiteTuple: [IncidentBranch]] = [:]
@@ -1675,15 +2064,32 @@ fileprivate enum SKApolloniusBuild
         let vertex = diagram.vertices[v]
         for b in 0..<vertex.branches.count
         {
-          var indices = [0, 0, 0]
-          var images = [SIMD3<Int32>(), SIMD3<Int32>(), SIMD3<Int32>()]
-          for s in 0..<3
+          var curveSites: [(Int, SIMD3<Int32>)] = []
+          for position in vertex.branches[b].sites
           {
-            let local = skTripleGet(vertex.branches[b].sites, s)
-            indices[s] = vertex.siteIndices[local]
-            images[s] = vertex.siteImages[local]
+            curveSites.append((vertex.siteIndices[position], vertex.siteImages[position]))
           }
-          let result = skCanonicalTuple(indices: indices, images: images, count: 3)
+          curveSites.sort(by: skSiteImageLess)
+          
+          func keyOf(_ first: Int, _ second: Int, _ third: Int) -> (key: SKApolloniusSiteTuple, appliedOffset: SIMD3<Int32>)
+          {
+            return skCanonicalTuple(indices: [curveSites[first].0, curveSites[second].0, curveSites[third].0],
+                                    images: [curveSites[first].1, curveSites[second].1, curveSites[third].1],
+                                    count: 3)
+          }
+          
+          for first in 0..<curveSites.count
+          {
+            for second in (first + 1)..<curveSites.count
+            {
+              for third in (second + 1)..<curveSites.count
+              {
+                carriedTriples.insert(keyOf(first, second, third).key)
+              }
+            }
+          }
+          
+          let result = keyOf(0, 1, 2)
           lookup[result.key, default: []].append(IncidentBranch(vertex: v, branch: b, offset: result.appliedOffset))
         }
       }
@@ -1737,15 +2143,21 @@ fileprivate enum SKApolloniusBuild
     mergeCotangentVertices(unitCell: unitCell,
                            inverseCell: inverseCell,
                            perpendicularWidths: perpendicularWidths,
+                           radii: radii,
                            grid: grid,
                            diagram: &diagram)
     
     let tripleLookup = buildTripleLookup()
+    
+    // Each arc's samples in order, in its own frame, for what the faces below need to know about where it runs.
+    var arcPaths: [Int: [SIMD3<Double>]] = [:]
     pairEdges(unitCell: unitCell,
               radii: radii,
               grid: grid,
+              region: region,
               tripleLookup: tripleLookup,
-              diagram: &diagram)
+              diagram: &diagram,
+              arcPaths: &arcPaths)
     
     // Trisectors that carry no vertex.
     //
@@ -1770,15 +2182,18 @@ fileprivate enum SKApolloniusBuild
                  allowNegativeRadius: allowNegativeRadius,
                  grid: grid,
                  candidateTriples: candidateTriples,
-                 tripleLookup: tripleLookup,
+                 carriedTriples: &carriedTriples,
                  diagram: &diagram,
                  ringTopClearance: &ringTopClearance)
     
     assembleFacesAndCells(unitCell: unitCell,
+                          inverseCell: inverseCell,
                           radii: radii,
+                          maximumRadius: maximumRadius,
                           grid: grid,
                           siteCount: siteCount,
                           ringTopClearance: ringTopClearance,
+                          arcPaths: arcPaths,
                           diagram: &diagram)
     
     verifyDiagram(unitCell: unitCell,
@@ -1835,7 +2250,7 @@ fileprivate enum SKApolloniusBuild
     {
       shiftedCentres[s] = centres[s] + latticeShift
     }
-    key.orientation = skTangencyOrientation(centre: wrappedCentre, radius: sphere.radius,
+    key.orientation = skTangencyOrientation(centre: wrappedCentre,
                                             siteCentres: shiftedCentres, permutation: permutation!)
     if vertexLookup[key] != nil
     {
@@ -1993,7 +2408,9 @@ fileprivate enum SKApolloniusBuild
       var searchRadius = maximumRadius + 4.0 * radius + 1.0
       var smallest = 0.0
       var found = false
-      for _ in 0..<8
+      // (one attempt more than the doublings: a site first found on the last doubling still has the nearest
+      // looked for again at the radius that follows from it, which used to be skipped)
+      for attempt in 0..<9
       {
         found = false
         smallest = Double.greatestFiniteMagnitude
@@ -2004,6 +2421,10 @@ fileprivate enum SKApolloniusBuild
           smallest = min(smallest, simd_length(centre - image) - radii[j])
         }
         if found && searchRadius >= smallest + 4.0 * radius + maximumRadius
+        {
+          break
+        }
+        if !found && attempt >= 7
         {
           break
         }
@@ -2260,6 +2681,7 @@ fileprivate enum SKApolloniusBuild
   static func mergeCotangentVertices(unitCell: double3x3,
                                      inverseCell: double3x3,
                                      perpendicularWidths: SIMD3<Double>,
+                                     radii: [Double],
                                      grid: SKApolloniusSiteGrid,
                                      diagram: inout SKApolloniusDiagram)
   {
@@ -2277,7 +2699,7 @@ fileprivate enum SKApolloniusBuild
     {
       rawPositions.append(vertex.position)
     }
-    let groupOf = skCoincidentGroups(unitCell: unitCell, inverseCell: inverseCell,
+    let groupOf = skApolloniusCoincidentGroups(unitCell: unitCell, inverseCell: inverseCell,
                                      perpendicularWidths: perpendicularWidths,
                                      positions: rawPositions, tolerance: coincidenceTolerance)
     for v in 0..<rawCount
@@ -2323,13 +2745,15 @@ fileprivate enum SKApolloniusBuild
       var vertex = SKApolloniusVertex(position: leader.position, radius: leader.radius,
                                       siteIndices: [], siteImages: [], branches: [])
       var siteCentres: [SIMD3<Double>] = []
+      var siteRadii: [Double] = []
       for pair in cotangent
       {
         vertex.siteIndices.append(pair.0)
         vertex.siteImages.append(pair.1)
         siteCentres.append(grid.positions[pair.0] + unitCell * SIMD3<Double>(pair.1))
+        siteRadii.append(radii[pair.0])
       }
-      vertex.branches = skVertexBranches(centre: vertex.position, siteCentres: siteCentres,
+      vertex.branches = skVertexBranches(centre: vertex.position, siteCentres: siteCentres, siteRadii: siteRadii,
                                          ambiguous: &diagram.verification.ambiguousBranches)
       if vertex.siteIndices.count > 4
       {
@@ -2343,8 +2767,10 @@ fileprivate enum SKApolloniusBuild
   static func pairEdges(unitCell: double3x3,
                         radii: [Double],
                         grid: SKApolloniusSiteGrid,
+                        region: SKApolloniusRegion,
                         tripleLookup: [SKApolloniusSiteTuple: [IncidentBranch]],
-                        diagram: inout SKApolloniusDiagram)
+                        diagram: inout SKApolloniusDiagram,
+                        arcPaths: inout [Int: [SIMD3<Double>]])
   {
     enum Shape
     {
@@ -2356,6 +2782,7 @@ fileprivate enum SKApolloniusBuild
     struct OrderedVertex
     {
       var vertex: Int
+      var branch: Int
       var offset: SIMD3<Int32>
       var along: Double
       var forward: Bool
@@ -2370,7 +2797,21 @@ fileprivate enum SKApolloniusBuild
         // missing end cannot be one this construction was entitled to find: it is a vertex of negative
         // clearance, lying inside the spheres, at which the arc leaves the free region. Such an arc is
         // clipped rather than absent, and is counted apart from a genuine pairing failure.
+        //
+        // That is the free region's excuse and no other's. Over all of space the vertices of negative
+        // clearance are in the diagram, nothing is clipped, and an arc with one end is an arc whose other end
+        // was not found. Counted as clipped it was forgiven twice over, as a triple and as the valence its
+        // vertex is short of, and the diagram came back complete.
+        if region == .entireSpace
+        {
+          diagram.verification.unpairedTriples += 1
+          continue
+        }
         diagram.verification.truncatedTriples += 1
+        if let front = incident.first
+        {
+          diagram.verification.truncatedSheets += diagram.vertices[front.vertex].branches[front.branch].sites.count
+        }
         continue
       }
       
@@ -2452,6 +2893,7 @@ fileprivate enum SKApolloniusBuild
       var flattening = 0.0
       var extent = 0.0
       var heightSquared = 0.0
+      var nearlyParabolic = false  // the conic's centre is too far off to measure from; see below
       
       let radiusScale = max(max(tangentRadii[0], tangentRadii[1]), max(tangentRadii[2], 1.0))
       if abs(radiusDifference[0]) < 1.0e-14 * radiusScale
@@ -2506,7 +2948,32 @@ fileprivate enum SKApolloniusBuild
         heightSquared = simd_dot(fromSite, fromSite)
         flattening = 1.0 - rate * rate
         
-        if rate < 1.0
+        // Both closed forms below measure along the first axis from the centre of the conic, which stands at
+        // h g / (1 - g^2) for h the reach. As g comes to one that runs off to infinity, on the ellipse's side
+        // as on the hyperbola's, and a coordinate of a few Ångström taken as the difference of two numbers
+        // that large has no digits left: with g within 1e-12 of one a point of the curve was misplaced by
+        // hundredths of an Ångström, and a bottleneck read off it by as much. The parabola at exactly one is
+        // not a case apart but the middle of a stretch where the centre is no use, and the stretch is told
+        // by what goes wrong in it: the centre being further off than ten thousand times as far as any
+        // vertex on the curve is from the plane's origin. Short of that the centre costs twelve digits at
+        // most of sixteen. Past it every vertex is on the one part of the conic that passes near the origin,
+        // the near half of a long ellipse or the near branch of a hyperbola, the rest being that much further
+        // away again than anything in the crystal; that part is a graph over the second axis, which orders
+        // it, and it is placed from the tangency to site 0 directly, with no centre in it.
+        var span = radiusScale
+        for entry in incident
+        {
+          let position = diagram.vertices[entry.vertex].position - unitCell * SIMD3<Double>(entry.offset)
+          span = max(span, simd_length(position - planeOrigin))
+        }
+        let centreTooFarOff = 1.0e4
+        nearlyParabolic = abs(reach * rate) >= centreTooFarOff * span * abs(flattening)
+        
+        if nearlyParabolic
+        {
+          shape = .branch
+        }
+        else if rate < 1.0
         {
           // (1 - g^2)(u - u_c)^2 + v^2 = C, an ellipse, and a circle when the clearance does not vary at all.
           shape = .ellipse
@@ -2528,14 +2995,9 @@ fileprivate enum SKApolloniusBuild
           // be a trisector, the other being where the tangency holds with its sign reversed, so there is one
           // curve to order here as much as in the other cases.
           shape = .branch
-          // The same constants as the ellipse's, and used the same way to place a point on the curve. At
-          // exactly one they are not there to be had, the conic being a parabola, which is carried by its
-          // own form below rather than by a case of its own.
-          if abs(flattening) > 1.0e-12
-          {
-            centreOffset = reach * rate / flattening
-            extent = reach * reach / flattening - heightSquared
-          }
+          // The same constants as the ellipse's, and used the same way to place a point on the curve.
+          centreOffset = reach * rate / flattening
+          extent = reach * reach / flattening - heightSquared
         }
       }
       
@@ -2576,14 +3038,25 @@ fileprivate enum SKApolloniusBuild
             forward = secondStep > 0.0
           }
         }
-        ordered.append(OrderedVertex(vertex: entry.vertex, offset: entry.offset, along: along, forward: forward))
+        ordered.append(OrderedVertex(vertex: entry.vertex, branch: entry.branch, offset: entry.offset,
+                                     along: along, forward: forward))
       }
       if ordered.count < 2
       {
         diagram.verification.unpairedTriples += 1
         continue
       }
-      ordered.sort { $0.along < $1.along }
+      // A curve that runs straight through a vertex of more than four sites has that vertex on it twice, at one
+      // and the same place: once for the half that arrives and once for the half that leaves. The half that
+      // arrives is the one whose edge leaves the vertex against the ordering, and it comes first; ordered by the
+      // place alone the two came out either way round, and the wrong way round neither half was paired with
+      // its neighbour, so both edges at the vertex were lost.
+      ordered.sort
+      {
+        lhs, rhs in
+        if lhs.along != rhs.along { return lhs.along < rhs.along }
+        return !lhs.forward && rhs.forward
+      }
       
       // A point of the curve at a given value of that same parameter, and the clearance there. Both are in
       // closed form: the position because the conic is in principal position in the plane's own axes, and
@@ -2601,7 +3074,7 @@ fileprivate enum SKApolloniusBuild
       {
         lineBase = referencePosition - reference.along * lineDirection
       }
-      else if shape == .branch && abs(flattening) > 1.0e-12
+      else if shape == .branch && !nearlyParabolic
       {
         // Which of the hyperbola's two branches is the trisector, the other holding the tangency with
         // its sign reversed. The whole curve is on one of them, so one vertex settles it.
@@ -2627,7 +3100,7 @@ fileprivate enum SKApolloniusBuild
         else
         {
           second = along
-          if abs(flattening) > 1.0e-12
+          if !nearlyParabolic
           {
             let squared = (extent - second * second) / flattening
             if squared < 0.0
@@ -2638,13 +3111,23 @@ fileprivate enum SKApolloniusBuild
           }
           else
           {
-            // Equal to one the conic is a parabola, which has no centre to measure from: 2 h u = v^2 +
-            // |c_0 - o|^2 - h^2 for h the reach, straight from the tangency to site 0.
-            if abs(reach) < 1.0e-12
+            // With no centre to measure from, straight from the tangency to site 0: u^2 + v^2 + |c_0 - o|^2 =
+            // (h + g u)^2 for h the reach, which is (1 - g^2) u^2 - 2 h g u + w = 0 with w = v^2 + |c_0 - o|^2
+            // - h^2. Of its two roots the one wanted is the one that stays where it is as g goes to one, where
+            // the other goes to infinity; it is taken as w over the larger of the two sums the formula offers,
+            // which loses nothing however small 1 - g^2 is and is the parabola's own 2 h u = w when it is zero.
+            let remainder = second * second + heightSquared - reach * reach
+            let discriminant = reach * reach * rate * rate - flattening * remainder
+            if discriminant < 0.0
             {
               return nil
             }
-            first = (second * second + heightSquared - reach * reach) / (2.0 * reach)
+            let denominator = reach * rate + copysign(sqrt(discriminant), reach)
+            if abs(denominator) < 1.0e-12
+            {
+              return nil
+            }
+            first = remainder / denominator
           }
         }
         
@@ -2689,6 +3172,7 @@ fileprivate enum SKApolloniusBuild
       // ends on an open one. An arc is in the diagram only if the edges leaving both of its endpoints
       // run into it, which is what tells the two apart and needs no classification of the curve: on an
       // open trisector the extreme vertices send their edges outwards, so the wrapping arc is refused.
+      var paired = [Bool](repeating: false, count: ordered.count)
       for p in 0..<ordered.count
       {
         let q = (p + 1) % ordered.count
@@ -2713,17 +3197,36 @@ fileprivate enum SKApolloniusBuild
         let fromOffset = ordered[p].offset
         let toOffset = ordered[q].offset
         
+        // The pair that closes the ordering, from its last vertex round to its first.
+        let wraps = q < p
+        
+        // An open curve has no such arc: it is ordered one way only, and its clearance grows without bound
+        // towards both of its ends (it is a convex function of the parameter on the line and on the branch
+        // alike), so an edge that runs outwards from an extreme vertex has to end at a vertex further out, of
+        // positive clearance, that was not found. An edge used to be made of the pair all the same, straight
+        // from the one vertex to the other with the narrower of their two radii for a bottleneck, through
+        // whatever lies between them.
+        if wraps && shape != .ellipse
+        {
+          diagram.verification.unpairedTriples += 1
+          continue
+        }
+        
         // The two halves of a trisector that runs through a vertex are consecutive in this ordering, and
-        // the arc between them is the point itself rather than an edge.
-        if fromVertex == toVertex && fromOffset.x == toOffset.x && fromOffset.y == toOffset.y &&
+        // the arc between them is the point itself rather than an edge. Not so round the closing pair of an
+        // ellipse: with that vertex the only one on it, the arc from the half that leaves round to the half
+        // that arrives is the whole of the curve, and an edge.
+        if !wraps && fromVertex == toVertex && fromOffset.x == toOffset.x && fromOffset.y == toOffset.y &&
            fromOffset.z == toOffset.z
         {
           continue
         }
         
+        paired[p] = true
+        paired[q] = true
+        
         let toImage = SIMD3<Int32>(fromOffset.x - toOffset.x, fromOffset.y - toOffset.y, fromOffset.z - toOffset.z)
         
-        let indices = (baseIndices[0], baseIndices[1], baseIndices[2])
         var images = [SIMD3<Int32>(), SIMD3<Int32>(), SIMD3<Int32>()]
         var centres = [SIMD3<Double>(), SIMD3<Double>(), SIMD3<Double>()]
         for s in 0..<3
@@ -2760,17 +3263,9 @@ fileprivate enum SKApolloniusBuild
         // the first the long way round, which is a turn of the parameter past its wrap.
         let alongFrom = ordered[p].along
         var alongTo = ordered[q].along
-        var spanned = true
-        if alongTo < alongFrom
+        if wraps
         {
-          if shape == .ellipse
-          {
-            alongTo += 2.0 * Double.pi
-          }
-          else
-          {
-            spanned = false  // an open curve is ordered one way only, so there is no such arc to walk
-          }
+          alongTo += 2.0 * Double.pi
         }
         
         // The curve is placed in the frame of the key, and this arc in the frame where its own `from`
@@ -2783,11 +3278,11 @@ fileprivate enum SKApolloniusBuild
         clearance[sampleCount] = diagram.vertices[toVertex].radius
         
         var length = 0.0
-        var sampled = spanned
+        var sampled = true
         for s in 1...sampleCount
         {
           let parameter = Double(s) / Double(sampleCount)
-          let point = spanned ? curvePoint(alongFrom + parameter * (alongTo - alongFrom)) : nil
+          let point = curvePoint(alongFrom + parameter * (alongTo - alongFrom))
           if let point, s < sampleCount
           {
             curve[s] = point.0 + toArcFrame
@@ -2807,7 +3302,7 @@ fileprivate enum SKApolloniusBuild
         // the direction across the passage is read off them below.
         var sampleTotal = sampleCount + 1
         var turningChord = [SIMD3<Double>(), SIMD3<Double>(), SIMD3<Double>()]
-        if spanned
+        do
         {
           for k in 0..<turningCount
           {
@@ -2881,16 +3376,53 @@ fileprivate enum SKApolloniusBuild
         let tangentLength = simd_length(tangent)
         let direction = tangentLength > 0.0 ? tangent / tangentLength : SIMD3<Double>()
         
+        arcPaths[diagram.edges.count] = Array(curve[0...sampleCount])
+        
+        // Every site on the curve rather than the three that named it, as the vertex it leaves sees them, which
+        // is the frame the edge records them in.
+        let start = diagram.vertices[fromVertex]
+        var curveIndices: [Int] = []
+        var curveImages: [SIMD3<Int32>] = []
+        for position in start.branches[ordered[p].branch].sites
+        {
+          curveIndices.append(start.siteIndices[position])
+          curveImages.append(start.siteImages[position])
+        }
+        
         diagram.edges.append(SKApolloniusEdge(from: fromVertex,
                                               to: toVertex,
                                               toImage: toImage,
-                                              siteIndices: indices,
-                                              siteImages: (images[0], images[1], images[2]),
+                                              siteIndices: curveIndices,
+                                              siteImages: curveImages,
                                               bottleneckRadius: clearance[narrowest],
                                               bottleneckPosition: curve[narrowest],
                                               bottleneckDirection: direction,
                                               length: length,
                                               isLoop: false))
+      }
+      
+      // A branch left without an edge. Over the free region its arc runs into the spheres and ends there at a
+      // vertex of negative clearance, which is not in this diagram: the arc is clipped, as the arc of a triple
+      // with a single vertex is, and is counted with those. Counted only there, a curve with three vertices
+      // outside the spheres and one inside them left a vertex one edge short with nothing to account for it. Over
+      // all of space nothing is clipped and the branch shows as the valence its vertex is short of.
+      if region != .entireSpace
+      {
+        for p in 0..<ordered.count
+        {
+          if paired[p]
+          {
+            continue
+          }
+          // an edge running outwards from the end of an open curve is not clipped but short of its far vertex
+          if shape != .ellipse && ((p == 0 && !ordered[p].forward) || (p + 1 == ordered.count && ordered[p].forward))
+          {
+            continue
+          }
+          diagram.verification.truncatedTriples += 1
+          diagram.verification.truncatedSheets +=
+            diagram.vertices[ordered[p].vertex].branches[ordered[p].branch].sites.count
+        }
       }
     }
   }
@@ -2903,17 +3435,10 @@ fileprivate enum SKApolloniusBuild
                            allowNegativeRadius: Bool,
                            grid: SKApolloniusSiteGrid,
                            candidateTriples: Set<SKApolloniusSiteTuple>,
-                           tripleLookup: [SKApolloniusSiteTuple: [IncidentBranch]],
+                           carriedTriples: inout Set<SKApolloniusSiteTuple>,
                            diagram: inout SKApolloniusDiagram,
                            ringTopClearance: inout [Int: Double])
   {
-    var smallestRadius = Double.greatestFiniteMagnitude
-    for radius in radii
-    {
-      smallestRadius = min(smallestRadius, radius)
-    }
-    let lowestClearance = allowNegativeRadius ? -smallestRadius : 0.0
-    
     let bracketSamples = 192
     let traverseSamples = 96
     let bisectionSteps = 40
@@ -2926,7 +3451,7 @@ fileprivate enum SKApolloniusBuild
     
     for key in ringCandidates
     {
-      if tripleLookup[key] != nil
+      if carriedTriples.contains(key)
       {
         continue  // the curve already carries vertices
       }
@@ -2945,155 +3470,404 @@ fileprivate enum SKApolloniusBuild
         tripleRadii[s] = radii[indices[s]]
       }
       
-      // An open trisector reaches every clearance above its minimum, so if the curve still exists at the
-      // largest clearance any empty sphere can have, it is not closed and is not what is sought here.
-      if !SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
-                                                         clearance: emptyRadiusBound).isEmpty
-      {
-        continue
-      }
+      // How deep the curve can go inside the sites is limited by its own three alone, each being tangent only
+      // as far as its own radius. Another site, however small, has no say in it.
+      let smallestOfThree = min(tripleRadii[0], min(tripleRadii[1], tripleRadii[2]))
+      var lowestClearance = allowNegativeRadius ? -smallestOfThree : 0.0
       
-      // Bracket the clearances the curve occupies.
-      var firstPresent = 0.0
-      var lastPresent = 0.0
-      var anyPresent = false
-      for sample in 0...bracketSamples
+      var minimumClearance = 0.0
+      var maximumClearance = 0.0
+      var length = 0.0
+      var pinch = SIMD3<Double>()
+      var chord = SIMD3<Double>()
+      var onRing = SIMD3<Double>()
+      
+      // Centres on one line: the trisector is a circle about the line, of one clearance all the way round. The
+      // sweep of the clearance below has nothing to hold on to there (the two linear conditions of a level are
+      // parallel, and a curve of one clearance has no band to bracket), and such a ring, the channel about a
+      // linear chain of three atoms that nothing cuts, was not found at all. It is walked by its angle instead.
+      if let circle = SKApolloniusAlgebra.collinearTrisectorCircle(centres: centres, radii: tripleRadii)
       {
-        let clearance = lowestClearance + (emptyRadiusBound - lowestClearance) *
-                        Double(sample) / Double(bracketSamples)
-        if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
-                                                          clearance: clearance).isEmpty
+        if circle.clearance < lowestClearance || circle.clearance > emptyRadiusBound
         {
           continue
         }
-        if !anyPresent
+        
+        let frame = SKApolloniusAlgebra.sheetAngleFrame(axis: circle.axis)
+        func onCircle(_ angle: Double) -> SIMD3<Double>
         {
-          firstPresent = clearance
+          return circle.centre + circle.radius * (cos(angle) * frame.0 + sin(angle) * frame.1)
         }
-        lastPresent = clearance
-        anyPresent = true
-      }
-      if !anyPresent
-      {
-        continue
-      }
-      
-      // Refine the two ends of that range. They are where the branches meet, so the lower end is the
-      // bottleneck of the ring and the upper end its widest point.
-      var clearanceBelow = max(lowestClearance, firstPresent - (emptyRadiusBound - lowestClearance) /
-                               Double(bracketSamples))
-      var minimumClearance = firstPresent
-      for _ in 0..<bisectionSteps
-      {
-        let middle = 0.5 * (clearanceBelow + minimumClearance)
-        if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
-                                                          clearance: middle).isEmpty
+        var intruded = false
+        var sample = 0
+        while sample < 2 * traverseSamples && !intruded
         {
-          clearanceBelow = middle
-        }
-        else
-        {
-          minimumClearance = middle
-        }
-      }
-      var clearanceAbove = lastPresent + (emptyRadiusBound - lowestClearance) / Double(bracketSamples)
-      var maximumClearance = lastPresent
-      for _ in 0..<bisectionSteps
-      {
-        let middle = 0.5 * (maximumClearance + clearanceAbove)
-        if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
-                                                          clearance: middle).isEmpty
-        {
-          clearanceAbove = middle
-        }
-        else
-        {
-          maximumClearance = middle
-        }
-      }
-      if maximumClearance <= minimumClearance
-      {
-        continue
-      }
-      
-      // Traverse the ring, on both branches, and reject it the moment any site is nearer than the
-      // clearance the three defining sites share. Those three sit exactly at that clearance, so the
-      // tolerance excludes them without having to identify them.
-      var intruded = false
-      var length = 0.0
-      var previousOnBranch: [SIMD3<Double>?] = [nil, nil]
-      var firstOnBranch = [SIMD3<Double>(), SIMD3<Double>()]
-      var secondOnBranch: [SIMD3<Double>?] = [nil, nil]
-      var sample = 0
-      while sample <= traverseSamples && !intruded
-      {
-        let clearance = minimumClearance + (maximumClearance - minimumClearance) *
-                        Double(sample) / Double(traverseSamples)
-        let points = SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
-                                                                    clearance: clearance)
-        var branch = 0
-        while branch < points.count && !intruded
-        {
-          let wrapped = unitCell * skFract(inverseCell * points[branch])
-          grid.forEachNear(wrappedCentre: wrapped, searchRadius: max(0.0, clearance + maximumRadius))
+          let angle = 2.0 * Double.pi * Double(sample) / Double(2 * traverseSamples)
+          let wrapped = unitCell * skFract(inverseCell * onCircle(angle))
+          grid.forEachNear(wrappedCentre: wrapped, searchRadius: max(0.0, circle.clearance + maximumRadius))
           {
             j, image, _ in
-            if simd_length(wrapped - image) - radii[j] < clearance - intrusionTolerance
+            if simd_length(wrapped - image) - radii[j] < circle.clearance - intrusionTolerance
             {
               intruded = true
             }
           }
-          
-          if let previous = previousOnBranch[branch]
+          sample += 1
+        }
+        if intruded
+        {
+          continue
+        }
+        
+        minimumClearance = circle.clearance
+        maximumClearance = circle.clearance
+        length = 2.0 * Double.pi * circle.radius
+        pinch = onCircle(0.0)
+        onRing = pinch
+        chord = frame.1  // the tangent of the circle at angle zero
+      }
+      else
+      {
+        // An open trisector reaches every clearance above its minimum, so if the curve still exists at the
+        // largest clearance any empty sphere can have, it is not closed and is not what is sought here.
+        if !SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                           clearance: emptyRadiusBound).isEmpty
+        {
+          continue
+        }
+        
+        // Over the free region the sweep starts at a clearance of zero, which is the bottom of a ring only when
+        // the ring lies outside the spheres. A curve that is there at zero in two places goes on inside them:
+        // what the sweep then walked was an arc from the one place on the surface of the spheres to the other,
+        // and it was closed into a ring by the chord between the two, through the atom, with a bottleneck of
+        // zero at the middle of that chord. Such a curve is followed all the way down, as an arc between two
+        // vertices is followed through its dip: it is a ring whose bottleneck is negative, which no probe
+        // passes, or, with a site intruding on the part inside the spheres, no ring at all.
+        if !allowNegativeRadius &&
+           SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                          clearance: 0.0).count == 2
+        {
+          lowestClearance = -smallestOfThree
+        }
+        
+        // Bracket the clearances the curve occupies. The discriminant of the level quadratic is a quadratic
+        // polynomial of the clearance (see `trisectorLevel`), so three values of it give the interval in closed
+        // form. Looked for at evenly spaced clearances alone, a ring whose band of clearances is narrower than
+        // their spacing was not there at any of them and was dropped: three sites that are nearly on a line have
+        // a ring that is nearly a circle of one clearance, a band of a hundredth of an Angstrom against a spacing
+        // of a tenth in a cell of 30.
+        var firstPresent = 0.0
+        var lastPresent = 0.0
+        var anyPresent = false
+        var bracketedInClosedForm = false
+        do
+        {
+          let low = lowestClearance
+          let high = emptyRadiusBound
+          let middle = 0.5 * (low + high)
+          if let atLow = SKApolloniusAlgebra.trisectorLevel(centres: centres, radii: tripleRadii, clearance: low),
+             let atMiddle = SKApolloniusAlgebra.trisectorLevel(centres: centres, radii: tripleRadii, clearance: middle),
+             let atHigh = SKApolloniusAlgebra.trisectorLevel(centres: centres, radii: tripleRadii, clearance: high),
+             high > low
           {
-            length += simd_length(points[branch] - previous)
-            if secondOnBranch[branch] == nil
+            // the polynomial through the three values, in the clearance measured from the lower end
+            let span = high - low
+            let firstSlope = (atMiddle.discriminant - atLow.discriminant) / (middle - low)
+            let secondSlope = (atHigh.discriminant - atMiddle.discriminant) / (high - middle)
+            let quadratic = (secondSlope - firstSlope) / span
+            let linear = firstSlope - quadratic * (middle - low)
+            let constant = atLow.discriminant
+            func polynomial(_ t: Double) -> Double
             {
-              secondOnBranch[branch] = points[branch]
+              return (quadratic * t + linear) * t + constant
             }
+            
+            var breaks: [Double] = [0.0, span]
+            let magnitude = max(abs(atLow.discriminant), max(abs(atMiddle.discriminant), abs(atHigh.discriminant)))
+            if abs(quadratic) * span * span > 1.0e-14 * magnitude
+            {
+              let inner = linear * linear - 4.0 * quadratic * constant
+              if inner >= 0.0
+              {
+                // the root of larger magnitude first, the other from the product of the two
+                let q = -0.5 * (linear + (linear < 0.0 ? -1.0 : 1.0) * sqrt(inner))
+                breaks.append(q / quadratic)
+                if q != 0.0
+                {
+                  breaks.append(constant / q)
+                }
+              }
+            }
+            else if linear != 0.0
+            {
+              breaks.append(-constant / linear)
+            }
+            breaks.removeAll { !($0 >= 0.0 && $0 <= span) }
+            breaks.sort()
+            var piece = 0
+            while piece + 1 < breaks.count && !anyPresent
+            {
+              let lower = breaks[piece]
+              let upper = breaks[piece + 1]
+              piece += 1
+              if !(upper > lower)
+              {
+                continue
+              }
+              let inside = 0.5 * (lower + upper)
+              if polynomial(inside) < 0.0
+              {
+                continue
+              }
+              if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                                clearance: low + inside).isEmpty
+              {
+                continue
+              }
+              firstPresent = low + inside
+              lastPresent = low + inside
+              anyPresent = true
+              bracketedInClosedForm = true
+            }
+          }
+        }
+        if !bracketedInClosedForm
+        {
+          for sample in 0...bracketSamples
+          {
+            let clearance = lowestClearance + (emptyRadiusBound - lowestClearance) *
+                            Double(sample) / Double(bracketSamples)
+            if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                              clearance: clearance).isEmpty
+            {
+              continue
+            }
+            if !anyPresent
+            {
+              firstPresent = clearance
+            }
+            lastPresent = clearance
+            anyPresent = true
+          }
+        }
+        if !anyPresent
+        {
+          continue
+        }
+        
+        // Refine the two ends of that range. They are where the branches meet, so the lower end is the
+        // bottleneck of the ring and the upper end its widest point.
+        // (bracketed in closed form the curve is at one clearance inside its band, and the ends are sought from
+        // there to the ends of the whole range: the curve is not there at the largest clearance, as was asked
+        // above)
+        var clearanceBelow = bracketedInClosedForm
+          ? lowestClearance
+          : max(lowestClearance, firstPresent - (emptyRadiusBound - lowestClearance) / Double(bracketSamples))
+        minimumClearance = firstPresent
+        for _ in 0..<bisectionSteps
+        {
+          let middle = 0.5 * (clearanceBelow + minimumClearance)
+          if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                            clearance: middle).isEmpty
+          {
+            clearanceBelow = middle
           }
           else
           {
-            firstOnBranch[branch] = points[branch]
+            minimumClearance = middle
           }
-          previousOnBranch[branch] = points[branch]
-          branch += 1
         }
-        sample += 1
-      }
-      if intruded
-      {
-        continue
-      }
-      
-      // The two branches meet at both ends, so closing the ring joins their far ends to each other.
-      if previousOnBranch[0] != nil && previousOnBranch[1] != nil
-      {
-        length += simd_length(previousOnBranch[0]! - previousOnBranch[1]!)
-        length += simd_length(firstOnBranch[0] - firstOnBranch[1])
-      }
-      
-      // The narrowest point of a ring is the pinch where its two branches meet, at the lowest clearance
-      // it reaches. The ring runs from one branch to the other through that point, so the chord between
-      // the branches just above the pinch is the direction it runs in there.
-      var pinch = previousOnBranch[0] != nil ? firstOnBranch[0] : firstOnBranch[1]
-      var chord = SIMD3<Double>()
-      if previousOnBranch[0] != nil && previousOnBranch[1] != nil
-      {
-        pinch = 0.5 * (firstOnBranch[0] + firstOnBranch[1])
-        if secondOnBranch[0] != nil && secondOnBranch[1] != nil
+        var clearanceAbove = bracketedInClosedForm
+          ? emptyRadiusBound
+          : lastPresent + (emptyRadiusBound - lowestClearance) / Double(bracketSamples)
+        maximumClearance = lastPresent
+        for _ in 0..<bisectionSteps
         {
-          chord = secondOnBranch[0]! - secondOnBranch[1]!
+          let middle = 0.5 * (maximumClearance + clearanceAbove)
+          if SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                            clearance: middle).isEmpty
+          {
+            clearanceAbove = middle
+          }
+          else
+          {
+            maximumClearance = middle
+          }
+        }
+        if maximumClearance <= minimumClearance
+        {
+          continue
+        }
+        
+        // Traverse the ring, on both branches, and reject it the moment any site is nearer than the
+        // clearance the three defining sites share. Those three sit exactly at that clearance, so the
+        // tolerance excludes them without having to identify them.
+        var intruded = false
+        length = 0.0
+        var previousOnBranch: [SIMD3<Double>?] = [nil, nil]
+        var firstOnBranch = [SIMD3<Double>(), SIMD3<Double>()]
+        var secondOnBranch: [SIMD3<Double>?] = [nil, nil]
+        var sample = 0
+        while sample <= traverseSamples && !intruded
+        {
+          let clearance = minimumClearance + (maximumClearance - minimumClearance) *
+                          Double(sample) / Double(traverseSamples)
+          sample += 1
+          let points = SKApolloniusAlgebra.trisectorPointsAtClearance(centres: centres, radii: tripleRadii,
+                                                                      clearance: clearance)
+          if points.isEmpty
+          {
+            continue
+          }
+          
+          // Where the two branches have met the one point is on both of them. Taken as on the first alone, the
+          // second would start a sample late and be a sample behind from there on, and what is read off the two
+          // together at the same clearance, the pinch and the direction there, would come from two different
+          // clearances.
+          var branch = 0
+          while branch < 2 && !intruded
+          {
+            let point = points[min(branch, points.count - 1)]
+            let wrapped = unitCell * skFract(inverseCell * point)
+            grid.forEachNear(wrappedCentre: wrapped, searchRadius: max(0.0, clearance + maximumRadius))
+            {
+              j, image, _ in
+              if simd_length(wrapped - image) - radii[j] < clearance - intrusionTolerance
+              {
+                intruded = true
+              }
+            }
+            
+            if let previous = previousOnBranch[branch]
+            {
+              length += simd_length(point - previous)
+              if secondOnBranch[branch] == nil
+              {
+                secondOnBranch[branch] = point
+              }
+            }
+            else
+            {
+              firstOnBranch[branch] = point
+            }
+            previousOnBranch[branch] = point
+            branch += 1
+          }
+        }
+        if intruded
+        {
+          continue
+        }
+        
+        // The two branches meet at both ends, so closing the ring joins their far ends to each other.
+        if previousOnBranch[0] != nil && previousOnBranch[1] != nil
+        {
+          length += simd_length(previousOnBranch[0]! - previousOnBranch[1]!)
+          length += simd_length(firstOnBranch[0] - firstOnBranch[1])
+        }
+        
+        // The narrowest point of a ring is the pinch where its two branches meet, at the lowest clearance
+        // it reaches. The ring runs from one branch to the other through that point, so the chord between
+        // the branches just above the pinch is the direction it runs in there.
+        pinch = previousOnBranch[0] != nil ? firstOnBranch[0] : firstOnBranch[1]
+        onRing = pinch
+        if previousOnBranch[0] != nil && previousOnBranch[1] != nil
+        {
+          pinch = 0.5 * (firstOnBranch[0] + firstOnBranch[1])
+          if secondOnBranch[0] != nil && secondOnBranch[1] != nil
+          {
+            chord = secondOnBranch[0]! - secondOnBranch[1]!
+          }
         }
       }
       let chordLength = simd_length(chord)
+      
+      // Further sites on the same curve make it the curve of every triple of them, and it is one ring. They are
+      // all tied with the three at any point of it, and the triples of them are then not to be tried again.
+      let wrappedOnRing = unitCell * skFract(inverseCell * onRing)
+      let wrapFractional = inverseCell * (wrappedOnRing - onRing)
+      let wrap = SIMD3<Int32>(Int32(llround(wrapFractional.x)),
+                              Int32(llround(wrapFractional.y)),
+                              Int32(llround(wrapFractional.z)))
+      var ringIndices = indices
+      var ringImages = images
+      var ringCentres = centres
+      var ringRadii = tripleRadii
+      grid.forEachNear(wrappedCentre: wrappedOnRing,
+                       searchRadius: max(0.0, minimumClearance + maximumRadius) + intrusionTolerance)
+      {
+        j, image, imageOffset in
+        if abs(simd_length(wrappedOnRing - image) - radii[j] - minimumClearance) > intrusionTolerance
+        {
+          return
+        }
+        let inFrame = SIMD3<Int32>(imageOffset.x - wrap.x, imageOffset.y - wrap.y, imageOffset.z - wrap.z)
+        for s in 0..<3
+        {
+          if indices[s] == j && images[s].x == inFrame.x && images[s].y == inFrame.y && images[s].z == inFrame.z
+          {
+            return
+          }
+        }
+        ringCentres.append(grid.positions[j] + unitCell * SIMD3<Double>(inFrame))
+        ringRadii.append(radii[j])
+        if !skApolloniusOnCurveOf(centres: ringCentres, radii: ringRadii, i: 0, j: 1, k: 2, m: ringCentres.count - 1)
+        {
+          ringCentres.removeLast()
+          ringRadii.removeLast()
+          return
+        }
+        ringIndices.append(j)
+        ringImages.append(inFrame)
+      }
+      if ringIndices.count > 3
+      {
+        for first in 0..<ringIndices.count
+        {
+          for second in (first + 1)..<ringIndices.count
+          {
+            for third in (second + 1)..<ringIndices.count
+            {
+              carriedTriples.insert(skCanonicalTuple(indices: [ringIndices[first], ringIndices[second], ringIndices[third]],
+                                                     images: [ringImages[first], ringImages[second], ringImages[third]],
+                                                     count: 3).key)
+            }
+          }
+        }
+        
+        var unitToSite: [SIMD3<Double>] = []
+        for site in ringCentres
+        {
+          unitToSite.append(simd_normalize(onRing - site))
+        }
+        // the loop's direction at this point, for ordering the sites around it; the cross product vanishes when
+        // the three unit vectors are coplanar, and the loop's chord stands in then, as for the bottleneck tangent
+        // of an edge (a zero tangent would leave the order undecided)
+        var tangent = simd_cross(unitToSite[0] - unitToSite[1], unitToSite[1] - unitToSite[2])
+        if simd_length(tangent) < 1.0e-10
+        {
+          tangent = chord
+        }
+        tangent = simd_normalize(tangent)
+        let positions = skApolloniusCyclicOrder(unitToSite: unitToSite, sites: Array(0..<ringIndices.count),
+                                                direction: tangent)
+        var orderedIndices: [Int] = []
+        var orderedImages: [SIMD3<Int32>] = []
+        for position in positions
+        {
+          orderedIndices.append(ringIndices[position])
+          orderedImages.append(ringImages[position])
+        }
+        ringIndices = orderedIndices
+        ringImages = orderedImages
+      }
       
       ringTopClearance[diagram.edges.count] = maximumClearance
       diagram.edges.append(SKApolloniusEdge(from: Int.max,
                                             to: Int.max,
                                             toImage: SIMD3<Int32>(),
-                                            siteIndices: (indices[0], indices[1], indices[2]),
-                                            siteImages: (images[0], images[1], images[2]),
+                                            siteIndices: ringIndices,
+                                            siteImages: ringImages,
                                             bottleneckRadius: minimumClearance,
                                             bottleneckPosition: pinch,
                                             bottleneckDirection: chordLength > 0.0 ? chord / chordLength : SIMD3<Double>(),
@@ -3103,11 +3877,43 @@ fileprivate enum SKApolloniusBuild
     }
   }
   
+  /// A corner of a face: a vertex together with the lattice image it is seen in from the face's owning site.
+  struct FaceCorner: Hashable, Comparable
+  {
+    var vertex: Int64
+    var x: Int64
+    var y: Int64
+    var z: Int64
+    
+    static func < (lhs: FaceCorner, rhs: FaceCorner) -> Bool
+    {
+      if lhs.vertex != rhs.vertex { return lhs.vertex < rhs.vertex }
+      if lhs.x != rhs.x { return lhs.x < rhs.x }
+      if lhs.y != rhs.y { return lhs.y < rhs.y }
+      return lhs.z < rhs.z
+    }
+  }
+  
+  static func findCorner(_ parent: inout [FaceCorner: FaceCorner], _ node: FaceCorner) -> FaceCorner
+  {
+    var current = node
+    while let up = parent[current], up != current
+    {
+      let grand = parent[up] ?? up
+      parent[current] = grand
+      current = grand
+    }
+    return current
+  }
+  
   static func assembleFacesAndCells(unitCell: double3x3,
+                                    inverseCell: double3x3,
                                     radii: [Double],
+                                    maximumRadius: Double,
                                     grid: SKApolloniusSiteGrid,
                                     siteCount: Int,
                                     ringTopClearance: [Int: Double],
+                                    arcPaths: [Int: [SIMD3<Double>]],
                                     diagram: inout SKApolloniusDiagram)
   {
     func faceKey(owner: Int, other: Int, relativeImage: SIMD3<Int32>) -> SKApolloniusSiteTuple
@@ -3131,21 +3937,17 @@ fileprivate enum SKApolloniusBuild
     
     for e in 0..<diagram.edges.count
     {
+      // Only neighbours round an edge share a surface along it. With three sites every pair is that.
       let edge = diagram.edges[e]
-      for s in 0..<3
+      let edgeSiteCount = edge.siteIndices.count
+      for s in 0..<edgeSiteCount
       {
-        for o in 0..<3
+        for o in [(s + 1) % edgeSiteCount, (s + edgeSiteCount - 1) % edgeSiteCount]
         {
-          if s == o
-          {
-            continue
-          }
-          let relative = SIMD3<Int32>(skTripleGet(edge.siteImages, o).x - skTripleGet(edge.siteImages, s).x,
-                                      skTripleGet(edge.siteImages, o).y - skTripleGet(edge.siteImages, s).y,
-                                      skTripleGet(edge.siteImages, o).z - skTripleGet(edge.siteImages, s).z)
-          let key = faceKey(owner: skTripleGet(edge.siteIndices, s),
-                            other: skTripleGet(edge.siteIndices, o),
-                            relativeImage: relative)
+          let relative = SIMD3<Int32>(edge.siteImages[o].x - edge.siteImages[s].x,
+                                      edge.siteImages[o].y - edge.siteImages[s].y,
+                                      edge.siteImages[o].z - edge.siteImages[s].z)
+          let key = faceKey(owner: edge.siteIndices[s], other: edge.siteIndices[o], relativeImage: relative)
           if let existing = patchLookup[key]
           {
             patches[existing].edges.append(PatchEdge(edgeIndex: e, ownerLocal: s, otherLocal: o))
@@ -3153,8 +3955,8 @@ fileprivate enum SKApolloniusBuild
           else
           {
             patchLookup[key] = patches.count
-            patches.append(PrimitivePatch(owner: skTripleGet(edge.siteIndices, s),
-                                          other: skTripleGet(edge.siteIndices, o),
+            patches.append(PrimitivePatch(owner: edge.siteIndices[s],
+                                          other: edge.siteIndices[o],
                                           relativeImage: relative,
                                           edges: [PatchEdge(edgeIndex: e, ownerLocal: s, otherLocal: o)]))
           }
@@ -3167,7 +3969,8 @@ fileprivate enum SKApolloniusBuild
     // A ring is a closed curve confined to the band of clearances it spans, and its own trisector is the
     // only place on the surface where the third site is exactly as near, so the parts of the surface below
     // and above that band each lie wholly on one side of the ring. The diagram keeps the side where the
-    // third site is the farther one, so testing that site just outside the band settles which side that is.
+    // third site is the farther one, so testing that site just outside the band settles which side that is. With
+    // more sites on the curve every one of the others has to be the farther.
     // If either part beyond the band is kept, the region next to the ring reaches past it and the ring is
     // one boundary component of a larger region, a hole punched in it. If neither is, the region is the disc
     // the ring encloses and the ring bounds a face on its own, which is the face hump of Wang et al.,
@@ -3180,30 +3983,37 @@ fileprivate enum SKApolloniusBuild
         return true
       }
       
-      let thirdLocal = 3 - patchEdge.ownerLocal - patchEdge.otherLocal
       func centreOf(_ local: Int) -> SIMD3<Double>
       {
-        return grid.positions[skTripleGet(ring.siteIndices, local)] +
-               unitCell * SIMD3<Double>(skTripleGet(ring.siteImages, local))
+        return grid.positions[ring.siteIndices[local]] + unitCell * SIMD3<Double>(ring.siteImages[local])
       }
-      let thirdCentre = centreOf(thirdLocal)
-      let thirdRadius = radii[skTripleGet(ring.siteIndices, thirdLocal)]
       
       let margin = max(1.0e-6, 1.0e-3 * (top - ring.bottleneckRadius))
       for clearance in [ring.bottleneckRadius - margin, top + margin]
       {
         guard let point = SKApolloniusAlgebra.bisectorSheetPoint(
           firstCentre: centreOf(patchEdge.ownerLocal),
-          firstRadius: radii[skTripleGet(ring.siteIndices, patchEdge.ownerLocal)],
+          firstRadius: radii[ring.siteIndices[patchEdge.ownerLocal]],
           secondCentre: centreOf(patchEdge.otherLocal),
-          secondRadius: radii[skTripleGet(ring.siteIndices, patchEdge.otherLocal)],
+          secondRadius: radii[ring.siteIndices[patchEdge.otherLocal]],
           clearance: clearance,
           angle: 0.0)
         else
         {
           continue
         }
-        if simd_length(point - thirdCentre) - thirdRadius > clearance
+        
+        var kept = true
+        var local = 0
+        while local < ring.siteIndices.count && kept
+        {
+          if local != patchEdge.ownerLocal && local != patchEdge.otherLocal
+          {
+            kept = simd_length(point - centreOf(local)) - radii[ring.siteIndices[local]] > clearance
+          }
+          local += 1
+        }
+        if kept
         {
           return false
         }
@@ -3215,56 +4025,314 @@ fileprivate enum SKApolloniusBuild
     // connected components of the surface's boundary. Rings meet nothing and so cannot be placed that way;
     // each is instead assigned to the region it bounds, which is either a region already found, as one more
     // boundary component of it, or a region of its own.
-    for patch in patches
+    //
+    // A surface lives in the frame of its owning site, and in that frame a corner is a vertex together with the
+    // lattice image it is seen in. Edges record their sites as seen from `from` where it stands and `to` at
+    // `toImage` from it, so the owner's own image is what is taken off both. Different images of one vertex are
+    // different corners, which a small or symmetric cell can put several of on one surface: read as one corner,
+    // they would join regions that do not meet and leave a closed face looking as if four edges met at a corner.
+    func cornersOf(_ patchEdge: PatchEdge) -> [FaceCorner]
     {
-      var parent: [Int: Int] = [:]
-      for patchEdge in patch.edges
+      let edge = diagram.edges[patchEdge.edgeIndex]
+      let owner = edge.siteImages[patchEdge.ownerLocal]
+      return [FaceCorner(vertex: Int64(edge.from), x: -Int64(owner.x), y: -Int64(owner.y), z: -Int64(owner.z)),
+              FaceCorner(vertex: Int64(edge.to),
+                         x: Int64(edge.toImage.x) - Int64(owner.x),
+                         y: Int64(edge.toImage.y) - Int64(owner.y),
+                         z: Int64(edge.toImage.z) - Int64(owner.z))]
+    }
+    
+    struct Loop
+    {
+      var member: FaceCorner
+      var outline: [SIMD2<Double>]
+      var arcMiddles: [Int]  // samples in the middle of an arc, where the curve has no corner
+      var area: Double
+    }
+    
+    func inside(_ outline: [SIMD2<Double>], _ point: SIMD2<Double>) -> Bool
+    {
+      var isIn = false
+      if outline.isEmpty
       {
-        if diagram.edges[patchEdge.edgeIndex].isLoop
-        {
-          continue
-        }
-        let from = diagram.edges[patchEdge.edgeIndex].from
-        let to = diagram.edges[patchEdge.edgeIndex].to
-        if parent[from] == nil { parent[from] = from }
-        if parent[to] == nil { parent[to] = to }
+        return false
       }
-      for patchEdge in patch.edges
+      var j = outline.count - 1
+      for i in 0..<outline.count
       {
-        if diagram.edges[patchEdge.edgeIndex].isLoop
+        if (outline[i].y > point.y) != (outline[j].y > point.y) &&
+           point.x < outline[i].x + (outline[j].x - outline[i].x) * (point.y - outline[i].y) /
+                                    (outline[j].y - outline[i].y)
+        {
+          isIn = !isIn
+        }
+        j = i
+      }
+      return isIn
+    }
+    
+    // A region of a surface can have several boundaries with vertices on them, an outer rim and a hole bitten out
+    // of the middle, and those are not connected through any corner. On the surface laid flat a closed boundary is
+    // a loop, and a loop directly inside another bounds the same region exactly when the surface between them is
+    // in the diagram, which a point just outside the inner one settles.
+    //
+    // A boundary that does not close, cut off by the free region, has no inside to speak of and is left as it is.
+    func joinLoopsOfOneRegion(_ patch: PrimitivePatch, _ parent: inout [FaceCorner: FaceCorner])
+    {
+      var edgesOfComponent: [FaceCorner: [Int]] = [:]
+      for e in 0..<patch.edges.count
+      {
+        if !diagram.edges[patch.edges[e].edgeIndex].isLoop
+        {
+          edgesOfComponent[findCorner(&parent, cornersOf(patch.edges[e])[0]), default: []].append(e)
+        }
+      }
+      if edgesOfComponent.count < 2
+      {
+        return
+      }
+      
+      let ownerCentre = grid.positions[patch.owner]
+      let otherCentre = grid.positions[patch.other] + unitCell * SIMD3<Double>(patch.relativeImage)
+      let ownerRadius = radii[patch.owner]
+      let otherRadius = radii[patch.other]
+      
+      var loops: [Loop] = []
+      for (root, members) in edgesOfComponent.sorted(by: { $0.key < $1.key })
+      {
+        // Each corner of a closed boundary is met by two of its edges, so walking from one comes back to it.
+        var atCorner: [FaceCorner: [Int]] = [:]
+        for e in members
+        {
+          for corner in cornersOf(patch.edges[e])
+          {
+            atCorner[corner, default: []].append(e)
+          }
+        }
+        var closed = true
+        for (_, meeting) in atCorner
+        {
+          closed = closed && meeting.count == 2
+        }
+        if !closed
         {
           continue
         }
-        let left = skFindMapParent(&parent, diagram.edges[patchEdge.edgeIndex].from)
-        let right = skFindMapParent(&parent, diagram.edges[patchEdge.edgeIndex].to)
+        
+        var loop = Loop(member: root, outline: [], arcMiddles: [], area: 0.0)
+        var walked = Set<Int>()
+        var corner = cornersOf(patch.edges[members[0]])[0]
+        for _ in 0..<members.count
+        {
+          guard let meeting = atCorner[corner], meeting.count == 2 else
+          {
+            break
+          }
+          let e = walked.contains(meeting[0]) ? meeting[1] : meeting[0]
+          if !walked.insert(e).inserted
+          {
+            break
+          }
+          let patchEdge = patch.edges[e]
+          let corners = cornersOf(patchEdge)
+          let forwards = corners[0] == corner
+          let owner = diagram.edges[patchEdge.edgeIndex].siteImages[patchEdge.ownerLocal]
+          let toOwner = unitCell * SIMD3<Double>(owner)
+          var path = arcPaths[patchEdge.edgeIndex] ?? []
+          if !forwards
+          {
+            path.reverse()
+          }
+          loop.arcMiddles.append(loop.outline.count + path.count / 2)
+          var sample = 0
+          while sample + 1 < path.count
+          {
+            loop.outline.append(SKApolloniusAlgebra.flattenedOnSheet(firstCentre: ownerCentre,
+                                                                     firstRadius: ownerRadius,
+                                                                     secondCentre: otherCentre,
+                                                                     secondRadius: otherRadius,
+                                                                     point: path[sample] - toOwner))
+            sample += 1
+          }
+          corner = forwards ? corners[1] : corners[0]
+        }
+        for i in 0..<loop.outline.count
+        {
+          let a = loop.outline[i]
+          let b = loop.outline[(i + 1) % loop.outline.count]
+          loop.area += 0.5 * (a.x * b.y - a.y * b.x)
+        }
+        loop.area = abs(loop.area)
+        loops.append(loop)
+      }
+      
+      for h in 0..<loops.count
+      {
+        let hole = loops[h]
+        if hole.outline.isEmpty
+        {
+          continue
+        }
+        
+        // The smallest of the loops holding this one is the one directly around it.
+        var around: Int? = nil
+        for c in 0..<loops.count
+        {
+          if c != h && loops[c].area > hole.area && inside(loops[c].outline, hole.outline[0]) &&
+             (around == nil || loops[c].area < loops[around!].area)
+          {
+            around = c
+          }
+        }
+        guard let around else
+        {
+          continue
+        }
+        
+        // Off the loop on the side away from its inside, from where it runs longest between samples. The start
+        // has to be a sample, which is on the curve; the outline between two samples cuts inside a curved hole by
+        // more than a small step off it, so that a point just outside the outline there may still be in the hole.
+        let count = hole.outline.count
+        var longest = count
+        var longestLength = 0.0
+        for i in hole.arcMiddles
+        {
+          let chord = hole.outline[(i + 1) % count] - hole.outline[(i + count - 1) % count]
+          let stretch = sqrt(simd_dot(chord, chord))
+          if stretch > longestLength
+          {
+            longestLength = stretch
+            longest = i
+          }
+        }
+        if longest == count
+        {
+          continue
+        }
+        let onLoop = hole.outline[longest % count]
+        let chord = hole.outline[(longest + 1) % count] - hole.outline[(longest + count - 1) % count]
+        let stepOff = min(1.0e-4, 0.25 * longestLength)
+        let normal = SIMD2<Double>(-chord.y * stepOff / longestLength, chord.x * stepOff / longestLength)
+        var outside = onLoop + normal
+        if inside(hole.outline, outside)
+        {
+          outside = onLoop - normal
+        }
+        
+        let height = sqrt(simd_dot(outside, outside))
+        let apex = 0.5 * (simd_length(otherCentre - ownerCentre) - ownerRadius - otherRadius)
+        let clearance = apex + height
+        guard let point = SKApolloniusAlgebra.bisectorSheetPoint(firstCentre: ownerCentre,
+                                                                 firstRadius: ownerRadius,
+                                                                 secondCentre: otherCentre,
+                                                                 secondRadius: otherRadius,
+                                                                 clearance: clearance,
+                                                                 angle: atan2(outside.y, outside.x))
+        else
+        {
+          continue
+        }
+        
+        let wrapped = unitCell * skFract(inverseCell * point)
+        var kept = true
+        grid.forEachNear(wrappedCentre: wrapped, searchRadius: max(0.0, clearance + maximumRadius))
+        {
+          j, image, _ in
+          if simd_length(wrapped - image) - radii[j] < clearance - 1.0e-9
+          {
+            kept = false
+          }
+        }
+        if !kept
+        {
+          continue
+        }
+        
+        let left = findCorner(&parent, hole.member)
+        let right = findCorner(&parent, loops[around].member)
         if left != right
         {
           parent[left] = right
         }
       }
-      
-      var componentFace: [Int: Int] = [:]
+    }
+    
+    // Per face, how many of its edges meet each of its corners, kept alongside the faces because only here is it
+    // known which of an edge's sites the face belongs to. An edge whose sites are images of one another can lie on
+    // the same surface twice, in two different lifts.
+    var cornerDegrees: [[FaceCorner: Int]] = []
+    
+    for patch in patches
+    {
+      var parent: [FaceCorner: FaceCorner] = [:]
       for patchEdge in patch.edges
       {
         if diagram.edges[patchEdge.edgeIndex].isLoop
         {
           continue
         }
-        let root = skFindMapParent(&parent, diagram.edges[patchEdge.edgeIndex].from)
+        for corner in cornersOf(patchEdge)
+        {
+          if parent[corner] == nil
+          {
+            parent[corner] = corner
+          }
+        }
+      }
+      for patchEdge in patch.edges
+      {
+        if diagram.edges[patchEdge.edgeIndex].isLoop
+        {
+          continue
+        }
+        let corners = cornersOf(patchEdge)
+        let left = findCorner(&parent, corners[0])
+        let right = findCorner(&parent, corners[1])
+        if left != right
+        {
+          parent[left] = right
+        }
+      }
+      joinLoopsOfOneRegion(patch, &parent)
+      
+      var componentFace: [FaceCorner: Int] = [:]
+      for patchEdge in patch.edges
+      {
+        if diagram.edges[patchEdge.edgeIndex].isLoop
+        {
+          continue
+        }
+        let corners = cornersOf(patchEdge)
+        let root = findCorner(&parent, corners[0])
+        let face: Int
         if let existing = componentFace[root]
         {
-          diagram.faces[existing].edgeIndices.append(patchEdge.edgeIndex)
+          face = existing
         }
         else
         {
-          componentFace[root] = diagram.faces.count
+          face = diagram.faces.count
+          componentFace[root] = face
           diagram.faces.append(SKApolloniusFace(site1: patch.owner,
                                                 site2: patch.other,
                                                 site2Image: patch.relativeImage,
-                                                edgeIndices: [patchEdge.edgeIndex],
+                                                edgeIndices: [],
                                                 isClosed: false))
+          cornerDegrees.append([:])
+        }
+        diagram.faces[face].edgeIndices.append(patchEdge.edgeIndex)
+        for corner in corners
+        {
+          cornerDegrees[face][corner, default: 0] += 1
         }
       }
+      
+      // A region bounded by rings alone: the annulus between an outer ring and a hole in it, with no vertex on
+      // either. Each of its rings has the surface beyond it in the diagram on one side, so none bounds a face of
+      // its own, and with no face of vertices to be put on each was given one all the same: two faces for the one
+      // region, and Euler's formula one over.
+      var faceOfRingsAlone: Int? = nil
+      var ringsOnThatFace = 0
       
       for patchEdge in patch.edges
       {
@@ -3273,7 +4341,31 @@ fileprivate enum SKApolloniusBuild
           continue
         }
         
-        if !componentFace.isEmpty && !ringBoundsOwnFace(patchEdge)
+        let boundsOwnFace = ringBoundsOwnFace(patchEdge)
+        if componentFace.isEmpty && !boundsOwnFace
+        {
+          if faceOfRingsAlone == nil
+          {
+            faceOfRingsAlone = diagram.faces.count
+            diagram.faces.append(SKApolloniusFace(site1: patch.owner,
+                                                  site2: patch.other,
+                                                  site2Image: patch.relativeImage,
+                                                  edgeIndices: [],
+                                                  isClosed: true))
+            cornerDegrees.append([:])
+          }
+          diagram.faces[faceOfRingsAlone!].edgeIndices.append(patchEdge.edgeIndex)
+          // Three rings are one region with two holes; with four they could as well be two annuli, which has not
+          // been seen and is counted rather than guessed at.
+          ringsOnThatFace += 1
+          if ringsOnThatFace == 4
+          {
+            diagram.verification.ringsOfUncertainFace += 1
+          }
+          continue
+        }
+        
+        if !componentFace.isEmpty && !boundsOwnFace
         {
           // A hole belongs to the region around it. Deciding which region that is only takes work when the
           // surface carries several, since then the hole is inside one of them and the others are elsewhere
@@ -3293,6 +4385,7 @@ fileprivate enum SKApolloniusBuild
                                               site2Image: patch.relativeImage,
                                               edgeIndices: [patchEdge.edgeIndex],
                                               isClosed: true))
+        cornerDegrees.append([:])
       }
     }
     
@@ -3301,18 +4394,8 @@ fileprivate enum SKApolloniusBuild
     // by construction.
     for f in 0..<diagram.faces.count
     {
-      var incidence: [Int: Int] = [:]
-      for e in diagram.faces[f].edgeIndices
-      {
-        if diagram.edges[e].isLoop
-        {
-          continue
-        }
-        incidence[diagram.edges[e].from, default: 0] += 1
-        incidence[diagram.edges[e].to, default: 0] += 1
-      }
       diagram.faces[f].isClosed = !diagram.faces[f].edgeIndices.isEmpty
-      for (_, degree) in incidence
+      for (_, degree) in cornerDegrees[f]
       {
         if degree != 2
         {
@@ -3336,6 +4419,8 @@ fileprivate enum SKApolloniusBuild
       for site in diagram.vertices[v].siteIndices
       {
         diagram.cells[site].vertexIndices.append(v)
+        // a site with a vertex has a cell, also where every face of it was clipped away with its arcs
+        diagram.cells[site].isEmpty = false
       }
     }
     for i in 0..<diagram.cells.count
@@ -3373,9 +4458,14 @@ fileprivate enum SKApolloniusBuild
     diagram.verification.vertexCount = diagram.vertices.count
     for v in 0..<diagram.vertices.count
     {
-      if valence[v] == diagram.vertices[v].branches.count
+      let branches = diagram.vertices[v].branches.count
+      if valence[v] == branches
       {
         diagram.verification.verticesOfFullValence += 1
+      }
+      if valence[v] < branches
+      {
+        diagram.verification.branchesWithoutEdge += branches - valence[v]
       }
     }
     
@@ -3388,7 +4478,7 @@ fileprivate enum SKApolloniusBuild
     {
       mergedPositions.append(vertex.position)
     }
-    let coincidentWith = skCoincidentGroups(unitCell: unitCell, inverseCell: inverseCell,
+    let coincidentWith = skApolloniusCoincidentGroups(unitCell: unitCell, inverseCell: inverseCell,
                                             perpendicularWidths: perpendicularWidths,
                                             positions: mergedPositions, tolerance: 1.0e-6)
     for v in 0..<coincidentWith.count

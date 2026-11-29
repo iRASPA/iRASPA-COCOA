@@ -618,6 +618,166 @@ public func * (lhs: RingMatrix, rhs: RingMatrix) -> RingMatrix
   fatalError("Cannot element-wise multiply \(lhs.rows)×\(lhs.columns) matrix and \(rhs.rows)×\(rhs.columns) matrix")
 }
 
+// MARK: - Overflow-checked arithmetic
+
+// Every update of the Hermite and Smith normal forms is formed with overflow reporting and checked on the way
+// back ('narrowed'): the entries of the transformation matrices can grow, and an Int that overflows would
+// otherwise trap (in raspa3, where the entries are 32-bit ints and the updates are formed in 64 bits, an
+// entry that does not fit is refused with an overflow error; here the error is thrown).
+fileprivate struct WideInt
+{
+  var value: Int
+  var overflow: Bool = false
+  var divisionByZero: Bool = false
+  
+  init(_ value: Int)
+  {
+    self.value = value
+  }
+  
+  init(_ result: (partialValue: Int, overflow: Bool), _ lhs: WideInt, _ rhs: WideInt)
+  {
+    self.value = result.partialValue
+    self.overflow = result.overflow || lhs.overflow || rhs.overflow
+    self.divisionByZero = lhs.divisionByZero || rhs.divisionByZero
+  }
+  
+  static func + (lhs: WideInt, rhs: WideInt) -> WideInt
+  {
+    return WideInt(lhs.value.addingReportingOverflow(rhs.value), lhs, rhs)
+  }
+  
+  static func + (lhs: WideInt, rhs: Int) -> WideInt
+  {
+    return lhs + WideInt(rhs)
+  }
+  
+  static func - (lhs: WideInt, rhs: WideInt) -> WideInt
+  {
+    return WideInt(lhs.value.subtractingReportingOverflow(rhs.value), lhs, rhs)
+  }
+  
+  static func - (lhs: WideInt, rhs: Int) -> WideInt
+  {
+    return lhs - WideInt(rhs)
+  }
+  
+  static func * (lhs: WideInt, rhs: WideInt) -> WideInt
+  {
+    return WideInt(lhs.value.multipliedReportingOverflow(by: rhs.value), lhs, rhs)
+  }
+  
+  static func * (lhs: WideInt, rhs: Int) -> WideInt
+  {
+    return lhs * WideInt(rhs)
+  }
+  
+  static prefix func - (value: WideInt) -> WideInt
+  {
+    return WideInt(0) - value
+  }
+  
+  // truncating division and remainder, as the operators '/' and '%' of Int
+  static func / (lhs: WideInt, rhs: Int) -> WideInt
+  {
+    var result = WideInt(lhs.value.dividedReportingOverflow(by: rhs), lhs, WideInt(rhs))
+    if rhs == 0
+    {
+      result.overflow = lhs.overflow
+      result.divisionByZero = true
+    }
+    return result
+  }
+  
+  static func % (lhs: WideInt, rhs: Int) -> WideInt
+  {
+    var result = WideInt(lhs.value.remainderReportingOverflow(dividingBy: rhs), lhs, WideInt(rhs))
+    if rhs == 0
+    {
+      result.overflow = lhs.overflow
+      result.divisionByZero = true
+    }
+    else if rhs == -1
+    {
+      // Int.min % -1 is reported as an overflow, but the remainder is 0
+      result.value = 0
+      result.overflow = lhs.overflow
+    }
+    return result
+  }
+}
+
+// The updates of the inner loops, without the intermediate values of 'WideInt': x + a b, x + a b + c d, x - a b
+@inline(__always) fileprivate func checkedSum(_ x: Int, _ a: Int, _ b: Int) throws -> Int
+{
+  let product: (partialValue: Int, overflow: Bool) = a.multipliedReportingOverflow(by: b)
+  let sum: (partialValue: Int, overflow: Bool) = x.addingReportingOverflow(product.partialValue)
+  if product.overflow || sum.overflow
+  {
+    throw NumericalError.overflow
+  }
+  return sum.partialValue
+}
+
+@inline(__always) fileprivate func checkedSum(_ x: Int, _ a: Int, _ b: Int, _ c: Int, _ d: Int) throws -> Int
+{
+  return try checkedSum(checkedSum(x, a, b), c, d)
+}
+
+@inline(__always) fileprivate func checkedDifference(_ x: Int, _ a: Int, _ b: Int) throws -> Int
+{
+  let product: (partialValue: Int, overflow: Bool) = a.multipliedReportingOverflow(by: b)
+  let difference: (partialValue: Int, overflow: Bool) = x.subtractingReportingOverflow(product.partialValue)
+  if product.overflow || difference.overflow
+  {
+    throw NumericalError.overflow
+  }
+  return difference.partialValue
+}
+
+fileprivate func wide(_ value: Int) -> WideInt
+{
+  return WideInt(value)
+}
+
+fileprivate func narrowed(_ value: WideInt) throws -> Int
+{
+  if value.divisionByZero
+  {
+    throw NumericalError.divisionByZero
+  }
+  if value.overflow
+  {
+    throw NumericalError.overflow
+  }
+  return value.value
+}
+
+extension RingMatrix
+{
+  /// The matrix product with checked arithmetic: an entry that does not fit in an Int is refused with
+  /// 'NumericalError.overflow' (the operator '<*>' traps instead, as it cannot throw).
+  static func checkedProduct(_ lhs: RingMatrix, _ rhs: RingMatrix) throws -> RingMatrix
+  {
+    precondition(lhs.columns == rhs.rows, "Cannot multiply \(lhs.rows)×\(lhs.columns) matrix and \(rhs.rows)×\(rhs.columns) matrix")
+    
+    var results = RingMatrix(rows: lhs.rows, columns: rhs.columns, repeatedValue: 0)
+    for i in 0..<lhs.rows
+    {
+      for j in 0..<rhs.columns
+      {
+        var v: Int = 0
+        for k in 0..<lhs.columns
+        {
+          v = try checkedSum(v, lhs[i,k], rhs[k,j])
+        }
+        results[i,j] = v
+      }
+    }
+    return results
+  }
+}
+
 // MARK: - HermiteNormalForm
 
 extension RingMatrix
@@ -668,7 +828,8 @@ extension RingMatrix
       var found: Bool = false
       for k in (r + 1)..<Apad.rows
       {
-        if Apad[r, rp[r]] * Apad[k, j] != Apad[r, j] * Apad[k, rp[r]]
+        // the products are checked: a product that wrapped and happens to agree would hide a rank increase
+        if try narrowed(wide(Apad[r, rp[r]]) * Apad[k, j]) != narrowed(wide(Apad[r, j]) * Apad[k, rp[r]])
         {
           found = true
         }
@@ -697,7 +858,7 @@ extension RingMatrix
           {
             for i in 0..<QQ.rows
             {
-              QQ[i, l] -= columnReduction.C[r, l] * QQ[i, r]
+              QQ[i, l] = try checkedDifference(QQ[i, l], columnReduction.C[r, l], QQ[i, r])
             }
           }
         }
@@ -708,7 +869,7 @@ extension RingMatrix
           {
             for j in 0..<QQ.rows
             {
-              QQ[r, j] += columnReduction.C[r, i] * QQ[i, j]
+              QQ[r, j] = try checkedSum(QQ[r, j], columnReduction.C[r, i], QQ[i, j])
             }
           }
         }
@@ -719,7 +880,7 @@ extension RingMatrix
           {
             for l in 0..<QQ.columns
             {
-              QQ[i, l] = QQ[i, l] + columnReduction.Q[i, r - 1] * QQ[r - 1, l] + columnReduction.Q[i, r] * QQ[r, l]
+              QQ[i, l] = try checkedSum(QQ[i, l], columnReduction.Q[i, r - 1], QQ[r - 1, l], columnReduction.Q[i, r], QQ[r, l])
             }
           }
         }
@@ -729,25 +890,27 @@ extension RingMatrix
         let d = columnReduction.Q[r,     r    ]
         for l in 0..<QQ.columns
         {
-          let temp1: Int = a * QQ[r - 1, l] + b * QQ[r, l]
-          let temp2: Int = c * QQ[r - 1, l] + d * QQ[r, l]
+          let temp1: Int = try checkedSum(0, a, QQ[r - 1, l], b, QQ[r, l])
+          let temp2: Int = try checkedSum(0, c, QQ[r - 1, l], d, QQ[r, l])
           QQ[r - 1, l] = temp1
           QQ[r, l] = temp2
         }
       }
     }
     // Compute the transformation matrix
-    let T: RingMatrix = QQ <*> CC
+    let T: RingMatrix = try RingMatrix.checkedProduct(QQ, CC)
     
     
     // Extract the necessary matrices
     var TT = RingMatrix(rows: self.rows, columns: self.rows, repeatedValue: 0)
    
-    if r>1
-    {
-      TT.assignSubmatrix(startRow: 0, startColumn: 0, integerMatrix: T.submatrix(startRow: 1, startColumn: 1, numberOfRows: r - 2, numberOfColumns: self.rows))
-      TT.assignSubmatrix(startRow: r - 2, startColumn: 0, integerMatrix: T.submatrix(startRow: r - 1, startColumn: 1, numberOfRows: self.rows - r + 2, numberOfColumns: self.rows))
-    }
+    // The rows of the padded matrix are the top border (0), the rows of A (1 .. rows) and the bottom border
+    // (rows + 1): TT is the block of T for the rows of A. This holds for every r, also for r == 1 (the zero matrix,
+    // whose transformation is unimodular like any other and was left as the zero matrix).
+    // Note: raspa3 (8ac59c98) instead leaves out row r and takes the rows r+1 .. rows+1; for a matrix whose rank is
+    // below its number of rows that block is singular whenever the bottom border was folded into the pivot rows
+    // (e.g. [[2, 4], [1, 2], [3, 6]]), so that extraction is not taken over; see the MathKitTests.
+    TT.assignSubmatrix(startRow: 0, startColumn: 0, integerMatrix: T.submatrix(startRow: 1, startColumn: 1, numberOfRows: self.rows, numberOfColumns: self.rows))
     let AA: RingMatrix = RingMatrix(matrix: Apad.submatrix(startRow: 1, startColumn: 1, numberOfRows: self.rows, numberOfColumns: self.columns))
     // Extract rank profile
     rp = Array(rp[1..<r])
@@ -763,8 +926,12 @@ extension RingMatrix
     var k: Int = 0
     var HNF_C_Iwaniec: Int = IntegerMatrix.HNF_C_Iwaniec
     
-    //if N==0 {return -16000}
-    guard N>1 else {throw NumericalError.logOfZero}
+    if N <= 1
+    {
+      // every c works modulo 1: the Int alternative (and not an empty factorization, which the caller would
+      // adopt, after which no column is ever found)
+      return 0
+    }
     
     while(true)
     {
@@ -809,7 +976,7 @@ extension RingMatrix
       {
         if bi[i] != 0
         {
-          let si: Int =  try Int.modulo(a: -ai[i] * xi[i], b: Nfact[i])
+          let si: Int =  try Int.modulo(a: narrowed((-wide(ai[i]) * xi[i]) % Nfact[i]), b: Nfact[i])
           var idx: Int = si
           while idx <= k
           {
@@ -825,7 +992,7 @@ extension RingMatrix
         {
           for i in 0..<t
           {
-            let gi: Int = Ring.greatestCommonDivisor(a: ai[i] + c * bi[i], b: Nfact[i])
+            let gi: Int = Ring.greatestCommonDivisor(a: try narrowed((wide(ai[i]) + wide(c) * bi[i]) % Nfact[i]), b: Nfact[i])
             if gi > 1
             {
               return Array(Nfact[0..<i]) + Array([gi, Nfact[i] / gi]) + Array(Nfact[(i+1)..<t])
@@ -867,15 +1034,15 @@ extension RingMatrix
     var d21 = A[row_start + 1, col_1]
     var d22 = A[row_start + 1, col_2]
     var ci = [Int](repeating: 0, count : k)
-    if d11 * d22 == d12 * d21
+    if try narrowed(wide(d11) * d22) == narrowed(wide(d12) * d21)
     {
       for s in (row_start + 2)..<A.rows
       {
-        if d11 * A[s, col_2] != d12 * A[s, col_1]
+        if try narrowed(wide(d11) * A[s, col_2]) != narrowed(wide(d12) * A[s, col_1])
         {
           ci[s - row_start - 2] = 1
-          d21 += A[s, col_1]
-          d22 += A[s, col_2]
+          d21 = try narrowed(wide(d21) + A[s, col_1])
+          d22 = try narrowed(wide(d22) + A[s, col_2])
           break
         }
       }
@@ -910,7 +1077,7 @@ extension RingMatrix
           ahatprime = try Int.modulo(a: (ahat / gi), b: d11)
           biprime = try Int.modulo(a: (bi / gi), b: d11)
           neg = false
-          if (d11 * d22 - d12 * d21).sign != (d11 * bip - d12 * bi).sign
+          if try narrowed(wide(d11) * d22 - wide(d12) * d21).sign != narrowed(wide(d11) * bip - wide(d12) * bi).sign
           {
             biprime = -biprime
             neg = true
@@ -927,19 +1094,20 @@ extension RingMatrix
         }
         else
         {
+          let convertedRes: Int = res as! Int
           if neg
           {
-            ci[i] -= (res as! Int)
-            d21 -= (res as! Int) * bi
-            d22 -= (res as! Int) * bip
-            ahat = try Int.modulo(a: (ahat - (res as! Int) * bi), b: d11)
+            ci[i] -= convertedRes
+            d21 = try checkedDifference(d21, convertedRes, bi)
+            d22 = try checkedDifference(d22, convertedRes, bip)
+            ahat = try Int.modulo(a: narrowed(wide(ahat) - wide(convertedRes) * bi), b: d11)
           }
           else
           {
-            ci[i] += (res as! Int)
-            d21 += (res as! Int) * bi
-            d22 += (res as! Int) * bip
-            ahat = try Int.modulo(a: (ahat + (res as! Int) * bi), b: d11)
+            ci[i] += convertedRes
+            d21 = try checkedSum(d21, convertedRes, bi)
+            d22 = try checkedSum(d22, convertedRes, bip)
+            ahat = try Int.modulo(a: narrowed(wide(ahat) + wide(convertedRes) * bi), b: d11)
           }
           has_gi = false
           i += 1
@@ -973,7 +1141,7 @@ extension RingMatrix
       var v: Int = A[row_start + 1, j]
       for i in 0..<conditioning.ci.count
       {
-        v += conditioning.ci[i] * A[row_start + 2 + i, j]
+        v = try checkedSum(v, conditioning.ci[i], A[row_start + 2 + i, j])
       }
       A[row_start + 1, j] = v
     }
@@ -981,18 +1149,18 @@ extension RingMatrix
     // Compute Q transform
     let extendedGCD: (t1: Int, m1: Int, m2: Int) = Ring.extendedGreatestCommonDivisor(a: A[row_start, col_1], b: A[row_start + 1, col_1])
     
-    let s: Int = (A[row_start, col_1] * A[row_start + 1, col_2] - A[row_start, col_2] * A[row_start + 1, col_1]).sign
+    let s: Int = try narrowed(wide(A[row_start, col_1]) * A[row_start + 1, col_2] - wide(A[row_start, col_2]) * A[row_start + 1, col_1]).sign
     var Q = RingMatrix.identity(size: n)
-    let q1: Int = -s * A[row_start + 1, col_1] / extendedGCD.t1
-    let q2: Int = s * A[row_start, col_1] / extendedGCD.t1
+    let q1: Int = try narrowed(-wide(s) * A[row_start + 1, col_1] / extendedGCD.t1)
+    let q2: Int = try narrowed(wide(s) * A[row_start, col_1] / extendedGCD.t1)
     Q[row_start, row_start] = extendedGCD.m1
     Q[row_start, row_start + 1] = extendedGCD.m2
     Q[row_start + 1, row_start] = q1
     Q[row_start + 1, row_start + 1] = q2
     
     // Transform A
-    let v: Int  = extendedGCD.m1 * A[row_start, col_2] + extendedGCD.m2 * A[row_start + 1, col_2]
-    let t2: Int = q1 * A[row_start, col_2] + q2 * A[row_start + 1, col_2]
+    let v: Int  = try checkedSum(0, extendedGCD.m1, A[row_start, col_2], extendedGCD.m2, A[row_start + 1, col_2])
+    let t2: Int = try checkedSum(0, q1, A[row_start, col_2], q2, A[row_start + 1, col_2])
     A[row_start, col_1] = extendedGCD.t1
     A[row_start, col_2] = v
     A[row_start + 1, col_1] = 0
@@ -1001,8 +1169,8 @@ extension RingMatrix
     {
       if j != col_2
       {
-        let v1: Int = extendedGCD.m1 * A[row_start, j] + extendedGCD.m2 * A[row_start + 1, j]
-        let v2: Int = q1 * A[row_start, j] + q2 * A[row_start + 1, j]
+        let v1: Int = try checkedSum(0, extendedGCD.m1, A[row_start, j], extendedGCD.m2, A[row_start + 1, j])
+        let v2: Int = try checkedSum(0, q1, A[row_start, j], q2, A[row_start + 1, j])
         A[row_start, j] = v1
         A[row_start + 1, j] = v2
       }
@@ -1015,16 +1183,16 @@ extension RingMatrix
       let s1: Int = try -Int.floorDivision(a: A[i, col_1], b: extendedGCD.t1)
       for j in col_1..<m
       {
-        A[i, j] = A[i, j] + s1 * A[row_start, j]
+        A[i, j] = try checkedSum(A[i, j], s1, A[row_start, j])
       }
       let s2: Int = try -Int.floorDivision(a: A[i, col_2], b: t2)
       for j in col_1..<m
       {
-         A[i, j] = A[i, j] + s2 * A[row_start + 1, j]
+         A[i, j] = try checkedSum(A[i, j], s2, A[row_start + 1, j])
       }
       for j in 0..<n
       {
-        let temp: Int = Q[i, j] + s1 * Q[row_start, j] + s2 * Q[row_start + 1, j]
+        let temp: Int = try checkedSum(Q[i, j], s1, Q[row_start, j], s2, Q[row_start + 1, j])
         Q[i, j] = temp
       }
     }
@@ -1036,16 +1204,16 @@ extension RingMatrix
       let s1: Int = try -Int.floorDivision(a: A[i, col_1], b: extendedGCD.t1)
       for j in col_1..<m
       {
-        A[i, j] += s1 * A[row_start, j]
+        A[i, j] = try checkedSum(A[i, j], s1, A[row_start, j])
       }
       let s2: Int = try -Int.floorDivision(a: A[i, col_2], b: t2)
       for j in col_1..<m
       {
-        A[i, j] += s2 * A[row_start + 1, j]
+        A[i, j] = try checkedSum(A[i, j], s2, A[row_start + 1, j])
       }
       for j in 0..<n
       {
-        Q[i, j] +=  s1 * Q[row_start, j] + s2 * Q[row_start + 1, j]
+        Q[i, j] = try checkedSum(Q[i, j], s1, Q[row_start, j], s2, Q[row_start + 1, j])
       }
     }
     
@@ -1119,8 +1287,8 @@ extension RingMatrix
       UU = VV.transposed()
       VV = temp.transposed()
       
-      U.assignSubmatrix(startRow: beg, startColumn: 0, integerMatrix: UU <*> U.submatrix(startRow: beg, startColumn: 0, numberOfRows: r - beg, numberOfColumns: n))
-      V.assignSubmatrix(startRow: 0, startColumn: beg, integerMatrix: V.submatrix(startRow: 0, startColumn: beg, numberOfRows: m, numberOfColumns: r - beg) <*> VV)
+      U.assignSubmatrix(startRow: beg, startColumn: 0, integerMatrix: try RingMatrix.checkedProduct(UU, U.submatrix(startRow: beg, startColumn: 0, numberOfRows: r - beg, numberOfColumns: n)))
+      V.assignSubmatrix(startRow: 0, startColumn: beg, integerMatrix: try RingMatrix.checkedProduct(V.submatrix(startRow: 0, startColumn: beg, numberOfRows: m, numberOfColumns: r - beg), VV))
 
     }
     
@@ -1143,11 +1311,11 @@ extension RingMatrix
       // Add ci[0] times the (i+1)-th row to the i-th row
       for j in 0..<m
       {
-        A[i, j] = A[i, j] + ci[0] * A[i + 1, j]
+        A[i, j] = try checkedSum(A[i, j], ci[0], A[i + 1, j])
       }
       for j in 0..<n
       {
-        U[i, j] = U[i, j] + ci[0] * U[i + 1, j]
+        U[i, j] = try checkedSum(U[i, j], ci[0], U[i + 1, j])
       }
       
       // Reduce i-th row modulo A[i, i]
@@ -1162,7 +1330,7 @@ extension RingMatrix
           A[i, j] = divmod.r
           for k in 0..<m
           {
-            V[k, j] = V[k, j] - divmod.d * V[k, i]
+            V[k, j] = try checkedDifference(V[k, j], divmod.d, V[k, i])
           }
         }
       }
@@ -1173,37 +1341,37 @@ extension RingMatrix
     {
       // Apply lemma 7 to submatrix starting at (j, j)
       let extendedGCD: (s1: Int, s: Int, t: Int) = Ring.extendedGreatestCommonDivisor(a: A[j, j], b: A[j, col])
-      let ss: Int = -A[j, col] / extendedGCD.s1
-      let tt: Int = A[j, j] / extendedGCD.s1
+      let ss: Int = try narrowed(-wide(A[j, col]) / extendedGCD.s1)
+      let tt: Int = try narrowed(wide(A[j, j]) / extendedGCD.s1)
       // Transform columns j and col by a 2x2 matrix
       A[j, j] = extendedGCD.s1
       A[j, col] = 0
       for i in (j + 1)..<n
       {
         let temp: Int = A[i, j]
-        A[i, j] = extendedGCD.s * A[i, j] + extendedGCD.t * A[i, col]
-        A[i, col] = ss * temp + tt * A[i, col]
+        A[i, j] = try checkedSum(0, extendedGCD.s, A[i, j], extendedGCD.t, A[i, col])
+        A[i, col] = try checkedSum(0, ss, temp, tt, A[i, col])
       }
       for i in 0..<m
       {
         let temp: Int = V[i, j]
-        V[i, j] = extendedGCD.s * V[i, j] + extendedGCD.t * V[i, col]
-        V[i, col] = ss * temp + tt * V[i, col]
+        V[i, j] = try checkedSum(0, extendedGCD.s, V[i, j], extendedGCD.t, V[i, col])
+        V[i, col] = try checkedSum(0, ss, temp, tt, V[i, col])
       }
       
       // Clear column j in rows below
       for i in (j + 1)..<n
       {
-        let mul: Int = A[i, j] / A[j, j]
+        let mul: Int = try narrowed(wide(A[i, j]) / A[j, j])
         if mul != 0
         {
           for jj in 0..<m
           {
-            A[i, jj] = A[i, jj] - mul * A[j, jj]
+            A[i, jj] = try checkedDifference(A[i, jj], mul, A[j, jj])
           }
           for jj in 0..<n
           {
-            U[i, jj] = U[i, jj] - mul * U[j, jj]
+            U[i, jj] = try checkedDifference(U[i, jj], mul, U[j, jj])
           }
         }
       }
@@ -1221,7 +1389,7 @@ extension RingMatrix
           A[j, jj] = divmod.r
           for k in 0..<m
           {
-            V[k, jj] = V[k, jj] - divmod.d * V[k, j]
+            V[k, jj] = try checkedDifference(V[k, jj], divmod.d, V[k, j])
           }
         }
       }
@@ -1232,11 +1400,11 @@ extension RingMatrix
     {
       for jj in col..<m
       {
-        A[col, jj] = -A[col, jj]
+        A[col, jj] = try narrowed(-wide(A[col, jj]))
       }
       for jj in 0..<n
       {
-        U[col, jj] = -U[col, jj]
+        U[col, jj] = try narrowed(-wide(U[col, jj]))
       }
     }
     
@@ -1253,7 +1421,7 @@ extension RingMatrix
         A[col, j] = divmod.r
         for k in 0..<m
         {
-          V[k, j] = V[k, j] - divmod.d * V[k, col]
+          V[k, j] = try checkedDifference(V[k, j], divmod.d, V[k, col])
         }
       }
     }
@@ -1270,8 +1438,8 @@ extension RingMatrix
       if A[row, j] != 0
       {
         let extendedGCD: (s1: Int, s: Int, t: Int) = Ring.extendedGreatestCommonDivisor(a: A[row, row], b: A[row, j])
-        let ss: Int = -A[row, j] / extendedGCD.s1
-        let tt: Int = A[row, row] / extendedGCD.s1
+        let ss: Int = try narrowed(-wide(A[row, j]) / extendedGCD.s1)
+        let tt: Int = try narrowed(wide(A[row, row]) / extendedGCD.s1)
         // Transform columns row and j by a 2x2 matrix
         A[row, row] = extendedGCD.s1
         A[row, j] = 0
@@ -1279,32 +1447,16 @@ extension RingMatrix
         for i in (row + 1)..<n
         {
           let temp: Int = A[i, row]
-          A[i, row] = extendedGCD.s * A[i, row] + extendedGCD.t * A[i, j]
-          A[i, j] = ss * temp + tt * A[i, j]
+          A[i, row] = try checkedSum(0, extendedGCD.s, A[i, row], extendedGCD.t, A[i, j])
+          A[i, j] = try checkedSum(0, ss, temp, tt, A[i, j])
         }
         for i in 0..<m
         {
           let temp: Int = V[i, row]
-          V[i, row] = extendedGCD.s * V[i, row] + extendedGCD.t * V[i, j]
-          V[i, j] = ss * temp + tt * V[i, j]
+          V[i, row] = try checkedSum(0, extendedGCD.s, V[i, row], extendedGCD.t, V[i, j])
+          V[i, j] = try checkedSum(0, ss, temp, tt, V[i, j])
         }
         
-        // Reduce column row
-        for i in (row + 1)..<n
-        {
-           let d: Int = try Int.floorDivision(a: A[i, row], b: A[row, row])
-           if d != 0
-           {
-             for jj in 0..<m
-             {
-               A[i, jj] = A[i, jj] - d * A[row, jj]
-            }
-            for jj in 0..<n
-            {
-              U[i, jj] = U[i, jj] - d * U[row, jj]
-            }
-          }
-        }
         // Reduce column row
         for i in (row + 1)..<n
         {
@@ -1313,22 +1465,23 @@ extension RingMatrix
           {
             for jj in 0..<m
             {
-              A[i, jj] = A[i, jj] - d * A[row, jj]
+              A[i, jj] = try checkedDifference(A[i, jj], d, A[row, jj])
             }
             for jj in 0..<n
             {
-              U[i, jj] = U[i, jj] - d * U[row, jj]
+              U[i, jj] = try checkedDifference(U[i, jj], d, U[row, jj])
             }
           }
         }
-        
       }
     }
   }
   
-  public func Algorithm_6_15(a: Int, bi: [Int], N: Int) throws -> [Int]
+  public func Algorithm_6_15(a: Int, bi: [Int], N modulus: Int) throws -> [Int]
   {
-    if N == 1
+    // the gcd with N depends on |N| only; modulo 0 or 1 every ci works, and the remainders below need N > 1
+    let N: Int = try narrowed(modulus < 0 ? -wide(modulus) : wide(modulus))
+    if N <= 1
     {
       return [Int](repeating: 0, count: bi.count)
     }
@@ -1368,8 +1521,9 @@ extension RingMatrix
       }
       else
       {
-        ci[i] = (res as! Int)
-        ahat = (ahat + (res as! Int) * bi[i]) % N
+        let convertedRes: Int = res as! Int
+        ci[i] = convertedRes
+        ahat = try narrowed((wide(ahat) + wide(convertedRes) * bi[i]) % N)
         i += 1
         has_gi = false
       }

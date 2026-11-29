@@ -129,7 +129,6 @@
 		93159FDE1F54235200D8700E /* SKXYZParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93159FDD1F54235200D8700E /* SKXYZParser.swift */; };
 		9316B18622004B1A00B59F97 /* MetalCappedCylinderGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9316B18522004B1A00B59F97 /* MetalCappedCylinderGeometry.swift */; };
 		931BE3D6269F586B00587034 /* TransformationMatrixTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931BE3D5269F586B00587034 /* TransformationMatrixTests.swift */; };
-		931BE3D926A18ECB00587034 /* CIF_Files in Resources */ = {isa = PBXBuildFile; fileRef = 931BE3D826A18ECB00587034 /* CIF_Files */; };
 		932137D41F2B533800DAEBDF /* Errors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 932137D31F2B533800DAEBDF /* Errors.swift */; };
 		93260AE41E2A46350066EC08 /* iRASPADocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93260AE31E2A46350066EC08 /* iRASPADocument.swift */; };
 		93260AEC1E2A63D70066EC08 /* iRASPAWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93260AEB1E2A63D70066EC08 /* iRASPAWindowController.swift */; };
@@ -453,6 +452,11 @@
 		93AA0004000000000000S004 /* SKGeometricSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000S003 /* SKGeometricSurface.swift */; };
 		93AA0005000000000000M002 /* SKMaterialType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M001 /* SKMaterialType.swift */; };
 		93AA0005000000000000M004 /* SKMaterialTypeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M003 /* SKMaterialTypeTests.swift */; };
+		93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */; };
+		93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */; };
+		93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F001 /* SymmetryFixesTests.swift */; };
+		93AA0005000000000000C104 /* SKPOSCARParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000C103 /* SKPOSCARParserTests.swift */; };
+		93AA0005000000000000C102 /* SKCellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000C101 /* SKCellTests.swift */; };
 		93ACDD451FBF266900D6527C /* CommandLinePreferenceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93ACDD441FBF266900D6527C /* CommandLinePreferenceViewController.swift */; };
 		93B0BF1D1E2BCEB40089D292 /* iRASPAHelp.help in Resources */ = {isa = PBXBuildFile; fileRef = 930DD75C1E280F1300B8FE9B /* iRASPAHelp.help */; };
 		93B1ECAF261E0FAF002E9069 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 93B1ECB1261E0FAF002E9069 /* Localizable.strings */; };
@@ -782,7 +786,6 @@
 		93DA9EE523DEFE4600FB4E51 /* SimulationKitErrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93DA9EE423DEFE4600FB4E51 /* SimulationKitErrors.swift */; };
 		93DE92D1207E2BB00084D303 /* NSPasteboardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93DE92D0207E2BB00084D303 /* NSPasteboardItem.swift */; };
 		93E20F8326A5C59100473702 /* FindPointGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E20F8226A5C59100473702 /* FindPointGroupTests.swift */; };
-		93E20F8526A5F3B200473702 /* SpaceGroupCIFTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E20F8426A5F3B200473702 /* SpaceGroupCIFTests.swift */; };
 		93E20F8726A603F000473702 /* DelaunayReductionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E20F8626A603F000473702 /* DelaunayReductionTests.swift */; };
 		93E20F8926A6D2C900473702 /* PrimitiveUnitCellSearchNoPartialOccupanciesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E20F8826A6D2C900473702 /* PrimitiveUnitCellSearchNoPartialOccupanciesTests.swift */; };
 		93E20F8B26A6E22F00473702 /* SpaceGroupSpglibNoPartialOccupanciesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E20F8A26A6E22F00473702 /* SpaceGroupSpglibNoPartialOccupanciesTests.swift */; };
@@ -1750,7 +1753,6 @@
 		9317AA03265E2E89006689ED /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9317AA04265E2E92006689ED /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		931BE3D5269F586B00587034 /* TransformationMatrixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransformationMatrixTests.swift; sourceTree = "<group>"; };
-		931BE3D826A18ECB00587034 /* CIF_Files */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CIF_Files; sourceTree = "<group>"; };
 		932137D31F2B533800DAEBDF /* Errors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Errors.swift; sourceTree = "<group>"; };
 		9321596426468BED0004F241 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/StructureCameraDetail.strings; sourceTree = "<group>"; };
 		9321596626468D670004F241 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Main.strings; sourceTree = "<group>"; };
@@ -2163,6 +2165,11 @@
 		93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinAminoAcidResidueReplacer.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M001 /* SKMaterialType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialType.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M003 /* SKMaterialTypeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialTypeTests.swift; sourceTree = "<group>"; };
+		93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupDatabaseTests.swift; sourceTree = "<group>"; };
+		93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSpaceGroupTests.swift; sourceTree = "<group>"; };
+		93AA0007000000000000F001 /* SymmetryFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymmetryFixesTests.swift; sourceTree = "<group>"; };
+		93AA0005000000000000C103 /* SKPOSCARParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPOSCARParserTests.swift; sourceTree = "<group>"; };
+		93AA0005000000000000C101 /* SKCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCellTests.swift; sourceTree = "<group>"; };
 		93ACDD431FBB5DC200D6527C /* iRASPA-CLI.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; path = "iRASPA-CLI.entitlements"; sourceTree = "<group>"; };
 		93ACDD441FBF266900D6527C /* CommandLinePreferenceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandLinePreferenceViewController.swift; sourceTree = "<group>"; };
 		93B1EC72261DD6DF002E9069 /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nl; path = nl.lproj/AboutWindow.strings; sourceTree = "<group>"; };
@@ -2590,7 +2597,6 @@
 		93DA9EE423DEFE4600FB4E51 /* SimulationKitErrors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationKitErrors.swift; sourceTree = "<group>"; };
 		93DE92D0207E2BB00084D303 /* NSPasteboardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NSPasteboardItem.swift; sourceTree = "<group>"; };
 		93E20F8226A5C59100473702 /* FindPointGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindPointGroupTests.swift; sourceTree = "<group>"; };
-		93E20F8426A5F3B200473702 /* SpaceGroupCIFTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupCIFTests.swift; sourceTree = "<group>"; };
 		93E20F8626A603F000473702 /* DelaunayReductionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelaunayReductionTests.swift; sourceTree = "<group>"; };
 		93E20F8826A6D2C900473702 /* PrimitiveUnitCellSearchNoPartialOccupanciesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimitiveUnitCellSearchNoPartialOccupanciesTests.swift; sourceTree = "<group>"; };
 		93E20F8A26A6E22F00473702 /* SpaceGroupSpglibNoPartialOccupanciesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupSpglibNoPartialOccupanciesTests.swift; sourceTree = "<group>"; };
@@ -3663,7 +3669,6 @@
 		937737E72680D7A900D47499 /* SymmetryKitTests */ = {
 			isa = PBXGroup;
 			children = (
-				931BE3D826A18ECB00587034 /* CIF_Files */,
 				937737F32680D83000D47499 /* SpglibTestData */,
 				93E20F8626A603F000473702 /* DelaunayReductionTests.swift */,
 				93C71B8526999A7A00F67DEE /* PrimitiveUnitCellSearchTests.swift */,
@@ -3673,10 +3678,14 @@
 				933D79C026905E290023EB94 /* ConventionalCellTests.swift */,
 				937737F12680D7F600D47499 /* SpaceGroupSpglibTests.swift */,
 				93E20F8A26A6E22F00473702 /* SpaceGroupSpglibNoPartialOccupanciesTests.swift */,
-				93E20F8426A5F3B200473702 /* SpaceGroupCIFTests.swift */,
 				A1C2E3F42680D7A900D47405 /* SKCIFSymmetryOperationTests.swift */,
 				A1C2E3F42680D7A900D47407 /* SKCIFmmCIFTests.swift */,
 				93AA0005000000000000M003 /* SKMaterialTypeTests.swift */,
+				93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */,
+				93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */,
+				93AA0007000000000000F001 /* SymmetryFixesTests.swift */,
+				93AA0005000000000000C103 /* SKPOSCARParserTests.swift */,
+				93AA0005000000000000C101 /* SKCellTests.swift */,
 				936E776726B3FA550031D5A8 /* SpaceGroupIZAZeoliteTests.swift */,
 				93C71B752694544400F67DEE /* SpaceGroupChangeOfBasistests.swift */,
 				931BE3D5269F586B00587034 /* TransformationMatrixTests.swift */,
@@ -5317,7 +5326,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				937737F42680D83000D47499 /* SpglibTestData in Resources */,
-				931BE3D926A18ECB00587034 /* CIF_Files in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5923,10 +5931,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				93E20F8326A5C59100473702 /* FindPointGroupTests.swift in Sources */,
-				93E20F8526A5F3B200473702 /* SpaceGroupCIFTests.swift in Sources */,
 				A1C2E3F42680D7A900D47406 /* SKCIFSymmetryOperationTests.swift in Sources */,
 				A1C2E3F42680D7A900D47408 /* SKCIFmmCIFTests.swift in Sources */,
 				93AA0005000000000000M004 /* SKMaterialTypeTests.swift in Sources */,
+				93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */,
+				93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */,
+				93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */,
+				93AA0005000000000000C104 /* SKPOSCARParserTests.swift in Sources */,
+				93AA0005000000000000C102 /* SKCellTests.swift in Sources */,
 				93E20F8926A6D2C900473702 /* PrimitiveUnitCellSearchNoPartialOccupanciesTests.swift in Sources */,
 				93C71B762694544400F67DEE /* SpaceGroupChangeOfBasistests.swift in Sources */,
 				933D79C126905E290023EB94 /* ConventionalCellTests.swift in Sources */,

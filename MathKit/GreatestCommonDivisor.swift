@@ -35,18 +35,28 @@ import Foundation
 
 extension Int
 {
+  // Division rounding towards minus infinity, in integer arithmetic (the quotient of two doubles is inexact above
+  // 2^53, and infinite or NaN for b == 0); b == 0 gives 0, as 'divisionModulo' does.
   public static func floorDivision(a: Int, b: Int) throws -> Int
   {
-    guard (b != 0) else {throw NumericalError.divisionByZero}
-   
-    return Int(floor(Double(a) / Double(b)))
+    if b == 0
+    {
+      return 0
+    }
+    // Int.min / -1 does not fit
+    let division: (partialValue: Int, overflow: Bool) = a.dividedReportingOverflow(by: b)
+    guard !division.overflow else {throw NumericalError.overflow}
+    var quotient: Int = division.partialValue
+    if (a != b &* quotient) && ((a < 0) != (b < 0))
+    {
+      quotient -= 1
+    }
+    return quotient
   }
   
   public static func modulo(a: Int, b: Int) throws -> Int
   {
-    guard (b != 0) else {throw NumericalError.divisionByZero}
-    
-    return a - b * Int(floor(Double(a) / Double(b)))
+    return try Int.divisionModulo(a: a, b: b).1
   }
   
   public static func divisionModulo(a: Int, b: Int) throws -> (Int, Int)
@@ -56,8 +66,8 @@ extension Int
     {
       return (0,0)
     }
-    let temp: Int = Int(floor(Double(a) / Double(b)))
-    return (temp, a - b * temp)
+    let temp: Int = try Int.floorDivision(a: a, b: b)
+    return (temp, a &- b &* temp)
   }
   
   

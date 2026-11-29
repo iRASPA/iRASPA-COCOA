@@ -308,54 +308,62 @@ extension Fraction: Strideable {
     }
 }
 
+// The comparisons of a Fraction with a floating-point value are generic over BinaryFloatingPoint on purpose.
+// Fraction is expressible by a float literal, and while these were concrete (Double, Fraction) overloads the
+// type checker read `x < 1.0e-12`, for a Double x, as Double < Fraction in every file that imports MathKit.
+// A Fraction made from a literal keeps nine decimals, so a tolerance below a billionth was compared as zero
+// (and each such comparison paid for a rational conversion). A generic overload ranks below the standard
+// library's Double comparison, so a literal next to a Double is a Double again, as written.
 // Additional Operators (equality, comparison, arithmetic)
 extension Fraction {
     
     // Equality operators with Int, Double, and Float
-    public static func == (lhs: Fraction, rhs: Double) -> Bool {
-        return lhs.decimal == rhs
-    }
-    public static func == (lhs: Fraction, rhs: Float)  -> Bool {
-        return Float(lhs.decimal) == rhs
+    public static func == <T: BinaryFloatingPoint>(lhs: Fraction, rhs: T) -> Bool {
+        return T(lhs.decimal) == rhs
     }
     public static func == (lhs: Fraction, rhs: Int)    -> Bool {
         return (lhs.numerator == 0 && rhs == 0) || (lhs.denominator == 1 && lhs.numerator == rhs)
     }
     
-    public static func == (lhs: Double, rhs: Fraction) -> Bool {
-        return lhs == rhs.decimal
-    }
-    public static func == (lhs: Float,  rhs: Fraction) -> Bool {
-        return lhs == Float(rhs.decimal)
+    public static func == <T: BinaryFloatingPoint>(lhs: T, rhs: Fraction) -> Bool {
+        return lhs == T(rhs.decimal)
     }
     public static func == (lhs: Int,    rhs: Fraction) -> Bool {
         return (rhs.numerator == 0 && lhs == 0) || (rhs.denominator == 1 && rhs.numerator == lhs)
     }
     
     // Comparison operators with Double
-    public static func <  (lhs: Fraction, rhs: Double) -> Bool {
+    public static func < <T: BinaryFloatingPoint>(lhs: Fraction, rhs: T) -> Bool {
+        let rhs = Double(rhs)
         return lhs.decimal < rhs
     }
-    public static func >  (lhs: Fraction, rhs: Double) -> Bool {
+    public static func > <T: BinaryFloatingPoint>(lhs: Fraction, rhs: T) -> Bool {
+        let rhs = Double(rhs)
         return !(lhs <= rhs)
     }
-    public static func <= (lhs: Fraction, rhs: Double) -> Bool {
+    public static func <= <T: BinaryFloatingPoint>(lhs: Fraction, rhs: T) -> Bool {
+        let rhs = Double(rhs)
         return lhs < rhs || lhs == rhs
     }
-    public static func >= (lhs: Fraction, rhs: Double) -> Bool {
+    public static func >= <T: BinaryFloatingPoint>(lhs: Fraction, rhs: T) -> Bool {
+        let rhs = Double(rhs)
         return !(lhs < rhs)
     }
     
-    public static func <  (lhs: Double, rhs: Fraction) -> Bool {
+    public static func < <T: BinaryFloatingPoint>(lhs: T, rhs: Fraction) -> Bool {
+        let lhs = Double(lhs)
         return lhs < rhs.decimal
     }
-    public static func >  (lhs: Double, rhs: Fraction) -> Bool {
+    public static func > <T: BinaryFloatingPoint>(lhs: T, rhs: Fraction) -> Bool {
+        let lhs = Double(lhs)
         return !(lhs <= rhs)
     }
-    public static func <= (lhs: Double, rhs: Fraction) -> Bool {
+    public static func <= <T: BinaryFloatingPoint>(lhs: T, rhs: Fraction) -> Bool {
+        let lhs = Double(lhs)
         return lhs < rhs || lhs == rhs
     }
-    public static func >= (lhs: Double, rhs: Fraction) -> Bool {
+    public static func >= <T: BinaryFloatingPoint>(lhs: T, rhs: Fraction) -> Bool {
+        let lhs = Double(lhs)
         return !(lhs < rhs)
     }
     
@@ -387,31 +395,7 @@ extension Fraction {
     }
     
     // Comparison operators with Float
-    public static func <  (lhs: Fraction, rhs: Float) -> Bool {
-        return Float(lhs.decimal) < rhs
-    }
-    public static func >  (lhs: Fraction, rhs: Float) -> Bool {
-        return !(lhs <= rhs)
-    }
-    public static func <= (lhs: Fraction, rhs: Float) -> Bool {
-        return lhs < rhs || lhs == rhs
-    }
-    public static func >= (lhs: Fraction, rhs: Float) -> Bool {
-        return !(lhs < rhs)
-    }
     
-    public static func <  (lhs: Float, rhs: Fraction) -> Bool {
-        return lhs < Float(rhs.decimal)
-    }
-    public static func >  (lhs: Float, rhs: Fraction) -> Bool {
-        return !(lhs <= rhs)
-    }
-    public static func <= (lhs: Float, rhs: Fraction) -> Bool {
-        return lhs < rhs || lhs == rhs
-    }
-    public static func >= (lhs: Float, rhs: Fraction) -> Bool {
-        return !(lhs < rhs)
-    }
     
     // Arithmetic operators with Int
     public static func +  (lhs: Fraction, rhs: Int) -> Fraction {

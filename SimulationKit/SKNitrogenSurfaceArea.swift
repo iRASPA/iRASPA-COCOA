@@ -63,7 +63,7 @@ public class SKNitrogenSurfaceArea
 
     for structure in structures
     {
-      let numberOfReplicas: SIMD3<Int32> = structure.cell.numberOfReplicas(forCutoff: 12.0)
+      let numberOfReplicas: SIMD3<Int32> = structure.cell.numberOfReplicas(forCutoff: SKMetalFramework.cutoff)
       let framework: SKMetalFramework = SKMetalFramework(device: device, commandQueue: commandQueue, positions: structure.positions, potentialParameters: structure.potentialParameters, unitCell: structure.cell.unitCell, numberOfReplicas: numberOfReplicas, blockingPockets: structure.blockingPockets)
 
       let field: [Float] = framework.ComputeWellFieldGrid(gridSize, sizeY: gridSize, sizeZ: gridSize, probeParameter: structure.probeParameters)
@@ -97,7 +97,7 @@ public class SKNitrogenSurfaceArea
 
     for structure in structures
     {
-      let numberOfReplicas: SIMD3<Int32> = structure.cell.numberOfReplicas(forCutoff: 12.0)
+      let numberOfReplicas: SIMD3<Int32> = structure.cell.numberOfReplicas(forCutoff: SKMetalFramework.cutoff)
       let framework: SKMetalFramework = SKMetalFramework(device: device, commandQueue: commandQueue, positions: structure.positions, potentialParameters: structure.potentialParameters, unitCell: structure.cell.unitCell, numberOfReplicas: numberOfReplicas, blockingPockets: structure.blockingPockets)
 
       let field: [Float] = framework.ComputeEnergyGrid(gridSize, sizeY: gridSize, sizeZ: gridSize, probeParameter: structure.probeParameters)

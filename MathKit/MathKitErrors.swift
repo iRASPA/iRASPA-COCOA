@@ -12,4 +12,5 @@ enum NumericalError: Error
 {
   case logOfZero
   case divisionByZero
+  case overflow
 }

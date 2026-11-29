@@ -114,21 +114,10 @@ public struct SKIntegerSymmetryOperationSet
       operations.append(seitz)
     }
     
-    if centroSymmetric
-    {
-      for i in 0..<size
-      {
-        let x: UInt8 = spaceGroupSetting.encodedSeitz[3 * i]
-        let y: UInt8 = spaceGroupSetting.encodedSeitz[3 * i + 1]
-        let z: UInt8 = spaceGroupSetting.encodedSeitz[3 * i + 2]
-        
-        let seitz:SKSeitzIntegerMatrix = SKSeitzIntegerMatrix(encoding: (x,y,z))
-        
-        let translation: SIMD3<Int32> = seitz.translation + seitz.rotation * spaceGroupSetting.inversionCenter
-        
-        operations.append(SKSeitzIntegerMatrix(rotation: -seitz.rotation, translation: translation))
-      }
-    }
+    // The encoding of a setting holds all 'order' operations, the inversions of a centrosymmetric group included.
+    // For 'centroSymmetric' an inverted copy of every operation used to be appended, with the translation t + R c
+    // for the inversion centre c: an inversion through c is (-I, 2c), so the copies were not operations of the
+    // group (and, where they were, duplicates of the ones already present).
   }
   
    
@@ -162,7 +151,9 @@ public struct SKIntegerSymmetryOperationSet
     }
  
     
-    self.operations = Array(Set(expandedGroup))
+    // (the expanded group holds each element once already; a pass through a Set left them in an order that differs
+    // from run to run)
+    self.operations = expandedGroup
     self.centring = .primitive
   }
 
@@ -201,7 +192,7 @@ public struct SKIntegerSymmetryOperationSet
     case .r:
       shifts = [SIMD3<Int32>(0,0,0),SIMD3<Int32>(16,8,8),SIMD3<Int32>(8,16,16)]
     case .h:
-      shifts = [SIMD3<Int32>(0,0,0),SIMD3<Int32>(16,8,0),SIMD3<Int32>(0,16,8)]
+      shifts = [SIMD3<Int32>(0,0,0),SIMD3<Int32>(16,8,0),SIMD3<Int32>(8,16,0)]
     case .d:
       shifts = [SIMD3<Int32>(0,0,0),SIMD3<Int32>(8,8,8),SIMD3<Int32>(16,16,16)]
     case .body:
@@ -273,6 +264,13 @@ public struct SKIntegerSymmetryOperationSet
       }
     }
     
+    // no operation maps the position onto itself (an empty set: a group holds the identity, which always does), so
+    // there is nothing to average; the division gave NaN coordinates
+    if count == 0
+    {
+      return position
+    }
+    
     let averagedRotation: double3x3 = sumRotation / Double(count)
     let averagedTranslation: SIMD3<Double> = sumTranslation / Double(count)
     
@@ -323,105 +321,97 @@ public struct SKIntegerSymmetryOperationSet
         }
       }
       
+      // no operation maps the atom onto itself (an empty set: a group holds the identity, which always does), so
+      // there is nothing to average and the atom stays as it is; the division gave NaN coordinates
+      if count == 0
+      {
+        symmetrizedAtoms.append(atoms[i])
+        continue
+      }
+      
       let averagedRotation: double3x3 = double3x3(rotationMatrix: averageRotation) / Double(count)
       let averagedTranslation: SIMD3<Double> = SIMD3<Double>(Double(averageTranslation.x), Double(averageTranslation.y), Double(averageTranslation.z)) / Double(count)
       
-      let symmetrizedAtom: (fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double) = (averagedRotation * atoms[i].fractionalPosition + averagedTranslation, type: atoms[i].type, occupancy: atoms[i].occupancy)
+      // wrapped into the cell: an atom at 0.9999 on a site at the origin is averaged to 1.0, outside [0, 1)
+      let symmetrizedAtom: (fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double) = (SKSymmetryCell.fractWrapped(averagedRotation * atoms[i].fractionalPosition + averagedTranslation), type: atoms[i].type, occupancy: atoms[i].occupancy)
       symmetrizedAtoms.append(symmetrizedAtom)
     }
     
     return symmetrizedAtoms
   }
   
+  /// The asymmetric atoms of the setting numbered 'HallNumber' (range-checked: a number outside the table has no
+  /// asymmetric unit to move the representatives into, and they are returned where they are).
   public func asymmetricAtoms(HallNumber: Int, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)],  lattice: double3x3, allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]
   {
-    var atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double, asymmetricType: Int)] = atoms.map{($0.fractionalPosition, $0.type, $0.occupancy, -1)}
-        
+    let asymmetricUnit: SKAsymmetricUnit? = (HallNumber >= 0 && HallNumber < SKSpacegroup.spaceGroupData.count) ? SKSpacegroup.spaceGroupData[HallNumber].asymmetricUnit : nil
+    return asymmetricAtoms(asymmetricUnit: asymmetricUnit, atoms: atoms, lattice: lattice, allowPartialOccupancies: allowPartialOccupancies, symmetryPrecision: symmetryPrecision)
+  }
+  
+  public func asymmetricAtoms(asymmetricUnit: SKAsymmetricUnit?, atoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)],  lattice: double3x3, allowPartialOccupancies: Bool, symmetryPrecision: Double = 1e-2) -> [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)]
+  {
+    if atoms.isEmpty {return []}
+    
     var asymmetricAtoms: [(fractionalPosition: SIMD3<Double>, type: Int, occupancy: Double)] = []
     
-    // loop over all atoms
-    loop: for i in 0..<atoms.count
+    // the images of an atom under the operations, the same whichever asymmetric atom they are compared with
+    var orbit: [SIMD3<Double>] = []
+    orbit.reserveCapacity(operations.count)
+    
+    // loop over all atoms. An atom is tagged when it is reached and never before, so the loop runs on from a new
+    // asymmetric atom.
+    for i in 0..<atoms.count
     {
-      // skip if already tagged
-      if atoms[i].asymmetricType == -1
+      orbit.removeAll(keepingCapacity: true)
+      for operation in operations
       {
-        // loop over all current asymmetric atoms, and see if one of the symmetry-copies matches with an asymmetric atom
-        for j in 0..<asymmetricAtoms.count
+        orbit.append(operation.rotation * atoms[i].fractionalPosition + SIMD3<Double>(Double(operation.translation.x)/24.0, Double(operation.translation.y)/24.0, Double(operation.translation.z)/24.0))
+      }
+      
+      // loop over all current asymmetric atoms, and see if one of the symmetry-copies matches with an asymmetric atom
+      var asymmetricType: Int = -1
+      for j in 0..<asymmetricAtoms.count
+      {
+        // an atom is a copy of an asymmetric atom only when the types agree. Partial occupancies let the symmetry
+        // search treat a site shared by several elements as one site, but each element on it still needs its own
+        // representative, or the others vanish from the asymmetric unit
+        if atoms[i].type == asymmetricAtoms[j].type
         {
-          if(atoms[i].type == asymmetricAtoms[j].type)
+          for position in orbit
           {
-            for operation in operations
+            if SKSymmetryCell.isOverlap(a: position, b: asymmetricAtoms[j].fractionalPosition, lattice: lattice, symmetryPrecision: symmetryPrecision)
             {
-              let position: SIMD3<Double> = operation.rotation * atoms[i].fractionalPosition + SIMD3<Double>(Double(operation.translation.x)/24.0, Double(operation.translation.y)/24.0, Double(operation.translation.z)/24.0)
-              if SKSymmetryCell.isOverlap(a: position, b: asymmetricAtoms[j].fractionalPosition, lattice: lattice, symmetryPrecision: symmetryPrecision)
-              {
-                // overlap and of the same type: the atom is therefore a copy of the asymmetric atom 'j'
-                atoms[i].asymmetricType = j
-                break
-              }
+              // overlap and of the same type: the atom is therefore a copy of the asymmetric atom 'j'
+              asymmetricType = j
+              break
             }
           }
         }
-        
-        // not typed yet
-        if atoms[i].asymmetricType == -1
-        {
-          asymmetricAtoms.append((atoms[i].fractionalPosition, atoms[i].type, atoms[i].occupancy))
-          atoms[i].asymmetricType = asymmetricAtoms.count - 1
-          continue loop
-          /*
-          for j in 0..<asymmetricAtoms.count
-          {
-            for operation in operations
-            {
-              let position: SIMD3<Double> = operation.rotation * atoms[i].fractionalPosition + SIMD3<Double>(Double(operation.translation.x)/24.0, Double(operation.translation.y)/24.0, Double(operation.translation.z)/24.0)
-              
-              var dr: SIMD3<Double> = abs(position - asymmetricAtoms[j].fractionalPosition)
-              dr.x -= rint(dr.x)
-              dr.y -= rint(dr.y)
-              dr.z -= rint(dr.z)
-              if length_squared(lattice * dr) > symmetryPrecision * symmetryPrecision && atoms[i].type == asymmetricAtoms[j].type
-              {
-                asymmetricAtoms.append((atoms[i].fractionalPosition, atoms[i].type, atoms[i].occupancy))
-                atoms[i].asymmetricType = asymmetricAtoms.count - 1
-                continue loop
-              }
-            }
-          }*/
-        }
+        // tagged: the remaining asymmetric atoms are not to retag it
+        if asymmetricType != -1 {break}
+      }
+      
+      // not typed yet
+      if asymmetricType == -1
+      {
+        asymmetricAtoms.append((atoms[i].fractionalPosition, atoms[i].type, atoms[i].occupancy))
       }
     }
     
-    for i in 0..<asymmetricAtoms.count
+    // move each representative to the image of its orbit that lies in the asymmetric unit of the setting. The image
+    // inside the unit itself is taken: wrapping it into [0, 1) moved it back out for the units that extend beyond the
+    // cell. (The containment test was repaired: open bounds at 1, images below -1/2, round-off at closed bounds.)
+    if let asymmetricUnit: SKAsymmetricUnit = asymmetricUnit
     {
-      var found: Bool = false
-      for operation in operations
-      {
-        let position: SIMD3<Double> = operation.rotation * asymmetricAtoms[i].fractionalPosition + SIMD3<Double>(Double(operation.translation.x)/24.0, Double(operation.translation.y)/24.0, Double(operation.translation.z)/24.0)
-        
-        // if directly inside the asymmetric unit cell, overwrite the position and break
-        //let spaceGroupNumber = SKSpacegroup.spaceGroupData[HallNumber].spaceGroupNumber
-        //if SKAsymmetricUnit.isInsideIUCAsymmetricUnitCell(number: spaceGroupNumber, point: position, precision: 0.0)
-        if SKSpacegroup.init(HallNumber: HallNumber).spaceGroupSetting.asymmetricUnit.contains(position)
-        {
-          asymmetricAtoms[i].fractionalPosition = fract(position)
-          found = true
-          break
-        }
-      }
-      
-      // if directly inside the asymmetric unit cell including a small epsilon, overwrite the position and break
-      if(!found)
+      for i in 0..<asymmetricAtoms.count
       {
         for operation in operations
         {
           let position: SIMD3<Double> = operation.rotation * asymmetricAtoms[i].fractionalPosition + SIMD3<Double>(Double(operation.translation.x)/24.0, Double(operation.translation.y)/24.0, Double(operation.translation.z)/24.0)
-        
-          //let spaceGroupNumber = SKSpacegroup.spaceGroupData[HallNumber].spaceGroupNumber
-          //if SKAsymmetricUnit.isInsideIUCAsymmetricUnitCell(number: spaceGroupNumber, point: position, precision: symmetryPrecision)
-          if SKSpacegroup.init(HallNumber: HallNumber).spaceGroupSetting.asymmetricUnit.contains(position)
+          
+          if let image: SIMD3<Double> = asymmetricUnit.imageInside(position)
           {
-            asymmetricAtoms[i].fractionalPosition = fract(position)
+            asymmetricAtoms[i].fractionalPosition = image
             break
           }
         }

@@ -61,6 +61,24 @@ public struct SKGeometricSurfaceClip
   }
 }
 
+/// One periodic image of a sphere (an atom or a blocking pocket) that reaches the sphere being swept.
+struct SKGeometricSurfaceNeighbour
+{
+  var index: Int
+  var centre: SIMD3<Double>
+  var delta: SIMD3<Double>
+  var distance: Double
+  var radius: Double
+}
+
+/// The cap one neighbour cuts on the sphere being swept.
+struct SKGeometricSurfaceCap
+{
+  var neighbour: SKGeometricSurfaceNeighbour
+  var axis: SIMD3<Double>
+  var cosineHalfAngle: Double
+}
+
 /// The exposed part of one probe-inflated atom: a spherical patch bounded by the caps its neighbours cut.
 public struct SKGeometricSurfacePatch
 {
@@ -157,9 +175,22 @@ public struct SKGeometricSurface
       clipperRadii.append(pocket.w)
     }
     
-    let maxRadius = usedRadii.max() ?? 0.0
-    let maxClipperRadius = clipperRadii.max() ?? maxRadius
-    let replicas: SIMD3<Int32> = cell.numberOfReplicas(forCutoff: max(maxRadius + maxClipperRadius, 1.0))
+    // How many images along each axis can reach a sphere: the perpendicular widths of the cell, from
+    // the size of its volume (its sign is only which hand the three vectors are), and at least the
+    // neighbouring cell. A cell of no volume repeats nothing and bounds no surface to measure.
+    let widths = SKGeometricSurface.perpendicularWidths(of: unitCell)
+    guard widths.x > 0.0, widths.y > 0.0, widths.z > 0.0, widths.x.isFinite, widths.y.isFinite, widths.z.isFinite else
+    {
+      return SKGeometricSurface(patches: [], area: 0.0)
+    }
+    var maxRadius: Double = 0.0
+    for radius in usedRadii where radius > 0.0 && radius.isFinite { maxRadius = max(maxRadius, radius) }
+    var maxClipperRadius: Double = 0.0
+    for radius in clipperRadii where radius > 0.0 && radius.isFinite { maxClipperRadius = max(maxClipperRadius, radius) }
+    let reach = maxRadius + maxClipperRadius
+    let replicas = SIMD3<Int32>(Int32(max(1.0, min(1.0e6, ceil(2.0 * reach / widths.x)))),
+                                Int32(max(1.0, min(1.0e6, ceil(2.0 * reach / widths.y)))),
+                                Int32(max(1.0, min(1.0e6, ceil(2.0 * reach / widths.z)))))
     
     var patches: [SKGeometricSurfacePatch] = []
     patches.reserveCapacity(count)
@@ -169,7 +200,9 @@ public struct SKGeometricSurface
     for atomIndex in 0..<count
     {
       let radius = usedRadii[atomIndex]
-      if radius <= 0.0
+      // A site without a radius (a massless charge site, at a probe of no size) is a point: it has no
+      // surface, and the law of cosines below divides by its radius.
+      if !(radius > 0.0) || !radius.isFinite
       {
         continue
       }
@@ -178,13 +211,17 @@ public struct SKGeometricSurface
       var clips: [SKGeometricSurfaceClip] = []
       var buried = false
       
+      // Every sphere image reaching this one. Whatever coincides with an image held here is held
+      // too, the two being the same distance from the centre.
+      var neighbours: [SKGeometricSurfaceNeighbour] = []
+      
       let nx = Int(replicas.x)
       let ny = Int(replicas.y)
       let nz = Int(replicas.z)
       outer: for j in 0..<clipperCentres.count
       {
         let neighbourRadius = clipperRadii[j]
-        if neighbourRadius <= 0.0
+        if !(neighbourRadius > 0.0) || !neighbourRadius.isFinite
         {
           continue
         }
@@ -204,6 +241,10 @@ public struct SKGeometricSurface
               let distance = simd_length(delta)
               if distance < 1.0e-12
               {
+                // Another sphere sitting exactly on this one: a larger one covers all of it, a smaller
+                // one nothing, and one of the same size is a duplicate in the input that no geometry
+                // can tell apart from this one. The surface is counted once, on the one of the two
+                // with the lower index (a blocking pocket always takes it from an atom).
                 if neighbourRadius > radius || (neighbourRadius == radius && (j < atomIndex || j >= count))
                 {
                   buried = true
@@ -211,23 +252,79 @@ public struct SKGeometricSurface
                 }
                 continue
               }
-              
-              let cosineHalfAngle = (radius * radius + distance * distance - neighbourRadius * neighbourRadius) / (2.0 * radius * distance)
-              if cosineHalfAngle >= 1.0
+              if distance >= radius + neighbourRadius
               {
                 continue
               }
-              if cosineHalfAngle <= -1.0
+              neighbours.append(SKGeometricSurfaceNeighbour(index: j, centre: neighbourCentre, delta: delta,
+                                                            distance: distance, radius: neighbourRadius))
+            }
+          }
+        }
+      }
+      
+      // The caps the neighbours cut, as raspa3 `eachCapCoveringAtom` hands them out.
+      var caps: [SKGeometricSurfaceCap] = []
+      if !buried
+      {
+        caps.reserveCapacity(neighbours.count)
+        for neighbour in neighbours
+        {
+          // The circle of intersection sits at this polar angle from the neighbour's direction. At
+          // least one means the neighbour reaches nothing of this sphere; at most minus one means it
+          // swallows it whole.
+          let cosineHalfAngle = (radius * radius + neighbour.distance * neighbour.distance - neighbour.radius * neighbour.radius) / (2.0 * radius * neighbour.distance)
+          if cosineHalfAngle >= 1.0
+          {
+            continue
+          }
+          if cosineHalfAngle <= -1.0
+          {
+            buried = true
+            break
+          }
+          if SKGeometricSurface.hiddenByCoincidentImage(neighbours, neighbour)
+          {
+            continue
+          }
+          caps.append(SKGeometricSurfaceCap(neighbour: neighbour, axis: neighbour.delta * (1.0 / neighbour.distance), cosineHalfAngle: cosineHalfAngle))
+        }
+      }
+      
+      // Spheres with their centres on one line can all pass through one circle, and then this sphere
+      // cannot tell them apart by their caps. Seen from one end of such a line, every one of them cuts
+      // the same cap, and of those only the farthest is a real neighbour. Seen from the middle, the
+      // two sides cut complementary caps and between them cover the sphere. Neither answer can be
+      // left to the prune or the sweep.
+      var hidden = [Bool](repeating: false, count: caps.count)
+      if !buried && caps.count >= 2
+      {
+        // Far enough above the rounding of a cap built from fractional positions, some 1e-15, and far
+        // enough below anything a structure means by it.
+        let sameCircleTolerance: Double = 1.0e-12
+        pairs: for i in 0..<caps.count
+        {
+          for j in (i + 1)..<caps.count
+          {
+            let first = caps[i]
+            let second = caps[j]
+            if first.cosineHalfAngle + second.cosineHalfAngle <= sameCircleTolerance
+            {
+              let opposite = first.axis + second.axis
+              if simd_dot(opposite, opposite) < sameCircleTolerance * sameCircleTolerance
               {
                 buried = true
-                break outer
+                break pairs
               }
-              
-              let axis = delta / distance
-              if let circle = SKMakeSweepCircle(axis: axis, cosineHalfAngle: cosineHalfAngle)
+            }
+            if abs(first.cosineHalfAngle - second.cosineHalfAngle) < sameCircleTolerance
+            {
+              let apart = first.axis - second.axis
+              if simd_dot(apart, apart) < sameCircleTolerance * sameCircleTolerance
               {
-                circles.append(circle)
-                clips.append(SKGeometricSurfaceClip(center: neighbourCentre, radius: neighbourRadius))
+                let firstIsNearer = first.neighbour.distance < second.neighbour.distance ||
+                  (first.neighbour.distance == second.neighbour.distance && first.neighbour.index > second.neighbour.index)
+                hidden[firstIsNearer ? i : j] = true
               }
             }
           }
@@ -237,6 +334,15 @@ public struct SKGeometricSurface
       if buried
       {
         continue
+      }
+      
+      for i in 0..<caps.count where !hidden[i]
+      {
+        if let circle = SKMakeSweepCircle(axis: caps[i].axis, cosineHalfAngle: caps[i].cosineHalfAngle)
+        {
+          circles.append(circle)
+          clips.append(SKGeometricSurfaceClip(center: caps[i].neighbour.centre, radius: caps[i].neighbour.radius))
+        }
       }
       
       // Contained discs add latitudes at which nothing happens to the area sweep; they do not change
@@ -320,9 +426,45 @@ public struct SKGeometricSurface
   
   /// Fractional coordinates folded into the unit cube [0, 1). A patch whose centre sat outside the
   /// cell is the same patch after a lattice translation, and drawing it there puts it back inside.
+  /// `v - floor(v)` rounds to 1.0 for a tiny negative component (e.g. -5e-17); that is mapped to
+  /// 0.0 to stay in [0, 1), as raspa3 `double3::fract` does.
   public static func wrappedFractional(_ s: SIMD3<Double>) -> SIMD3<Double>
   {
-    return SIMD3<Double>(s.x - floor(s.x), s.y - floor(s.y), s.z - floor(s.z))
+    var wrapped = SIMD3<Double>(s.x - floor(s.x), s.y - floor(s.y), s.z - floor(s.z))
+    if wrapped.x >= 1.0 { wrapped.x = 0.0 }
+    if wrapped.y >= 1.0 { wrapped.y = 0.0 }
+    if wrapped.z >= 1.0 { wrapped.z = 0.0 }
+    return wrapped
+  }
+  
+  /// The distance between the two faces of the cell perpendicular to each axis (raspa3
+  /// `UnitCell::perpendicularWidths`), never negative, whichever hand the three vectors are.
+  static func perpendicularWidths(of unitCell: double3x3) -> SIMD3<Double>
+  {
+    let a = unitCell[0]
+    let b = unitCell[1]
+    let c = unitCell[2]
+    let volume = abs(simd_dot(a, simd_cross(b, c)))
+    return SIMD3<Double>(volume / simd_length(simd_cross(b, c)),
+                         volume / simd_length(simd_cross(c, a)),
+                         volume / simd_length(simd_cross(a, b)))
+  }
+  
+  /// Whether one of the images a query returned is hidden by another sitting exactly on it: a larger
+  /// one, or one of the same size with the lower index. It is the rule that buries an atom under a
+  /// coincident one, asked from outside the pair, and a sphere looking at the pair has to get the
+  /// same answer as the pair does: a cap from the buried one would be a seam with a sphere that
+  /// carries no surface, and no prune can be relied on to drop the right one of two equal caps.
+  static func hiddenByCoincidentImage(_ neighbours: [SKGeometricSurfaceNeighbour], _ neighbour: SKGeometricSurfaceNeighbour) -> Bool
+  {
+    for other in neighbours
+    {
+      if other.radius < neighbour.radius { continue }
+      if other.radius == neighbour.radius && other.index >= neighbour.index { continue }
+      let separation = other.delta - neighbour.delta
+      if simd_dot(separation, separation) < 1.0e-24 { return true }
+    }
+    return false
   }
   
   /// Exact force-field geometric accessible surface area of each snapshot, in the same volumetric

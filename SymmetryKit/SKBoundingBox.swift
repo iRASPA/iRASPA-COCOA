@@ -107,30 +107,8 @@ public struct SKBoundingBox: BinaryDecodable, BinaryEncodable
   
   public var boundingSphereRadius: Double
   {
-    let coords: [SIMD3<Double>] =
-      [
-        SIMD3<Double>(x: minimum.x, y: minimum.y, z: minimum.z),
-        SIMD3<Double>(x: maximum.x, y: minimum.y, z: minimum.z),
-        SIMD3<Double>(x: minimum.x, y: maximum.y, z: minimum.z),
-        SIMD3<Double>(x: maximum.x, y: maximum.y, z: minimum.z),
-        SIMD3<Double>(x: minimum.x, y: minimum.y, z: maximum.z),
-        SIMD3<Double>(x: maximum.x, y: minimum.y, z: maximum.z),
-        SIMD3<Double>(x: minimum.x, y: maximum.y, z: maximum.z),
-        SIMD3<Double>(x: maximum.x, y: maximum.y, z: maximum.z),
-        ]
-    
-    let centerOfScene: SIMD3<Double> = minimum + (maximum - minimum) * 0.5
-    
-    var radius: Double = 0.0
-    for coord in coords
-    {
-      let cornerRadius: Double = length(centerOfScene-coord)
-      if (cornerRadius > radius)
-      {
-        radius = cornerRadius
-      }
-    }
-    return radius
+    // every corner of the box is half a diagonal from its centre
+    return 0.5 * length(maximum - minimum)
   }
   
   public func adjustForTransformation(_ transformation: double4x4) -> SKBoundingBox
@@ -237,7 +215,13 @@ public struct SKBoundingBox: BinaryDecodable, BinaryEncodable
       max.z += transformation[2][2] * (self.minimum.z - centerOfScene.z);
     }
     
-    return SKBoundingBox(minimum: min + centerOfScene, maximum: max + centerOfScene)
+    // the extent about the centre takes the linear part; the centre itself moves with the whole transformation, the
+    // translation of its fourth column included (it was left where it was)
+    let transformedCenter: SIMD3<Double> = SIMD3<Double>(
+      x: transformation[0][0] * centerOfScene.x + transformation[1][0] * centerOfScene.y + transformation[2][0] * centerOfScene.z + transformation[3][0],
+      y: transformation[0][1] * centerOfScene.x + transformation[1][1] * centerOfScene.y + transformation[2][1] * centerOfScene.z + transformation[3][1],
+      z: transformation[0][2] * centerOfScene.x + transformation[1][2] * centerOfScene.y + transformation[2][2] * centerOfScene.z + transformation[3][2])
+    return SKBoundingBox(minimum: min + transformedCenter, maximum: max + transformedCenter)
   }
   
   

@@ -122,189 +122,68 @@ public final class SKVASPLOCPOTParser: SKParser, ProgressReporting
     }
     scanner.charactersToBeSkipped = CharacterSet.whitespacesAndNewlines
   
-    // scan scaleFactor
-    var scaleFactor: Double = 1.0
+    // the structure: the scaling factor, the lattice vectors, the species and the atoms (as a POSCAR)
+    let structure: (cell: SKCell, atoms: [SKAsymmetricAtom]) = try SKVASPPOSCARParser.readStructure(scanner: scanner)
+    cell = structure.cell
+    a = cell.unitCell[0]
+    b = cell.unitCell[1]
+    c = cell.unitCell[2]
+    let atoms: [SKAsymmetricAtom] = structure.atoms
+    
     scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 1, let scale = Double(words[0])
+    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
+       words.count >= 3
     {
-      scaleFactor = scale
-    }
-    else
-    {
-      throw SKParserError.VASPMissingScaleFactor
-    }
-  
-    // read box first vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let ax = Double(words[0]), let ay = Double(words[1]),  let az = Double(words[2])
-    {
-      a = scaleFactor *  SIMD3<Double>(ax,ay,az)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-  
-    // read box second vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let bx = Double(words[0]), let by =  Double(words[1]), let bz = Double(words[2])
-    {
-      b = scaleFactor *  SIMD3<Double>(bx,by,bz)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-  
-    // read box third vector
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}), words.count >= 3, let cx = Double(words[0]), let cy = Double(words[1]),  let cz = Double(words[2])
-    {
-      c = scaleFactor *  SIMD3<Double>(cx,cy,cz)
-    }
-    else
-    {
-      throw SKParserError.MissingCellParameters
-    }
-  
-    cell = SKCell(unitCell: double3x3(a, b, c))
-    var atoms: [SKAsymmetricAtom] = []
-  
-    scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-    if let elements: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty})
-    {
-      scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-      if let numberOfAtoms: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty})
+      if let x: Int32 = Int32(words[0]), let y: Int32 = Int32(words[1]), let z: Int32 = Int32(words[2])
       {
-        let count = min(elements.count,numberOfAtoms.count)
-        
-        // check for "Selective dynamics"
-        //var selectiveDynamics: Bool = false
-        let previousScanLocation = self.scanner.currentIndex
-        scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-        if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
-           words.count >= 1
-        {
-          if let firstCharacter = words[0].lowercased().first,
-             firstCharacter == "s"  // "Selective dynamics"
-          {
-            //selectiveDynamics = true
-            // nothing needs to be done, line is read
-          }
-          else
-          {
-            self.scanner.currentIndex = previousScanLocation
-          }
-        }
-        
-        var fractional: Bool = true
-        scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-        if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
-           words.count >= 1
-        {
-          if let firstCharacter = words[0].lowercased().first,
-             firstCharacter == "c" || firstCharacter == "k"  // "Cartesian"
-          {
-            fractional = false
-          }
-        }
-        
-        for element in 0..<count
-        {
-          if let numberOfAtomsForElement: Int = Int(numberOfAtoms[element])
-          {
-            let atomicNumber: Int = SKElement.atomicNumber(forSymbol: elements[element]) ?? 0
-            for _ in 0..<numberOfAtomsForElement
-            {
-              scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-              if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
-                 words.count >= 3,
-                 let orthogonalXCoordinate: Double = Double(words[0]),
-                 let orthogonalYCoordinate: Double = Double(words[1]),
-                 let orthogonalZCoordinate: Double = Double(words[2])
-              {
-                let chemicalElement: String = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
-                let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "new", elementId: 0, uniqueForceFieldName: chemicalElement, position: SIMD3<Double>(0.0,0.0,0.0), charge: 0.0,  color: NSColor.black, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
-                
-                atom.elementIdentifier = atomicNumber
-                atom.displayName = chemicalElement
-                atom.uniqueForceFieldName = chemicalElement
-                let rawPosition: SIMD3<Double> = SIMD3<Double>(x: orthogonalXCoordinate, y: orthogonalYCoordinate, z: orthogonalZCoordinate)
-                atom.position = fractional ? rawPosition : scaleFactor * rawPosition
-                atom.fractional = fractional
-                
-                if words.count >= 6,
-                   let firstChacterX: Character = words[3].lowercased().first,
-                   let firstChacterY: Character = words[4].lowercased().first,
-                   let firstChacterZ: Character = words[5].lowercased().first
-                {
-                  atom.isFixed = Bool3(firstChacterX == "f",firstChacterY == "f",firstChacterZ == "f")
-                }
-                
-                
-                atoms.append(atom)
-              }
-            }
-          }
-        }
-        
-        scannedLine = scanner.scanUpToCharacters(from: newLineChararterSet)
-        if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
-           words.count >= 3
-        {
-          if let x: Int32 = Int32(words[0]), let y: Int32 = Int32(words[1]), let z: Int32 = Int32(words[2])
-          {
-            dimensions = SIMD3<Int32>(x, y, z)
-          }
-          else
-          {
-            throw SKParserError.VTKMissingDimensions
-          }
-        }
-        
-        
-        
-        var max: Float = -Float.greatestFiniteMagnitude
-        var min: Float = Float.greatestFiniteMagnitude
-        let numberOfValues: Int = Int(dimensions.x * dimensions.y * dimensions.z)
-        gridData = Array<Float>(repeating: 0.0, count: numberOfValues)
-        for z: Int32 in 0..<dimensions.z  // Z is the outer loop
-        {
-          for y: Int32 in 0..<dimensions.y  // Y is the middle loop
-          {
-            for x: Int32 in 0..<dimensions.x  // X is the inner loop
-            {
-              scannedLine = scanner.scanUpToCharacters(from: whiteSpacesAndNewlines)
-              if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
-                 words.count >= 1
-              {
-                if let value: Float = Float(words[0])
-                {
-                  let index: Int = Int(x+dimensions.x*y+z*dimensions.x*dimensions.y)
-                  let dataPoint: Float = value
-                  gridData[index] = dataPoint
-                  if(dataPoint > max)
-                  {
-                    max = dataPoint
-                  }
-                  if(dataPoint < min)
-                  {
-                    min = dataPoint
-                  }
-                }
-              }
-            }
-          }
-        }
-        self.range = (Double(min), Double(max))
-        
-        
-        
-        addFrameToStructure(atoms: atoms, periodic: periodic)
-        currentFrame += 1
-        
+        dimensions = SIMD3<Int32>(x, y, z)
+      }
+      else
+      {
+        throw SKParserError.VTKMissingDimensions
       }
     }
+    
+    
+    
+    var max: Float = -Float.greatestFiniteMagnitude
+    var min: Float = Float.greatestFiniteMagnitude
+    let numberOfValues: Int = Int(dimensions.x * dimensions.y * dimensions.z)
+    gridData = Array<Float>(repeating: 0.0, count: numberOfValues)
+    for z: Int32 in 0..<dimensions.z  // Z is the outer loop
+    {
+      for y: Int32 in 0..<dimensions.y  // Y is the middle loop
+      {
+        for x: Int32 in 0..<dimensions.x  // X is the inner loop
+        {
+          scannedLine = scanner.scanUpToCharacters(from: whiteSpacesAndNewlines)
+          if let words: [String] = scannedLine?.components(separatedBy: CharacterSet.whitespaces).filter({!$0.isEmpty}),
+             words.count >= 1
+          {
+            if let value: Float = Float(words[0])
+            {
+              let index: Int = Int(x+dimensions.x*y+z*dimensions.x*dimensions.y)
+              let dataPoint: Float = value
+              gridData[index] = dataPoint
+              if(dataPoint > max)
+              {
+                max = dataPoint
+              }
+              if(dataPoint < min)
+              {
+                min = dataPoint
+              }
+            }
+          }
+        }
+      }
+    }
+    self.range = (Double(min), Double(max))
+    
+    
+    
+    addFrameToStructure(atoms: atoms, periodic: periodic)
+    currentFrame += 1
   }
   
   private func addFrameToStructure(atoms: [SKAsymmetricAtom], periodic: Bool)

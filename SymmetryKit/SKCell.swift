@@ -92,21 +92,83 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     didSet
     {
       inverseUnitCell = unitCell.inverse
-      fullCell = unitCell
-      
-      let dx: Double = Double(maximumReplica[0] - minimumReplica[0] + 1)
-      let dy: Double = Double(maximumReplica[1] - minimumReplica[1] + 1)
-      let dz: Double = Double(maximumReplica[2] - minimumReplica[2] + 1)
-      
-      fullCell[0][0] *= dx;  fullCell[1][0] *= dy;  fullCell[2][0] *= dz;
-      fullCell[0][1] *= dx;  fullCell[1][1] *= dy;  fullCell[2][1] *= dz;
-      fullCell[0][2] *= dx;  fullCell[1][2] *= dy;  fullCell[2][2] *= dz;
-      
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
+      updateFullCell()
     }
+  }
+  
+  // The full cell is the unit cell scaled by the replica counts, and the bounding box encloses it; every change of
+  // the unit cell or the replicas has to carry both along (no setter but the one of the lattice parameters did so
+  // for the bounding box).
+  private mutating func updateFullCell()
+  {
+    let dx: Double = Double(maximumReplica.x - minimumReplica.x + 1)
+    let dy: Double = Double(maximumReplica.y - minimumReplica.y + 1)
+    let dz: Double = Double(maximumReplica.z - minimumReplica.z + 1)
+    
+    fullCell = double3x3([dx * unitCell[0], dy * unitCell[1], dz * unitCell[2]])
+    inverseFullCell = fullCell.inverse
+    
+    boundingBox = enclosingBoundingBox
+  }
+  
+  // exact 0 and 1 for right angles: cos(pi/2) is 6e-17 in floating point, sin(0) is 0
+  private static func cosCellAngle(_ angle: Double) -> Double
+  {
+    return sin(0.5 * Double.pi - angle)
+  }
+  
+  private static func sinCellAngle(_ angle: Double) -> Double
+  {
+    return cos(0.5 * Double.pi - angle)
+  }
+  
+  // The unit cell of the lattice parameters in the canonical frame (a along x, b in the xy-plane), with exact zeros
+  // for right angles.
+  private static func canonicalUnitCell(a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) -> double3x3
+  {
+    let cosAlpha: Double = cosCellAngle(alpha)
+    let cosBeta: Double = cosCellAngle(beta)
+    let cosGamma: Double = cosCellAngle(gamma)
+    let sinGamma: Double = sinCellAngle(gamma)
+    
+    let temp: Double = (cosAlpha - cosGamma * cosBeta) / sinGamma
+    
+    let v1: SIMD3<Double> = SIMD3<Double>(x: a, y: 0.0, z: 0.0)
+    let v2: SIMD3<Double> = SIMD3<Double>(x: b * cosGamma, y: b * sinGamma, z: 0.0)
+    let v3: SIMD3<Double> = SIMD3<Double>(x: c * cosBeta, y: c * temp, z: c * sqrt(max(0.0, 1.0 - cosBeta * cosBeta - temp * temp)))
+    return double3x3([v1, v2, v3])
+  }
+  
+  // The transformation that takes the canonical frame (a along x, b in the xy-plane) to the frame the cell is actually
+  // in: the identity for a cell in the canonical frame (kept exactly, so that its zeros stay exact), otherwise the cell
+  // times the inverse of its canonical form. Axes rebuilt from new lattice parameters are carried over with it, so
+  // that a rotated cell keeps its orientation.
+  private var orientation: double3x3
+  {
+    // only a triangular cell with a positive diagonal is the canonical form: a triangular one with a negative diagonal
+    // entry is rotated (by 180 degrees about an axis) or left-handed, and keeps that orientation through the product
+    if unitCell[0][1] == 0.0 && unitCell[0][2] == 0.0 && unitCell[1][2] == 0.0 &&
+       unitCell[0][0] > 0.0 && unitCell[1][1] > 0.0 && unitCell[2][2] > 0.0
+    {
+      return matrix_identity_double3x3
+    }
+    return unitCell * SKCell.canonicalUnitCell(a: self.a, b: self.b, c: self.c, alpha: self.alpha, beta: self.beta, gamma: self.gamma).inverse
+  }
+  
+  // An axis brought to a length. An axis of no length has no direction to keep, and takes the given one (the ratio
+  // of the lengths was a division by zero, and the cell not a number).
+  private static func scaledAxis(_ axis: SIMD3<Double>, length newLength: Double, fallback: SIMD3<Double>) -> SIMD3<Double>
+  {
+    let current: Double = length(axis)
+    return current > 0.0 ? (newLength / current) * axis : newLength * fallback
+  }
+  
+  // The angle between two axes. Clamped: round-off puts the cosine of (nearly) collinear axes a little beyond +-1,
+  // where acos gives NaN.
+  private static func angle(_ u: SIMD3<Double>, _ v: SIMD3<Double>) -> Double
+  {
+    let cosine: Double = dot(u, v) / (length(u) * length(v))
+    return acos(Swift.min(Swift.max(cosine, -1.0), 1.0))
   }
   
   
@@ -117,26 +179,10 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
   
   public init(a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double)
   {
-    let temp: Double = (cos(alpha) - cos(gamma) * cos(beta)) / sin(gamma)
-    
-    let v1: SIMD3<Double> = SIMD3<Double>(x: a, y: 0.0, z: 0.0)
-    let v2: SIMD3<Double> = SIMD3<Double>(x: b * cos(gamma), y: b * sin(gamma), z: 0.0)
-    let v3: SIMD3<Double> = SIMD3<Double>(x: c * cos(beta), y: c * temp, z: c * sqrt(1.0 - cos(beta)*cos(beta)-temp*temp))
-    unitCell = double3x3([v1, v2, v3])
+    // exact zeros for right angles (see canonicalUnitCell)
+    unitCell = SKCell.canonicalUnitCell(a: a, b: b, c: c, alpha: alpha, beta: beta, gamma: gamma)
     inverseUnitCell = unitCell.inverse
-    fullCell = unitCell
-    
-    let dx: Double = Double(maximumReplica.x - minimumReplica.x + 1)
-    let dy: Double = Double(maximumReplica.y - minimumReplica.y + 1)
-    let dz: Double = Double(maximumReplica.z - minimumReplica.z + 1)
-    
-    fullCell[0][0] *= dx;  fullCell[1][0] *= dy;  fullCell[2][0] *= dz;
-    fullCell[0][1] *= dx;  fullCell[1][1] *= dy;  fullCell[2][1] *= dz;
-    fullCell[0][2] *= dx;  fullCell[1][2] *= dy;  fullCell[2][2] *= dz;
-    
-    inverseFullCell = fullCell.inverse
-    
-    //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
+    updateFullCell()
   }
   
   public init(boundingBox: SKBoundingBox)
@@ -144,14 +190,17 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     self.minimumReplica = SIMD3<Int32>(0,0,0)
     self.maximumReplica = SIMD3<Int32>(0,0,0)
     
-    let v1: SIMD3<Double> = SIMD3<Double>(boundingBox.maximum.x-boundingBox.minimum.x, 0.0, 0.0)
-    let v2: SIMD3<Double> = SIMD3<Double>(0.0, boundingBox.maximum.y-boundingBox.minimum.y, 0.0)
-    let v3: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, boundingBox.maximum.z-boundingBox.minimum.z)
+    // a flat box, that of a planar molecule, is given a thickness: a cell without volume has no inverse
+    let minimumThickness: Double = 1.0e-6
+    let v1: SIMD3<Double> = SIMD3<Double>(max(fabs(boundingBox.maximum.x-boundingBox.minimum.x), minimumThickness), 0.0, 0.0)
+    let v2: SIMD3<Double> = SIMD3<Double>(0.0, max(fabs(boundingBox.maximum.y-boundingBox.minimum.y), minimumThickness), 0.0)
+    let v3: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, max(fabs(boundingBox.maximum.z-boundingBox.minimum.z), minimumThickness))
     
     unitCell = double3x3([v1, v2, v3])
     inverseUnitCell = unitCell.inverse
     fullCell = unitCell
     inverseFullCell = fullCell.inverse
+    self.boundingBox = self.enclosingBoundingBox
   }
   
   
@@ -179,28 +228,7 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
   {
     didSet
     {
-      let dx: Double = Double(maximumReplica.x - minimumReplica.x + 1)
-      
-      fullCell[0][0] = unitCell[0][0] * dx;
-      fullCell[0][1] = unitCell[0][1] * dx;
-      fullCell[0][2] = unitCell[0][2] * dx;
-      
-      let dy: Double = Double(maximumReplica.y - minimumReplica.y + 1)
-      
-      fullCell[1][0] = unitCell[1][0] * dy;
-      fullCell[1][1] = unitCell[1][1] * dy;
-      fullCell[1][2] = unitCell[1][2] * dy;
-      
-      let dz: Double = Double(maximumReplica.z - minimumReplica.z + 1)
-      
-      fullCell[2][0] = unitCell[2][0] * dz;
-      fullCell[2][1] = unitCell[2][1] * dz;
-      fullCell[2][2] = unitCell[2][2] * dz;
-      
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
+      updateFullCell()
     }
   }
   
@@ -208,28 +236,7 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
   {
     didSet
     {
-      let dx: Double = Double(maximumReplica.x - minimumReplica.x + 1)
-      
-      fullCell[0][0] = unitCell[0][0] * dx;
-      fullCell[0][1] = unitCell[0][1] * dx;
-      fullCell[0][2] = unitCell[0][2] * dx;
-      
-      let dy: Double = Double(maximumReplica.y - minimumReplica.y + 1)
-      
-      fullCell[1][0] = unitCell[1][0] * dy;
-      fullCell[1][1] = unitCell[1][1] * dy;
-      fullCell[1][2] = unitCell[1][2] * dy;
-      
-      let dz: Double = Double(maximumReplica.z - minimumReplica.z + 1)
-      
-      fullCell[2][0] = unitCell[2][0] * dz;
-      fullCell[2][1] = unitCell[2][1] * dz;
-      fullCell[2][2] = unitCell[2][2] * dz;
-      
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
+      updateFullCell()
     }
   }
   
@@ -242,9 +249,18 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     let dz: Int = maximumReplicaZ - minimumReplicaZ + 1
     let n: Int = dx * dy * dz
     
-    let k1 = ( (index % n) / (dz * dy) ) + minimumReplicaX
-    let k2 = ( (index % n) / dz ) % dy + minimumReplicaY
-    let k3 = (index % n) % dz + minimumReplicaZ
+    // no replicas (a maximum below a minimum) is a division by zero, and a negative index a negative remainder
+    if dx <= 0 || dy <= 0 || dz <= 0
+    {
+      return minimumReplica
+    }
+    let wrapped: Int = ((index % n) + n) % n
+    
+    // (the order of the atom instances in this port: x slowest, z fastest; raspa3 instances in the order of its
+    // renderTranslationVectors and decodes x fastest)
+    let k1 = ( wrapped / (dz * dy) ) + minimumReplicaX
+    let k2 = ( wrapped / dz ) % dy + minimumReplicaY
+    let k3 = wrapped % dz + minimumReplicaZ
     
     return SIMD3<Int32>(x: Int32(k1), y: Int32(k2), z: Int32(k3))
   }
@@ -262,7 +278,7 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     minimumReplica = SIMD3<Int32>(0,0,0)
     maximumReplica = SIMD3<Int32>(0,0,0)
     
-    //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
+    boundingBox = enclosingBoundingBox
   }
   
   
@@ -275,20 +291,19 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set(newValue)
     {
+      // a maximum below a minimum is no replica to divide over
+      let dx: Double = Double(max(maximumReplica.x - minimumReplica.x + 1, 1))
+      let dy: Double = Double(max(maximumReplica.y - minimumReplica.y + 1, 1))
+      let dz: Double = Double(max(maximumReplica.z - minimumReplica.z + 1, 1))
+      
+      // the unit cell is the box divided over the replicas (the old unit cell used to be divided instead, and the
+      // box itself was overwritten by the observer of the unit cell); the observer of the unit cell updates the
+      // inverse unit cell and the bounding box
+      unitCell = double3x3([newValue[0] / dx, newValue[1] / dy, newValue[2] / dz])
+      
+      // the box is the one that was given
       fullCell = newValue
       inverseFullCell = newValue.inverse
-      
-      let dx = maximumReplica[0] - minimumReplica[0] + 1
-      let dy = maximumReplica[1] - minimumReplica[1] + 1
-      let dz = maximumReplica[2] - minimumReplica[2] + 1
-      
-      unitCell[0][0] /= Double(dx);  unitCell[1][0] /= Double(dy);  unitCell[2][0] /= Double(dz);
-      unitCell[0][1] /= Double(dx);  unitCell[1][1] /= Double(dy);  unitCell[2][1] /= Double(dz);
-      unitCell[0][2] /= Double(dx);  unitCell[1][2] /= Double(dy);  unitCell[2][2] /= Double(dz);
-      
-      inverseUnitCell = unitCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -354,17 +369,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set
     {
+      // (the observer of the replicas updates the full cell and the bounding box)
       minimumReplica.x = Int32(newValue)
-      
-      let dx = maximumReplica.x - minimumReplica.x + 1
-      
-      fullCell[0][0] = unitCell[0][0] * Double(dx)
-      fullCell[0][1] = unitCell[0][1] * Double(dx)
-      fullCell[0][2] = unitCell[0][2] * Double(dx)
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -376,17 +382,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set
     {
+      // (the observer of the replicas updates the full cell and the bounding box)
       minimumReplica.y = Int32(newValue)
-      
-      let dy = maximumReplica.y - minimumReplica.y + 1
-      
-      fullCell[1][0] = unitCell[1][0] * Double(dy)
-      fullCell[1][1] = unitCell[1][1] * Double(dy)
-      fullCell[1][2] = unitCell[1][2] * Double(dy)
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -398,17 +395,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set
     {
+      // (the observer of the replicas updates the full cell and the bounding box)
       minimumReplica.z = Int32(newValue)
-      
-      let dz = maximumReplica.z - minimumReplica.z + 1
-      
-      fullCell[2][0] = unitCell[2][0] * Double(dz)
-      fullCell[2][1] = unitCell[2][1] * Double(dz)
-      fullCell[2][2] = unitCell[2][2] * Double(dz)
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -420,17 +408,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set(newValue)
     {
+      // (the observer of the replicas updates the full cell and the bounding box)
       maximumReplica.x = Int32(newValue)
-      
-      let dx = maximumReplica.x - minimumReplica.x + 1
-      
-      fullCell[0][0] = unitCell[0][0] * Double(dx)
-      fullCell[0][1] = unitCell[0][1] * Double(dx)
-      fullCell[0][2] = unitCell[0][2] * Double(dx)
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -442,17 +421,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set
     {
+      // (the observer of the replicas updates the full cell and the bounding box)
       maximumReplica[1] = Int32(newValue)
-      
-      let dy = maximumReplica.y - minimumReplica.y + 1
-      
-      fullCell[1][0] = unitCell[1][0] * Double(dy)
-      fullCell[1][1] = unitCell[1][1] * Double(dy)
-      fullCell[1][2] = unitCell[1][2] * Double(dy)
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -464,17 +434,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set
     {
+      // (the observer of the replicas updates the full cell and the bounding box)
       maximumReplica.z = Int32(newValue)
-      
-      let dz = maximumReplica.z - minimumReplica.z + 1
-      
-      fullCell[2][0] = unitCell[2][0] * Double(dz);
-      fullCell[2][1] = unitCell[2][1] * Double(dz);
-      fullCell[2][2] = unitCell[2][2] * Double(dz);
-      
-      inverseFullCell = fullCell.inverse
-      
-      //boundingBox = RKBoundingBox(unitCell: unitCell, maximumReplicas: maximumReplica, minimumReplicas: minimumReplica)
     }
   }
   
@@ -499,8 +460,9 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set(newValue)
     {
-      let value: (a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) = self.latticeParameters
-      self.latticeParameters = (newValue, value.b, value.c, value.alpha, value.beta, value.gamma)
+      // the axis is scaled where it is, so that a rotated cell keeps its orientation (the cell used to be rebuilt
+      // in the canonical frame); the observer of the unit cell updates the full cell and the bounding box
+      unitCell = double3x3([SKCell.scaledAxis(unitCell[0], length: newValue, fallback: SIMD3<Double>(1.0, 0.0, 0.0)), unitCell[1], unitCell[2]])
     }
   }
   
@@ -512,8 +474,9 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set(newValue)
     {
-      let value: (a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) = self.latticeParameters
-      self.latticeParameters = (value.a, newValue, value.c, value.alpha, value.beta, value.gamma)
+      // the axis is scaled where it is, so that a rotated cell keeps its orientation (the cell used to be rebuilt
+      // in the canonical frame); the observer of the unit cell updates the full cell and the bounding box
+      unitCell = double3x3([unitCell[0], SKCell.scaledAxis(unitCell[1], length: newValue, fallback: SIMD3<Double>(0.0, 1.0, 0.0)), unitCell[2]])
     }
   }
   
@@ -525,8 +488,9 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     }
     set(newValue)
     {
-      let value: (a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) = self.latticeParameters
-      self.latticeParameters = (value.a, value.b, newValue, value.alpha, value.beta, value.gamma)
+      // the axis is scaled where it is, so that a rotated cell keeps its orientation (the cell used to be rebuilt
+      // in the canonical frame); the observer of the unit cell updates the full cell and the bounding box
+      unitCell = double3x3([unitCell[0], unitCell[1], SKCell.scaledAxis(unitCell[2], length: newValue, fallback: SIMD3<Double>(0.0, 0.0, 1.0))])
     }
   }
   
@@ -534,17 +498,13 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
   {
     get
     {
-      let column2: SIMD3<Double> = unitCell[1]
-      let column3: SIMD3<Double> = unitCell[2]
-      let length2: Double = length(column2)
-      let length3: Double = length(column3)
-      
-      return acos(dot(column2, column3) / (length2 * length3))
+      return SKCell.angle(unitCell[1], unitCell[2])
     }
     set(newValue)
     {
-      let value: (a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) = self.latticeParameters
-      self.latticeParameters = (value.a, value.b, value.c, newValue, value.beta, value.gamma)
+      // all three axes from the lattice parameters, carried into the frame the cell is in (the cell used to be
+      // rebuilt in the canonical frame, which turned a rotated cell)
+      unitCell = self.orientation * SKCell.canonicalUnitCell(a: self.a, b: self.b, c: self.c, alpha: newValue, beta: self.beta, gamma: self.gamma)
     }
   }
   
@@ -552,17 +512,13 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
   {
     get
     {
-      let column1: SIMD3<Double> = unitCell[0]
-      let column3: SIMD3<Double> = unitCell[2]
-      let length1: Double = length(column1)
-      let length3: Double = length(column3)
-      
-      return acos(dot(column1, column3) / (length1 * length3))
+      return SKCell.angle(unitCell[0], unitCell[2])
     }
     set(newValue)
     {
-      let value: (a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) = self.latticeParameters
-      self.latticeParameters = (value.a, value.b, value.c, value.alpha, newValue, value.gamma)
+      // all three axes from the lattice parameters, carried into the frame the cell is in (the cell used to be
+      // rebuilt in the canonical frame, which turned a rotated cell)
+      unitCell = self.orientation * SKCell.canonicalUnitCell(a: self.a, b: self.b, c: self.c, alpha: self.alpha, beta: newValue, gamma: self.gamma)
     }
   }
   
@@ -570,17 +526,13 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
   {
     get
     {
-      let column1: SIMD3<Double> = unitCell[0]
-      let column2: SIMD3<Double> = unitCell[1]
-      let length1: Double = length(column1)
-      let length2: Double = length(column2)
-      
-      return acos(dot(column1, column2) / (length1 * length2))
+      return SKCell.angle(unitCell[0], unitCell[1])
     }
     set(newValue)
     {
-      let value: (a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) = self.latticeParameters
-      self.latticeParameters = (value.a, value.b, value.c, value.alpha, value.beta, newValue)
+      // all three axes from the lattice parameters, carried into the frame the cell is in (the cell used to be
+      // rebuilt in the canonical frame, which turned a rotated cell)
+      unitCell = self.orientation * SKCell.canonicalUnitCell(a: self.a, b: self.b, c: self.c, alpha: self.alpha, beta: self.beta, gamma: newValue)
     }
   }
   
@@ -596,32 +548,15 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
       let length3: Double = length(column3)
     
       return (length1,length2,length3,
-              acos(dot(column2, column3) / (length2 * length3)),
-              acos(dot(column1, column3) / (length1 * length3)),
-              acos(dot(column1, column2) / (length1 * length2)))
+              SKCell.angle(column2, column3),
+              SKCell.angle(column1, column3),
+              SKCell.angle(column1, column2))
     }
     set(newValue)
     {
-      let temp: Double = (cos(newValue.alpha) - cos(newValue.gamma) * cos(newValue.beta)) / sin(newValue.gamma)
-      
-      let v1: SIMD3<Double> = SIMD3<Double>(x: newValue.a, y: 0.0, z: 0.0)
-      let v2: SIMD3<Double> = SIMD3<Double>(x: newValue.b * cos(newValue.gamma), y: newValue.b * sin(newValue.gamma), z: 0.0)
-      let v3: SIMD3<Double> = SIMD3<Double>(x: newValue.c * cos(newValue.beta), y: newValue.c * temp, z: newValue.c * sqrt(1.0 - cos(newValue.beta)*cos(newValue.beta)-temp*temp))
-      unitCell = double3x3([v1, v2, v3])
-      inverseUnitCell = unitCell.inverse
-      fullCell = unitCell
-      
-      let dx = maximumReplica.x - minimumReplica.x + 1
-      let dy = maximumReplica.y - minimumReplica.y + 1
-      let dz = maximumReplica.z - minimumReplica.z + 1
-      
-      fullCell[0][0] *= Double(dx);  fullCell[1][0] *= Double(dy);  fullCell[2][0] *= Double(dz);
-      fullCell[0][1] *= Double(dx);  fullCell[1][1] *= Double(dy);  fullCell[2][1] *= Double(dz);
-      fullCell[0][2] *= Double(dx);  fullCell[1][2] *= Double(dy);  fullCell[2][2] *= Double(dz);
-      
-      inverseFullCell = fullCell.inverse
-      
-      self.boundingBox = self.enclosingBoundingBox
+      // all six parameters at once: the cell in the canonical frame (the observer of the unit cell updates the
+      // inverse, the full cell and the bounding box)
+      unitCell = SKCell.canonicalUnitCell(a: newValue.a, b: newValue.b, c: newValue.c, alpha: newValue.alpha, beta: newValue.beta, gamma: newValue.gamma)
     }
   }
   
@@ -640,7 +575,8 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     
     let v2: SIMD3<Double> = cross(column2, column3)
     
-    return dot(column1,v2)
+    // the triple product is signed: a left-handed cell has a negative determinant but the same volume
+    return fabs(dot(column1,v2))
   }
   
   public var perpendicularWidths: SIMD3<Double>
@@ -653,7 +589,9 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     let v2: SIMD3<Double> = cross(column2, column3)
     let v3: SIMD3<Double> = cross(column3, column1)
     
-    let volume: Double = dot(column1,v2)
+    // the widths are distances between opposite faces, so the signed triple product of a left-handed cell is not
+    // taken as it is (the widths came out negative)
+    let volume: Double = fabs(dot(column1,v2))
     
     return SIMD3<Double>(x: volume/length(v2), y: volume/length(v3), z: volume/length(v1))
   }
@@ -673,13 +611,13 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     let v3: SIMD3<Double> = cross(column3, column1)
     
     
-    let volume: Double = dot(column1,v2)
+    let volume: Double = fabs(dot(column1,v2))
     
     let perpendicularWidths: SIMD3<Double> = SIMD3<Double>(x: volume/length(v2), y: volume/length(v3), z: volume/length(v1))
     
-    let angles: (Double, Double, Double) = (acos(dot(column2, column3) / (b * c)),
-                                            acos(dot(column1, column3) / (a * c)),
-                                            acos(dot(column1, column2) / (a * b)))
+    let angles: (Double, Double, Double) = (SKCell.angle(column2, column3),
+                                            SKCell.angle(column1, column3),
+                                            SKCell.angle(column1, column2))
     
     return (volume, perpendicularWidths, lengths, angles)
   }
@@ -771,13 +709,16 @@ public struct SKCell: BinaryDecodable, BinaryEncodable
     let v2: SIMD3<Double> = cross(column2, column3)
     let v3: SIMD3<Double> = cross(column3, column1)
     
-    let volume: Double = dot(column1,v2)
+    // as in perpendicularWidths: a left-handed cell gave negative widths and so zero or negative replica counts
+    let volume: Double = fabs(dot(column1,v2))
     
     let perpendicularWith: SIMD3<Double> = SIMD3<Double>(x: volume/length(v2), y: volume/length(v3), z: volume/length(v1))
     
-    let replicas: SIMD3<Int32> = SIMD3<Int32>(Int32(ceil(2.0 * cutoff / (perpendicularWith.x + 0.000001))),
-                              Int32(ceil(2.0 * cutoff / (perpendicularWith.y + 0.000001))),
-                              Int32(ceil(2.0 * cutoff / (perpendicularWith.z + 0.000001))))
+    // (a width added to in the denominator gave one replica too few to a cell just narrower than a multiple of twice
+    // the cut-off)
+    let replicas: SIMD3<Int32> = SIMD3<Int32>(Int32(ceil(2.0 * cutoff / perpendicularWith.x)),
+                              Int32(ceil(2.0 * cutoff / perpendicularWith.y)),
+                              Int32(ceil(2.0 * cutoff / perpendicularWith.z)))
     
     
     return replicas

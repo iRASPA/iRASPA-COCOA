@@ -133,6 +133,16 @@ public class SKMetalMarchingCubes128
     }
 
       let largestSize: UInt32 = max(dimensions.x,dimensions.y,dimensions.z)
+    
+      // A grid needs a point along each axis and a value for every point (a field too short for its grid was
+      // read as nought past its end), and the kernels hold a pyramid of at most ten levels, which is a grid
+      // of 1024 points along its longest axis.
+      let numberOfVoxels: Int = Int(dimensions.x) * Int(dimensions.y) * Int(dimensions.z)
+      guard numberOfVoxels > 0, voxels.count >= numberOfVoxels, largestSize <= 1024 else {
+        LogQueue.shared.error(destination: nil, message: "Marching cubes: the field has \(voxels.count) values for a \(dimensions.x) x \(dimensions.y) x \(dimensions.z) grid (at least one point and at most 1024 along each axis, and a value for every point)")
+        return nil
+      }
+    
       var powerOfTwo: Int32 = 1
       while(largestSize > Int(pow(2.0,Double(powerOfTwo))))
       {
@@ -325,6 +335,12 @@ public class SKMetalMarchingCubes128
 
   private func extractVertices(numberOfTriangles: UInt32, rawDataTexture: MTLTexture, images: [MTLTexture], isoValueBufferData: MTLBuffer, dimensionsBufferData: MTLBuffer, sizeBufferData: MTLBuffer, traverseHPPipelineState: MTLComputePipelineState) throws -> MTLBuffer?
   {
+      // The traversal kernel writes three vertices a triangle at a 32-bit slot: past a third of that range
+      // the slots would wrap round and write over the start of the buffer.
+      guard numberOfTriangles <= UInt32.max / 3 else {
+        LogQueue.shared.error(destination: nil, message: "Marching cubes: a surface of \(numberOfTriangles) triangles is more than the kernels can index")
+        throw SimulationKitError.couldNotCreateBuffer
+      }
       if numberOfTriangles > 0
       {
         // IsoVertex = position + normal (2 × float4 = 32 bytes).

@@ -155,13 +155,15 @@ extension double3x3: @retroactive Hashable
   
   public init(simd_quatd q: simd_quatd)
   {
-    let sqw: Double = q.vector.w*q.vector.w
+    var sqw: Double = q.vector.w*q.vector.w
     let sqx: Double = q.vector.x*q.vector.x
     let sqy: Double = q.vector.y*q.vector.y
     let sqz: Double = q.vector.z*q.vector.z
     
     self.init()
     
+    // the zero quaternion (a default-constructed one) is no rotation: the identity, and not 0 / 0 everywhere
+    if sqx + sqy + sqz + sqw == 0.0 { sqw = 1.0 }
     // invs (inverse square length) is only required if quaternion is not already normalised
     let invs: Double = 1 / (sqx + sqy + sqz + sqw)
     self[0,0] = ( sqx - sqy - sqz + sqw) * invs  // since sqw + sqx + sqy + sqz =1/invs*invs

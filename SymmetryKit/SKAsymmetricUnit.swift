@@ -32,66 +32,56 @@ public struct SKAsymmetricUnit: CustomStringConvertible
     return rangeX + "; " + rangeY + "; " + rangeZ
   }
   
-  public func contains(_ point: SIMD3<Double>) -> Bool
+  /// Whether an image of 'point' (shifted by whole cells along each axis) lies in the unit.
+  public func contains(_ point: SIMD3<Double>, tolerance: Double = 1e-8) -> Bool
   {
-    return isInsideRange(point.x, leftBoundary: Double(a.0) / 48.0, equalLeft: a.0 % 2, rightBoundary: Double(a.1) / 48.0, equalRight: a.1 % 2) &&
-           isInsideRange(point.y, leftBoundary: Double(b.0) / 48.0, equalLeft: b.0 % 2, rightBoundary: Double(b.1) / 48.0, equalRight: b.1 % 2) &&
-           isInsideRange(point.z, leftBoundary: Double(c.0) / 48.0, equalLeft: c.0 % 2, rightBoundary: Double(c.1) / 48.0, equalRight: c.1 % 2)
+    return imageInside(point, tolerance: tolerance) != nil
   }
   
-  public func isInsideRange(_ point: Double, leftBoundary: Double, equalLeft: Int, rightBoundary: Double, equalRight: Int) -> Bool
+  /// The image of 'point' (shifted by whole cells along each axis) that lies in the unit, if there is one. The unit
+  /// may extend outside [0, 1) (141 settings do, e.g. z in [-1/2, 0]), so this image, not the point wrapped into the
+  /// cell, is the representative. Closed bounds are widened by 'tolerance' so that round-off at a special position
+  /// (-1e-17 for 0) does not put a whole orbit outside; open bounds stay exact.
+  ///
+  /// Note: the unit is stored as an axis-aligned box in 1/48ths. For settings whose asymmetric unit is bounded by
+  /// diagonal planes this box encloses the unit, so a point inside the box need not be the unique representative.
+  public func imageInside(_ point: SIMD3<Double>, tolerance: Double = 1e-8) -> SIMD3<Double>?
   {
-    let centeredPoint: Double = point - rint(point)
+    guard let x: Double = coordinateInside(point.x, range: a, tolerance: tolerance),
+          let y: Double = coordinateInside(point.y, range: b, tolerance: tolerance),
+          let z: Double = coordinateInside(point.z, range: c, tolerance: tolerance) else {return nil}
+    return SIMD3<Double>(x, y, z)
+  }
+  
+  private func coordinateInside(_ point: Double, range: (Int, Int), tolerance: Double) -> Double?
+  {
+    // the bounds are in units of 1/48; an odd value marks an open boundary one unit above the even bound it encodes
+    // (49 is the open boundary at 48/48 = 1), so the parity is both the flag and an offset to strip. (The odd value
+    // itself used to be taken for the bound, 49/48 for 1, and only the images x and x + 1 were tested, never x - 1.)
+    let openLeft: Bool = range.0 % 2 != 0
+    let openRight: Bool = range.1 % 2 != 0
+    let left: Double = Double(range.0 - abs(range.0 % 2)) / 48.0
+    let right: Double = Double(range.1 - abs(range.1 % 2)) / 48.0
     
-    if(equalLeft == 0 && equalRight == 0)
+    func inside(_ x: Double) -> Bool
     {
-      if(leftBoundary <= centeredPoint && centeredPoint <= rightBoundary)
-      {
-        return true
-      }
-      if(leftBoundary <= (centeredPoint + 1.0) && (centeredPoint + 1.0) <= rightBoundary)
-      {
-        return true
-      }
+      let aboveLeft: Bool = openLeft ? left < x : left - tolerance <= x
+      let belowRight: Bool = openRight ? x < right : x <= right + tolerance
+      return aboveLeft && belowRight
     }
     
-    if(equalLeft != 0 && equalRight == 0)
-    {
-      if(leftBoundary < centeredPoint && centeredPoint <= rightBoundary)
-      {
-        return true
-      }
-      if(leftBoundary < (centeredPoint + 1.0) && (centeredPoint + 1.0) <= rightBoundary)
-      {
-        return true
-      }
-    }
+    // a point already in the range is its own image: a unit wider than one cell (e.g. [-1/2, 1)) holds two images of
+    // a point, and testing the shifted ones first moved points that needed no move
+    if inside(point) {return point}
     
-    if(equalLeft == 0 && equalRight != 0)
+    // the range may lie anywhere within [-1, 1], so the point is tested in all three of its images that can fall there
+    let centred: Double = point - rint(point)
+    for shift in [0.0, 1.0, -1.0]
     {
-      if(leftBoundary <= centeredPoint && centeredPoint < rightBoundary)
-      {
-        return true
-      }
-      if(leftBoundary <= (centeredPoint + 1.0) && (centeredPoint + 1.0) < rightBoundary)
-      {
-        return true
-      }
+      let x: Double = centred + shift
+      if inside(x) {return x}
     }
-    
-    if(equalLeft != 0 && equalRight != 0)
-    {
-      if(leftBoundary < centeredPoint && centeredPoint < rightBoundary)
-      {
-        return true
-      }
-      if(leftBoundary < (centeredPoint + 1.0) && (centeredPoint + 1.0) < rightBoundary)
-      {
-        return true
-      }
-    }
-    
-    return false
+    return nil
   }
   
   public static func isInsideIUCAsymmetricUnitCell(number: Int, point: SIMD3<Double>, precision eps: Double = 1e-2) -> Bool

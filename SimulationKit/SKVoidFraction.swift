@@ -23,7 +23,8 @@ public class SKVoidFraction
   //
   // A grid point inside a blocking pocket is left out of the average: the pocket is pore the probe is
   // not allowed into, so it is not void, however deep the well it hides. It stays in the denominator, so what
-  // comes out is the fraction of the whole cell that is accessible void. Callers always pass the structure's
+  // comes out is the fraction of the whole cell that is accessible void. A cell with no atoms in it is a field
+  // of nought everywhere, and an average of one. Callers always pass the structure's
   // pockets, whether or not "Apply blocking pockets" is on for the drawn surface. Which points those are has
   // to be asked for separately rather than read off the masked grid, because the mask the kernel writes is a
   // depth ramp meant for level sets (see SKMetalFramework.blockedGridPoints).
@@ -37,7 +38,7 @@ public class SKVoidFraction
 
     for structure in structures
     {
-      let numberOfReplicas: SIMD3<Int32> = structure.cell.numberOfReplicas(forCutoff: 12.0)
+      let numberOfReplicas: SIMD3<Int32> = structure.cell.numberOfReplicas(forCutoff: SKMetalFramework.cutoff)
       let framework: SKMetalFramework = SKMetalFramework(device: device, commandQueue: commandQueue, positions: structure.positions, potentialParameters: structure.potentialParameters, unitCell: structure.cell.unitCell, numberOfReplicas: numberOfReplicas, blockingPockets: structure.blockingPockets)
 
       // With the pockets applied so that the deepest energy reported is one of an accessible well, like the
@@ -55,7 +56,10 @@ public class SKVoidFraction
       for i in 0..<numberOfGridPoints where !blocked[i]
       {
         minimumEnergy = min(minimumEnergy, data[i])
-        numberOfLowEnergyValues += exp(-(1.0/298.0) * Double(data[i]))  // K_B  chosen as 1.0 (energy units are Kelvin)
+        // K_B chosen as 1.0 (energy units are Kelvin). The weight is held below the overflow of exp: a well
+        // deeper than 700 kT is no real framework, and one such point would turn the whole average into
+        // infinity.
+        numberOfLowEnergyValues += exp(min(-(1.0/298.0) * Double(data[i]), 700.0))
       }
 
       results.append((Double(minimumEnergy == Float.greatestFiniteMagnitude ? 0.0 : minimumEnergy), numberOfLowEnergyValues/Double(numberOfGridPoints)))

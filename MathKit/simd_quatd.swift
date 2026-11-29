@@ -91,6 +91,11 @@ extension simd_quatd
       let sqy: Double = self.vector.y * self.vector.y
       let sqz: Double = self.vector.z * self.vector.z
       let unit: Double = sqx + sqy + sqz + sqw  // if normalised is one, otherwise is correction factor
+      // the zero quaternion has no orientation: zero angles rather than the NaN of asin(0 / 0)
+      if unit == 0.0
+      {
+        return SIMD3<Double>(x: 0.0, y: 0.0, z: 0.0)
+      }
       let test: Double = self.vector.x * self.vector.y + self.vector.z * self.vector.w
       if (test > 0.49999*unit)
       {

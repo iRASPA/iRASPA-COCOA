@@ -58,10 +58,16 @@ public struct SKTransformationMatrix
   public static let primitiveToBCentered: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>(-1, 0, 1), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 1)])            // P -> B
   public static let primitiveToCCentered: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>(1, 1, 0), SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 0, -1)])            // P -> C
   public static let primitiveToRhombohedral: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>( 1, -1, 0), SIMD3<Int32>( 0, 1,-1), SIMD3<Int32>( 1, 1, 1)])       // P -> R
-  public static let primitiveToHexagonal: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>( 1, -1, 0), SIMD3<Int32>( 1, 2, 0), SIMD3<Int32>( 0, 0, 3)])          // P -> H
+  // the H centring triples the cell in the ab-plane only ((2/3, 1/3, 0) and (1/3, 2/3, 0)), so c is unchanged and
+  // the determinant is 3; the third column used to be (0, 0, 3), a determinant of 9
+  public static let primitiveToHexagonal: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>( 1, -1, 0), SIMD3<Int32>( 1, 2, 0), SIMD3<Int32>( 0, 0, 1)])          // P -> H
   public static let rhombohedralObverseHexagonal: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>(1, 0, 1), SIMD3<Int32>(-1, 1, 1), SIMD3<Int32>(0, -1, 1)])    // Robv -> Rh
-  public static let rhombohedralHexagonalToReverse: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>(1, 1, -2),SIMD3<Int32>(-1, 0, 1),SIMD3<Int32>(1, 1, -1)])   // Rh -> Rrev
-  public static let rhombohedralReverseToHexagonal: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>(-1, -1, 1), SIMD3<Int32>(0, 1, 1), SIMD3<Int32>(-1, 0, 1)]) // Rrev -> Rh
+  // the reverse hexagonal cell on rhombohedral axes: a_H = -b_R + c_R, b_H = a_R - c_R, c_H = a_R + b_R + c_R, three
+  // rhombohedral cells (determinant 3), the inverse of rhombohedralReverseToPrimitive. The former entry (and its
+  // integer "inverse" rhombohedralReverseToHexagonal, now removed) had determinant 1, so it was no
+  // rhombohedral-hexagonal transformation at all; the way back has thirds and is the double3x3
+  // rhombohedralReverseToPrimitive
+  public static let rhombohedralHexagonalToReverse: SKTransformationMatrix = SKTransformationMatrix([SIMD3<Int32>(0, -1, 1),SIMD3<Int32>(1, 0, -1),SIMD3<Int32>(1, 1, 1)])   // Rh -> Rrev
   
   public static let monoclinicAtoC = SKTransformationMatrix([SIMD3<Int32>(0,0,1),SIMD3<Int32>(0,-1,0),SIMD3<Int32>(1,0,0)])
   public static let AtoC = SKTransformationMatrix([SIMD3<Int32>(0,1,0),SIMD3<Int32>(0,0,1),SIMD3<Int32>(1,0,0)])
@@ -77,10 +83,10 @@ public struct SKTransformationMatrix
   public static let CCenteredToPrimitive: double3x3 = double3x3([SIMD3<Double>(0.5,0.5,0), SIMD3<Double>(0.5,-0.5,0), SIMD3<Double>(0,0,-1.0)])   // C -> P
   public static let rhombohedralToPrimitive: double3x3 = double3x3([SIMD3<Double>(2.0/3.0,1.0/3.0,1.0/3.0), SIMD3<Double>(-1.0/3.0, 1.0/3.0, 1.0/3.0), SIMD3<Double>(-1.0/3.0,-2.0/3.0, 1.0/3.0)])  // R -> P
   
-  // CHECK
-  public static let rhombohedralReverseToPrimitive: double3x3 = double3x3([SIMD3<Double>(1.0/3.0,2.0/3.0,1.0/3.0), SIMD3<Double>(-2.0/3.0, -1.0/3.0, 1.0/3.0), SIMD3<Double>(1.0/3.0,-1.0/3.0, 1.0/3.0)])  // R -> P
+  // the rhombohedral axes of the reverse setting, lattice points (1/3, 2/3, 1/3) and (2/3, 1/3, 2/3)
+  public static let rhombohedralReverseToPrimitive: double3x3 = double3x3([SIMD3<Double>(1.0/3.0,2.0/3.0,1.0/3.0), SIMD3<Double>(-2.0/3.0, -1.0/3.0, 1.0/3.0), SIMD3<Double>(1.0/3.0,-1.0/3.0, 1.0/3.0)])  // Rrev -> P
   
-  public static let hexagonalToPrimitive: double3x3 = double3x3([SIMD3<Double>(2.0/3.0,1.0/3.0, 0), SIMD3<Double>(-1.0/3.0, 1.0/3.0, 0), SIMD3<Double>( 0, 0, 1.0/3.0)])  // H -> P
+  public static let hexagonalToPrimitive: double3x3 = double3x3([SIMD3<Double>(2.0/3.0,1.0/3.0, 0), SIMD3<Double>(-1.0/3.0, 1.0/3.0, 0), SIMD3<Double>( 0, 0, 1.0)])  // H -> P
   public static let rhombohedralHexagonalToObverse: double3x3 = double3x3([SIMD3<Double>(2.0/3.0,-1.0/3.0,-1.0/3.0),SIMD3<Double>(1.0/3.0,1.0/3.0,-2.0/3.0),SIMD3<Double>(1.0/3.0,1.0/3.0,1.0/3.0)])   // Rh -> Robv
     
   

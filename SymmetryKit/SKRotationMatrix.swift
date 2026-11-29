@@ -422,7 +422,9 @@ public struct SKRotationMatrix
     var sumRot: SKRotationMatrix = SKRotationMatrix.identity
     var rot: SKRotationMatrix = SKRotationMatrix.identity
    
-    for _ in 0..<rotationOrder-1
+    // the sum of the first rotationOrder powers (the identity included): rotationOrder - 1 further terms, and none
+    // for an order of zero or one (the former range "0..<rotationOrder-1" was invalid for zero)
+    for _ in stride(from: 1, to: rotationOrder, by: 1)
     {
       rot = rot * properRotation
       sumRot = sumRot + rot
@@ -523,10 +525,13 @@ public struct SKRotationMatrix
   
   var rotationAxis: SIMD3<Int32>
   {
-    // rotation axis is the eigenvector with eigenvalue lambda==1
+    // rotation axis is the eigenvector with eigenvalue lambda==1 of the proper rotation (as orthogonalToAxisDirection):
+    // an improper one (a rotoinversion, a mirror) has the axis as eigenvector of eigenvalue -1, and gave no axis (-3, -4,
+    // -6) or a direction in the mirror plane
+    let properRotation: SKRotationMatrix = self.proper
     for i in 0..<SKRotationMatrix.allPossibleRotationAxes.count
     {
-      if self * SKRotationMatrix.allPossibleRotationAxes[i] == SKRotationMatrix.allPossibleRotationAxes[i]
+      if properRotation * SKRotationMatrix.allPossibleRotationAxes[i] == SKRotationMatrix.allPossibleRotationAxes[i]
       {
         return SKRotationMatrix.allPossibleRotationAxes[i]
       }

@@ -637,4 +637,197 @@ class RingMatrixTests: XCTestCase
       assertEqual(smith.U <*> m <*> smith.V, smith.A)
     }
   }
+
+  // MARK: - raspa3 regression tests (mathkit_fixes.cpp)
+  
+  /// Exact determinant by fraction-free (Bareiss) elimination; nil when an intermediate does not fit in an Int.
+  func determinant(_ matrix: RingMatrix) -> Int?
+  {
+    precondition(matrix.rows == matrix.columns)
+    let n: Int = matrix.rows
+    if n == 0 { return 1 }
+    var a: [[Int]] = matrix.array
+    var sign: Int = 1
+    var previous: Int = 1
+    for k in 0..<(n - 1)
+    {
+      if a[k][k] == 0
+      {
+        guard let pivot = ((k + 1)..<n).first(where: { a[$0][k] != 0 }) else { return 0 }
+        a.swapAt(k, pivot)
+        sign = -sign
+      }
+      for i in (k + 1)..<n
+      {
+        for j in (k + 1)..<n
+        {
+          let p1 = a[i][j].multipliedReportingOverflow(by: a[k][k])
+          let p2 = a[i][k].multipliedReportingOverflow(by: a[k][j])
+          let d = p1.partialValue.subtractingReportingOverflow(p2.partialValue)
+          if p1.overflow || p2.overflow || d.overflow { return nil }
+          a[i][j] = d.partialValue / previous
+        }
+      }
+      previous = a[k][k]
+    }
+    return sign * a[n - 1][n - 1]
+  }
+  
+  func assertSmithForm(_ input: RingMatrix, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) throws
+  {
+    let smith: (U: RingMatrix, V: RingMatrix, A: RingMatrix) = try input.SmithNormalForm()
+    let UAV: RingMatrix = smith.U <*> input <*> smith.V
+    XCTAssertEqual(UAV.array, smith.A.array, "Smith: U A V != S \(message)", file: file, line: line)
+    var previous: Int = 1
+    for i in 0..<input.rows
+    {
+      for j in 0..<input.columns
+      {
+        if i != j
+        {
+          XCTAssertEqual(smith.A[i, j], 0, "Smith form not diagonal at \(i) \(j) \(message)", file: file, line: line)
+        }
+      }
+      if i < input.columns
+      {
+        // the invariant factors are non-negative and each divides the next
+        XCTAssertGreaterThanOrEqual(smith.A[i, i], 0, message, file: file, line: line)
+        if previous != 0
+        {
+          XCTAssertEqual(smith.A[i, i] % previous, 0, "Smith: invariant factors do not divide \(message)", file: file, line: line)
+        }
+        else
+        {
+          XCTAssertEqual(smith.A[i, i], 0, message, file: file, line: line)
+        }
+        previous = smith.A[i, i]
+      }
+    }
+    if let detU = determinant(smith.U), let detV = determinant(smith.V)
+    {
+      XCTAssertEqual(abs(detU), 1, "Smith: U is not unimodular \(message)", file: file, line: line)
+      XCTAssertEqual(abs(detV), 1, "Smith: V is not unimodular \(message)", file: file, line: line)
+    }
+  }
+  
+  func assertHermiteForm(_ input: RingMatrix, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) throws
+  {
+    let hnf: (U: RingMatrix, A: RingMatrix, rp: [Int]) = try input.HermiteNormalForm()
+    XCTAssertEqual((hnf.U <*> input).array, hnf.A.array, "Hermite: T A != H \(message)", file: file, line: line)
+    if let detU = determinant(hnf.U)
+    {
+      XCTAssertEqual(abs(detU), 1, "Hermite: T is not unimodular \(message)", file: file, line: line)
+    }
+    // row echelon form: the rows below the rank are zero, the pivots follow the rank profile
+    for (row, column) in hnf.rp.enumerated()
+    {
+      XCTAssertGreaterThan(hnf.A[row, column], 0, "Hermite: pivot \(message)", file: file, line: line)
+      for below in (row + 1)..<input.rows
+      {
+        XCTAssertEqual(hnf.A[below, column], 0, "Hermite: below pivot \(message)", file: file, line: line)
+      }
+    }
+    for row in hnf.rp.count..<input.rows
+    {
+      for column in 0..<input.columns
+      {
+        XCTAssertEqual(hnf.A[row, column], 0, "Hermite: row below the rank \(message)", file: file, line: line)
+      }
+    }
+  }
+  
+  // a rank-deficient (rank one) and full-rank matrices with more rows than the rank or equal to it;
+  // beyond raspa3's test (T A == H and U A V == S) the transformations must be unimodular
+  func testHermiteAndSmithNormalFormsTransformTheMatrix() throws
+  {
+    let inputs: [RingMatrix] = [RingMatrix([[2, 4], [1, 2], [3, 6]]),
+                                RingMatrix([[2, 1], [1, 3]]),
+                                RingMatrix([[2, 0, 1], [4, 1, 3], [6, 1, 4]]),
+                                // the zero matrix: the transformation used to be the (singular) zero matrix
+                                RingMatrix([[0, 0], [0, 0], [0, 0]]),
+                                RingMatrix([[0, 0, 0], [0, 0, 3], [0, 2, 0], [0, 0, 0]]),
+                                // three rotation matrices minus the identity stacked, as in the space-group search
+                                RingMatrix([[-2, 0, 0], [0, -2, 0], [0, 0, 0], [-1, -1, 0], [1, -1, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, -2]])]
+    for input in inputs
+    {
+      try assertHermiteForm(input, "\(input.array)")
+      try assertSmithForm(input, "\(input.array)")
+    }
+  }
+  
+  func testNormalFormsOfRandomMatrices() throws
+  {
+    for trial in 0..<2000
+    {
+      var input: RingMatrix = RingMatrix.zeros(rows: Int.random(in: 1...5), columns: Int.random(in: 1...4))
+      let limit: Int = Int.random(in: 1...4)
+      for i in 0..<input.rows
+      {
+        for j in 0..<input.columns
+        {
+          input[i, j] = Int.random(in: -limit...limit)
+        }
+      }
+      try assertHermiteForm(input, "trial \(trial): \(input.array)")
+      try assertSmithForm(input, "trial \(trial): \(input.array)")
+    }
+  }
+  
+  // 65536 * 65536 wraps to 0 in 32 bits, where the rank test of the second column saw a dependent column
+  func testNormalFormsOfLargeEntriesKeepTheRank() throws
+  {
+    let input: RingMatrix = RingMatrix([[65536, 0], [0, 65536]])
+    let hnf: (U: RingMatrix, A: RingMatrix, rp: [Int]) = try input.HermiteNormalForm()
+    XCTAssertEqual(hnf.rp, [0, 1])
+    assertEqual(hnf.U <*> input, hnf.A)
+    assertEqual(hnf.A, input)
+    
+    let smith: (U: RingMatrix, V: RingMatrix, A: RingMatrix) = try input.SmithNormalForm()
+    assertEqual(smith.U <*> input <*> smith.V, smith.A)
+    assertEqual(smith.A, input)
+  }
+  // Algorithm 6.14 modulo 1 returns the Int alternative, and Algorithm 6.15 takes |N| and accepts N = 0 and N = 1
+  // (it used to throw 'logOfZero' for N = 0 and to take remainders modulo a negative N)
+  func testAlgorithm6_14And6_15AcceptTrivialAndNegativeModuli() throws
+  {
+    let m: RingMatrix = RingMatrix.identity(size: 1)
+    XCTAssertEqual(try m.Algorithm_6_14(a: 3, b: 5, N: 1, Nfact: [1]) as? Int, 0)
+    XCTAssertEqual(try m.Algorithm_6_14(a: 3, b: 5, N: 0, Nfact: [0]) as? Int, 0)
+    XCTAssertEqual(try m.Algorithm_6_15(a: 3, bi: [5, 7], N: 1), [0, 0])
+    XCTAssertEqual(try m.Algorithm_6_15(a: 3, bi: [5, 7], N: 0), [0, 0])
+    XCTAssertEqual(try m.Algorithm_6_15(a: 3, bi: [5, 7], N: -1), [0, 0])
+    
+    // gcd(a + sum ci bi, N) == gcd(a, b1, .., bn, N), for N of either sign
+    for _ in 0..<2000
+    {
+      let a: Int = Int.random(in: -60...60)
+      let bi: [Int] = [Int.random(in: -60...60), Int.random(in: -60...60)]
+      let N: Int = Int.random(in: -60...60)
+      if N == 0 { continue }  // modulo 0 the ci are all zero, as in raspa3
+      let ci: [Int] = try m.Algorithm_6_15(a: a, bi: bi, N: N)
+      let expected: Int = [bi[0], bi[1], N].reduce(a){Ring.greatestCommonDivisor(a: $0, b: $1)}
+      XCTAssertEqual(Ring.greatestCommonDivisor(a: a + ci[0] * bi[0] + ci[1] * bi[1], b: N), expected, "a=\(a) bi=\(bi) N=\(N)")
+    }
+  }
+  
+  // Products and sums of entries that leave the Int range are refused in the normal forms instead of trapping
+  func testCheckedProductRefusesToOverflow() throws
+  {
+    let large: RingMatrix = RingMatrix([[4000000000]])
+    XCTAssertThrowsError(try RingMatrix.checkedProduct(large, large))
+    {
+      error in XCTAssertEqual(error as? NumericalError, NumericalError.overflow)
+    }
+    let fits: RingMatrix = RingMatrix([[40000]])
+    XCTAssertEqual(try RingMatrix.checkedProduct(fits, fits)[0, 0], 1600000000)
+    
+    let wide: RingMatrix = RingMatrix(rows: 2, columns: 3, repeatedValue: 1)
+    let tall: RingMatrix = RingMatrix(rows: 3, columns: 2, repeatedValue: 2)
+    assertEqual(try RingMatrix.checkedProduct(wide, tall), RingMatrix(rows: 2, columns: 2, repeatedValue: 6))
+    assertEqual(wide <*> tall, RingMatrix(rows: 2, columns: 2, repeatedValue: 6))
+    
+    // an entry that does not fit in the normal forms is an error, not a trap
+    let huge: RingMatrix = RingMatrix([[Int.max - 1, Int.max - 2], [Int.max - 4, 3]])
+    XCTAssertThrowsError(try huge.SmithNormalForm())
+  }
 }

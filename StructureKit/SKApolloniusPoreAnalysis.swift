@@ -192,6 +192,9 @@ public struct SKApolloniusPoreAnalysis
   {
     let count = min(snapshot.positions.count, snapshot.potentialParameters.count)
     guard count > 0 else { return nil }
+    // A cell of no volume has no inverse and repeats nothing: there is no pore network to read off it.
+    let volume = abs(snapshot.cell.unitCell.determinant)
+    guard volume > 0.0, volume.isFinite else { return nil }
     
     var fractionalPositions: [SIMD3<Double>] = []
     var radii: [Double] = []
@@ -199,10 +202,7 @@ public struct SKApolloniusPoreAnalysis
     radii.reserveCapacity(count)
     for i in 0..<count
     {
-      let position = snapshot.positions[i]
-      fractionalPositions.append(SIMD3<Double>(position.x - floor(position.x),
-                                               position.y - floor(position.y),
-                                               position.z - floor(position.z)))
+      fractionalPositions.append(wrappedFractional(snapshot.positions[i]))
       radii.append(atomRadius(sigma: snapshot.potentialParameters[i].y))
     }
     
@@ -259,6 +259,11 @@ struct SKApolloniusPoreNetwork
   var edges: [SKPoreEdge] = []
   var numberOfRings: Int = 0
   var unitCell: double3x3 = double3x3()
+  {
+    didSet { lattice = SKPeriodicLattice(cell: unitCell) }
+  }
+  /// The same cell with what the minimum image convention needs of it (raspa3 `UnitCell`).
+  var lattice: SKPeriodicLattice = SKPeriodicLattice(cell: double3x3())
   var atomPositionsFractional: [SIMD3<Double>] = []
   var atomRadii: [Double] = []
   
@@ -275,7 +280,7 @@ struct SKApolloniusPoreNetwork
   {
     var network = SKApolloniusPoreNetwork()
     network.unitCell = unitCell
-    network.atomPositionsFractional = fractionalPositions
+    network.atomPositionsFractional = fractionalPositions.map { wrappedFractional($0) }
     network.atomRadii = radii
     let inverseCell = unitCell.inverse
     let diagram = SKApolloniusDiagram.create(unitCell: unitCell,
@@ -287,10 +292,7 @@ struct SKApolloniusPoreNetwork
     network.nodes.reserveCapacity(diagram.vertices.count)
     for vertex in diagram.vertices
     {
-      let fractional = inverseCell * vertex.position
-      let wrapped = SIMD3<Double>(fractional.x - floor(fractional.x),
-                                  fractional.y - floor(fractional.y),
-                                  fractional.z - floor(fractional.z))
+      let wrapped = wrappedFractional(inverseCell * vertex.position)
       network.nodes.append(SKPoreNode(position: vertex.position,
                                       fractional: wrapped,
                                       radius: vertex.radius,
@@ -321,6 +323,187 @@ struct SKApolloniusPoreNetwork
   }
 }
 
+// MARK: - Periodic cell
+
+/// Fractional coordinates folded into [0, 1). `v - floor(v)` rounds to 1.0 for a tiny negative
+/// component (e.g. -5e-17); that is mapped to 0.0, as raspa3 `double3::fract` does.
+private func wrappedFractional(_ s: SIMD3<Double>) -> SIMD3<Double>
+{
+  var wrapped = SIMD3<Double>(s.x - floor(s.x), s.y - floor(s.y), s.z - floor(s.z))
+  if wrapped.x >= 1.0 { wrapped.x = 0.0 }
+  if wrapped.y >= 1.0 { wrapped.y = 0.0 }
+  if wrapped.z >= 1.0 { wrapped.z = 0.0 }
+  return wrapped
+}
+
+/// The periodic cell as the minimum image convention needs it (raspa3 `UnitCell`).
+///
+/// The image nearest in fractions of the cell as given is the one inside the cell-shaped box around
+/// the origin, and that box is not the set of points nearer the origin than any other lattice point
+/// unless the cell is a rectangular one. So the same lattice is carried by an obtuse superbase
+/// (Selling): three vectors that, with minus their sum for a fourth, meet one another at no acute
+/// angle. In that base the lattice points that bound the Voronoi cell of the origin are known
+/// outright, the three vectors, their sums in pairs and the sum of all three, and their opposites
+/// (Conway and Sloane, Proc. R. Soc. A 436, 55 (1992)), so a vector that none of those seven
+/// shortens is the shortest there is, whatever cell of the lattice was handed in.
+struct SKPeriodicLattice
+{
+  var cell: double3x3
+  var inverseCell: double3x3 = double3x3()
+  var volume: Double = 0.0
+  /// A box lying along the axes: the matrix is its diagonal, with three positive lengths on it.
+  var isRectangular: Bool = false
+  
+  var obtuseCell: double3x3
+  var obtuseInverse: double3x3 = double3x3()
+  var obtuseSteps: double3x3 = double3x3(diagonal: SIMD3<Double>(1.0, 1.0, 1.0))
+  var obtuseHalfSquares: [Double] = [Double](repeating: 0.0, count: 7)
+  
+  /// The seven lattice vectors of an obtuse superbase that can shorten a vector, as whole numbers of its three.
+  private static let shorteners: [SIMD3<Double>] = [
+    SIMD3<Double>(1.0, 0.0, 0.0), SIMD3<Double>(0.0, 1.0, 0.0), SIMD3<Double>(0.0, 0.0, 1.0),
+    SIMD3<Double>(1.0, 1.0, 0.0), SIMD3<Double>(1.0, 0.0, 1.0), SIMD3<Double>(0.0, 1.0, 1.0),
+    SIMD3<Double>(1.0, 1.0, 1.0)
+  ]
+  
+  init(cell: double3x3)
+  {
+    self.cell = cell
+    self.obtuseCell = cell
+    
+    // The size of the determinant is the volume; its sign is which hand the three vectors are.
+    let determinant = abs(cell.determinant)
+    self.volume = determinant.isFinite ? determinant : 0.0
+    // a cell of no volume has no inverse
+    if !(self.volume > 0.0) { return }
+    self.inverseCell = cell.inverse
+    self.obtuseInverse = self.inverseCell
+    
+    // Nothing off the diagonal, and not nearly nothing: the quick form rounds each component
+    // against the diagonal alone.
+    self.isRectangular = cell[0].x > 0.0 && cell[1].y > 0.0 && cell[2].z > 0.0 &&
+      cell[0].y == 0.0 && cell[0].z == 0.0 && cell[1].x == 0.0 && cell[1].z == 0.0 && cell[2].x == 0.0 && cell[2].y == 0.0
+    
+    // Selling's reduction. The three cell vectors and minus their sum are a superbase, four vectors
+    // adding to nothing of which any three span the lattice. While two of them meet at an acute
+    // angle, one of the two is turned round and added to the other two that are left, which is
+    // again a superbase of the same lattice and shorter in the sum of its squares, so it ends, and
+    // it ends with no acute angle among them. What is carried alongside is each vector in whole
+    // numbers of the cell as given.
+    var base: [SIMD3<Double>] = [cell[0], cell[1], cell[2], -1.0 * (cell[0] + cell[1] + cell[2])]
+    var steps: [SIMD3<Double>] = [SIMD3<Double>(1.0, 0.0, 0.0), SIMD3<Double>(0.0, 1.0, 0.0),
+                                  SIMD3<Double>(0.0, 0.0, 1.0), SIMD3<Double>(-1.0, -1.0, -1.0)]
+    for _ in 0..<10000
+    {
+      var first = 4
+      var second = 4
+      var sharpest = 0.0
+      for i in 0..<4
+      {
+        for j in (i + 1)..<4
+        {
+          // a right angle is not acute, and one that is right to rounding is not to be chased for ever
+          let along = simd_dot(base[i], base[j])
+          let cosine = along / (simd_length(base[i]) * simd_length(base[j]))
+          if cosine > 1.0e-12 && along > sharpest
+          {
+            sharpest = along
+            first = i
+            second = j
+          }
+        }
+      }
+      if first == 4 { break }
+      
+      for k in 0..<4
+      {
+        if k == first || k == second { continue }
+        base[k] += base[first]
+        steps[k] += steps[first]
+      }
+      base[first] = -1.0 * base[first]
+      steps[first] = -1.0 * steps[first]
+    }
+    
+    self.obtuseCell = double3x3([base[0], base[1], base[2]])
+    self.obtuseInverse = self.obtuseCell.inverse
+    self.obtuseSteps = double3x3([steps[0], steps[1], steps[2]])
+    for k in 0..<SKPeriodicLattice.shorteners.count
+    {
+      let vector = self.obtuseCell * SKPeriodicLattice.shorteners[k]
+      self.obtuseHalfSquares[k] = 0.5 * simd_dot(vector, vector)
+    }
+  }
+  
+  /// The shortest of the images of `dr`, shortest in Å in a cell of any shape, with which image it
+  /// is: the whole cell vectors taken off `dr` to leave it, so that `dr - cell * translation` is
+  /// what comes back.
+  func shortestImage(_ dr: SIMD3<Double>) -> (image: SIMD3<Double>, translation: SIMD3<Int32>)
+  {
+    // A cell of no volume repeats nothing, and a displacement in it has no other image. Nor has one
+    // that is not a number.
+    if !(volume > 0.0) || !(dr.x.isFinite && dr.y.isFinite && dr.z.isFinite) { return (dr, SIMD3<Int32>()) }
+    
+    if isRectangular
+    {
+      // The cell vectors themselves are taken off, not their diagonal parts alone.
+      let whole = SIMD3<Double>((dr.x * inverseCell[0].x).rounded(.toNearestOrAwayFromZero),
+                                (dr.y * inverseCell[1].y).rounded(.toNearestOrAwayFromZero),
+                                (dr.z * inverseCell[2].z).rounded(.toNearestOrAwayFromZero))
+      return (dr - cell * whole, SIMD3<Int32>(Int32(whole.x), Int32(whole.y), Int32(whole.z)))
+    }
+    
+    // The image nearest in fractions of the obtuse superbase to begin with, which is the shortest
+    // outright unless it lies out towards a corner of that cell, and then whichever of the seven
+    // vectors shortens it most is taken off, until none of them does. Every step shortens it, so
+    // this ends, and where it ends no lattice point is nearer than the origin.
+    let fractional = obtuseInverse * dr
+    var whole = SIMD3<Double>(fractional.x.rounded(.toNearestOrAwayFromZero),
+                              fractional.y.rounded(.toNearestOrAwayFromZero),
+                              fractional.z.rounded(.toNearestOrAwayFromZero))
+    var image = dr - obtuseCell * whole
+    
+    let first = obtuseCell[0]
+    let second = obtuseCell[1]
+    let third = obtuseCell[2]
+    for _ in 0..<64
+    {
+      let alongFirst = simd_dot(image, first)
+      let alongSecond = simd_dot(image, second)
+      let alongThird = simd_dot(image, third)
+      let along: [Double] = [alongFirst, alongSecond, alongThird,
+                             alongFirst + alongSecond, alongFirst + alongThird, alongSecond + alongThird,
+                             alongFirst + alongSecond + alongThird]
+      
+      // Taking a vector L off shortens the square of the image by 2 image.L - L.L, and adding it
+      // by the same with the sign of image.L turned, so half the gain either way is |image.L| less
+      // half of L.L. One that gains nothing to rounding is left: two images of one length are both
+      // the shortest.
+      var best = SKPeriodicLattice.shorteners.count
+      var mostGained = 0.0
+      for k in 0..<SKPeriodicLattice.shorteners.count
+      {
+        let gained = abs(along[k]) - obtuseHalfSquares[k]
+        if gained > mostGained && gained > 1.0e-12 * obtuseHalfSquares[k]
+        {
+          mostGained = gained
+          best = k
+        }
+      }
+      if best == SKPeriodicLattice.shorteners.count { break }
+      
+      let sign: Double = along[best] > 0.0 ? 1.0 : -1.0
+      whole += sign * SKPeriodicLattice.shorteners[best]
+      image = dr - obtuseCell * whole
+    }
+    
+    let given = obtuseSteps * whole
+    return (image, SIMD3<Int32>(Int32(given.x.rounded(.toNearestOrAwayFromZero)),
+                                Int32(given.y.rounded(.toNearestOrAwayFromZero)),
+                                Int32(given.z.rounded(.toNearestOrAwayFromZero))))
+  }
+}
+
 // MARK: - Diameters
 
 extension SKPoreDiameters
@@ -331,16 +514,27 @@ extension SKPoreDiameters
     diameters.includedSphereDiameter = network.largestIncludedSphereDiameter
     if network.nodes.isEmpty || network.edges.isEmpty { return diameters }
     
+    // Df and Dif as raspa3 `PoreDiameters::compute` reads them: the widest percolating path over
+    // every node, and the largest node radius reachable at the free sphere's width, in whichever
+    // channel it is.
+    let path = widestPercolatingPath(network: network, nodes: Array(0..<network.nodes.count))
+    if !path.percolates { return diameters }
+    diameters.freeSphereDiameter = 2.0 * path.radius
+    diameters.includedAlongFreePathDiameter = 2.0 * includedRadius(network: network, nodes: path.componentNodes)
+    
+    // The second independent channel (no raspa3 counterpart). Channels tied at one bottleneck are
+    // all the free path, whose Dif is the largest any of them holds; the second then carries what
+    // the other one holds, whichever of the two the order of the edges put first.
     let paths = widestIndependentPercolatingPaths(network: network, maxCount: 2)
-    if paths.count >= 1
-    {
-      diameters.freeSphereDiameter = 2.0 * paths[0].radius
-      diameters.includedAlongFreePathDiameter = 2.0 * includedRadius(network: network, nodes: paths[0].componentNodes)
-    }
     if paths.count >= 2
     {
       diameters.freeSphereDiameter2 = 2.0 * paths[1].radius
-      diameters.includedAlongFreePathDiameter2 = 2.0 * includedRadius(network: network, nodes: paths[1].componentNodes)
+      var included = includedRadius(network: network, nodes: paths[1].componentNodes)
+      if paths[1].radius == paths[0].radius
+      {
+        included = min(included, includedRadius(network: network, nodes: paths[0].componentNodes))
+      }
+      diameters.includedAlongFreePathDiameter2 = 2.0 * included
     }
     return diameters
   }
@@ -353,7 +547,11 @@ private func includedRadius(network: SKApolloniusPoreNetwork, nodes: [Int]) -> D
   return maximum
 }
 
-private struct SKPercolatingPath
+/// The widest path that percolates through the periodic boundary: how wide its bottleneck is, which
+/// edge is that bottleneck, and the nodes the path can reach. Channels that never meet can share that
+/// bottleneck, and then each is as good a path as the other, so `componentNodes` holds the nodes of
+/// all of them. `limitingEdge` is one bottleneck among those.
+struct SKPercolatingPath
 {
   var percolates: Bool = false
   var radius: Double = 0.0
@@ -388,9 +586,20 @@ private struct SKPeriodicUnionFind
   }
 }
 
+/// Whether no sphere passes this edge: an edge with no clearance is buried in the atoms (the network
+/// keeps them), and so is one that ends at a vertex inside the atoms, as the channel analysis has it.
+private func edgeEndsInsideAtoms(_ network: SKApolloniusPoreNetwork, _ edge: SKPoreEdge) -> Bool
+{
+  return network.nodes[edge.from].radius <= 0.0 || network.nodes[edge.to].radius <= 0.0
+}
+
 /// Up to `maxCount` independent percolating channels, widest first. A new channel is either a
 /// disconnected percolating component or a linearly independent lattice direction of an already
 /// percolating component (MFI's two intersecting 10-ring channels).
+///
+/// As in `widestPercolatingPath`, the nodes of a channel are read off once every edge as wide as its
+/// bottleneck has been added, not when the first of them closed the loop, and buried edges carry no
+/// path.
 private func widestIndependentPercolatingPaths(network: SKApolloniusPoreNetwork, maxCount: Int) -> [SKPercolatingPath]
 {
   var paths: [SKPercolatingPath] = []
@@ -403,14 +612,40 @@ private func widestIndependentPercolatingPaths(network: SKApolloniusPoreNetwork,
   var loopVectors: [SIMD3<Int32>] = []
   var percolatedRoots = Set<Int>()
   
+  // The paths whose nodes have not been read off yet, by one member each, and the radius they closed at.
+  var pending: [(path: Int, member: Int)] = []
+  var pendingRadius = 0.0
+  func settle()
+  {
+    for entry in pending
+    {
+      let root = unionFind.find(entry.member).0
+      paths[entry.path].componentNodes.removeAll()
+      for node in 0..<network.nodes.count
+      {
+        if unionFind.find(node).0 == root { paths[entry.path].componentNodes.append(node) }
+      }
+    }
+    pending.removeAll()
+  }
+  
   for index in order
   {
     let edge = network.edges[index]
+    if edge.radius <= 0.0 { break }
+    if !pending.isEmpty && edge.radius < pendingRadius
+    {
+      settle()
+    }
+    if pending.isEmpty && paths.count >= maxCount { break }
+    if edgeEndsInsideAtoms(network, edge) { continue }
+    
     let (rootFrom, accFrom) = unionFind.find(edge.from)
     let (rootTo, accTo) = unionFind.find(edge.to)
     
     if rootFrom == rootTo
     {
+      if paths.count >= maxCount { continue }
       let net = latticeSub(latticeAdd(accFrom, edge.delta), accTo)
       if net == SIMD3<Int32>() { continue }
       var trial = loopVectors
@@ -423,14 +658,11 @@ private func widestIndependentPercolatingPaths(network: SKApolloniusPoreNetwork,
       path.percolates = true
       path.radius = edge.radius
       path.limitingEdge = index
-      for node in 0..<network.nodes.count
-      {
-        if unionFind.find(node).0 == rootFrom { path.componentNodes.append(node) }
-      }
       paths.append(path)
+      pending.append((paths.count - 1, edge.from))
+      pendingRadius = edge.radius
       percolatedRoots.insert(rootFrom)
       if newDirection { loopVectors.append(net) }
-      if paths.count == maxCount { break }
     }
     else
     {
@@ -442,13 +674,15 @@ private func widestIndependentPercolatingPaths(network: SKApolloniusPoreNetwork,
       }
     }
   }
+  settle()
   return paths
 }
 
-/// The widest path that percolates through the periodic boundary. Widest is in the max-min sense,
-/// the path whose narrowest edge is as wide as possible, so the edges are added widest first and
-/// the first one that closes a loop with a non-zero net lattice offset is the bottleneck.
-private func widestPercolatingPath(network: SKApolloniusPoreNetwork, nodes: [Int]) -> SKPercolatingPath
+/// The widest path that percolates through the periodic boundary, over the given nodes and the
+/// network edges between them. Widest is in the max-min sense, the path whose narrowest edge is as
+/// wide as possible, so the edges are added widest first and the first one that closes a loop with a
+/// non-zero net lattice offset is the bottleneck of the best percolating path there is.
+func widestPercolatingPath(network: SKApolloniusPoreNetwork, nodes: [Int]) -> SKPercolatingPath
 {
   var path = SKPercolatingPath()
   if network.nodes.isEmpty || network.edges.isEmpty || nodes.isEmpty { return path }
@@ -465,12 +699,24 @@ private func widestPercolatingPath(network: SKApolloniusPoreNetwork, nodes: [Int
   }
   order.sort { network.edges[$0].radius > network.edges[$1].radius }
   
+  // The components are read off once every edge as wide as the bottleneck has been added, not when
+  // the first of them closed the loop: a node behind a neck exactly that wide is reachable at the
+  // bottleneck's radius, so it is on the path, and which of two tied edges the sort put first cannot
+  // decide that. The same goes for a second channel closing a loop of its own at that radius, so
+  // every loop closed at it is kept.
   var unionFind = SKPeriodicUnionFind(count: network.nodes.count)
-  var percolatingRoot = 0
+  var percolatingMembers: [Int] = []
   
   for index in order
   {
     let edge = network.edges[index]
+    // an edge with no clearance is buried in the atoms (the network keeps them): no sphere passes
+    // it, so a structure that percolates only through such edges does not percolate
+    if edge.radius <= 0.0 { break }
+    if path.percolates && edge.radius < path.radius { break }
+    // nor does one pass an edge that ends at a vertex inside the atoms, as the channel analysis has it
+    if edgeEndsInsideAtoms(network, edge) { continue }
+    
     let (rootFrom, accFrom) = unionFind.find(edge.from)
     let (rootTo, accTo) = unionFind.find(edge.to)
     
@@ -479,11 +725,13 @@ private func widestPercolatingPath(network: SKApolloniusPoreNetwork, nodes: [Int
       let net = latticeSub(latticeAdd(accFrom, edge.delta), accTo)
       if net != SIMD3<Int32>()
       {
-        path.percolates = true
-        path.radius = edge.radius
-        path.limitingEdge = index
-        percolatingRoot = rootFrom
-        break
+        if !path.percolates
+        {
+          path.percolates = true
+          path.limitingEdge = index
+          path.radius = edge.radius
+        }
+        percolatingMembers.append(edge.from)
       }
     }
     else
@@ -494,9 +742,12 @@ private func widestPercolatingPath(network: SKApolloniusPoreNetwork, nodes: [Int
   }
   
   if !path.percolates { return path }
+  
+  var percolatingRoots = Set<Int>()
+  for member in percolatingMembers { percolatingRoots.insert(unionFind.find(member).0) }
   for node in nodes
   {
-    if unionFind.find(node).0 == percolatingRoot { path.componentNodes.append(node) }
+    if percolatingRoots.contains(unionFind.find(node).0) { path.componentNodes.append(node) }
   }
   return path
 }
@@ -846,10 +1097,7 @@ private func nearbyOxygenDeltas(network: SKApolloniusPoreNetwork, position: SIMD
     let radius = network.atomRadii[j]
     if radius <= 0.0 { continue }
     let relative = network.atomPositionsFractional[j] - positionFractional
-    let wrapped = SIMD3<Double>(relative.x - round(relative.x),
-                                relative.y - round(relative.y),
-                                relative.z - round(relative.z))
-    let delta = cell * wrapped
+    let delta = network.lattice.shortestImage(cell * relative).image
     if simd_length(delta) - radius <= maxClearance { deltas.append(delta) }
   }
   return deltas
@@ -866,10 +1114,7 @@ private func oxygenDeltasSorted(network: SKApolloniusPoreNetwork, position: SIMD
     let radius = network.atomRadii[j]
     if radius <= 0.0 { continue }
     let relative = network.atomPositionsFractional[j] - positionFractional
-    let wrapped = SIMD3<Double>(relative.x - round(relative.x),
-                                relative.y - round(relative.y),
-                                relative.z - round(relative.z))
-    let delta = cell * wrapped
+    let delta = network.lattice.shortestImage(cell * relative).image
     nearest.append((simd_length(delta) - radius, delta))
   }
   nearest.sort { $0.clearance < $1.clearance }
@@ -925,8 +1170,6 @@ private func frameworkWindowRings(network: SKApolloniusPoreNetwork) -> [SKFramew
   guard path.percolates, path.limitingEdge < network.edges.count else { return [] }
   let freeRadius = network.edges[path.limitingEdge].radius
   let freeDiameter = 2.0 * freeRadius
-  let cell = network.unitCell
-  let inverseCell = cell.inverse
   var sites: [(position: SIMD3<Double>, radius: Double, direction: SIMD3<Double>)] = []
   for edge in network.edges
   {
@@ -936,10 +1179,7 @@ private func frameworkWindowRings(network: SKApolloniusPoreNetwork) -> [SKFramew
     let passageLength = simd_length(passage)
     if passageLength > 1.0e-12 { passage /= passageLength }
     let isDuplicate = sites.contains { existing in
-      let relative = inverseCell * (edge.bottleneckPosition - existing.position)
-      let wrapped = cell * SIMD3<Double>(relative.x - round(relative.x),
-                                         relative.y - round(relative.y),
-                                         relative.z - round(relative.z))
+      let wrapped = network.lattice.shortestImage(edge.bottleneckPosition - existing.position).image
       return simd_length(wrapped) < 0.40 && abs(simd_dot(existing.direction, passage)) > 0.85
     }
     if isDuplicate { continue }
@@ -991,10 +1231,7 @@ private func localIZARings(at position: SIMD3<Double>,
   for j in 0..<count
   {
     let relative = network.atomPositionsFractional[j] - positionFractional
-    let nearest = SIMD3<Double>(relative.x - round(relative.x),
-                                relative.y - round(relative.y),
-                                relative.z - round(relative.z))
-    if simd_length(cell * nearest) > centreReach { continue }
+    if simd_length(network.lattice.shortestImage(cell * relative).image) > centreReach { continue }
     nearAtoms.append(j)
   }
   if nearAtoms.count < 12 { return [] }
@@ -1007,12 +1244,11 @@ private func localIZARings(at position: SIMD3<Double>,
     {
       let b = nearAtoms[j]
       let relative = network.atomPositionsFractional[b] - network.atomPositionsFractional[a]
-      let nearest = SIMD3<Double>(relative.x - round(relative.x),
-                                  relative.y - round(relative.y),
-                                  relative.z - round(relative.z))
-      let distance = simd_length(cell * nearest)
+      // the shortest image in Å, and the whole cell vectors taken off to leave it
+      let shortest = network.lattice.shortestImage(cell * relative)
+      let distance = simd_length(shortest.image)
       if distance < 1.30 || distance > 2.10 { continue }
-      let lattice = SIMD3<Int32>(Int32(round(relative.x)), Int32(round(relative.y)), Int32(round(relative.z)))
+      let lattice = shortest.translation
       bonds[a, default: []].append(SKLocalBond(other: b, delta: latticeNegate(lattice)))
       bonds[b, default: []].append(SKLocalBond(other: a, delta: lattice))
     }
@@ -1035,10 +1271,7 @@ private func localIZARings(at position: SIMD3<Double>,
   {
     let radius = max(network.atomRadii[oxygen], 0.0)
     let relative = network.atomPositionsFractional[oxygen] - positionFractional
-    let nearest = SIMD3<Double>(relative.x - round(relative.x),
-                                relative.y - round(relative.y),
-                                relative.z - round(relative.z))
-    let clearance = simd_length(cell * nearest) - radius
+    let clearance = simd_length(network.lattice.shortestImage(cell * relative).image) - radius
     if clearance < inscribed - 0.45 || clearance > inscribed + 2.20 { continue }
     liningOxygen.append(oxygen)
   }
@@ -1103,7 +1336,7 @@ private func localIZARings(at position: SIMD3<Double>,
           window.smallestFreeWidth = ring.smallestFreeWidth
           window.largestFreeWidth = ring.largestFreeWidth
           let score = SKPoreWindow.atlasScore(window)
-            + 0.15 * simd_length(wrappedDelta(ring.centroid - position, cell: cell, inverse: inverseCell))
+            + 0.15 * simd_length(network.lattice.shortestImage(ring.centroid - position).image)
             + 1.5 * (1.0 - facing)
             + 0.55 * Double(max(0, ring.atomCount - 10))
             + 0.25 * abs(ring.inscribedRadius - inscribed)
@@ -1116,7 +1349,7 @@ private func localIZARings(at position: SIMD3<Double>,
             currentWindow.smallestFreeWidth = bestByOrientation[match].smallestFreeWidth
             currentWindow.largestFreeWidth = bestByOrientation[match].largestFreeWidth
             let currentScore = SKPoreWindow.atlasScore(currentWindow)
-              + 0.15 * simd_length(wrappedDelta(bestByOrientation[match].centroid - position, cell: cell, inverse: inverseCell))
+              + 0.15 * simd_length(network.lattice.shortestImage(bestByOrientation[match].centroid - position).image)
               + 1.5 * (1.0 - currentFacing)
               + 0.55 * Double(max(0, bestByOrientation[match].atomCount - 10))
               + 0.25 * abs(bestByOrientation[match].inscribedRadius - inscribed)
@@ -1214,13 +1447,6 @@ private func measureLocalRing(network: SKApolloniusPoreNetwork,
                          largestFreeWidth: largest)
 }
 
-private func wrappedDelta(_ delta: SIMD3<Double>, cell: double3x3, inverse: double3x3) -> SIMD3<Double>
-{
-  let fractional = inverse * delta
-  return cell * SIMD3<Double>(fractional.x - round(fractional.x),
-                              fractional.y - round(fractional.y),
-                              fractional.z - round(fractional.z))
-}
 
 /// One window per distinct channel direction. A 3D net can have three independent
 /// lattice loops and still only two apertures (MFI: two 10-rings whose intersection
@@ -1229,7 +1455,6 @@ private func wrappedDelta(_ delta: SIMD3<Double>, cell: double3x3, inverse: doub
 private func directionWindows(rings: [SKFrameworkRing], network: SKApolloniusPoreNetwork) -> [SKPoreWindow]
 {
   let cell = network.unitCell
-  let inverseCell = cell.inverse
   var kept: [(window: SKPoreWindow, normal: SIMD3<Double>)] = []
   var order: [Int] = Array(0..<network.edges.count)
   order.sort { network.edges[$0].radius > network.edges[$1].radius }
@@ -1239,6 +1464,9 @@ private func directionWindows(rings: [SKFrameworkRing], network: SKApolloniusPor
   for index in order
   {
     let edge = network.edges[index]
+    // buried edges carry no path, as in `widestPercolatingPath`
+    if edge.radius <= 0.0 { break }
+    if edgeEndsInsideAtoms(network, edge) { continue }
     let (rootFrom, accFrom) = unionFind.find(edge.from)
     let (rootTo, accTo) = unionFind.find(edge.to)
     if rootFrom == rootTo
@@ -1258,11 +1486,7 @@ private func directionWindows(rings: [SKFrameworkRing], network: SKApolloniusPor
       for ring in rings
       {
         let align = abs(simd_dot(ring.normal, channel))
-        let relative = inverseCell * (edge.bottleneckPosition - ring.centroid)
-        let wrapped = cell * SIMD3<Double>(relative.x - round(relative.x),
-                                           relative.y - round(relative.y),
-                                           relative.z - round(relative.z))
-        let distance = simd_length(wrapped)
+        let distance = simd_length(network.lattice.shortestImage(edge.bottleneckPosition - ring.centroid).image)
         // Prefer a ring that faces the channel; fall back to a nearby ring of any
         // orientation so a force field that moves the bottleneck off-centre still
         // reports every distinct aperture.
@@ -1328,6 +1552,9 @@ private func latticeLoopWindows(network: SKApolloniusPoreNetwork) -> [SKPoreWind
   for index in order
   {
     let edge = network.edges[index]
+    // buried edges carry no path, as in `widestPercolatingPath`
+    if edge.radius <= 0.0 { break }
+    if edgeEndsInsideAtoms(network, edge) { continue }
     let (rootFrom, accFrom) = unionFind.find(edge.from)
     let (rootTo, accTo) = unionFind.find(edge.to)
     if rootFrom == rootTo
@@ -1452,11 +1679,42 @@ private func latticeVectorRank(_ vectors: [SIMD3<Int32>]) -> Int
   typealias Vector = (Int64, Int64, Int64)
   func cross(_ u: Vector, _ v: Vector) -> Vector
   {
-    return (u.1 * v.2 - u.2 * v.1, u.2 * v.0 - u.0 * v.2, u.0 * v.1 - u.1 * v.0)
+    return (u.1 &* v.2 &- u.2 &* v.1, u.2 &* v.0 &- u.0 &* v.2, u.0 &* v.1 &- u.1 &* v.0)
   }
   func nonZero(_ u: Vector) -> Bool
   {
     return u.0 != 0 || u.1 != 0 || u.2 != 0
+  }
+  func gcd(_ a: Int64, _ b: Int64) -> Int64
+  {
+    var x = a.magnitude
+    var y = b.magnitude
+    while y != 0 { (x, y) = (y, x % y) }
+    return Int64(clamping: x)
+  }
+  // A direction is what matters and not its length, so each is brought down to its lowest terms:
+  // left as they came, the normal grew as the square of the entries and its product with a third as
+  // their cube, past what sixty-four bits hold for translations of a million cells or so, and three
+  // independent ones counted as two.
+  func reduced(_ u: Vector) -> Vector
+  {
+    let divisor = gcd(gcd(u.0, u.1), u.2)
+    if divisor > 1 { return (u.0 / divisor, u.1 / divisor, u.2 / divisor) }
+    return u
+  }
+  // The sign-exact sum of three products of 64-bit integers, held in 128 bits: whether it vanishes.
+  func tripleProductIsNonZero(_ n: Vector, _ r: Vector) -> Bool
+  {
+    var high: Int64 = 0
+    var low: UInt64 = 0
+    for (a, b) in [(n.0, r.0), (n.1, r.1), (n.2, r.2)]
+    {
+      let product = a.multipliedFullWidth(by: b)
+      let (sum, carry) = low.addingReportingOverflow(product.low)
+      low = sum
+      high = high &+ product.high &+ (carry ? 1 : 0)
+    }
+    return high != 0 || low != 0
   }
   
   var along: Vector = (0, 0, 0)
@@ -1468,19 +1726,19 @@ private func latticeVectorRank(_ vectors: [SIMD3<Int32>]) -> Int
     if !nonZero(row) { continue }
     if rank == 0
     {
-      along = row
+      along = reduced(row)
       rank = 1
     }
     else if rank == 1
     {
-      let off = cross(along, row)
+      let off = cross(along, reduced(row))
       if nonZero(off)
       {
-        normal = off
+        normal = reduced(off)
         rank = 2
       }
     }
-    else if normal.0 * row.0 + normal.1 * row.1 + normal.2 * row.2 != 0
+    else if tripleProductIsNonZero(normal, row)
     {
       return 3
     }

@@ -112,6 +112,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
   var spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: 1)
   var spaceGroupITNumber: Int = 0
   var cifSymmetryOperationStrings: [String] = []
+  var declaredHMString: String = ""
   var cifSymmetryOperations: [SKSeitzIntegerMatrix] = []
   
   var name: String = ""
@@ -377,8 +378,11 @@ public final class SKCIFParser: SKParser, ProgressReporting
          "_symmetry.pdbx_full_space_group_name_H-M":
       if (spaceGroupFound != .HallSymbolFound)
       {
-        if let string: String = parseValue(),
-           let spaceGroup = SKSpacegroup(H_M: string)
+        if let string: String = parseValue()
+        {
+          declaredHMString = string
+        }
+        if let spaceGroup = SKSpacegroup(H_M: declaredHMString)
         {
           self.spaceGroup = spaceGroup
           spaceGroupFound = .HMSymbolFound
@@ -679,35 +683,62 @@ public final class SKCIFParser: SKParser, ProgressReporting
   {
     guard !cifSymmetryOperationStrings.isEmpty else { return }
     
-    do
+    // what is no symmetry operation is left out (and reported); the other operations are kept
+    cifSymmetryOperations = []
+    for operationString in cifSymmetryOperationStrings
     {
-      cifSymmetryOperations = try SKCIFSymmetryOperationParser.parseOperations(cifSymmetryOperationStrings)
-    }
-    catch
-    {
-      LogQueue.shared.warning(destination: nil, message: "\(name): failed to parse CIF symmetry operations (\(error))")
-      cifSymmetryOperations = []
-      return
+      if let operation: SKSeitzIntegerMatrix = try? SKCIFSymmetryOperationParser.parse(operationString)
+      {
+        cifSymmetryOperations.append(operation)
+      }
+      else
+      {
+        LogQueue.shared.warning(destination: nil, message: "\(name): failed to parse CIF symmetry operation '\(operationString)'")
+      }
     }
     
-    let declaredHallNumber: Int? = spaceGroupFound == .HallSymbolFound ? spaceGroup.spaceGroupSetting.number : nil
-    let declaredHMSymbol: String? = (spaceGroupFound == .HMSymbolFound || spaceGroupFound == .HallSymbolFound) ? spaceGroup.spaceGroupSetting.HM : nil
-    let candidates: [Int] = SKSpacegroup.candidateHallNumbers(spaceGroupITNumber: spaceGroupITNumber, declaredHallNumber: declaredHallNumber, declaredHMSymbol: declaredHMSymbol)
+    guard !cifSymmetryOperations.isEmpty else { return }
     
-    guard let identifiedHallNumber: Int = SKSpacegroup.identifyHallNumber(fromCIFSymmetryOperations: cifSymmetryOperations, candidateHallNumbers: candidates) else
+    // A Hall symbol names one setting and nothing else, so it is already the answer (three pairs of settings of
+    // group 68 share their operations, which cannot tell them apart). A Hermann-Mauguin symbol is not: forty of them
+    // cover more than one setting, mostly the pairs that differ only in where the origin sits. Those are settled
+    // below, from the operations the file lists. The listed operations are used for the expansion either way.
+    if spaceGroupFound == .HallSymbolFound
     {
-      LogQueue.shared.warning(destination: nil, message: "\(name): CIF symmetry operations did not match any Hall setting; using operations from CIF for expansion")
       spaceGroup = SKSpacegroup(HallNumber: spaceGroup.spaceGroupSetting.number, cifSymmetryOperations: cifSymmetryOperations)
       spaceGroupFound = .CIFSymmetryOperationsFound
       return
     }
     
-    if spaceGroupFound == .HallSymbolFound && identifiedHallNumber != spaceGroup.spaceGroupSetting.number
+    let declaredHMSymbol: String? = (spaceGroupFound == .HMSymbolFound) ? spaceGroup.spaceGroupSetting.HM : nil
+    let candidates: [Int] = SKSpacegroup.candidateHallNumbers(spaceGroupITNumber: spaceGroupITNumber, declaredHallNumber: nil, declaredHMSymbol: declaredHMSymbol)
+    
+    // The setting that reproduces the listed operations, when there is one.
+    if let identifiedHallNumber: Int = SKSpacegroup.identifyHallNumber(fromCIFSymmetryOperations: cifSymmetryOperations, candidateHallNumbers: candidates)
     {
-      LogQueue.shared.warning(destination: nil, message: "\(name): CIF symmetry operations identify Hall \(identifiedHallNumber) instead of declared Hall \(spaceGroup.spaceGroupSetting.number)")
+      spaceGroup = SKSpacegroup(HallNumber: identifiedHallNumber, cifSymmetryOperations: cifSymmetryOperations)
+      spaceGroupFound = .CIFSymmetryOperationsFound
+      return
     }
     
-    spaceGroup = SKSpacegroup(HallNumber: identifiedHallNumber, cifSymmetryOperations: cifSymmetryOperations)
+    // Otherwise fall back on identifying the group, which tolerates a change of basis and an origin shift and so
+    // still names the group of a file whose operations match no tabulated setting exactly. The centring is that of
+    // the setting named by the file, or read off its Hermann-Mauguin symbol.
+    var centering: SKSpacegroup.Centring = .primitive
+    if spaceGroupFound != .notFound
+    {
+      centering = spaceGroup.spaceGroupSetting.centring
+    }
+    else if !declaredHMString.isEmpty
+    {
+      centering = SKSpacegroup.centringFromHMString(declaredHMString)
+    }
+    let unitCell: double3x3 = SKSymmetryCell(a: (a > 1e-6) ? a : 20.0, b: (b > 1e-6) ? b : 20.0, c: (c > 1e-6) ? c : 20.0, alpha: alpha, beta: beta, gamma: gamma).unitCell
+    let operations: [SKSeitzMatrix] = cifSymmetryOperations.map{SKSeitzMatrix(rotation: $0.rotation, translation: $0.translation)}
+    let fallbackHallNumber: Int? = SKSpacegroup.HallNumberFromSymmetryOperations(operations, lattice: unitCell, centering: centering, internationalNumber: spaceGroupITNumber > 0 ? spaceGroupITNumber : nil)
+    
+    LogQueue.shared.warning(destination: nil, message: "\(name): CIF symmetry operations did not match any Hall setting exactly; using operations from CIF for expansion")
+    spaceGroup = SKSpacegroup(HallNumber: fallbackHallNumber ?? spaceGroup.spaceGroupSetting.number, cifSymmetryOperations: cifSymmetryOperations)
     spaceGroupFound = .CIFSymmetryOperationsFound
   }
   

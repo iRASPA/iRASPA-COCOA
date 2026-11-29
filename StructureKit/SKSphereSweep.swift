@@ -134,13 +134,19 @@ public func SKSweepFrame(_ axes: [SIMD3<Double>]) -> (SIMD3<Double>, SIMD3<Doubl
 
 /// Whether the disc of the inner cap lies within the disc of the outer, so that the inner one
 /// bounds nothing of its own and covers nothing the outer does not.
+///
+/// Equal caps are the case the comparison has to allow rounding for. Both sides are then one, each
+/// with a few units of the last place of its own, and without the allowance each of the two can look
+/// to be sticking out of the other. It costs little elsewhere: the two sides only come this close
+/// where the disc really is on the edge of the other.
 public func SKDiscWithinDisc(cosineBetweenAxes: Double, cosineInner: Double, sineInner: Double, cosineOuter: Double, sineOuter: Double) -> Bool
 {
+  let roundingAllowance: Double = 1.0e-15
   if cosineOuter > cosineInner
   {
     return false
   }
-  return cosineBetweenAxes >= cosineOuter * cosineInner + sineOuter * sineInner
+  return cosineBetweenAxes + roundingAllowance >= cosineOuter * cosineInner + sineOuter * sineInner
 }
 
 /// A point where two of the caps cross that no third one covers, with the two caps it belongs to.
@@ -317,6 +323,13 @@ public struct SKLatitudeGap
   public func atEnd(frame: (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)) -> SIMD3<Double>
   {
     return at(frame: frame, cosineAzimuth: cosineEnd, sineAzimuth: sineEnd)
+  }
+  
+  /// The direction at the middle of the gap. The only thing here that costs trigonometry.
+  public func atMiddle(frame: (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)) -> SIMD3<Double>
+  {
+    let middle = begin + 0.5 * span
+    return at(frame: frame, cosineAzimuth: cos(middle), sineAzimuth: sin(middle))
   }
 }
 

@@ -247,6 +247,17 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     self.color = copy.color
     self.drawRadius = copy.drawRadius
     self.bondDistanceCriteria = copy.bondDistanceCriteria
+    
+    // a copy is the atom: these members were left at their defaults (among them the displacement and the
+    // symmetry type, so that the copy of a container atom was an asymmetric atom at rest)
+    self.asymmetricIndex2 = copy.asymmetricIndex2
+    self.potentialParameters = copy.potentialParameters
+    self.tag = copy.tag
+    self.symmetryType = copy.symmetryType
+    self.isVisible = copy.isVisible
+    self.isVisibleEnabled = copy.isVisibleEnabled
+    self.asymetricID = copy.asymetricID
+    self.displacement = copy.displacement
   
     self.copies = copy.copies.copy()
     
