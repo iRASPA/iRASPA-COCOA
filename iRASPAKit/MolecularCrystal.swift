@@ -912,6 +912,7 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
       for copy in copies
       {
         let newAtom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: atom.displayName, elementId: atom.elementIdentifier, uniqueForceFieldName: atom.uniqueForceFieldName, position: copy.position, charge: atom.charge, color: atom.color, drawRadius: atom.drawRadius, bondDistanceCriteria: atom.bondDistanceCriteria, occupancy: atom.occupancy)
+        newAtom.colorOverride = atom.colorOverride
         newAtom.symmetryType = .asymmetric
         copy.asymmetricParentAtom = newAtom
         newAtom.copies = [copy]

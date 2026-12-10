@@ -53,7 +53,7 @@ public func skInvalidateAtomVisibilityGeneration()
 
 public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertible, BinaryDecodable, BinaryEncodable, Copying
 {
-  private static var classVersionNumber: Int = 2
+  private static var classVersionNumber: Int = 3
 
   public var displayName: String = "Default"
   public var asymmetricIndex2: Int = 0
@@ -63,6 +63,8 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
   public var uniqueForceFieldName: String
   public var elementIdentifier: Int = 0
   public var color: NSColor = NSColor.blue
+  /// A user-chosen color that takes precedence over the color set of the structure.
+  public var colorOverride: NSColor? = nil
   public var drawRadius: Double = 1.0
   public var bondDistanceCriteria: Double = 1.0
   public var potentialParameters:  SIMD2<Double> =  SIMD2<Double>(0.0,0.0)
@@ -149,6 +151,7 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     self.uniqueForceFieldName = atom.uniqueForceFieldName
     self.elementIdentifier = atom.elementIdentifier
     self.color = atom.color
+    self.colorOverride = atom.colorOverride
     self.drawRadius = atom.drawRadius
     self.bondDistanceCriteria = atom.bondDistanceCriteria
     self.potentialParameters = atom.potentialParameters
@@ -210,6 +213,7 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     self.solvent = modelAtom.solvent
     
     self.color = color
+    self.colorOverride = modelAtom.colorOverride
     self.drawRadius = drawRadius
     self.bondDistanceCriteria = bondDistanceCriteria
   }
@@ -245,6 +249,7 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     self.solvent = copy.solvent
     
     self.color = copy.color
+    self.colorOverride = copy.colorOverride
     self.drawRadius = copy.drawRadius
     self.bondDistanceCriteria = copy.bondDistanceCriteria
     
@@ -305,6 +310,7 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     self.backBoneAtom = atom.backBoneAtom
     
     self.color = atom.color
+    self.colorOverride = atom.colorOverride
     self.drawRadius = atom.drawRadius
     self.bondDistanceCriteria = atom.bondDistanceCriteria
   }
@@ -372,6 +378,12 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     encoder.encode(solvent)
       
     encoder.encode(copies)
+    
+    encoder.encode(colorOverride != nil)
+    if let colorOverride = colorOverride
+    {
+      encoder.encode(colorOverride)
+    }
   }
   
   public required init(fromBinary decoder: BinaryDecoder) throws
@@ -422,6 +434,14 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     solvent = try decoder.decode(Bool.self)
     
     copies = try decoder.decode([SKAtomCopy].self)
+    
+    if readVersionNumber >= 3 // introduced in version 3
+    {
+      if try decoder.decode(Bool.self)
+      {
+        colorOverride = try decoder.decode(NSColor.self)
+      }
+    }
     
     for copy in copies
     {

@@ -185,6 +185,14 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     exportMenu.insertItem(withTitle: NSLocalizedString("VASP POSCAR", comment: ""), action: #selector(exportToVASP), keyEquivalent: "", at: 4)
     exportMenuItem.submenu = exportMenu
     
+    self.view.menu?.addItem(NSMenuItem.separator())
+    let setColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Color of Selected Atoms…", comment: ""), action: #selector(setColorOfSelectedAtoms(_:)), keyEquivalent: "")
+    setColorMenuItem.target = self
+    self.view.menu?.addItem(setColorMenuItem)
+    let resetColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset to Scheme Color", comment: ""), action: #selector(resetColorOfSelectedAtoms(_:)), keyEquivalent: "")
+    resetColorMenuItem.target = self
+    self.view.menu?.addItem(resetColorMenuItem)
+    
 
     self.selectedTabViewItemIndex = preferedRenderer
     
@@ -1618,6 +1626,65 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
    
    
   
+  // MARK: Atom color overrides
+  // =====================================================================
+  
+  private func selectedAtomsPerStructure() -> [(structure: Structure, atoms: [SKAsymmetricAtom])]
+  {
+    guard let project: ProjectStructureNode = self.renderDataSource as? ProjectStructureNode else {return []}
+    
+    return project.renderStructures.compactMap{$0 as? Structure}.compactMap{structure in
+      var seen: Set<ObjectIdentifier> = []
+      let atoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.flatMap{$0.flattenedLeafNodes()}.map{$0.representedObject}.filter{seen.insert(ObjectIdentifier($0)).inserted}
+      return atoms.isEmpty ? nil : (structure, atoms)
+    }
+  }
+  
+  @objc func setColorOfSelectedAtoms(_ sender: NSMenuItem)
+  {
+    let selection: [(structure: Structure, atoms: [SKAsymmetricAtom])] = self.selectedAtomsPerStructure()
+    guard let window: NSWindow = self.view.window,
+          let firstAtom: SKAsymmetricAtom = selection.first?.atoms.first else {return}
+    
+    AtomColorPicker.run(on: window, initialColor: firstAtom.color) { [weak self] color in
+      for (structure, atoms) in selection
+      {
+        self?.setColorOverrides(Array(repeating: color, count: atoms.count), of: atoms, in: structure)
+      }
+    }
+  }
+  
+  @objc func resetColorOfSelectedAtoms(_ sender: NSMenuItem)
+  {
+    for (structure, atoms) in self.selectedAtomsPerStructure()
+    {
+      self.setColorOverrides(Array(repeating: nil, count: atoms.count), of: atoms, in: structure)
+    }
+  }
+  
+  func setColorOverrides(_ colorOverrides: [NSColor?], of asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure)
+  {
+    if let document: iRASPADocument = self.windowController?.currentDocument,
+       let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    {
+      let oldColorOverrides: [NSColor?] = asymmetricAtoms.map{$0.colorOverride}
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setColorOverrides(oldColorOverrides, of: asymmetricAtoms, in: structure)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Atom Color", comment: ""))
+      }
+      
+      structure.setColorOverrides(colorOverrides, for: asymmetricAtoms, colorSets: document.colorSets)
+
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
+      self.reloadData()
+      self.redraw()
+      
+      self.proxyProject?.representedObject.isEdited = true
+      self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    }
+  }
+  
   @IBAction func selectionInversion(_ sender: NSMenuItem)
   {
     if let project: ProjectStructureNode = self.renderDataSource as? ProjectStructureNode,
@@ -1901,6 +1968,16 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if (menuItem.action == #selector(setColorOfSelectedAtoms(_:)))
+    {
+      return (self.proxyProject?.isEnabled ?? false) && !self.selectedAtomsPerStructure().isEmpty
+    }
+    
+    if (menuItem.action == #selector(resetColorOfSelectedAtoms(_:)))
+    {
+      return (self.proxyProject?.isEnabled ?? false) && self.selectedAtomsPerStructure().contains(where: {$0.atoms.contains(where: {$0.colorOverride != nil})})
+    }
+    
     if (menuItem.action == #selector(copy(_:)))
     {
       return true

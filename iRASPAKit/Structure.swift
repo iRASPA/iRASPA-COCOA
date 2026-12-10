@@ -1750,19 +1750,40 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   {
     for asymmetricAtom in asymmetricAtoms
     {
-      let uniqueForceFieldName: String = asymmetricAtom.uniqueForceFieldName
-      let chemicalElement: String = PredefinedElements.sharedInstance.elementSet[asymmetricAtom.elementIdentifier].chemicalSymbol
-        
-      switch(self.atomColorSchemeOrder)
-      {
-      case .elementOnly:
-        asymmetricAtom.color = colorSet[chemicalElement] ?? NSColor.black
-      case .forceFieldOnly:
-        asymmetricAtom.color = colorSet[uniqueForceFieldName] ?? NSColor.black
-      case .forceFieldFirst:
-        asymmetricAtom.color = colorSet[uniqueForceFieldName] ?? colorSet[chemicalElement] ?? NSColor.black
-      }
+      asymmetricAtom.color = resolvedColor(of: asymmetricAtom, colorSet: colorSet)
     }
+  }
+  
+  // a user-set override takes precedence over the color set
+  public func resolvedColor(of asymmetricAtom: SKAsymmetricAtom, colorSet: SKColorSet) -> NSColor
+  {
+    if let colorOverride: NSColor = asymmetricAtom.colorOverride
+    {
+      return colorOverride
+    }
+    
+    let uniqueForceFieldName: String = asymmetricAtom.uniqueForceFieldName
+    let chemicalElement: String = PredefinedElements.sharedInstance.elementSet[asymmetricAtom.elementIdentifier].chemicalSymbol
+    
+    switch(self.atomColorSchemeOrder)
+    {
+    case .elementOnly:
+      return colorSet[chemicalElement] ?? NSColor.black
+    case .forceFieldOnly:
+      return colorSet[uniqueForceFieldName] ?? NSColor.black
+    case .forceFieldFirst:
+      return colorSet[uniqueForceFieldName] ?? colorSet[chemicalElement] ?? NSColor.black
+    }
+  }
+
+  // sets the user color overrides (nil restores the color-set color) and re-resolves the colors of the atoms
+  public func setColorOverrides(_ colorOverrides: [NSColor?], for asymmetricAtoms: [SKAsymmetricAtom], colorSets: SKColorSets)
+  {
+    for (asymmetricAtom, colorOverride) in zip(asymmetricAtoms, colorOverrides)
+    {
+      asymmetricAtom.colorOverride = colorOverride
+    }
+    setRepresentationColorScheme(colorSets: colorSets, for: asymmetricAtoms)
   }
 
   
@@ -1803,18 +1824,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
       {
         if let colorSet: SKColorSet = colorSets[self.atomColorSchemeIdentifier]
         {
-          let uniqueForceFieldName: String = asymmetricAtom.uniqueForceFieldName
-          let chemicalElement: String = PredefinedElements.sharedInstance.elementSet[asymmetricAtom.elementIdentifier].chemicalSymbol
-        
-          switch(self.atomColorSchemeOrder)
-          {
-          case .elementOnly:
-            asymmetricAtom.color = colorSet[chemicalElement] ?? NSColor.black
-          case .forceFieldOnly:
-            asymmetricAtom.color = colorSet[uniqueForceFieldName] ?? NSColor.black
-          case .forceFieldFirst:
-            asymmetricAtom.color = colorSet[uniqueForceFieldName] ?? colorSet[chemicalElement] ?? NSColor.black
-          }
+          asymmetricAtom.color = resolvedColor(of: asymmetricAtom, colorSet: colorSet)
         }
       }
     }

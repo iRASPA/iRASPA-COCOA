@@ -128,6 +128,7 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     self.atomOutlineView?.delegate = self
     
     self.setupReplaceAminoAcidMenuIfNeeded()
+    self.setupAtomColorMenuIfNeeded()
     self.reloadData()
   }
   
@@ -370,7 +371,17 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
           view?.textField?.stringValue = atomNode.displayName
           view?.textField?.isEditable = node.isEditable && proxyProject.isEnabled && isAtomEditor
           view?.toolTip = NSLocalizedString("copies", comment: "copies") + " (\(atomNode.numberOfCopies)), " + NSLocalizedString("duplicates", comment: "duplicates")  + " (\(atomNode.numberOfDuplicates))"
-        case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
+          if let view: NSTableCellView = view
+          {
+            let colorDot: AtomColorDot = AtomColorDot.installed(in: view)
+            colorDot.color = atomNode.color
+            colorDot.isOverridden = atomNode.colorOverride != nil
+            colorDot.isEnabled = proxyProject.isEnabled
+            colorDot.target = self
+            colorDot.action = #selector(atomColorDotClicked(_:))
+            colorDot.toolTip = atomNode.colorOverride != nil ? NSLocalizedString("Custom atom color (click to change)", comment: "") : NSLocalizedString("Atom color from the color scheme (click to change)", comment: "")
+          }
+case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
           view = outlineView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "atomElement"), owner: self) as? NSTableCellView
          
           view?.textField?.stringValue = PredefinedElements.sharedInstance.elementSet[node.representedObject.elementIdentifier].chemicalSymbol
@@ -1688,6 +1699,114 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     }
   }
   
+  private func setupAtomColorMenuIfNeeded()
+  {
+    guard let contextMenu: NSMenu = self.atomContextMenu,
+          !contextMenu.items.contains(where: {$0.action == #selector(setColorOfSelectedAtoms(_:))}) else {return}
+
+    contextMenu.addItem(NSMenuItem.separator())
+    let setColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Color of Selected Atoms…", comment: ""), action: #selector(setColorOfSelectedAtoms(_:)), keyEquivalent: "")
+    setColorMenuItem.target = self
+    contextMenu.addItem(setColorMenuItem)
+    let resetColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset to Scheme Color", comment: ""), action: #selector(resetColorOfSelectedAtoms(_:)), keyEquivalent: "")
+    resetColorMenuItem.target = self
+    contextMenu.addItem(resetColorMenuItem)
+  }
+
+  // the clicked row when it is not part of the selection, otherwise the selection; groups expand to their atoms
+  private func contextMenuTargetAtoms() -> [SKAsymmetricAtom]
+  {
+    var clickedNode: SKAtomTreeNode? = nil
+    if let outlineView: AtomOutlineView = self.atomOutlineView, outlineView.clickedRow >= 0
+    {
+      clickedNode = outlineView.item(atRow: outlineView.clickedRow) as? SKAtomTreeNode
+    }
+    return self.targetAtoms(clickedNode: clickedNode)
+  }
+  
+  private func targetAtoms(clickedNode: SKAtomTreeNode?) -> [SKAsymmetricAtom]
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else {return []}
+    
+    var nodes: Set<SKAtomTreeNode> = structure.atomTreeController.selectedTreeNodes
+    if let clickedNode: SKAtomTreeNode = clickedNode, !nodes.contains(clickedNode)
+    {
+      nodes = [clickedNode]
+    }
+
+    var seen: Set<ObjectIdentifier> = []
+    return nodes.flatMap{$0.flattenedLeafNodes()}.map{$0.representedObject}.filter{seen.insert(ObjectIdentifier($0)).inserted}
+  }
+
+  @objc func setColorOfSelectedAtoms(_ sender: NSMenuItem)
+  {
+    let asymmetricAtoms: [SKAsymmetricAtom] = self.contextMenuTargetAtoms()
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure,
+          let window: NSWindow = self.view.window,
+          let firstAtom: SKAsymmetricAtom = asymmetricAtoms.first else {return}
+
+    AtomColorPicker.run(on: window, initialColor: firstAtom.color) { [weak self] color in
+      self?.setColorOverrides(Array(repeating: color, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure)
+    }
+  }
+
+  @objc func atomColorDotClicked(_ sender: AtomColorDot)
+  {
+    guard let outlineView: AtomOutlineView = self.atomOutlineView else {return}
+    let row: Int = outlineView.row(for: sender)
+    guard row >= 0,
+          let clickedNode: SKAtomTreeNode = outlineView.item(atRow: row) as? SKAtomTreeNode else {return}
+    
+    let asymmetricAtoms: [SKAsymmetricAtom] = self.targetAtoms(clickedNode: clickedNode)
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure,
+          let window: NSWindow = self.view.window,
+          !asymmetricAtoms.isEmpty else {return}
+    
+    AtomColorPicker.run(on: window, initialColor: clickedNode.representedObject.color) { [weak self] color in
+      self?.setColorOverrides(Array(repeating: color, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure)
+    }
+  }
+  
+  @objc func resetColorOfSelectedAtoms(_ sender: NSMenuItem)
+  {
+    let asymmetricAtoms: [SKAsymmetricAtom] = self.contextMenuTargetAtoms()
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else {return}
+
+    self.setColorOverrides(Array(repeating: nil, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure)
+  }
+
+  func setColorOverrides(_ colorOverrides: [NSColor?], of asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure)
+  {
+    if let document: iRASPADocument = self.windowController?.currentDocument,
+       let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    {
+      let oldColorOverrides: [NSColor?] = asymmetricAtoms.map{$0.colorOverride}
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setColorOverrides(oldColorOverrides, of: asymmetricAtoms, in: structure)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Atom Color", comment: ""))
+      }
+
+      structure.setColorOverrides(colorOverrides, for: asymmetricAtoms, colorSets: document.colorSets)
+      
+      self.reloadAtomColorDots()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+      project.isEdited = true
+      self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    }
+  }
+
+  private func reloadAtomColorDots()
+  {
+    guard let outlineView: AtomOutlineView = self.atomOutlineView,
+          outlineView.numberOfRows > 0 else {return}
+    let column: Int = outlineView.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "atomNameColumn"))
+    guard column >= 0 else {return}
+    outlineView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<outlineView.numberOfRows), columnIndexes: IndexSet(integer: column))
+  }
+  
   private func contextMenuClickedNode() -> SKAtomTreeNode?
   {
     guard let outlineView: AtomOutlineView = self.atomOutlineView else {return nil}
@@ -2041,6 +2160,16 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     if (menuItem.action == #selector(addGroupAtom))
     {
       return ((self.representedObject as? iRASPAObject)?.object is AtomEditor)
+    }
+    
+    if (menuItem.action == #selector(setColorOfSelectedAtoms(_:)))
+    {
+      return !self.contextMenuTargetAtoms().isEmpty
+    }
+    
+    if (menuItem.action == #selector(resetColorOfSelectedAtoms(_:)))
+    {
+      return self.contextMenuTargetAtoms().contains(where: {$0.colorOverride != nil})
     }
     
     if (menuItem.action == #selector(visibilityInversion))
@@ -3472,6 +3601,115 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
        let node: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
     {
       setAtomCharge(node, to: sender.doubleValue)
+    }
+  }
+}
+
+/// Asks for a color in a sheet, so the color panel stays bound to the well in the sheet and never edits atoms behind the user's back
+enum AtomColorPicker
+{
+  static func run(on window: NSWindow, initialColor: NSColor, completion: @escaping (NSColor) -> Void)
+  {
+    let colorWell: NSColorWell = NSColorWell(frame: NSRect(x: 0, y: 0, width: 64, height: 32))
+    colorWell.color = initialColor
+    
+    let alert: NSAlert = NSAlert()
+    alert.messageText = NSLocalizedString("Set Atom Color", comment: "")
+    alert.informativeText = NSLocalizedString("The color overrides the color scheme for these atoms until it is reset.", comment: "")
+    alert.accessoryView = colorWell
+    alert.addButton(withTitle: NSLocalizedString("OK", comment: ""))
+    alert.addButton(withTitle: NSLocalizedString("Cancel", comment: ""))
+    alert.beginSheetModal(for: window) { response in
+      colorWell.deactivate()
+      NSColorPanel.shared.orderOut(nil)
+      if response == .alertFirstButtonReturn
+      {
+        completion(colorWell.color)
+      }
+    }
+  }
+}
+
+/// Dot in front of the atom name showing the color the atom is drawn with; a ring marks a user-set color
+final class AtomColorDot: NSButton
+{
+  private static let dotIdentifier: NSUserInterfaceItemIdentifier = NSUserInterfaceItemIdentifier(rawValue: "atomColorDot")
+  private static let size: CGFloat = 12.0
+  
+  var color: NSColor = NSColor.black {didSet {self.needsDisplay = true}}
+  var isOverridden: Bool = false {didSet {self.needsDisplay = true}}
+  
+  // adds the dot in front of the text field of a reusable cell (once), and returns it
+  static func installed(in cellView: NSTableCellView) -> AtomColorDot
+  {
+    if let colorDot: AtomColorDot = cellView.subviews.first(where: {$0.identifier == dotIdentifier}) as? AtomColorDot
+    {
+      return colorDot
+    }
+    
+    let colorDot: AtomColorDot = AtomColorDot(frame: NSRect(x: 0, y: 0, width: size, height: size))
+    colorDot.identifier = dotIdentifier
+    colorDot.translatesAutoresizingMaskIntoConstraints = false
+    cellView.addSubview(colorDot)
+    
+    var constraints: [NSLayoutConstraint] = [
+      colorDot.leadingAnchor.constraint(equalTo: cellView.leadingAnchor, constant: 1.0),
+      colorDot.centerYAnchor.constraint(equalTo: cellView.centerYAnchor),
+      colorDot.widthAnchor.constraint(equalToConstant: size),
+      colorDot.heightAnchor.constraint(equalToConstant: size)]
+    if let textField: NSTextField = cellView.textField
+    {
+      NSLayoutConstraint.deactivate(cellView.constraints.filter{
+        ($0.firstItem === textField && $0.firstAttribute == .leading) || ($0.secondItem === textField && $0.secondAttribute == .leading)})
+      constraints.append(textField.leadingAnchor.constraint(equalTo: colorDot.trailingAnchor, constant: 3.0))
+    }
+    NSLayoutConstraint.activate(constraints)
+    return colorDot
+  }
+  
+  override init(frame frameRect: NSRect)
+  {
+    super.init(frame: frameRect)
+    self.isBordered = false
+    self.title = ""
+    self.setButtonType(.momentaryChange)
+  }
+  
+  required init?(coder: NSCoder)
+  {
+    fatalError("init(coder:) has not been implemented")
+  }
+  
+  override var intrinsicContentSize: NSSize
+  {
+    return NSSize(width: AtomColorDot.size, height: AtomColorDot.size)
+  }
+  
+  override func draw(_ dirtyRect: NSRect)
+  {
+    let bounds: NSRect = self.bounds
+    
+    if self.isOverridden
+    {
+      // ring around a smaller dot
+      let ring: NSBezierPath = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.75, dy: 0.75))
+      ring.lineWidth = 1.5
+      NSColor.labelColor.setStroke()
+      ring.stroke()
+      
+      let dot: NSBezierPath = NSBezierPath(ovalIn: bounds.insetBy(dx: 3.0, dy: 3.0))
+      self.color.setFill()
+      dot.fill()
+    }
+    else
+    {
+      let dot: NSBezierPath = NSBezierPath(ovalIn: bounds.insetBy(dx: 1.5, dy: 1.5))
+      self.color.setFill()
+      dot.fill()
+      // thin outline keeps white and very light atom colors visible
+      dot.lineWidth = 0.5
+      NSColor.tertiaryLabelColor.setStroke()
+      dot.stroke()
     }
   }
 }

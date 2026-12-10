@@ -314,6 +314,7 @@ public enum ProteinAminoAcidResidueReplacer
                                                   bondDistanceCriteria: bondDistanceCriteria,
                                                   occupancy: preservedAtom?.occupancy ?? templateAtom.occupancy)
     atom.symmetryType = .asymmetric
+    atom.colorOverride = preservedAtom?.colorOverride
     atom.residueName = residueCode
     atom.chainIdentifier = templateAtom.chainIdentifier
     atom.residueSequenceNumber = templateAtom.residueSequenceNumber
