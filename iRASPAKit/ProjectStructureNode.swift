@@ -180,6 +180,15 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
   {
     self.sceneList = sceneList
     super.init(name: name)
+    
+    // A project made from a MOF or a zeolite opens with the Camera lights style instead of Default.
+    // Projects read back from a document do not come through here, so they keep the lights they were
+    // saved with.
+    if self.allObjects.contains(where: {
+      SKStructure.MaterialType.fromDisplayName(($0 as? StructuralPropertyViewer)?.structureMaterialType ?? "")?.isMOFOrZeolite ?? false })
+    {
+      self.setLightStyle(.camera)
+    }
   }
   
   public func setInitialSelectionIfNeeded()

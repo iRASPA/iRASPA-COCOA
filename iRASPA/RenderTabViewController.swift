@@ -1643,15 +1643,21 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   @objc func setColorOfSelectedAtoms(_ sender: NSMenuItem)
   {
     let selection: [(structure: Structure, atoms: [SKAsymmetricAtom])] = self.selectedAtomsPerStructure()
-    guard let window: NSWindow = self.view.window,
-          let firstAtom: SKAsymmetricAtom = selection.first?.atoms.first else {return}
+    guard let firstAtom: SKAsymmetricAtom = selection.first?.atoms.first else {return}
     
-    AtomColorPicker.run(on: window, initialColor: firstAtom.color) { [weak self] color in
-      for (structure, atoms) in selection
-      {
-        self?.setColorOverrides(Array(repeating: color, count: atoms.count), of: atoms, in: structure)
-      }
-    }
+    // picked colors go to these atoms for as long as they remain the selection
+    let targets: Set<ObjectIdentifier> = Set(selection.flatMap{$0.atoms}.map{ObjectIdentifier($0)})
+    AtomColorPicker.run(in: self.view, initialColor: firstAtom.color,
+      isStillValid: { [weak self] in
+        guard let self = self else {return false}
+        return Set(self.selectedAtomsPerStructure().flatMap{$0.atoms}.map{ObjectIdentifier($0)}) == targets
+      },
+      apply: { [weak self] color, isFirstChange in
+        for (structure, atoms) in selection
+        {
+          self?.setColorOverrides(Array(repeating: color, count: atoms.count), of: atoms, in: structure, registerUndo: isFirstChange)
+        }
+      })
   }
   
   @objc func resetColorOfSelectedAtoms(_ sender: NSMenuItem)
@@ -1662,16 +1668,19 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     }
   }
   
-  func setColorOverrides(_ colorOverrides: [NSColor?], of asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure)
+  func setColorOverrides(_ colorOverrides: [NSColor?], of asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure, registerUndo: Bool = true)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
-      let oldColorOverrides: [NSColor?] = asymmetricAtoms.map{$0.colorOverride}
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setColorOverrides(oldColorOverrides, of: asymmetricAtoms, in: structure)})
-      if !project.undoManager.isUndoing
+      if registerUndo
       {
-        project.undoManager.setActionName(NSLocalizedString("Change Atom Color", comment: ""))
+        let oldColorOverrides: [NSColor?] = asymmetricAtoms.map{$0.colorOverride}
+        project.undoManager.registerUndo(withTarget: self, handler: {$0.setColorOverrides(oldColorOverrides, of: asymmetricAtoms, in: structure)})
+        if !project.undoManager.isUndoing
+        {
+          project.undoManager.setActionName(NSLocalizedString("Change Atom Color", comment: ""))
+        }
       }
       
       structure.setColorOverrides(colorOverrides, for: asymmetricAtoms, colorSets: document.colorSets)

@@ -132,6 +132,19 @@ extension SKStructure
       }
     }
     
+    /// MOFs, counting ZIFs as the MOFs they are, and the zeolite family. A project that is created from
+    /// one of these opens with the Camera lights style.
+    public var isMOFOrZeolite: Bool
+    {
+      switch self
+      {
+      case .mof, .zif:
+        return true
+      default:
+        return usesAluminosilicateForceField
+      }
+    }
+    
     /// Classification from Kind plus atom atomic numbers, with optional CIF / file-name hints.
     /// HOF, PAF, PIM, polymer, ionic liquid, clay, perovskite, alloy, and glass are
     /// not inferred — the user can select them in the combo box.

@@ -1699,29 +1699,26 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     }
   }
   
+  // the color items live in the "Selection" submenu, next to the other commands that operate on the selected atoms
   private func setupAtomColorMenuIfNeeded()
   {
     guard let contextMenu: NSMenu = self.atomContextMenu,
-          !contextMenu.items.contains(where: {$0.action == #selector(setColorOfSelectedAtoms(_:))}) else {return}
+          let selectionMenu: NSMenu = contextMenu.items.compactMap({$0.submenu}).first(where: {$0.items.contains(where: {$0.action == #selector(selectionInversion(_:))})}),
+          !selectionMenu.items.contains(where: {$0.action == #selector(setColorOfSelectedAtoms(_:))}) else {return}
 
-    contextMenu.addItem(NSMenuItem.separator())
-    let setColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Color of Selected Atoms…", comment: ""), action: #selector(setColorOfSelectedAtoms(_:)), keyEquivalent: "")
+    selectionMenu.addItem(NSMenuItem.separator())
+    let setColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Color…", comment: ""), action: #selector(setColorOfSelectedAtoms(_:)), keyEquivalent: "")
     setColorMenuItem.target = self
-    contextMenu.addItem(setColorMenuItem)
-    let resetColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset to Scheme Color", comment: ""), action: #selector(resetColorOfSelectedAtoms(_:)), keyEquivalent: "")
+    selectionMenu.addItem(setColorMenuItem)
+    let resetColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset Color", comment: ""), action: #selector(resetColorOfSelectedAtoms(_:)), keyEquivalent: "")
     resetColorMenuItem.target = self
-    contextMenu.addItem(resetColorMenuItem)
+    selectionMenu.addItem(resetColorMenuItem)
   }
 
-  // the clicked row when it is not part of the selection, otherwise the selection; groups expand to their atoms
+  // the "Selection" menu commands operate on the selected atoms only; groups expand to their atoms
   private func contextMenuTargetAtoms() -> [SKAsymmetricAtom]
   {
-    var clickedNode: SKAtomTreeNode? = nil
-    if let outlineView: AtomOutlineView = self.atomOutlineView, outlineView.clickedRow >= 0
-    {
-      clickedNode = outlineView.item(atRow: outlineView.clickedRow) as? SKAtomTreeNode
-    }
-    return self.targetAtoms(clickedNode: clickedNode)
+    return self.targetAtoms(clickedNode: nil)
   }
   
   private func targetAtoms(clickedNode: SKAtomTreeNode?) -> [SKAsymmetricAtom]
@@ -1729,7 +1726,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else {return []}
     
     var nodes: Set<SKAtomTreeNode> = structure.atomTreeController.selectedTreeNodes
-    if let clickedNode: SKAtomTreeNode = clickedNode, !nodes.contains(clickedNode)
+    // the selection always wins (it can be made in the 3D view, with the selected rows scrolled out of sight);
+    // the clicked row is only used when nothing is selected
+    if let clickedNode: SKAtomTreeNode = clickedNode, nodes.isEmpty
     {
       nodes = [clickedNode]
     }
@@ -1742,12 +1741,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   {
     let asymmetricAtoms: [SKAsymmetricAtom] = self.contextMenuTargetAtoms()
     guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure,
-          let window: NSWindow = self.view.window,
           let firstAtom: SKAsymmetricAtom = asymmetricAtoms.first else {return}
 
-    AtomColorPicker.run(on: window, initialColor: firstAtom.color) { [weak self] color in
-      self?.setColorOverrides(Array(repeating: color, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure)
-    }
+    self.pickColor(for: asymmetricAtoms, in: structure, clickedNode: nil, initialColor: firstAtom.color)
   }
 
   @objc func atomColorDotClicked(_ sender: AtomColorDot)
@@ -1759,12 +1755,26 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     let asymmetricAtoms: [SKAsymmetricAtom] = self.targetAtoms(clickedNode: clickedNode)
     guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure,
-          let window: NSWindow = self.view.window,
           !asymmetricAtoms.isEmpty else {return}
     
-    AtomColorPicker.run(on: window, initialColor: clickedNode.representedObject.color) { [weak self] color in
-      self?.setColorOverrides(Array(repeating: color, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure)
-    }
+    let clickedAtom: SKAsymmetricAtom = clickedNode.representedObject
+    let initialColor: NSColor = asymmetricAtoms.contains(where: {$0 === clickedAtom}) ? clickedAtom.color : asymmetricAtoms[0].color
+    self.pickColor(for: asymmetricAtoms, in: structure, clickedNode: clickedNode, initialColor: initialColor)
+  }
+  
+  // opens the color panel; picked colors go to these atoms for as long as they remain the atoms a color would be set for
+  private func pickColor(for asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure, clickedNode: SKAtomTreeNode?, initialColor: NSColor)
+  {
+    let targets: Set<ObjectIdentifier> = Set(asymmetricAtoms.map{ObjectIdentifier($0)})
+    AtomColorPicker.run(in: self.view, initialColor: initialColor,
+      isStillValid: { [weak self, weak structure] in
+        guard let self = self, let structure = structure,
+              ((self.representedObject as? iRASPAObject)?.object as? Structure) === structure else {return false}
+        return Set(self.targetAtoms(clickedNode: clickedNode).map{ObjectIdentifier($0)}) == targets
+      },
+      apply: { [weak self] color, isFirstChange in
+        self?.setColorOverrides(Array(repeating: color, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure, registerUndo: isFirstChange)
+      })
   }
   
   @objc func resetColorOfSelectedAtoms(_ sender: NSMenuItem)
@@ -1775,16 +1785,20 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     self.setColorOverrides(Array(repeating: nil, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure)
   }
 
-  func setColorOverrides(_ colorOverrides: [NSColor?], of asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure)
+  // 'registerUndo' is false for the follow-up colors of one color-panel session, so that a single undo restores the colors from before the panel was opened
+  func setColorOverrides(_ colorOverrides: [NSColor?], of asymmetricAtoms: [SKAsymmetricAtom], in structure: Structure, registerUndo: Bool = true)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
-      let oldColorOverrides: [NSColor?] = asymmetricAtoms.map{$0.colorOverride}
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setColorOverrides(oldColorOverrides, of: asymmetricAtoms, in: structure)})
-      if !project.undoManager.isUndoing
+      if registerUndo
       {
-        project.undoManager.setActionName(NSLocalizedString("Change Atom Color", comment: ""))
+        let oldColorOverrides: [NSColor?] = asymmetricAtoms.map{$0.colorOverride}
+        project.undoManager.registerUndo(withTarget: self, handler: {$0.setColorOverrides(oldColorOverrides, of: asymmetricAtoms, in: structure)})
+        if !project.undoManager.isUndoing
+        {
+          project.undoManager.setActionName(NSLocalizedString("Change Atom Color", comment: ""))
+        }
       }
 
       structure.setColorOverrides(colorOverrides, for: asymmetricAtoms, colorSets: document.colorSets)
@@ -3605,28 +3619,80 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   }
 }
 
-/// Asks for a color in a sheet, so the color panel stays bound to the well in the sheet and never edits atoms behind the user's back
-enum AtomColorPicker
+/// Opens the color panel directly and applies every picked color to the atoms it was opened for.
+/// The panel is bound through a private (invisible) color well, so activating any other color well takes the panel over,
+/// and the session ends as soon as the panel closes or the targeted atoms are no longer the current ones:
+/// the panel never edits atoms behind the user's back.
+final class AtomColorPicker: NSObject
 {
-  static func run(on window: NSWindow, initialColor: NSColor, completion: @escaping (NSColor) -> Void)
+  private static var current: AtomColorPicker? = nil
+  
+  private let colorWell: NSColorWell = NSColorWell(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+  private let isStillValid: () -> Bool
+  private let apply: (_ color: NSColor, _ isFirstChange: Bool) -> Void
+  private var isFirstChange: Bool = true
+  
+  /// - parameter isStillValid: whether the atoms the panel was opened for are still the atoms to color
+  /// - parameter apply: sets the color; 'isFirstChange' is true for the first color of the session (the one to register undo for)
+  static func run(in view: NSView, initialColor: NSColor, isStillValid: @escaping () -> Bool, apply: @escaping (_ color: NSColor, _ isFirstChange: Bool) -> Void)
   {
-    let colorWell: NSColorWell = NSColorWell(frame: NSRect(x: 0, y: 0, width: 64, height: 32))
+    current?.end()
+    let picker: AtomColorPicker = AtomColorPicker(isStillValid: isStillValid, apply: apply)
+    current = picker
+    picker.begin(in: view, initialColor: initialColor)
+  }
+  
+  private init(isStillValid: @escaping () -> Bool, apply: @escaping (_ color: NSColor, _ isFirstChange: Bool) -> Void)
+  {
+    self.isStillValid = isStillValid
+    self.apply = apply
+    super.init()
+  }
+  
+  private func begin(in view: NSView, initialColor: NSColor)
+  {
+    colorWell.isHidden = true
     colorWell.color = initialColor
+    colorWell.target = self
+    colorWell.action = #selector(colorChanged(_:))
+    view.addSubview(colorWell)
     
-    let alert: NSAlert = NSAlert()
-    alert.messageText = NSLocalizedString("Set Atom Color", comment: "")
-    alert.informativeText = NSLocalizedString("The color overrides the color scheme for these atoms until it is reset.", comment: "")
-    alert.accessoryView = colorWell
-    alert.addButton(withTitle: NSLocalizedString("OK", comment: ""))
-    alert.addButton(withTitle: NSLocalizedString("Cancel", comment: ""))
-    alert.beginSheetModal(for: window) { response in
-      colorWell.deactivate()
-      NSColorPanel.shared.orderOut(nil)
-      if response == .alertFirstButtonReturn
-      {
-        completion(colorWell.color)
-      }
+    NotificationCenter.default.addObserver(self, selector: #selector(colorPanelWillClose(_:)), name: NSWindow.willCloseNotification, object: NSColorPanel.shared)
+    
+    colorWell.activate(true)
+    NSColorPanel.shared.color = initialColor
+    NSColorPanel.shared.orderFront(nil)
+  }
+  
+  private func end()
+  {
+    NotificationCenter.default.removeObserver(self)
+    colorWell.target = nil
+    colorWell.action = nil
+    colorWell.deactivate()
+    colorWell.removeFromSuperview()
+    if AtomColorPicker.current === self
+    {
+      AtomColorPicker.current = nil
     }
+  }
+  
+  @objc private func colorChanged(_ sender: NSColorWell)
+  {
+    // taken over by another color well, or the selection changed since the panel was opened
+    guard sender.isActive, isStillValid() else
+    {
+      end()
+      return
+    }
+    
+    apply(sender.color, isFirstChange)
+    isFirstChange = false
+  }
+  
+  @objc private func colorPanelWillClose(_ notification: Notification)
+  {
+    end()
   }
 }
 
