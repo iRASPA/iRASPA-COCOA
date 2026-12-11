@@ -63,7 +63,28 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   let _inflightSemaphore: DispatchSemaphore = DispatchSemaphore(value: 3)
   var constantDataBufferIndex: Int = 0
   var frameUniformBuffers: [MTLBuffer]! = nil
+  private var pickingFrameUniformBuffer: MTLBuffer? = nil
+  private var pickingDataRevision: UInt64 = 0
+  private var lastPickingRenderKey: PickingRenderKey? = nil
   private var renderModeObserver: NSObjectProtocol? = nil
+
+  private struct PickingRenderKey: Equatable
+  {
+    let width: Int
+    let height: Int
+    let dataRevision: UInt64
+    let projectionMatrix: double4x4
+    let modelViewMatrix: double4x4
+    let modelMatrix: double4x4
+    let isOrthographic: Bool
+    let structureFlagsHash: Int
+  }
+
+  private func invalidatePickingTexture()
+  {
+    pickingDataRevision &+= 1
+    lastPickingRenderKey = nil
+  }
 
   
   public weak var renderDataSource: RKRenderDataSource? = nil
@@ -71,6 +92,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     didSet
     {
       self.renderer.renderDataSource = renderDataSource
+      invalidatePickingTexture()
     }
   }
   
@@ -79,6 +101,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     didSet
     {
       (self.view as? MetalView)?.renderCameraSource = renderCameraSource
+      invalidatePickingTexture()
     }
   }
   
@@ -194,6 +217,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
        let buffer3: MTLBuffer = device.makeBuffer(length: MemoryLayout<RKTransformationUniforms>.stride, options: RKMetal.hostStorage)
     {
       self.frameUniformBuffers =  [buffer1,buffer2,buffer3]
+      self.pickingFrameUniformBuffer = device.makeBuffer(length: MemoryLayout<RKTransformationUniforms>.stride, options: RKMetal.hostStorage)
     }
   
     if let device = self.device,
@@ -342,6 +366,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
       self.renderer.volumeRenderedSurfaceShader.updateAdsorptionSurface(device: device, commandQueue: commandQueue, windowController: hostWindowController, completionHandler: {})
 
       view.renderQuality = RKRenderQuality.high
+      invalidatePickingTexture()
       setViewNeedsDisplay()
     }
   }
@@ -367,6 +392,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
       self.renderer.volumeRenderedSurfaceShader.updateAdsorptionSurface(device: device, commandQueue: commandQueue, windowController: hostWindowController, completionHandler: {})
     
       view.renderQuality = RKRenderQuality.high
+      invalidatePickingTexture()
       setViewNeedsDisplay()
     }
   }
@@ -378,6 +404,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     {
       renderer.reloadRenderData(device: device)
       view.renderQuality = RKRenderQuality.high
+      invalidatePickingTexture()
       setViewNeedsDisplay()
     }
   }
@@ -391,6 +418,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
       renderer.reloadRenderDataForVisibility(device: device)
       renderer.buildStructureUniforms(device: device)
       view.renderQuality = RKRenderQuality.high
+      invalidatePickingTexture()
       setViewNeedsDisplay()
     }
   }
@@ -511,6 +539,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     if let device = self.device
     {
       self.renderer.buildStructureUniforms(device: device)
+      invalidatePickingTexture()
     }
   }
   
@@ -519,6 +548,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     if let device = self.device
     {
       self.renderer.buildStructureUniforms(device: device)
+      invalidatePickingTexture()
     }
   }
   
@@ -551,6 +581,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     if let device = self.device
     {
       self.renderer.buildVertexBuffers(device: device)
+      invalidatePickingTexture()
     }
   }
   
@@ -564,6 +595,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
       // Draw-atoms checkbox (which only needs a fresh AO atlas) then left the surface gone.
       self.renderer.ambientOcclusionShader.updateAmbientOcclusionTextures(device: device, commandQueue, quality: .medium, atomShader: renderer.atomShader, atomOrthographicImposterShader: renderer.atomOrthographicImposterShader, ribbonShader: renderer.ribbonShader, internalBondShader: renderer.internalBondShader, externalBondShader: renderer.externalBondShader)
       self.renderer.buildStructureUniforms(device: device)
+      invalidatePickingTexture()
     }
   }
   
@@ -754,25 +786,114 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     let y: CGFloat = (bounds.height - point.y) * drawableSize.height / bounds.height
     return NSPoint(x: x, y: y)
   }
+
+  private func currentPickingStructureFlagsHash() -> Int
+  {
+    var hasher: Hasher = Hasher()
+    for structures in renderer.pickingShader.renderStructures
+    {
+      hasher.combine(structures.count)
+      for structure in structures
+      {
+        hasher.combine(structure.isVisible)
+        if let atomSource = structure as? RKRenderAtomSource
+        {
+          hasher.combine(atomSource.drawAtoms)
+          hasher.combine(atomSource.atomScaleFactor)
+        }
+        if let bondSource = structure as? RKRenderBondSource
+        {
+          hasher.combine(bondSource.drawBonds)
+          hasher.combine(bondSource.isUnity)
+          hasher.combine(bondSource.bondScaleFactor)
+        }
+        if let ribbonSource = structure as? RKRenderRibbonSource
+        {
+          hasher.combine(ribbonSource.drawRibbon)
+          hasher.combine(ribbonSource.ribbonNumberOfIndices)
+        }
+      }
+    }
+    return hasher.finalize()
+  }
+
+  private func preparePickingRenderIfNeeded(device: MTLDevice, view: MetalView) -> ((MTLCommandBuffer) -> Void)?
+  {
+    let size: CGSize = view.drawableSize
+    guard size.width > 1.0, size.height > 1.0 else { return nil }
+
+    let expectedWidth: Int = max(16, Int(size.width))
+    let expectedHeight: Int = max(16, Int(size.height))
+    if renderer.pickingShader.texture == nil ||
+       renderer.pickingShader.depthTexture == nil ||
+       renderer.pickingShader.texture.width != expectedWidth ||
+       renderer.pickingShader.texture.height != expectedHeight
+    {
+      renderer.pickingShader.buildTextures(device: device, size: size, maximumNumberOfSamples: maximumNumberOfSamples)
+      lastPickingRenderKey = nil
+    }
+
+    let camera: RKCamera? = view.renderCameraSource?.renderCamera
+    let key: PickingRenderKey = PickingRenderKey(
+      width: expectedWidth,
+      height: expectedHeight,
+      dataRevision: pickingDataRevision,
+      projectionMatrix: camera?.projectionMatrix ?? double4x4(),
+      modelViewMatrix: camera?.modelViewMatrix ?? double4x4(),
+      modelMatrix: camera?.modelMatrix ?? double4x4(),
+      isOrthographic: camera?.isOrthographic ?? true,
+      structureFlagsHash: currentPickingStructureFlagsHash()
+    )
+
+    if lastPickingRenderKey == key
+    {
+      return nil
+    }
+
+    if pickingFrameUniformBuffer == nil
+    {
+      pickingFrameUniformBuffer = device.makeBuffer(length: MemoryLayout<RKTransformationUniforms>.stride, options: RKMetal.hostStorage)
+    }
+    guard let uniformBuffer: MTLBuffer = pickingFrameUniformBuffer else { return nil }
+
+    var uniforms: RKTransformationUniforms = renderer.transformUniforms(maximumExtendedDynamicRangeColorComponentValue: 1.0, camera: camera, pathTracing: false)
+    memcpy(uniformBuffer.contents(), &uniforms, MemoryLayout<RKTransformationUniforms>.stride)
+    RKMetal.didModify(uniformBuffer, range: 0..<MemoryLayout<RKTransformationUniforms>.stride)
+
+    return { [weak self] commandBuffer in
+      guard let self = self else { return }
+      self.renderer.pickingOffScreen(commandBuffer: commandBuffer,
+                                     frameUniformBuffer: uniformBuffer,
+                                     size: size,
+                                     renderQuality: .high,
+                                     camera: camera,
+                                     skipRibbonPicking: false)
+      self.lastPickingRenderKey = key
+    }
+  }
   
   public func pickPoint(_ point: NSPoint) ->  [Int32]
   {
-    if let device = self.device,
+    if let view: MetalView = self.view as? MetalView,
+       let device = self.device,
        let commandQueue: MTLCommandQueue = self.renderCommandQueue,
        let texturePoint = pickingTexturePoint(forMetalViewPoint: point)
     {
-      return self.renderer.pickingShader.pickTextureAtPoint(device: device, commandQueue, point: texturePoint)
+      let beforeBlit: ((MTLCommandBuffer) -> Void)? = preparePickingRenderIfNeeded(device: device, view: view)
+      return self.renderer.pickingShader.pickTextureAtPoint(device: device, commandQueue, point: texturePoint, beforeBlit: beforeBlit)
     }
     return [0, 0, 0, 0]
   }
   
   public func pickDepth(_ point: NSPoint) ->  Float?
   {
-    if let device = self.device,
+    if let view: MetalView = self.view as? MetalView,
+       let device = self.device,
        let commandQueue: MTLCommandQueue = self.renderCommandQueue,
        let texturePoint = pickingTexturePoint(forMetalViewPoint: point)
     {
-      return self.renderer.pickingShader.pickDepthTextureAtPoint(device: device, commandQueue, point: texturePoint)
+      let beforeBlit: ((MTLCommandBuffer) -> Void)? = preparePickingRenderIfNeeded(device: device, view: view)
+      return self.renderer.pickingShader.pickDepthTextureAtPoint(device: device, commandQueue, point: texturePoint, beforeBlit: beforeBlit)
     }
     return nil
   }
@@ -820,9 +941,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
       if let commandBuffer: MTLCommandBuffer = commandQueue.makeCommandBuffer()
       {
         commandBuffer.addCompletedHandler{(_) in self._inflightSemaphore.signal()}
-                    
-        renderer.pickingOffScreen(commandBuffer: commandBuffer, frameUniformBuffer: frameUniformBuffers[constantDataBufferIndex], size: size, renderQuality: view.renderQuality, camera: view.renderCameraSource?.renderCamera, skipRibbonPicking: view.skipRibbonPicking)
-       
+                     
         renderer.drawOffScreen(commandBuffer: commandBuffer, commandQueue: commandQueue, frameUniformBuffer: frameUniformBuffers[constantDataBufferIndex], size: size, renderQuality: view.renderQuality, camera: view.renderCameraSource?.renderCamera, suppressMolecularGeometry: pathTracing)
 
         // the traced molecular geometry is composited over the rasterized rest of the scene
@@ -881,5 +1000,6 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     {
       self.renderer.buildTextures(device: device, size: size, maximumNumberOfSamples: maximumNumberOfSamples)
     }
+    invalidatePickingTexture()
   }
 }

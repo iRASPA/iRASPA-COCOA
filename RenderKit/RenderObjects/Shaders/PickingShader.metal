@@ -55,7 +55,7 @@ struct PickingVertexShaderOut
 typedef struct
 {
   uint4 albedo [[color(0)]];
-  float  depth [[depth(less)]];
+  float  depth [[depth(any)]];
 } PickingFragOutput;
 
 vertex PickingVertexShaderOut AtomSpherePickingVertexShader(const device InPerVertex *vertices [[buffer(0)]],
@@ -87,6 +87,11 @@ vertex PickingVertexShaderOut AtomSpherePickingVertexShader(const device InPerVe
   vert.frag_pos = pos2.xyz;
   
   vert.position = frameUniforms.projectionMatrix * pos2;
+  
+  if (positions[iid].position.w < 0.0)
+  {
+    vert.position = float4(0.0, 0.0, 0.0, -1.0);
+  }
   
   return vert;
 }
@@ -162,6 +167,11 @@ vertex PickingVertexShaderOut AtomSpherePickingPerspectiveVertexShader(const dev
   pos2.xy += 1.5 * scale.xy * float2(vertices[vid].position.x, vertices[vid].position.y);
   vert.frag_pos = pos2.xyz;
   vert.position = frameUniforms.projectionMatrix * pos2;
+  
+  if (positions[iid].position.w < 0.0)
+  {
+    vert.position = float4(0.0, 0.0, 0.0, -1.0);
+  }
   
   return vert;
 }
@@ -268,11 +278,10 @@ vertex RibbonPickingVertexShaderOut RibbonPickingVertexShader(const device InPer
 }
 
 
-fragment PickingFragOutput RibbonPickingFragmentShader(RibbonPickingVertexShaderOut vert [[stage_in]],
-                                                       constant StructureUniforms& structureUniforms [[buffer(1)]])
+fragment PickingBondFragOutput RibbonPickingFragmentShader(RibbonPickingVertexShaderOut vert [[stage_in]],
+                                                           constant StructureUniforms& structureUniforms [[buffer(1)]])
 {
-  PickingFragOutput output;
-  output.depth = vert.position.z / vert.position.w;
+  PickingBondFragOutput output;
   // type 3 = ribbon; z = secondary-structure segment index, w = residue index
   output.albedo = uint4(3, structureUniforms.structureIdentifier, vert.segmentIndex, vert.residueIndex);
   return output;

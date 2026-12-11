@@ -1327,16 +1327,20 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           self.setSelectionFor(object: structure, atomIndexSet: [], bondIndexSet: [], byExtendingSelection: false)
         }
         
-        let numberOfReplicas: Int = selectedStructure.cell.totalNumberOfReplicas
+        let numberOfReplicas: Int = max((selectedStructure as? Structure)?.numberOfReplicas() ?? selectedStructure.cell.totalNumberOfReplicas, 1)
         let nodes: [SKAtomTreeNode] = (selectedStructure as? AtomViewer)?.atomTreeController.flattenedLeafNodes() ?? []
         let atoms: [SKAtomCopy] = nodes.compactMap{$0.representedObject}.flatMap{$0.copies}.filter{$0.type == .copy}
                 
         switch(objectType)
         {
         case 1:
-          let atomCopy: SKAtomCopy = atoms[pickedObject / numberOfReplicas]
-          let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
-          self.setSelectionFor(object: selectedStructure, atomIndexSet: IndexSet(integer: pickedAsymmetricAtom), bondIndexSet: [],  byExtendingSelection: false)
+          let atomIndex: Int = pickedObject / numberOfReplicas
+          if pickedObject >= 0, atomIndex < atoms.count
+          {
+            let atomCopy: SKAtomCopy = atoms[atomIndex]
+            let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
+            self.setSelectionFor(object: selectedStructure, atomIndexSet: IndexSet(integer: pickedAsymmetricAtom), bondIndexSet: [],  byExtendingSelection: false)
+          }
         case 2:
           self.setSelectionFor(object: selectedStructure, atomIndexSet: [], bondIndexSet: IndexSet(integer: pickedObject), byExtendingSelection: false)
         case Int(ProteinRibbonSegmentSupport.ribbonPickObjectType):
@@ -1369,7 +1373,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       if structureIdentifier>=0, structureIdentifier < structures.count,
          let selectedStructure: Object = structures[structureIdentifier] as? Object
       {
-        let numberOfReplicas: Int = selectedStructure.cell.totalNumberOfReplicas
+        let numberOfReplicas: Int = max((selectedStructure as? Structure)?.numberOfReplicas() ?? selectedStructure.cell.totalNumberOfReplicas, 1)
         let nodes: [SKAtomTreeNode] = (selectedStructure as? AtomViewer)?.atomTreeController.flattenedLeafNodes() ?? []
         let atoms: [SKAtomCopy] = nodes.compactMap{$0.representedObject}.flatMap{$0.copies}.filter{$0.type == .copy}
        
@@ -1378,11 +1382,15 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           switch(objectType)
           {
           case 1:
-            let atomCopy: SKAtomCopy = atoms[pickedObject / numberOfReplicas]
-            let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
-            self.toggleAtomSelectionFor(object: selectedStructure, indexSet: IndexSet(integer: pickedAsymmetricAtom))
-            self.reloadRenderDataSelectedAtoms()
-            NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
+            let atomIndex: Int = pickedObject / numberOfReplicas
+            if pickedObject >= 0, atomIndex < atoms.count
+            {
+              let atomCopy: SKAtomCopy = atoms[atomIndex]
+              let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
+              self.toggleAtomSelectionFor(object: selectedStructure, indexSet: IndexSet(integer: pickedAsymmetricAtom))
+              self.reloadRenderDataSelectedAtoms()
+              NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
+            }
           case 2:
             // for a picked bond, 'pickedObject' is the index of the asymmetric bond itself
             if let bondViewer = selectedStructure as? BondEditor,
@@ -2282,14 +2290,17 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
            structure.isVisible,
            structure.drawAtoms
         {
-          let numberOfReplicas: Int = structure.numberOfReplicas()
+          let numberOfReplicas: Int = max(structure.numberOfReplicas(), 1)
           let nodes: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
           let atoms: [SKAtomCopy] = nodes.compactMap{$0.representedObject}.flatMap{$0.copies}.filter{$0.type == .copy}
-          
-          let atom: SKAtomCopy = atoms[pickedAtom / numberOfReplicas]
-          if atom.asymmetricParentAtom.isVisible
+          let atomIndex: Int = pickedAtom / numberOfReplicas
+          if pickedAtom >= 0, atomIndex < atoms.count
           {
-            return "structure: \(structure.displayName), atom: \(atom.asymmetricIndex) (\(atom.asymmetricParentAtom.displayName)), position: \(atom.position.x), \(atom.position.y), \(atom.position.z)"
+            let atom: SKAtomCopy = atoms[atomIndex]
+            if atom.asymmetricParentAtom.isVisible
+            {
+              return "structure: \(structure.displayName), atom: \(atom.asymmetricIndex) (\(atom.asymmetricParentAtom.displayName)), position: \(atom.position.x), \(atom.position.y), \(atom.position.z)"
+            }
           }
         }
       }
@@ -2430,8 +2441,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             startTime = mach_absolute_time()
           }
         }
-      default:
-        tracking = .draggedWithoutKeyModifiers
+      case .mouseClickWithoutKeyModifiers:
+        if let start = startPoint, !isClick(notDragFrom: start, to: location)
+        {
+          tracking = .draggedWithoutKeyModifiers
+        }
+      case .draggedWithoutKeyModifiers:
         if let _ = startPoint
         {
           // update camera-view at most 10 times per second, autolayout struggles to keep up
@@ -2445,6 +2460,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             startTime = mach_absolute_time()
           }
         }
+      case .none:
+        break
       }
     }
   }
@@ -2588,12 +2605,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             clearMeasurement()
           }
         }
-      default:
-        if tracking == .mouseClickWithoutKeyModifiers ||
-           (tracking == .draggedWithoutKeyModifiers && startPoint.map({ isClick(notDragFrom: $0, to: point) }) == true)
-        {
-          setObjectToSelection(pickPointForMouseUp(releasePoint: point))
-        }
+      case .mouseClickWithoutKeyModifiers:
+        setObjectToSelection(pickPointForMouseUp(releasePoint: point))
+      case .draggedWithoutKeyModifiers, .none:
+        break
       }
     
       startPoint = nil

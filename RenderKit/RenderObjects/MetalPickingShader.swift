@@ -219,17 +219,30 @@ class MetalPickingShader
     depthAttachment.storeAction = MTLStoreAction.store
   }
   
-  public func pickTextureAtPoint(device: MTLDevice, _ commandQueue: MTLCommandQueue, point: NSPoint) -> [Int32]
+  private func clampedTextureOrigin(for point: NSPoint, texture: MTLTexture) -> MTLOrigin?
+  {
+    guard texture.width > 0, texture.height > 0,
+          point.x >= 0.0, point.x <= CGFloat(texture.width),
+          point.y >= 0.0, point.y <= CGFloat(texture.height) else { return nil }
+    let x: Int = min(max(Int(floor(point.x)), 0), texture.width - 1)
+    let y: Int = min(max(Int(floor(point.y)), 0), texture.height - 1)
+    return MTLOriginMake(x, y, 0)
+  }
+  
+  public func pickTextureAtPoint(device: MTLDevice, _ commandQueue: MTLCommandQueue, point: NSPoint, beforeBlit: ((MTLCommandBuffer) -> Void)? = nil) -> [Int32]
   {
     var data : [Int32] = [0,0,0,0]
-    if NSMakeRect(0.0, 0.0, CGFloat(texture.width), CGFloat(texture.height)).contains(point)
+    guard let texture: MTLTexture = texture,
+          let origin: MTLOrigin = clampedTextureOrigin(for: point, texture: texture) else { return data }
+    
+    if let commandBuffer: MTLCommandBuffer = commandQueue.makeCommandBuffer(),
+       let textureBuffer: MTLBuffer = device.makeBuffer(bytes: data, length: MemoryLayout<Int32>.stride * 4, options: RKMetal.hostStorage)
     {
-      if let commandBuffer: MTLCommandBuffer = commandQueue.makeCommandBuffer(),
-        let textureBuffer: MTLBuffer = device.makeBuffer(bytes: data, length:MemoryLayout<Int32>.stride * 4, options: RKMetal.hostStorage),
-        let blitEncoder: MTLBlitCommandEncoder = commandBuffer.makeBlitCommandEncoder()
+      beforeBlit?(commandBuffer)
+      if let blitEncoder: MTLBlitCommandEncoder = commandBuffer.makeBlitCommandEncoder()
       {
         blitEncoder.label = "Picking texture blit command encoder"
-        blitEncoder.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOriginMake(Int(round(point.x)), Int(round(point.y)), 0), sourceSize: MTLSizeMake(1, 1, 1), to: textureBuffer, destinationOffset: 0, destinationBytesPerRow: MemoryLayout<Int32>.stride * 4, destinationBytesPerImage: 0)
+        blitEncoder.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin, sourceSize: MTLSizeMake(1, 1, 1), to: textureBuffer, destinationOffset: 0, destinationBytesPerRow: MemoryLayout<Int32>.stride * 4, destinationBytesPerImage: 0)
         RKMetal.synchronize(blitEncoder, resource: textureBuffer)
         blitEncoder.endEncoding()
         commandBuffer.commit()
@@ -240,22 +253,25 @@ class MetalPickingShader
     return data
   }
   
-  public func pickDepthTextureAtPoint(device: MTLDevice, _ commandQueue: MTLCommandQueue, point: NSPoint) -> Float?
+  public func pickDepthTextureAtPoint(device: MTLDevice, _ commandQueue: MTLCommandQueue, point: NSPoint, beforeBlit: ((MTLCommandBuffer) -> Void)? = nil) -> Float?
   {
     var depth: Float = 1.0
     var pick : [Int32] = [0,0,0,0]
-    if NSMakeRect(0.0, 0.0, CGFloat(depthTexture.width), CGFloat(depthTexture.height)).contains(point)
+    guard let texture: MTLTexture = texture,
+          let depthTexture: MTLTexture = depthTexture,
+          let origin: MTLOrigin = clampedTextureOrigin(for: point, texture: depthTexture),
+          origin.x < texture.width, origin.y < texture.height else { return nil }
+    
+    if let commandBuffer: MTLCommandBuffer = commandQueue.makeCommandBuffer(),
+       let textureBuffer: MTLBuffer = device.makeBuffer(bytes: pick, length: MemoryLayout<Int32>.stride * 4, options: RKMetal.hostStorage),
+       let textureBufferDepth: MTLBuffer = device.makeBuffer(bytes: &depth, length: MemoryLayout<Float>.stride, options: RKMetal.hostStorage)
     {
-      if let commandBuffer: MTLCommandBuffer = commandQueue.makeCommandBuffer(),
-        let textureBuffer: MTLBuffer = device.makeBuffer(bytes: pick, length: MemoryLayout<Int32>.stride * 4, options: RKMetal.hostStorage),
-        let textureBufferDepth: MTLBuffer = device.makeBuffer(bytes: &depth, length:MemoryLayout<Float>.stride, options: RKMetal.hostStorage),
-        let blitEncoder: MTLBlitCommandEncoder = commandBuffer.makeBlitCommandEncoder()
+      beforeBlit?(commandBuffer)
+      if let blitEncoder: MTLBlitCommandEncoder = commandBuffer.makeBlitCommandEncoder()
       {
         blitEncoder.label = "Picking texture blit command encoder"
-        blitEncoder.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOriginMake(Int(round(point.x)), Int(round(point.y)), 0), sourceSize: MTLSizeMake(1, 1, 1), to: textureBuffer, destinationOffset: 0, destinationBytesPerRow: MemoryLayout<Int32>.stride * 4, destinationBytesPerImage: 0)
-        
-        blitEncoder.label = "Picking texture blit command encoder"
-        blitEncoder.copy(from: depthTexture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOriginMake(Int(round(point.x)), Int(round(point.y)), 0), sourceSize: MTLSizeMake(1, 1, 1), to: textureBufferDepth, destinationOffset: 0, destinationBytesPerRow: MemoryLayout<Float>.stride, destinationBytesPerImage: 0)
+        blitEncoder.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin, sourceSize: MTLSizeMake(1, 1, 1), to: textureBuffer, destinationOffset: 0, destinationBytesPerRow: MemoryLayout<Int32>.stride * 4, destinationBytesPerImage: 0)
+        blitEncoder.copy(from: depthTexture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin, sourceSize: MTLSizeMake(1, 1, 1), to: textureBufferDepth, destinationOffset: 0, destinationBytesPerRow: MemoryLayout<Float>.stride, destinationBytesPerImage: 0)
         
         RKMetal.synchronize(blitEncoder, resource: textureBuffer)
         RKMetal.synchronize(blitEncoder, resource: textureBufferDepth)

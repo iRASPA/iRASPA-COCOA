@@ -99,12 +99,17 @@ public class MetalView: MTKView
   }
   
   var tracking: Tracking = .none
-  
-  /// True while the user is drag-rotating the camera (trackball). Used to skip expensive ribbon picking without affecting click selection.
-  var skipRibbonPicking: Bool
+
+  #if os(macOS)
+  private static let clickDragThresholdSquared: CGFloat = 8.0 * 8.0
+
+  private func isClick(notDragFrom start: CGPoint, to end: CGPoint) -> Bool
   {
-    return tracking == .other
+    let dx: CGFloat = end.x - start.x
+    let dy: CGFloat = end.y - start.y
+    return dx * dx + dy * dy <= Self.clickDragThresholdSquared
   }
+  #endif
  
   /// Opts the layer into extended dynamic range. Without this the compositor clips at standard white
   /// whatever the drawable is able to hold, which is why an XDR display shows nothing extra until it
@@ -354,7 +359,6 @@ public class MetalView: MTKView
   override public func mouseDown(with theEvent: NSEvent)
   {
     window?.makeFirstResponder(self)
-    super.mouseDown(with: theEvent)
      
     self.renderCameraSource?.renderCamera?.trackBallRotation = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 1.0)
      
@@ -387,9 +391,7 @@ public class MetalView: MTKView
       trackball.start(x: startPoint!.x, y: startPoint!.y, originX: 0.0, originY: 0.0, width: self.bounds.size.width, height: self.bounds.size.height)
     }
      
-    self.renderQuality = RKRenderQuality.medium
-    self.layer?.setNeedsDisplay()
-    nextResponder?.mouseDown(with: theEvent)
+    super.mouseDown(with: theEvent)
   }
    
   override public func rightMouseDragged(with event: NSEvent)
@@ -430,65 +432,64 @@ public class MetalView: MTKView
    
   override public func mouseDragged(with theEvent: NSEvent)
   {
-    super.mouseDragged(with: theEvent)
-     
     let location: CGPoint  = self.convert(theEvent.locationInWindow, from: nil)
-     
-    self.renderQuality = RKRenderQuality.medium
      
     switch(tracking)
     {
     case .newSelection:
-      tracking = .draggedNewSelection
+      if let start = startPoint, !isClick(notDragFrom: start, to: location)
+      {
+        tracking = .draggedNewSelection
+      }
     case .addToSelection:
-      tracking = .draggedAddToSelection
+      if let start = startPoint, !isClick(notDragFrom: start, to: location)
+      {
+        tracking = .draggedAddToSelection
+      }
     case .draggedNewSelection:
       tracking = .draggedNewSelection
     case .draggedAddToSelection:
       tracking = .draggedAddToSelection
     case .translateSelection:
-      break
+      self.renderQuality = RKRenderQuality.medium
     case .measurement:
       break
-    default:
-      tracking = .other
+    case .backgroundClick:
+      if let start = startPoint, !isClick(notDragFrom: start, to: location)
+      {
+        autoRotationTimer?.cancel()
+        tracking = .other
+        self.renderQuality = RKRenderQuality.medium
+        // restart the trackball where the drag threshold is crossed, so the rotation starts from zero instead of jumping
+        trackball.start(x: location.x, y: location.y, originX: 0.0, originY: 0.0, width: self.bounds.size.width, height: self.bounds.size.height)
+      }
+    case .other:
+      self.renderQuality = RKRenderQuality.medium
       if let _ = startPoint
       {
         self.renderCameraSource?.renderCamera?.trackBallRotation = trackball.rollToTrackball(x: location.x, y: location.y)
       }
-       
       self.layer?.setNeedsDisplay()
+    case .none, .panning, .trucking:
+      break
     }
-    nextResponder?.mouseDragged(with: theEvent)
+    super.mouseDragged(with: theEvent)
   }
   
   override public func mouseUp(with theEvent: NSEvent)
   {
-    super.mouseUp(with: theEvent)
-    
     let location: CGPoint  = self.convert(theEvent.locationInWindow, from: nil)
+    let needsRedraw: Bool
     
     switch(tracking)
     {
-    case .newSelection:
-      break
-    case .addToSelection:
-      break
-    case .draggedNewSelection:
-      break
-    case .draggedAddToSelection:
-      break
-    case .translateSelection:
-      break
-    case .measurement:
-      break
     case .backgroundClick:
       autoRotationTimer?.cancel()
-      break
-    default:
+      needsRedraw = (self.renderQuality != RKRenderQuality.high)
+    case .other:
       if let _ = startPoint
       {
-        self.renderCameraSource?.renderCamera?.trackBallRotation=trackball.rollToTrackball(x: location.x, y: location.y)
+        self.renderCameraSource?.renderCamera?.trackBallRotation = trackball.rollToTrackball(x: location.x, y: location.y)
         
         if let trackBallRotation = self.renderCameraSource?.renderCamera?.trackBallRotation,
            let worldRotation = self.renderCameraSource?.renderCamera?.worldRotation
@@ -497,6 +498,9 @@ public class MetalView: MTKView
         }
       }
       self.renderCameraSource?.renderCamera?.trackBallRotation = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 1.0)
+      needsRedraw = true
+    default:
+      needsRedraw = (self.renderQuality != RKRenderQuality.high)
     }
     
     startPoint = nil
@@ -504,8 +508,11 @@ public class MetalView: MTKView
     tracking = .none
     self.renderQuality = RKRenderQuality.high
     
-    self.layer?.setNeedsDisplay()
-    nextResponder?.mouseUp(with: theEvent)
+    if needsRedraw
+    {
+      self.layer?.setNeedsDisplay()
+    }
+    super.mouseUp(with: theEvent)
   }
   
   var timer: DispatchSourceTimer?
