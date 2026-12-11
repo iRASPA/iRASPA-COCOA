@@ -101,6 +101,7 @@
 		930DD6FA1E28079900B8FE9B /* ViewControllerVASP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6F81E28079900B8FE9B /* ViewControllerVASP.swift */; };
 		930DD70C1E28083700B8FE9B /* CustomPathControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6FE1E28083700B8FE9B /* CustomPathControl.swift */; };
 		930DD7161E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7081E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift */; };
+		93C0DE022F00000100A1B2C3 /* SequenceStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */; };
 		930DD7231E2808B700B8FE9B /* AtomOutlineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */; };
 		930DD7241E2808B700B8FE9B /* AtomSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7191E2808B700B8FE9B /* AtomSearchField.swift */; };
 		930DD7251E2808B700B8FE9B /* AtomTableRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */; };
@@ -547,6 +548,7 @@
 		93C0CA0A1F00000500RIBN01 /* MetalRibbonShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA091F00000500RIBN01 /* MetalRibbonShader.swift */; };
 		93C0CA0C1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0B1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift */; };
 		93C0CA0E1F00000800BACK01 /* ProteinAtomTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */; };
+		93C0CA4E1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift */; };
 		93C0CA101F00000900BACK01 /* ProteinRibbonSegmentSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */; };
 		93C0CA121F00001700RIBN01 /* MetalRibbonSelectionShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA111F00001600RIBN01 /* MetalRibbonSelectionShader.swift */; };
 		93C0CA141F00001900RIBN01 /* RibbonSelectionShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA131F00001800RIBN01 /* RibbonSelectionShader.metal */; };
@@ -1688,6 +1690,7 @@
 		930DD6F81E28079900B8FE9B /* ViewControllerVASP.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ViewControllerVASP.swift; sourceTree = "<group>"; };
 		930DD6FE1E28083700B8FE9B /* CustomPathControl.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CustomPathControl.swift; sourceTree = "<group>"; };
 		930DD7081E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NSStaticViewBasedOutlineView.swift; sourceTree = "<group>"; };
+		93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripView.swift; sourceTree = "<group>"; };
 		930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomOutlineView.swift; sourceTree = "<group>"; };
 		930DD7191E2808B700B8FE9B /* AtomSearchField.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomSearchField.swift; sourceTree = "<group>"; };
 		930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomTableRowView.swift; sourceTree = "<group>"; };
@@ -2298,6 +2301,7 @@
 		93C0CA091F00000500RIBN01 /* MetalRibbonShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRibbonShader.swift; sourceTree = "<group>"; };
 		93C0CA0B1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSecondaryStructure.swift; sourceTree = "<group>"; };
 		93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinAtomTreeBuilder.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameworkAtomTreeBuilder.swift; sourceTree = "<group>"; };
 		93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSegmentSupport.swift; sourceTree = "<group>"; };
 		93C0CA111F00001600RIBN01 /* MetalRibbonSelectionShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRibbonSelectionShader.swift; sourceTree = "<group>"; };
 		93C0CA131F00001800RIBN01 /* RibbonSelectionShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = RibbonSelectionShader.metal; sourceTree = "<group>"; };
@@ -3222,6 +3226,7 @@
 				93C0CA3F1F00005A00DNA004 /* DNA.swift */,
 				93C0CA411F00005B00DNA005 /* DNACrystal.swift */,
 				93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */,
+				93C0CA4D1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift */,
 				93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */,
 				93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */,
 				930DD6441E26BA5D00B8FE9B /* Structure.swift */,
@@ -3272,6 +3277,7 @@
 				930DD7081E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift */,
 				930DD6FE1E28083700B8FE9B /* CustomPathControl.swift */,
 				930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */,
+				93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */,
 				930DD7191E2808B700B8FE9B /* AtomSearchField.swift */,
 				93FD046C1EC1B161005226F4 /* AtomNetChargeLabel.swift */,
 				93FD046E1EC1B172005226F4 /* AtomNetChargeTextField.swift */,
@@ -5834,6 +5840,7 @@
 				93C0CA401F00005A00DNA004 /* DNA.swift in Sources */,
 				93C0CA421F00005B00DNA005 /* DNACrystal.swift in Sources */,
 				93C0CA0E1F00000800BACK01 /* ProteinAtomTreeBuilder.swift in Sources */,
+				93C0CA4E1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift in Sources */,
 				93AA00032F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift in Sources */,
 				93C0CA101F00000900BACK01 /* ProteinRibbonSegmentSupport.swift in Sources */,
 				930DD65B1E26BAAD00B8FE9B /* ProjectNode.swift in Sources */,
@@ -6035,6 +6042,7 @@
 				930DD6EB1E28071200B8FE9B /* ProjectOutlineView.swift in Sources */,
 				93784A951E61B6EB00A7FF23 /* StructureCameraDetailViewController.swift in Sources */,
 				930DD7231E2808B700B8FE9B /* AtomOutlineView.swift in Sources */,
+				93C0DE022F00000100A1B2C3 /* SequenceStripView.swift in Sources */,
 				93784A971E61B81500A7FF23 /* StructureElementDetailViewController.swift in Sources */,
 				93B85430260C9B4A00B6408C /* MaterialsInfoPanelItemView.swift in Sources */,
 				935F34601E5C625D005C0EE1 /* iRASPAWindow.swift in Sources */,

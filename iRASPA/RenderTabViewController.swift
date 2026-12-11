@@ -51,6 +51,11 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   let ancherDistance: CGFloat = 8
   @IBOutlet var transformationPanel: NSTabView?
   var transformationPanelLeftLayoutConstraint : NSLayoutConstraint?
+  
+  // the sequence strip of a protein or DNA along the bottom of the view (SequenceStripView.swift)
+  var sequenceStripPanel: SequenceStripPanel? = nil
+  weak var sequenceStripStructure: Structure? = nil
+  var sequenceStripSelection: Set<SKAtomTreeNode> = []
   var transformationPanelTopLayoutConstraint : NSLayoutConstraint?
   private var transformationPanelVisibilityGeneration: UInt = 0
 
@@ -185,6 +190,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     exportMenu.insertItem(withTitle: NSLocalizedString("VASP POSCAR", comment: ""), action: #selector(exportToVASP), keyEquivalent: "", at: 4)
     exportMenuItem.submenu = exportMenu
     
+    let sequenceStripMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Sequence Strip", comment: ""), action: #selector(toggleSequenceStrip(_:)), keyEquivalent: "")
+    sequenceStripMenuItem.target = self
+    self.view.menu?.addItem(sequenceStripMenuItem)
+    
     self.view.menu?.addItem(NSMenuItem.separator())
     let setColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Color of Selected Atoms…", comment: ""), action: #selector(setColorOfSelectedAtoms(_:)), keyEquivalent: "")
     setColorMenuItem.target = self
@@ -274,6 +283,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       {
         syncTransformationPanelToSelection(animated: false)
       }
+      
+      installSequenceStripIfNeeded()
     }
   }
   
@@ -301,6 +312,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     didSet
     {
       self.representedObject = proxyProject?.representedObject.loadedProjectStructureNode
+      reloadSequenceStrip()
       
       if let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode
       {
@@ -431,6 +443,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   @objc func reloadData()
   {
+    reloadSequenceStrip()
     let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
     let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
     if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
@@ -441,6 +454,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func reloadVisibility()
   {
+    reloadSequenceStrip()
     let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
     let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
     if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
@@ -471,6 +485,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func reloadRenderData()
   {
+    reloadSequenceStrip()
     let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
     let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
     if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
@@ -491,6 +506,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func reloadRenderDataSelectedAtoms()
   {
+    reloadSequenceStrip()
     let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
     let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
     if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
@@ -1113,7 +1129,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     return ProteinRibbonSegmentSupport.treeNodeForRibbonPick(segmentIndex: Int(pick[2]),
                                                              residueIndex: Int(pick[3]),
                                                              selectSegment: pickSegment,
-                                                             in: atomViewer.atomTreeController)
+                                                             in: atomViewer.atomTreeController,
+                                                             mesh: (atomViewer as? ProteinRibbonStructureEditor)?.ribbonMesh)
   }
   
   func toggleRibbonSecondaryStructureSegmentSelection(_ pick: [Int32])
@@ -1321,6 +1338,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       if structureIdentifier>=0, structureIdentifier < structures.count,
          let selectedStructure: Object = structures[structureIdentifier] as? Object
       {
+        self.makeStructureCurrent(selectedStructure)
+        
         // Plain click replaces the entire selection; only command/shift modify it.
         for structure in crystalProjectData.renderStructures.compactMap({ $0 as? Object }) where structure !== selectedStructure
         {
@@ -1985,6 +2004,13 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if (menuItem.action == #selector(toggleSequenceStrip(_:)))
+    {
+      menuItem.title = sequenceStripMenuTitle
+      menuItem.state = showsSequenceStrip ? .on : .off
+      return true
+    }
+    
     if (menuItem.action == #selector(setColorOfSelectedAtoms(_:)))
     {
       return (self.proxyProject?.isEnabled ?? false) && !self.selectedAtomsPerStructure().isEmpty
@@ -2270,8 +2296,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
            structure.isVisible,
            let atomViewer: AtomViewer = structure as? AtomViewer
         {
-          let segmentName: String = ProteinRibbonSegmentSupport.treeNodeForSegment(at: segmentIndex, in: atomViewer.atomTreeController)?.representedObject.displayName ?? "segment \(segmentIndex)"
-          let residueName: String = ProteinRibbonSegmentSupport.treeNodeForResidue(at: residueIndex, in: atomViewer.atomTreeController)?.representedObject.displayName ?? "residue \(residueIndex)"
+          let ribbonMesh: RKRibbonMesh? = (structure as? ProteinRibbonStructureEditor)?.ribbonMesh
+          let segmentName: String = ProteinRibbonSegmentSupport.treeNodeForSegment(at: segmentIndex, in: atomViewer.atomTreeController, mesh: ribbonMesh)?.representedObject.displayName ?? "segment \(segmentIndex)"
+          let residueName: String = ProteinRibbonSegmentSupport.treeNodeForResidue(at: residueIndex, in: atomViewer.atomTreeController, mesh: ribbonMesh)?.representedObject.displayName ?? "residue \(residueIndex)"
           return "structure: \(structure.displayName), segment: \(segmentName), residue: \(residueName)"
         }
       }

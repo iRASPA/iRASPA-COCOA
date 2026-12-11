@@ -108,6 +108,13 @@ vertex RibbonVertexShaderOut RibbonVertexShader(const device InPerVertex *vertic
   vert.N = (frameUniforms.normalMatrix * structureUniforms.modelMatrix * float4(localNormal, 0.0)).xyz;
   
   float3 baseColor = ribbonColorForStructureType(vertices[vid].pad.x, structureUniforms);
+  // a user-set color of the residue takes precedence
+  float packedColor = vertices[vid].colorOverride.x;
+  if (packedColor > 0.5)
+  {
+    uint rgb = uint(packedColor) - 1u;
+    baseColor = float3(float((rgb >> 16) & 255u), float((rgb >> 8) & 255u), float(rgb & 255u)) / 255.0;
+  }
   vert.baseColor = baseColor;
   // the material colours only; the lights are summed in the fragment shader, where the normal is known
   vert.ambient = (structureUniforms.ribbonAmbientColor * float4(baseColor, 1.0)).xyz;

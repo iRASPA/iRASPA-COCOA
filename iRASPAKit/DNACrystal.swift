@@ -258,13 +258,14 @@ public final class DNACrystal: Structure, AtomEditor, BondEditor, UnitCellEditor
   public func rebuildBackbone()
   {
     guard drawRibbon else {return}
-    rebuildBackboneStructure()
     rebuildRibbonMesh()
   }
   
   public func rebuildRibbonMesh()
   {
     guard drawRibbon else {return}
+    // the backbone follows the atoms: deleting or inserting an atom changes which nucleotides there are to trace
+    rebuildBackboneStructure()
     let atoms: [SKAsymmetricAtom] = atomTreeController.flattenedLeafNodes().map{$0.representedObject}
     let atomCount: Int = atoms.count
     let residueCount: Int = backbone.nucleotideResidueCount

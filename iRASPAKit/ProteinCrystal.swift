@@ -167,12 +167,12 @@ public final class ProteinCrystal: Structure, AtomEditor, BondEditor, UnitCellEd
   
   public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int>
   {
-    return ProteinRibbonSegmentSupport.selectedSegmentDrawRangeIndices(in: atomTreeController)
+    return ProteinRibbonSegmentSupport.selectedSegmentDrawRangeIndices(in: atomTreeController, mesh: ribbonMesh)
   }
   
   public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int>
   {
-    return ProteinRibbonSegmentSupport.selectedResidueDrawRangeIndices(in: atomTreeController)
+    return ProteinRibbonSegmentSupport.selectedResidueDrawRangeIndices(in: atomTreeController, mesh: ribbonMesh)
   }
   
   public var ribbonNumberOfChains: Int
@@ -313,13 +313,14 @@ public final class ProteinCrystal: Structure, AtomEditor, BondEditor, UnitCellEd
   public func rebuildBackbone()
   {
     guard drawRibbon else {return}
-    rebuildBackboneStructure()
     rebuildRibbonMesh()
   }
   
   public func rebuildRibbonMesh()
   {
     guard drawRibbon else {return}
+    // the backbone follows the atoms: deleting or inserting an atom changes which residues have a Cα to trace
+    rebuildBackboneStructure()
     migrateLegacySheetArrowDefaultsIfNeeded()
     let atomCount: Int = atomTreeController.flattenedLeafNodes().count
     let residueCount: Int = backbone.alphaCarbonResidueCount
@@ -329,6 +330,7 @@ public final class ProteinCrystal: Structure, AtomEditor, BondEditor, UnitCellEd
                                                 contentShift: cell.contentShift,
                                                 parameters: meshParameters,
                                                 secondaryStructureMethod: ribbonSecondaryStructureMethod)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &ribbonMesh, controller: atomTreeController)
     ribbonAmbientOcclusionStripHeight = meshParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
   }

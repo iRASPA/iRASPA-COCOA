@@ -507,11 +507,13 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
               
               project.sceneList.scenes.insert(scene, at: index)
               target.movieOutlineView?.insertItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideRight)
+              target.sceneHeaderCollapseDidChange()
               target.movieOutlineView?.expandItem(nil, expandChildren: true)
             })
             
             project.sceneList.scenes.remove(at: index)
             self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
+            self.sceneHeaderCollapseDidChange()
           }
         }
       }
@@ -716,6 +718,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       project.sceneList.scenes.remove(at: childIndex)
       self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideLeft)
+      self.sceneHeaderCollapseDidChange()
       
       
     }
@@ -736,6 +739,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       self.movieOutlineView?.beginUpdates()
       project.sceneList.scenes.insert(scene, at: childIndex)
       self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideRight)
+      self.sceneHeaderCollapseDidChange()
       self.movieOutlineView?.expandItem(nil, expandChildren: true)
       self.movieOutlineView?.endUpdates()
       
@@ -1465,11 +1469,38 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     return 0
   }
   
+  /// A project with a single scene shows a plain list of movies: the header of the scene is collapsed to a hairline.
+  /// With more than one scene the headers are shown.
+  var collapsesSceneHeader: Bool
+  {
+    return (self.proxyProject?.representedObject.loadedProjectStructureNode)?.sceneList.scenes.count == 1
+  }
+  
+  /// The number of scenes changed: the headers appear or collapse
+  func sceneHeaderCollapseDidChange()
+  {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self, let outlineView: NSOutlineView = self.movieOutlineView, outlineView.numberOfRows > 0 else {return}
+      let collapsed: Bool = self.collapsesSceneHeader
+      var sceneRows: IndexSet = IndexSet()
+      for row in 0..<outlineView.numberOfRows where outlineView.item(atRow: row) is Scene
+      {
+        sceneRows.insert(row)
+        (outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView)?.textField?.isHidden = collapsed
+        outlineView.rowView(atRow: row, makeIfNecessary: false)?.subviews.compactMap{$0 as? NSTableCellView}.forEach{$0.textField?.isHidden = collapsed}
+      }
+      NSAnimationContext.beginGrouping()
+      NSAnimationContext.current.duration = 0
+      outlineView.noteHeightOfRows(withIndexesChanged: sceneRows)
+      NSAnimationContext.endGrouping()
+    }
+  }
+  
   func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat
   {
     if item is Scene
     {
-      return 22.0
+      return collapsesSceneHeader ? 1.0 : 22.0
     }
     return 18.0
   }
@@ -1503,6 +1534,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       {
         view.textField!.stringValue = (item as? Scene)?.displayName.uppercased() ?? "unknown"
         (view.textField as? TableListNameTextField)?.endRenaming()
+        view.textField?.isHidden = collapsesSceneHeader
         view.imageView?.isHidden = true
         return view
       }
@@ -1872,12 +1904,14 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
             project.undoManager.registerUndo(withTarget: self, handler: {target in
               project.sceneList.scenes.insert(scene, at: index)
               target.movieOutlineView?.insertItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideRight)
+              target.sceneHeaderCollapseDidChange()
               target.movieOutlineView?.expandItem(scene)
               target.movieOutlineView?.reloadItem(scene)
             })
             
             project.sceneList.scenes.remove(at: index)
             self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
+            self.sceneHeaderCollapseDidChange()
           }
         }
       }
@@ -1952,6 +1986,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
           {
             project.sceneList.scenes.insert(scene, at: childIndex)
             self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideRight)
+            self.sceneHeaderCollapseDidChange()
             self.movieOutlineView?.expandItem(scene)
             self.movieOutlineView?.reloadItem(scene)
           }
@@ -1960,6 +1995,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
             childIndex = project.sceneList.scenes.count
             project.sceneList.scenes.insert(scene, at: childIndex)
             self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideRight)
+            self.sceneHeaderCollapseDidChange()
             self.movieOutlineView?.expandItem(scene)
             self.movieOutlineView?.reloadItem(scene)
           }

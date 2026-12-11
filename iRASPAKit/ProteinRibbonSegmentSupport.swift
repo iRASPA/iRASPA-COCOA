@@ -19,6 +19,7 @@
  *************************************************************************************************************/
 
 import Foundation
+import Cocoa
 import simd
 import MathKit
 import SymmetryKit
@@ -187,6 +188,24 @@ public enum ProteinRibbonSegmentSupport
     return !residueNodes.isEmpty && residueNodes.count == drawRangeCount
   }
   
+  /// The user-set ribbon color of a residue is kept as the color override of its group node (the atoms have their own).
+  /// Writes those colors into the vertices of the residues; without an override the secondary-structure color is used.
+  public static func applyResidueRibbonColors(to mesh: inout RKRibbonMesh, controller: SKAtomTreeController)
+  {
+    let residueNodes: [SKAtomTreeNode?] = residueTreeNodes(of: mesh, in: controller)
+    
+    for (residueNode, drawRange) in zip(residueNodes, mesh.residueDrawRanges)
+    {
+      guard drawRange.indexCount > 0,
+            let color: NSColor = residueNode?.representedObject.colorOverride?.usingColorSpace(.deviceRGB) else {continue}
+      let packedColor: Float = RKVertex.packedColorOverride(red: Double(color.redComponent), green: Double(color.greenComponent), blue: Double(color.blueComponent))
+      for indexOffset in drawRange.indexStart..<(drawRange.indexStart + drawRange.indexCount)
+      {
+        mesh.vertices[Int(mesh.indices[indexOffset])].colorOverride.x = packedColor
+      }
+    }
+  }
+  
   /// The ribbon of a group and nothing else. Nesting is read back through `isRibbonResidueVisible`.
   public static func setGroupRibbonVisibility(_ node: SKAtomTreeNode, isVisible: Bool)
   {
@@ -265,15 +284,75 @@ public enum ProteinRibbonSegmentSupport
   /// Pick buffer object type written by `RibbonPickingFragmentShader`.
   public static let ribbonPickObjectType: Int32 = 3
   
-  public static func treeNodeForSegment(at segmentIndex: Int, in controller: SKAtomTreeController) -> SKAtomTreeNode?
+  /// The residue groups of the pieces of ribbon, one per Cα tag (nil: the tree has no residue for that Cα).
+  /// A piece of ribbon belongs to the residue that holds its Cα. The pieces are tied to the tree through that atom and not
+  /// by counting residues, so that a residue without a piece of ribbon (it lost its Cα, or the sweep skipped it) leaves the
+  /// residues after it untouched.
+  public static func residueTreeNodes(forAlphaCarbonTags tags: [Int], in controller: SKAtomTreeController) -> [SKAtomTreeNode?]
   {
+    guard !tags.isEmpty else {return []}
+    let nodesByTag: [Int: SKAtomTreeNode] = leafNodesByTag(in: controller)
+    return tags.map{nodesByTag[$0].flatMap{enclosingResidueGroupNode(for: $0)}}
+  }
+  
+  /// The secondary-structure groups of the segments of the ribbon, one per Cα tag (the Cα of the first residue of the segment).
+  /// The ribbon assigns its segments from the atoms as they are now, the tree keeps the groups it was given on import:
+  /// after an edit several segments of the ribbon can fall in the same group of the tree.
+  public static func segmentTreeNodes(forAlphaCarbonTags tags: [Int], in controller: SKAtomTreeController) -> [SKAtomTreeNode?]
+  {
+    guard !tags.isEmpty else {return []}
+    let nodesByTag: [Int: SKAtomTreeNode] = leafNodesByTag(in: controller)
+    return tags.map{nodesByTag[$0].flatMap{enclosingSecondaryStructureSegmentNode(for: $0)}}
+  }
+  
+  /// One (optional) residue group per residue draw range of the mesh; empty when the two cannot be lined up.
+  /// A mesh without Cα tags falls back on the order of the residues in the tree, which only holds when the counts agree.
+  public static func residueTreeNodes(of mesh: RKRibbonMesh, in controller: SKAtomTreeController) -> [SKAtomTreeNode?]
+  {
+    if !mesh.residueAlphaCarbonTags.isEmpty
+    {
+      guard mesh.residueAlphaCarbonTags.count == mesh.residueDrawRanges.count else {return []}
+      return residueTreeNodes(forAlphaCarbonTags: mesh.residueAlphaCarbonTags, in: controller)
+    }
+    let residueNodes: [SKAtomTreeNode] = orderedResidueTreeNodes(in: controller)
+    return residueNodes.count == mesh.residueDrawRanges.count ? residueNodes : []
+  }
+  
+  /// One (optional) secondary-structure group per segment draw range of the mesh; empty when the two cannot be lined up.
+  public static func segmentTreeNodes(of mesh: RKRibbonMesh, in controller: SKAtomTreeController) -> [SKAtomTreeNode?]
+  {
+    if !mesh.segmentAlphaCarbonTags.isEmpty
+    {
+      guard mesh.segmentAlphaCarbonTags.count == mesh.segmentDrawRanges.count else {return []}
+      return segmentTreeNodes(forAlphaCarbonTags: mesh.segmentAlphaCarbonTags, in: controller)
+    }
+    let segmentNodes: [SKAtomTreeNode] = orderedSegmentTreeNodes(in: controller)
+    return segmentNodes.count == mesh.segmentDrawRanges.count ? segmentNodes : []
+  }
+  
+  /// The group of the segment draw range that was picked; without a mesh the segments are counted off in the tree.
+  public static func treeNodeForSegment(at segmentIndex: Int, in controller: SKAtomTreeController, mesh: RKRibbonMesh? = nil) -> SKAtomTreeNode?
+  {
+    if let mesh: RKRibbonMesh = mesh
+    {
+      let segmentNodes: [SKAtomTreeNode?] = segmentTreeNodes(of: mesh, in: controller)
+      guard segmentIndex >= 0 && segmentIndex < segmentNodes.count else {return nil}
+      return segmentNodes[segmentIndex]
+    }
     let segmentNodes: [SKAtomTreeNode] = orderedSegmentTreeNodes(in: controller)
     guard segmentIndex >= 0 && segmentIndex < segmentNodes.count else {return nil}
     return segmentNodes[segmentIndex]
   }
   
-  public static func treeNodeForResidue(at residueIndex: Int, in controller: SKAtomTreeController) -> SKAtomTreeNode?
+  /// The group of the residue draw range that was picked; without a mesh the residues are counted off in the tree.
+  public static func treeNodeForResidue(at residueIndex: Int, in controller: SKAtomTreeController, mesh: RKRibbonMesh? = nil) -> SKAtomTreeNode?
   {
+    if let mesh: RKRibbonMesh = mesh
+    {
+      let residueNodes: [SKAtomTreeNode?] = residueTreeNodes(of: mesh, in: controller)
+      guard residueIndex >= 0 && residueIndex < residueNodes.count else {return nil}
+      return residueNodes[residueIndex]
+    }
     let residueNodes: [SKAtomTreeNode] = orderedResidueTreeNodes(in: controller)
     guard residueIndex >= 0 && residueIndex < residueNodes.count else {return nil}
     return residueNodes[residueIndex]
@@ -282,13 +361,14 @@ public enum ProteinRibbonSegmentSupport
   public static func treeNodeForRibbonPick(segmentIndex: Int,
                                            residueIndex: Int,
                                            selectSegment: Bool,
-                                           in controller: SKAtomTreeController) -> SKAtomTreeNode?
+                                           in controller: SKAtomTreeController,
+                                           mesh: RKRibbonMesh? = nil) -> SKAtomTreeNode?
   {
     if selectSegment
     {
-      return treeNodeForSegment(at: segmentIndex, in: controller)
+      return treeNodeForSegment(at: segmentIndex, in: controller, mesh: mesh)
     }
-    return treeNodeForResidue(at: residueIndex, in: controller)
+    return treeNodeForResidue(at: residueIndex, in: controller, mesh: mesh)
   }
   
   /// Residue group nodes whose Cα position falls inside the screen frustum (for drag selection).
@@ -300,18 +380,25 @@ public enum ProteinRibbonSegmentSupport
                                             origin: SIMD3<Double>,
                                             filter: (SIMD3<Double>) -> Bool) -> Set<SKAtomTreeNode>
   {
-    let residueNodes: [SKAtomTreeNode] = orderedResidueTreeNodes(in: controller)
     let alphaCarbons: [SKAsymmetricAtom] = backboneAlphaCarbonAtoms(for: backbone)
-    guard residueNodes.count == alphaCarbons.count else {return []}
+    guard !alphaCarbons.isEmpty else {return []}
+    
+    // the residue of a Cα is found through the atom itself, not by counting residues
+    var leafNodes: [ObjectIdentifier: SKAtomTreeNode] = [:]
+    for leaf in controller.flattenedLeafNodes()
+    {
+      leafNodes[ObjectIdentifier(leaf.representedObject)] = leaf
+    }
     
     let rotationMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: orientation), aroundPoint: boundingBoxCenter)
     var selectedNodes: Set<SKAtomTreeNode> = []
     
-    for (index, residueNode) in residueNodes.enumerated()
+    for alphaCarbon in alphaCarbons
     {
-      guard isRibbonResidueVisible(residueNode) else {continue}
+      guard let leaf: SKAtomTreeNode = leafNodes[ObjectIdentifier(alphaCarbon)],
+            let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: leaf),
+            isRibbonResidueVisible(residueNode) else {continue}
       
-      let alphaCarbon: SKAsymmetricAtom = alphaCarbons[index]
       var isInside: Bool = false
       for copy in alphaCarbon.copies where copy.type == .copy
       {
@@ -378,55 +465,40 @@ public enum ProteinRibbonSegmentSupport
     return alphaCarbons
   }
   
-  public static func selectedSegmentDrawRangeIndices(in controller: SKAtomTreeController) -> Set<Int>
+  /// A segment of the ribbon is selected when its secondary-structure group is, or the chain of that group.
+  public static func selectedSegmentDrawRangeIndices(in controller: SKAtomTreeController, mesh: RKRibbonMesh) -> Set<Int>
   {
-    let segmentNodes: [SKAtomTreeNode] = orderedSegmentTreeNodes(in: controller)
-    var indices: Set<Int> = []
+    let selectedNodes: Set<SKAtomTreeNode> = controller.selectedTreeNodes
+    guard selectedNodes.contains(where: {isChainGroupNode($0) || isSecondaryStructureSegmentNode($0)}) else {return []}
     
-    for selectedNode in controller.selectedTreeNodes
+    var indices: Set<Int> = []
+    for (index, segmentNode) in segmentTreeNodes(of: mesh, in: controller).enumerated()
     {
-      if isChainGroupNode(selectedNode)
+      guard let segmentNode: SKAtomTreeNode = segmentNode else {continue}
+      if selectedNodes.contains(segmentNode)
       {
-        for childNode in selectedNode.childNodes where isSecondaryStructureSegmentNode(childNode)
-        {
-          if let index: Int = segmentNodes.firstIndex(of: childNode)
-          {
-            indices.insert(index)
-          }
-        }
+        indices.insert(index)
       }
-      else if isSecondaryStructureSegmentNode(selectedNode)
+      else if let chainNode: SKAtomTreeNode = segmentNode.parentNode, isChainGroupNode(chainNode), selectedNodes.contains(chainNode)
       {
-        if let index: Int = segmentNodes.firstIndex(of: selectedNode)
-        {
-          indices.insert(index)
-        }
+        indices.insert(index)
       }
     }
     return indices
   }
   
-  public static func selectedResidueDrawRangeIndices(in controller: SKAtomTreeController) -> Set<Int>
+  /// A piece of ribbon is selected when its residue is: a selected atom of the residue does not select the ribbon.
+  public static func selectedResidueDrawRangeIndices(in controller: SKAtomTreeController, mesh: RKRibbonMesh) -> Set<Int>
   {
-    let residueNodes: [SKAtomTreeNode] = orderedResidueTreeNodes(in: controller)
-    var indices: Set<Int> = []
+    let selectedNodes: Set<SKAtomTreeNode> = controller.selectedTreeNodes
+    guard selectedNodes.contains(where: {isResidueGroupNode($0)}) else {return []}
     
-    for selectedNode in controller.selectedTreeNodes
+    var indices: Set<Int> = []
+    for (index, residueNode) in residueTreeNodes(of: mesh, in: controller).enumerated()
     {
-      if isResidueGroupNode(selectedNode)
+      if let residueNode: SKAtomTreeNode = residueNode, selectedNodes.contains(residueNode)
       {
-        if let index: Int = residueNodes.firstIndex(of: selectedNode)
-        {
-          indices.insert(index)
-        }
-      }
-      else if selectedNode.isLeaf
-      {
-        if let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: selectedNode),
-           let index: Int = residueNodes.firstIndex(of: residueNode)
-        {
-          indices.insert(index)
-        }
+        indices.insert(index)
       }
     }
     return indices

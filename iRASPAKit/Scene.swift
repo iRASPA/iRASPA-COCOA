@@ -410,6 +410,13 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
         
         applyImportedRibbonDefaults(iRASPAstructure.object)
         
+        // a metal-organic framework is laid out as its metal nodes and organic linkers
+        if frame.materialType == .mof || frame.materialType == .zif,
+           let crystal: Crystal = iRASPAstructure.object as? Crystal
+        {
+          FrameworkAtomTreeBuilder.applyHierarchy(to: crystal)
+        }
+        
         // compute the bounding-box of the atoms
         iRASPAstructure.object.reComputeBoundingBox()
         

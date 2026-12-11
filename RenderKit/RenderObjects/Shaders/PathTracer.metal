@@ -1072,6 +1072,13 @@ kernel void pathTracerAccumulateKernel(uint2 gid [[thread_position_in_grid]],
         normal = normalize((su.modelMatrix * float4(localNormal, 0.0)).xyz);
 
         float3 baseColor = pathTracerRibbonColor(ribbonVertices[i0].pad.x, su);
+        // a user-set color of the residue takes precedence
+        float packedColor = ribbonVertices[i0].colorOverride.x;
+        if (packedColor > 0.5)
+        {
+          uint rgb = uint(packedColor) - 1u;
+          baseColor = float3(float((rgb >> 16) & 255u), float((rgb >> 8) & 255u), float(rgb & 255u)) / 255.0;
+        }
         surface.ambient  = (su.ribbonAmbientColor  * float4(baseColor, 1.0)).xyz;
         surface.diffuse  = (su.ribbonDiffuseColor  * float4(baseColor, 1.0)).xyz;
         surface.specular = su.ribbonSpecularColor.xyz;

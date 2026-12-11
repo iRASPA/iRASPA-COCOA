@@ -94,7 +94,8 @@ typedef struct InPerVertex
   float4 normal;
   float2 st;
   float2 pad;
-  float2 stripeST; // ribbon selection stripes; sizeof becomes 56 (stride 64) — isosurfaces use IsosurfaceInVertex instead
+  float2 stripeST; // ribbon selection stripes; isosurfaces use IsosurfaceInVertex instead
+  float2 colorOverride; // ribbon: x = 1 + packed rgb of the user-set residue color, 0 for none; sizeof is 64
 } InPerVertex;
 
 typedef struct InPrimitivePerVertex

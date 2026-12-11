@@ -29,6 +29,7 @@ public protocol ProteinRibbonStructureEditor: AnyObject
   func rebuildRibbonMesh()
   func rebuildBackbone()
   func rebuildBackboneStructure()
+  var ribbonMesh: RKRibbonMesh {get}
   
   var ribbonHDR: Bool {get set}
   var ribbonHDRExposure: Double {get set}

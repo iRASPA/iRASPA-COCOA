@@ -52,6 +52,8 @@ public enum SKAtomTreeGroupKind: Int
   case other = 6                     // atoms without a residue identity
   case dnaHelix = 7                  // the nucleotides of one strand
   case otherNucleotides = 8          // nucleotides the backbone trace left out
+  case buildingBlockKind = 9         // the building blocks of a framework that have the same role and formula, when there are several
+  case buildingBlock = 10            // one building block of a framework: a metal node, a linker, a coordinated group or a guest
 }
 
 public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, Copying
@@ -257,12 +259,21 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     }
   }
   
+  /// A residue of a polymer (under a secondary-structure segment or a DNA helix) carries the visibility of its piece of ribbon.
+  /// That flag does not gate the atoms of the residue, so that a residue can show its atoms without its ribbon.
+  /// The chain and segment above remain gates for everything under them.
+  public var isPolymerResidueGroup: Bool
+  {
+    guard groupKind == .residue, let parentKind: SKAtomTreeGroupKind = parentNode?.groupKind else {return false}
+    return parentKind == .secondaryStructureSegment || parentKind == .dnaHelix
+  }
+  
   public var areAllAncestorsVisible: Bool
   {
     weak var treeNode: SKAtomTreeNode? = self.parentNode
     while(treeNode?.parentNode != nil)
     {
-      if !(treeNode?.representedObject.isVisible)!
+      if !(treeNode?.representedObject.isVisible)! && !(treeNode?.isPolymerResidueGroup ?? false)
       {
         return false
       }

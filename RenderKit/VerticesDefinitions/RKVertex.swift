@@ -42,6 +42,15 @@ public struct RKVertex: CustomStringConvertible
   public var pad: SIMD2<Float> = SIMD2<Float>()
   /// Residue-local stripe coordinates: x = along residue (0–1), y = around cross-section (0–1).
   public var stripeST: SIMD2<Float> = SIMD2<Float>()
+  /// Ribbon only: x = user-set color of the residue packed as 1 + (r << 16 | g << 8 | b), 0 when the color of the
+  /// secondary-structure type is used. Fills the struct up to its stride of 64 bytes.
+  public var colorOverride: SIMD2<Float> = SIMD2<Float>()
+  
+  public static func packedColorOverride(red: Double, green: Double, blue: Double) -> Float
+  {
+    func byte(_ value: Double) -> UInt32 {return UInt32(max(0.0, min(255.0, (value * 255.0).rounded())))}
+    return Float(1 + (byte(red) << 16 | byte(green) << 8 | byte(blue)))
+  }
   
   public init()
   {

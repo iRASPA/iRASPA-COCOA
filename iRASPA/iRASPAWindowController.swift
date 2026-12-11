@@ -383,6 +383,7 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   
   func setPageControllerObjects(arrangedObjects objects: [Any], selectedArrangedObjects selectedObjects: [Any], selectedIndex index: Int)
   {
+    detailTabViewController?.renderViewController?.reloadSequenceStrip()
     if let structurePageController: StructurePageController = detailTabViewController?.structureDetailTabViewController
     {
       structurePageController.setPageControllerObjects(arrangedObjects: objects, selectedArrangedObjects: selectedObjects, selectedIndex: index)
@@ -391,6 +392,7 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   
   func setPageControllerSelection(selectedArrangedObjects selectedObjects: [Any], selectedIndex index: Int)
   {
+    detailTabViewController?.renderViewController?.reloadSequenceStrip()
     if let structurePageController: StructurePageController = detailTabViewController?.structureDetailTabViewController
     {
       structurePageController.setPageControllerSelection(selectedArrangedObjects: selectedObjects, selectedIndex: index, isActiveTab: false)
@@ -402,6 +404,7 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   
   func setPageControllerFrameObject(arrangedObjects objects: [Any], selectedIndex index: Int)
   {
+    detailTabViewController?.renderViewController?.reloadSequenceStrip()
     if let structurePageController: FramePageController = detailTabViewController?.structureDetailTabViewController
     {
       structurePageController.setPageControllerFrameObject(arrangedObjects: objects, selectedIndex: index)
@@ -410,6 +413,7 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   
   func setPageControllerFrameSelection(selectedIndex index: Int)
   {
+    detailTabViewController?.renderViewController?.reloadSequenceStrip()
     if let structurePageController: FramePageController = detailTabViewController?.structureDetailTabViewController
     {
       structurePageController.setPageControllerFrameSelection(selectedIndex: index, isActiveTab: false)

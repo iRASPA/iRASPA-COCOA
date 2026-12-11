@@ -1080,6 +1080,12 @@ public final class Crystal: Structure, AtomEditor, BondEditor, UnitCellEditor, V
     atomsWithRemovedSymmetry.tag()
     atomBonds.tag()
     
+    // a framework that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+    if FrameworkAtomTreeBuilder.hasBuildingBlocks(self.atomTreeController)
+    {
+      FrameworkAtomTreeBuilder.assignBuildingBlocks(in: atomsWithRemovedSymmetry, bondSetController: atomBonds)
+    }
+    
     // set space group to P1 after removal of symmetry
     return (cell: self.cell, spaceGroup: SKSpacegroup(HallNumber: 1), atoms: atomsWithRemovedSymmetry, bonds: atomBonds)
   }
@@ -1164,6 +1170,12 @@ public final class Crystal: Structure, AtomEditor, BondEditor, UnitCellEditor, V
       primitiveAtoms.tag()
       primitiveBonds.tag()
       
+      // a framework that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+      if FrameworkAtomTreeBuilder.hasBuildingBlocks(self.atomTreeController)
+      {
+        FrameworkAtomTreeBuilder.assignBuildingBlocks(in: primitiveAtoms, bondSetController: primitiveBonds)
+      }
+      
       return (cell: primitiveCell, spaceGroup: primitiveSpaceGroup, atoms: primitiveAtoms, bonds: primitiveBonds)
     }
     
@@ -1208,6 +1220,12 @@ public final class Crystal: Structure, AtomEditor, BondEditor, UnitCellEditor, V
       
       primitiveAtoms.tag()
       primitiveBonds.tag()
+      
+      // a framework that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+      if FrameworkAtomTreeBuilder.hasBuildingBlocks(self.atomTreeController)
+      {
+        FrameworkAtomTreeBuilder.assignBuildingBlocks(in: primitiveAtoms, bondSetController: primitiveBonds)
+      }
       
       return (cell: primitiveCell, spaceGroup: primitiveSpaceGroup, atoms: primitiveAtoms, bonds: primitiveBonds)
     }
@@ -1273,6 +1291,12 @@ public final class Crystal: Structure, AtomEditor, BondEditor, UnitCellEditor, V
       atomsWithSymmetry.tag()
       bondsWithSymmetry.tag()
       
+      // a framework that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+      if FrameworkAtomTreeBuilder.hasBuildingBlocks(self.atomTreeController)
+      {
+        FrameworkAtomTreeBuilder.assignBuildingBlocks(in: atomsWithSymmetry, bondSetController: bondsWithSymmetry)
+      }
+      
       return (cell: cellWithSymmetry, spaceGroup: spaceGroupWithSymmetry, atoms: atomsWithSymmetry, bonds: bondsWithSymmetry)
     }
     
@@ -1335,6 +1359,12 @@ public final class Crystal: Structure, AtomEditor, BondEditor, UnitCellEditor, V
     
     let bonds: SKBondSetController = SKBondSetController(arrangedObjects: self.computeBonds(cell: cell, atomList: atomList))
     bonds.tag()
+    
+    // a framework that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+    if FrameworkAtomTreeBuilder.hasBuildingBlocks(self.atomTreeController)
+    {
+      FrameworkAtomTreeBuilder.assignBuildingBlocks(in: superCellAtoms, bondSetController: bonds)
+    }
     
     return (cell: cell, spaceGroup: spaceGroup, atoms: superCellAtoms, bonds: bonds)
   }
@@ -1399,6 +1429,12 @@ public final class Crystal: Structure, AtomEditor, BondEditor, UnitCellEditor, V
     
     let bonds: SKBondSetController = SKBondSetController(arrangedObjects: self.computeBonds(cell: newCell, atomList: atomList))
     bonds.tag()
+    
+    // a framework that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+    if FrameworkAtomTreeBuilder.hasBuildingBlocks(self.atomTreeController)
+    {
+      FrameworkAtomTreeBuilder.assignBuildingBlocks(in: superCellAtoms, bondSetController: bonds)
+    }
     
     return (cell: newCell, spaceGroup: spaceGroup, atoms: superCellAtoms, bonds: bonds)
     
