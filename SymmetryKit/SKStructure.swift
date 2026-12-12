@@ -74,6 +74,7 @@ public class SKStructure
   
   public var kind: Kind = .crystal
   public var materialType: MaterialType = .unspecified
+  public var materialTypeNameHints: [String] = []
   public var atoms: [SKAsymmetricAtom] = []
   public var unknownAtoms: Set<String> = []
   

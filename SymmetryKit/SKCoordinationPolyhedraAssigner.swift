@@ -196,8 +196,13 @@ public enum SKCoordinationPolyhedraAssigner
     let anionIndices: [Int] = (0..<atoms.count).filter{isAnion[$0]}
     guard !metalIndices.isEmpty, !anionIndices.isEmpty else {return nil}
 
-    // First expand every existing metal–anion bond across all periodic images within bond cutoff
-    // (handles cells where the same anion copy bridges opposite sides of a B-site).
+    let widths: SIMD3<Double> = cell.perpendicularWidths
+    let dxRange: ClosedRange<Int32> = widths.x > 7.5 ? 0...0 : -1...1
+    let dyRange: ClosedRange<Int32> = widths.y > 7.5 ? 0...0 : -1...1
+    let dzRange: ClosedRange<Int32> = widths.z > 7.5 ? 0...0 : -1...1
+
+    // First expand every existing metal–anion bond across periodic images within bond cutoff
+    // (handles primitive 1-octahedron cells where the same anion copy bridges opposite sides of a B-site).
     for bond in bonds
     {
       guard let i1: Int = indexOfAtom[ObjectIdentifier(bond.atom1)],
@@ -206,18 +211,19 @@ public enum SKCoordinationPolyhedraAssigner
       let maxDist: Double = min(3.6, bondCriteria[i1] + bondCriteria[i2] + 0.55)
       let f1: SIMD3<Double> = fractionalPositions[i1]
       let f2: SIMD3<Double> = fractionalPositions[i2]
+      let sep: SIMD3<Double> = f2 - f1
       let baseShift: SIMD3<Int32> = SIMD3<Int32>(
-        Int32(-(f2.x - f1.x).rounded()),
-        Int32(-(f2.y - f1.y).rounded()),
-        Int32(-(f2.z - f1.z).rounded()))
-      for dx: Int32 in -1...1
+        Int32(-sep.x.rounded()),
+        Int32(-sep.y.rounded()),
+        Int32(-sep.z.rounded()))
+      for dx: Int32 in dxRange
       {
-        for dy: Int32 in -1...1
+        for dy: Int32 in dyRange
         {
-          for dz: Int32 in -1...1
+          for dz: Int32 in dzRange
           {
             let s: SIMD3<Int32> = baseShift &+ SIMD3<Int32>(dx, dy, dz)
-            let df: SIMD3<Double> = (f2 - f1) + SIMD3<Double>(Double(s.x), Double(s.y), Double(s.z))
+            let df: SIMD3<Double> = sep + SIMD3<Double>(Double(s.x), Double(s.y), Double(s.z))
             let dist: Double = simd_length(cell.convertToCartesian(df))
             if dist > 0.5 && dist <= maxDist
             {
@@ -228,30 +234,45 @@ public enum SKCoordinationPolyhedraAssigner
       }
     }
 
-    // Also check direct periodic metal–anion pairs for metals that still have < 6 anion neighbors
-    // (covers longer halide perovskite bonds like Pb–I ~ 3.15 A that exceed SKBondSearch's 3.0 A grid cutoff).
-    let needsFallbackSearch: [Int] = metalIndices.filter{rawNeighbors[$0].count < 6}
+    // Fallback periodic metal–anion search only when bonds might have missed longer B–X pairs
+    // (e.g. halide perovskites such as Pb–I ~ 3.15 A exceeding SKBondSearch's 3.0 A cutoff,
+    // or when the caller passed no bonds).
+    let maxAnionRadius: Double = anionIndices.reduce(0.0) { max($0, bondCriteria[$1]) }
+    let needsFallbackSearch: [Int] = metalIndices.filter { mIdx in
+      rawNeighbors[mIdx].count < 6 && (bonds.isEmpty || bondCriteria[mIdx] + maxAnionRadius + 0.55 > 2.95)
+    }
     if !needsFallbackSearch.isEmpty
     {
+      let invWidths: SIMD3<Double> = SIMD3<Double>(
+        widths.x > 1.0e-6 ? 3.65 / widths.x : 1.0,
+        widths.y > 1.0e-6 ? 3.65 / widths.y : 1.0,
+        widths.z > 1.0e-6 ? 3.65 / widths.z : 1.0)
       for mIdx in needsFallbackSearch
       {
         let f1: SIMD3<Double> = fractionalPositions[mIdx]
+        let r1: Double = bondCriteria[mIdx]
         for xIdx in anionIndices
         {
-          let maxDist: Double = min(3.6, bondCriteria[mIdx] + bondCriteria[xIdx] + 0.55)
           let f2: SIMD3<Double> = fractionalPositions[xIdx]
+          let sep: SIMD3<Double> = f2 - f1
           let baseShift: SIMD3<Int32> = SIMD3<Int32>(
-            Int32(-(f2.x - f1.x).rounded()),
-            Int32(-(f2.y - f1.y).rounded()),
-            Int32(-(f2.z - f1.z).rounded()))
-          for dx: Int32 in -1...1
+            Int32(-sep.x.rounded()),
+            Int32(-sep.y.rounded()),
+            Int32(-sep.z.rounded()))
+          let wrapped: SIMD3<Double> = sep + SIMD3<Double>(Double(baseShift.x), Double(baseShift.y), Double(baseShift.z))
+          if abs(wrapped.x) > invWidths.x || abs(wrapped.y) > invWidths.y || abs(wrapped.z) > invWidths.z
           {
-            for dy: Int32 in -1...1
+            continue
+          }
+          let maxDist: Double = min(3.6, r1 + bondCriteria[xIdx] + 0.55)
+          for dx: Int32 in dxRange
+          {
+            for dy: Int32 in dyRange
             {
-              for dz: Int32 in -1...1
+              for dz: Int32 in dzRange
               {
                 let s: SIMD3<Int32> = baseShift &+ SIMD3<Int32>(dx, dy, dz)
-                let df: SIMD3<Double> = (f2 - f1) + SIMD3<Double>(Double(s.x), Double(s.y), Double(s.z))
+                let df: SIMD3<Double> = sep + SIMD3<Double>(Double(s.x), Double(s.y), Double(s.z))
                 let dist: Double = simd_length(cell.convertToCartesian(df))
                 if dist > 0.5 && dist <= maxDist
                 {

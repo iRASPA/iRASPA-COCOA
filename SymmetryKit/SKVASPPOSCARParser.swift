@@ -101,13 +101,13 @@ public final class SKVASPPOSCARParser: SKParser, ProgressReporting
       progress.completedUnitCount += 1
     }
     
-    // skip commentline
+    // read comment line (often carries the structure/material name, e.g. "MFI", "BaTiO3", "ZIF-8")
     guard !scanner.isAtEnd else
     {
       throw SKParserError.containsNoData
     }
     scanner.charactersToBeSkipped = nil
-    _ = scanner.scanUpToCharacters(from: newLineChararterSet)
+    let commentLine: String? = scanner.scanUpToCharacters(from: newLineChararterSet)?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
     if !scanner.isAtEnd && scanner.string[scanner.currentIndex].isNewline
     {
       scanner.currentIndex = scanner.string.index(after: scanner.currentIndex)
@@ -121,7 +121,7 @@ public final class SKVASPPOSCARParser: SKParser, ProgressReporting
     b = cell.unitCell[1]
     c = cell.unitCell[2]
     
-    addFrameToStructure(atoms: structure.atoms, periodic: periodic)
+    addFrameToStructure(atoms: structure.atoms, periodic: periodic, commentLine: commentLine)
     currentFrame += 1
   }
   
@@ -426,7 +426,7 @@ public final class SKVASPPOSCARParser: SKParser, ProgressReporting
     return (cell, atoms)
   }
   
-  private func addFrameToStructure(atoms: [SKAsymmetricAtom], periodic: Bool)
+  private func addFrameToStructure(atoms: [SKAsymmetricAtom], periodic: Bool, commentLine: String? = nil)
   {
     
     if (atoms.count > 0)
@@ -448,6 +448,8 @@ public final class SKVASPPOSCARParser: SKParser, ProgressReporting
         
         scene[currentMovie][currentFrame].atoms = atoms
         scene[currentMovie][currentFrame].spaceGroupHallNumber = 1
+        let hints: [String] = commentLine.flatMap { $0.isEmpty ? nil : [$0] } ?? []
+        scene[currentMovie][currentFrame].applyInferredMaterialType(extraNames: hints)
       }
     }
   }

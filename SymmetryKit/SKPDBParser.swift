@@ -349,7 +349,9 @@ public final class SKPDBParser: SKParser, ProgressReporting
       scene[currentMovie][currentFrame].displayName = self.displayName
       scene[currentMovie][currentFrame].atoms = atoms
       scene[currentMovie][currentFrame].unknownAtoms = unknownAtoms
-      scene[currentMovie][currentFrame].applyInferredMaterialType()
+      // A periodic non-protein, non-DNA PDB (with CRYST1) can be a zeolite, MOF, ZIF, perovskite, etc.,
+      // not only a molecular crystal — infer its chemical material type as a periodic crystal.
+      scene[currentMovie][currentFrame].applyInferredMaterialType(kind: kind == .molecularCrystal ? .crystal : nil)
       
       atoms = []
       numberOfAminoAcidAtoms = 0

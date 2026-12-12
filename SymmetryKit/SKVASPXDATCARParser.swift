@@ -257,6 +257,7 @@ public final class SKVASPXDATCARParser: SKParser, ProgressReporting
         
         scene[currentMovie][currentFrame].atoms = atoms
         scene[currentMovie][currentFrame].spaceGroupHallNumber = 1
+        scene[currentMovie][currentFrame].applyInferredMaterialType()
       }
     }
   }

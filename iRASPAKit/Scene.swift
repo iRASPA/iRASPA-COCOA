@@ -401,25 +401,53 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           let forceFieldSet: SKForceFieldSet = SKForceFieldSet.predefined(named: forceFieldName)
           structureViewer.setRepresentationForceField(forceField: forceFieldName, forceFieldSet: forceFieldSet)
           structureViewer.setRepresentationColorScheme(colorSet: defaultColorSet)
-          
-          //structureViewer.reComputeBonds()
-          
-          //structureViewer.atomTreeController.tag()
-          //structureViewer.bondSetController.tag()
         }
         
         applyImportedRibbonDefaults(iRASPAstructure.object)
         
-        // a structure is laid out as the building blocks of its material: a metal-organic framework as its metal nodes
-        // and organic linkers, a zeolite as its secondary building units, a molecular crystal as its molecules
+        // Refine the material type using the expanded periodic bond graph (e.g. distinguishing perovskites,
+        // Si-containing COFs, ZIFs vs. N-containing MOFs, 1D polymers, clays, and 0D molecular crystals),
+        // then reuse the same computed bonds to lay out the building blocks of that material.
         if let structure: Structure = iRASPAstructure.object as? Structure,
-           let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates,
-           structure.canAssignBuildingBlocks,
-           !structure.atomTreeController.rootNodes.contains(where: {$0.isGroup})
+           let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates
         {
-          // the bonds are computed for the typing only: the tree is tagged and the bonds are set once the groups are made
           structure.atomTreeController.tag()
-          SKBuildingBlockAssigner.assignBuildingBlocks(in: structure.atomTreeController, bonds: structure.computeBonds(), materialType: structure.chemicalMaterialType, coordinates: coordinates)
+          let importedBonds: [SKBondNode] = structure.computeBonds()
+
+          if frame.kind != .protein && frame.kind != .proteinCrystal && frame.kind != .dna && frame.kind != .dnaCrystal
+          {
+            var names: [String] = frame.materialTypeNameHints
+            if let displayName: String = frame.displayName, !displayName.isEmpty
+            {
+              names.append(displayName)
+            }
+            let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map{$0.representedObject}
+            let refined: SKStructure.MaterialType = SKStructure.MaterialType.infer(
+              from: asymmetricAtoms,
+              cell: structure.cell,
+              bonds: importedBonds,
+              coordinates: coordinates,
+              kind: structure.periodic ? .crystal : frame.kind,
+              names: names)
+            if refined != .unspecified && refined != frame.materialType
+            {
+              let previousForceField: String = SKForceFieldSets.suggestedDisplayName(for: frame.materialType)
+              frame.materialType = refined
+              structure.structureMaterialType = refined.displayName
+              let updatedForceField: String = SKForceFieldSets.suggestedDisplayName(for: refined)
+              if updatedForceField != previousForceField
+              {
+                let updatedForceFieldSet: SKForceFieldSet = SKForceFieldSet.predefined(named: updatedForceField)
+                structure.setRepresentationForceField(forceField: updatedForceField, forceFieldSet: updatedForceFieldSet)
+              }
+            }
+          }
+
+          if structure.canAssignBuildingBlocks,
+             !structure.atomTreeController.rootNodes.contains(where: {$0.isGroup})
+          {
+            SKBuildingBlockAssigner.assignBuildingBlocks(in: structure.atomTreeController, bonds: importedBonds, materialType: structure.chemicalMaterialType, coordinates: coordinates)
+          }
         }
         
         // compute the bounding-box of the atoms
