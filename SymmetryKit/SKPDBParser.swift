@@ -113,6 +113,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
   private var polymerChains: Set<Character> = []
   private var modifiedResidues: Set<String> = []
   private var residues: [ResidueKey: ResidueRecord] = [:]
+  private var titleHints: [String] = []
   
   public var progress: Progress
   let totalProgressCount: Int
@@ -316,51 +317,48 @@ public final class SKPDBParser: SKParser, ProgressReporting
   
   private func addFrameToStructure()
   {
-    if (atoms.count >= 0)
+    guard !atoms.isEmpty else {return}
+    while (currentMovie >= scene.count)
     {
-      while (currentMovie >= scene.count)
-      {
-        scene.append([SKStructure]())
-      }
-      
-      while (currentFrame >= scene[currentMovie].count)
-      {
-        let structure: SKStructure = SKStructure()
-        scene[currentMovie].append(structure)
-      }
-      
-      let kind = kindOfCurrentPart()
-      scene[currentMovie][currentFrame].kind = kind
-      
-      switch kind
-      {
-      case .proteinCrystal, .proteinCrystalSolvent, .dnaCrystal:
-        scene[currentMovie][currentFrame].drawUnitCell = !onlyAsymmetricUnitMolecule
-        scene[currentMovie][currentFrame].spaceGroupHallNumber = onlyAsymmetricUnitMolecule ? 1 : self.spaceGroup.spaceGroupSetting.number
-      case .molecularCrystal:
-        scene[currentMovie][currentFrame].drawUnitCell = true
-        scene[currentMovie][currentFrame].spaceGroupHallNumber = self.spaceGroup.spaceGroupSetting.number
-      default:
-        scene[currentMovie][currentFrame].drawUnitCell = false
-        scene[currentMovie][currentFrame].spaceGroupHallNumber = 1
-      }
-      
-      scene[currentMovie][currentFrame].cell = cell
-      scene[currentMovie][currentFrame].displayName = self.displayName
-      scene[currentMovie][currentFrame].atoms = atoms
-      scene[currentMovie][currentFrame].unknownAtoms = unknownAtoms
-      // A periodic non-protein, non-DNA PDB (with CRYST1) can be a zeolite, MOF, ZIF, perovskite, etc.,
-      // not only a molecular crystal — infer its chemical material type as a periodic crystal.
-      scene[currentMovie][currentFrame].applyInferredMaterialType(kind: kind == .molecularCrystal ? .crystal : nil)
-      
-      atoms = []
-      numberOfAminoAcidAtoms = 0
-      numberOfNucleicAcidAtoms = 0
-      numberOfSolventAtoms = 0
-      numberOfAtoms = 0
-      residues.removeAll(keepingCapacity: true)
+      scene.append([SKStructure]())
     }
     
+    while (currentFrame >= scene[currentMovie].count)
+    {
+      let structure: SKStructure = SKStructure()
+      scene[currentMovie].append(structure)
+    }
+    
+    let kind = kindOfCurrentPart()
+    scene[currentMovie][currentFrame].kind = kind
+    
+    switch kind
+    {
+    case .proteinCrystal, .proteinCrystalSolvent, .dnaCrystal:
+      scene[currentMovie][currentFrame].drawUnitCell = !onlyAsymmetricUnitMolecule
+      scene[currentMovie][currentFrame].spaceGroupHallNumber = onlyAsymmetricUnitMolecule ? 1 : self.spaceGroup.spaceGroupSetting.number
+    case .molecularCrystal:
+      scene[currentMovie][currentFrame].drawUnitCell = true
+      scene[currentMovie][currentFrame].spaceGroupHallNumber = self.spaceGroup.spaceGroupSetting.number
+    default:
+      scene[currentMovie][currentFrame].drawUnitCell = false
+      scene[currentMovie][currentFrame].spaceGroupHallNumber = 1
+    }
+    
+    scene[currentMovie][currentFrame].cell = cell
+    scene[currentMovie][currentFrame].displayName = self.displayName
+    scene[currentMovie][currentFrame].atoms = atoms
+    scene[currentMovie][currentFrame].unknownAtoms = unknownAtoms
+    // A periodic non-protein, non-DNA PDB (with CRYST1) can be a zeolite, MOF, ZIF, perovskite, etc.,
+    // not only a molecular crystal — infer its chemical material type as a periodic crystal.
+    scene[currentMovie][currentFrame].applyInferredMaterialType(extraNames: titleHints, kind: kind == .molecularCrystal ? .crystal : nil)
+    
+    atoms = []
+    numberOfAminoAcidAtoms = 0
+    numberOfNucleicAcidAtoms = 0
+    numberOfSolventAtoms = 0
+    numberOfAtoms = 0
+    residues.removeAll(keepingCapacity: true)
   }
   
   public init(displayName: String, data: Data, onlyAsymmetricUnitMolecule: Bool, asMolecule: Bool, asProtein: Bool, preview: Bool = false, separatePolymerChains: Bool = false) throws
@@ -391,9 +389,10 @@ public final class SKPDBParser: SKParser, ProgressReporting
   
   private func pdbField(_ line: String, _ location: Int, _ length: Int) -> String
   {
-    guard line.count >= location + length else {return ""}
+    guard line.count > location else {return ""}
     let start: String.Index = line.index(line.startIndex, offsetBy: location)
-    let end: String.Index = line.index(start, offsetBy: length)
+    let clampedLength: Int = min(length, line.count - location)
+    let end: String.Index = line.index(start, offsetBy: clampedLength)
     return String(line[start..<end])
   }
   
@@ -417,10 +416,10 @@ public final class SKPDBParser: SKParser, ProgressReporting
     
     guard line.count >= 11 else {return}
     
-    var atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "new", elementId: 0, uniqueForceFieldName: "C", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: 0.0, color: NSColor.black, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
+    let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "new", elementId: 0, uniqueForceFieldName: "C", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: 0.0, color: NSColor.black, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
     atom.solvent = isHetatm
     
-    if let integerValue: Int = Int(pdbField(line, 6, 5))
+    if let integerValue: Int = Int(pdbField(line, 6, 5).trimmingCharacters(in: CharacterSet.whitespaces))
     {
       atom.serialNumber = integerValue
     }
@@ -439,8 +438,18 @@ public final class SKPDBParser: SKParser, ProgressReporting
     }
     if atomName.count >= 2
     {
-      let atomNameString: String = String(atomName.prefix(2)).trimmingCharacters(in: CharacterSet.whitespaces)
-      if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: atomNameString)
+      let prefixTwo: String = String(atomName.prefix(2))
+      let atomNameString: String = prefixTwo.trimmingCharacters(in: CharacterSet.whitespaces)
+      // Standard PDB 4-char hydrogen names place a digit in column 13 and 'H' in column 14 (e.g. "1HG1", "2HE1"):
+      // recognize H before stripping digits so "1HG1" does not collide with Hg (mercury) or "2HE1" with He (helium).
+      if prefixTwo.count == 2,
+         let c0: Character = prefixTwo.first, c0.isNumber,
+         let c1: Character = prefixTwo.last, c1 == "H" || c1 == "h"
+      {
+        atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[1].chemicalSymbol
+        atom.elementIdentifier = 1
+      }
+      else if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: atomNameString)
       {
         atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
         atom.elementIdentifier = atomicNumber
@@ -450,6 +459,12 @@ public final class SKPDBParser: SKParser, ProgressReporting
         let letters: CharacterSet = CharacterSet.letters
         let symbolFromName: String = String(atomName.unicodeScalars.filter{letters.contains($0)})
         if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: symbolFromName), atomicNumber > 0
+        {
+          atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
+          atom.elementIdentifier = atomicNumber
+        }
+        else if let firstLetter: Character = symbolFromName.first,
+                let atomicNumber: Int = SKElement.atomicNumber(forSymbol: String(firstLetter)), atomicNumber > 0
         {
           atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
           atom.elementIdentifier = atomicNumber
@@ -513,7 +528,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
       atom.temperaturefactor = temperatureFactor
     }
     
-    if line.count >= 78
+    if line.count >= 77
     {
       let elementSymbolString: String = pdbField(line, 76, 2).trimmingCharacters(in: CharacterSet.whitespaces)
       if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: elementSymbolString), atomicNumber > 0
@@ -554,7 +569,6 @@ public final class SKPDBParser: SKParser, ProgressReporting
   public override func startParsing() throws
   {
     var lineNumber: Int = 0
-    var modelNumber: Int = 0
     
     for line in fileLines
     {
@@ -604,8 +618,12 @@ public final class SKPDBParser: SKParser, ProgressReporting
       
       switch(keyword)
       {
-      case "HEADER":
-        break
+      case "HEADER", "TITLE ", "COMPND":
+        let text: String = scannedLine.substring(from: 6).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty
+        {
+          titleHints.append(text)
+        }
       case "AUTHOR":
         break
       case "REVDAT":
@@ -627,37 +645,28 @@ public final class SKPDBParser: SKParser, ProgressReporting
       case "MODRES":
         parseModres(line)
       case "MODEL ":
+        // Flush any previous model that lacked an ENDMDL record, then append sequentially
+        // (avoids blank placeholder frames when trajectory MODEL numbers are non-contiguous, e.g. 10, 20).
+        if !atoms.isEmpty
+        {
+          addFrameToStructure()
+          currentFrame += 1
+        }
         currentMovie = 0
-        atoms = []
-        
-        if length <= 10
+        if currentMovie < scene.count
         {
-          let modelString: String = scannedLine.substring(from: 6).trimmingCharacters(in: .whitespaces)
-          if let integerValue: Int = Int(modelString)
-          {
-            currentFrame = max(0, integerValue - 1)
-            currentFrame = modelNumber
-            modelNumber += 1
-          }
-          break
+          currentFrame = scene[currentMovie].count
         }
-        if length <= 14
+        else
         {
-          let modelString: String = scannedLine.substring(from: 10).trimmingCharacters(in: .whitespaces)
-          if let integerValue: Int = Int(modelString)
-          {
-            currentFrame = max(0, integerValue - 1)
-          }
-          break
-        }
-        let modelString: String = scannedLine.substring(with: NSRange(location: 10, length: 4)).trimmingCharacters(in: .whitespaces)
-        if let integerValue: Int = Int(modelString)
-        {
-          currentFrame = max(0, integerValue - 1)
+          currentFrame = 0
         }
       case "ENDMDL":
-        addFrameToStructure()
-        currentFrame += 1
+        if !atoms.isEmpty
+        {
+          addFrameToStructure()
+          currentFrame += 1
+        }
         updateParseProgress(lineNumber)
         continue
         case "SCALE1":
@@ -690,7 +699,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
             scaleMatrix[2][0] = doubleValue
             scaleMatrixDefined[0] = true
           }
-          guard (length > 55) else
+          guard (length >= 55) else
           {
             break
           }
@@ -729,7 +738,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
             scaleMatrix[2][1] = doubleValue
             scaleMatrixDefined[1] = true
           }
-          guard (length > 55) else
+          guard (length >= 55) else
           {
             break
           }
@@ -767,7 +776,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
             scaleMatrix[2][2] = doubleValue
             scaleMatrixDefined[2] = true
           }
-          guard (length > 55) else
+          guard (length >= 55) else
           {
             break
           }

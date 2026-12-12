@@ -72,6 +72,9 @@ public final class SKCIFParser: SKParser, ProgressReporting
   var numberOfAtoms: Int = 0
   var proteinDetected: Bool = false
   var dnaDetected: Bool = false
+  var experimentIsNonPeriodic: Bool = false
+  private var currentModelNum: String? = nil
+  private var hasEmittedModelsInBlock: Bool = false
   
   private struct ResidueKey: Hashable
   {
@@ -125,6 +128,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
   var chemicalNameCommon: String?
   var chemicalNameSystematic: String?
   var chemicalNameStructureType: String?
+  var chemicalNameMineral: String?
   
   var numberOfChannels: Int?
   var numberOfPockets: Int?
@@ -219,6 +223,10 @@ public final class SKCIFParser: SKParser, ProgressReporting
         {
           parseModResidue(keyword)
         }
+        else if (keyword.hasPrefix("_exptl"))
+        {
+          parseExptl(keyword)
+        }
         else if (keyword.hasPrefix("data_"))
         {
           parseName(keyword)
@@ -244,22 +252,51 @@ public final class SKCIFParser: SKParser, ProgressReporting
     // post-reading
     //=============
     
+    if !atoms.isEmpty || scene.isEmpty
+    {
+      finalizeCurrentFrame()
+    }
+    
+    progress.completedUnitCount = 1
+  }
+
+  private static func isPlaceholderCell(a: Double, b: Double, c: Double, alpha: Double, beta: Double, gamma: Double) -> Bool
+  {
+    let isOne: (Double) -> Bool = { abs($0 - 1.0) < 1.0e-3 }
+    let isRight: (Double) -> Bool = { abs($0 - 90.0) < 1.0e-3 }
+    return isOne(a) && isOne(b) && isOne(c) && isRight(alpha) && isRight(beta) && isRight(gamma)
+  }
+
+  private func finalizeCurrentFrame()
+  {
     resolveSpaceGroupFromCIFSymmetryOperations()
     resolvePolymerChainsFromEntityTables()
-    
-    scene.append([SKStructure()])
-    
+
+    while currentMovie >= scene.count
+    {
+      scene.append([])
+    }
+    while currentFrame >= scene[currentMovie].count
+    {
+      scene[currentMovie].append(SKStructure())
+    }
+
+    let cellIsReal: Bool = cellLengthsDefined && a > 1e-6 && b > 1e-6 && c > 1e-6 &&
+      !Self.isPlaceholderCell(a: a, b: b, c: c, alpha: alpha, beta: beta, gamma: gamma)
     let cellA: Double = (a > 1e-6) ? a : 20.0
     let cellB: Double = (b > 1e-6) ? b : 20.0
     let cellC: Double = (c > 1e-6) ? c : 20.0
-    let cell: SKCell = SKCell(a: cellA, b: cellB, c: cellC, alpha: alpha*Double.pi/180.0, beta: beta*Double.pi/180.0, gamma: gamma*Double.pi/180.0)
-    
-    let kind: SKStructure.Kind = kindOfCurrentPart()
+    let cellAlpha: Double = (alpha > 1e-3 && alpha < 180.0 - 1e-3) ? alpha : 90.0
+    let cellBeta: Double = (beta > 1e-3 && beta < 180.0 - 1e-3) ? beta : 90.0
+    let cellGamma: Double = (gamma > 1e-3 && gamma < 180.0 - 1e-3) ? gamma : 90.0
+    let cell: SKCell = SKCell(a: cellA, b: cellB, c: cellC, alpha: cellAlpha * Double.pi / 180.0, beta: cellBeta * Double.pi / 180.0, gamma: cellGamma * Double.pi / 180.0)
+
+    let kind: SKStructure.Kind = kindOfCurrentPart(cellIsReal: cellIsReal)
     scene[currentMovie][currentFrame].kind = kind
-    
+
     switch kind
     {
-    case .protein, .dna:
+    case .protein, .dna, .molecule:
       scene[currentMovie][currentFrame].drawUnitCell = false
       scene[currentMovie][currentFrame].spaceGroupHallNumber = 1
       scene[currentMovie][currentFrame].periodic = false
@@ -272,11 +309,9 @@ public final class SKCIFParser: SKParser, ProgressReporting
       scene[currentMovie][currentFrame].spaceGroupHallNumber = self.spaceGroup.spaceGroupSetting.number
       scene[currentMovie][currentFrame].periodic = true
     }
-    
+
     scene[currentMovie][currentFrame].cifSymmetryOperations = self.cifSymmetryOperations.isEmpty ? nil : self.cifSymmetryOperations
-    
     scene[currentMovie][currentFrame].displayName = self.name
-    
     scene[currentMovie][currentFrame].cell = cell
     scene[currentMovie][currentFrame].atoms = self.atoms
     scene[currentMovie][currentFrame].creationDate = self.creationDate
@@ -284,19 +319,68 @@ public final class SKCIFParser: SKParser, ProgressReporting
     scene[currentMovie][currentFrame].chemicalFormulaSum = self.chemicalFormulaSum
     scene[currentMovie][currentFrame].chemicalFormulaStructural = self.chemicalFormulaStructural
     scene[currentMovie][currentFrame].cellFormulaUnitsZ = self.cellFormulaUnitsZ
-    
     scene[currentMovie][currentFrame].numberOfChannels = self.numberOfChannels
     scene[currentMovie][currentFrame].numberOfPockets = self.numberOfPockets
     scene[currentMovie][currentFrame].dimensionality = self.dimensionality
     scene[currentMovie][currentFrame].Di = self.Di
     scene[currentMovie][currentFrame].Df = self.Df
     scene[currentMovie][currentFrame].Dif = self.Dif
-    
+
     scene[currentMovie][currentFrame].applyInferredMaterialType(extraNames: [
-      self.chemicalNameCommon, self.chemicalNameSystematic, self.chemicalNameStructureType
+      self.chemicalNameCommon, self.chemicalNameSystematic, self.chemicalNameStructureType, self.chemicalNameMineral
     ].compactMap { $0 })
-    
-    progress.completedUnitCount = 1
+
+    atoms = []
+    numberOfAminoAcidAtoms = 0
+    numberOfNucleicAcidAtoms = 0
+    numberOfAtoms = 0
+    residues.removeAll(keepingCapacity: true)
+  }
+
+  private func resetForNewDataBlock()
+  {
+    a = 0.0
+    b = 0.0
+    c = 0.0
+    alpha = 90.0
+    beta = 90.0
+    gamma = 90.0
+    cellFormulaUnitsZ = 0
+    cellLengthsDefined = false
+    atoms = []
+    numberOfAminoAcidAtoms = 0
+    numberOfNucleicAcidAtoms = 0
+    numberOfAtoms = 0
+    proteinDetected = false
+    dnaDetected = false
+    experimentIsNonPeriodic = false
+    currentModelNum = nil
+    hasEmittedModelsInBlock = false
+    polymerChains.removeAll(keepingCapacity: true)
+    modifiedResidues.removeAll(keepingCapacity: true)
+    residues.removeAll(keepingCapacity: true)
+    asymToEntity.removeAll(keepingCapacity: true)
+    polymerEntityIds.removeAll(keepingCapacity: true)
+    spaceGroupFound = .notFound
+    spaceGroup = SKSpacegroup(HallNumber: 1)
+    spaceGroupITNumber = 0
+    cifSymmetryOperationStrings = []
+    declaredHMString = ""
+    cifSymmetryOperations = []
+    creationDate = nil
+    creationMethod = nil
+    chemicalFormulaStructural = nil
+    chemicalFormulaSum = nil
+    chemicalNameCommon = nil
+    chemicalNameSystematic = nil
+    chemicalNameStructureType = nil
+    chemicalNameMineral = nil
+    numberOfChannels = nil
+    numberOfPockets = nil
+    dimensionality = nil
+    Di = nil
+    Df = nil
+    Dif = nil
   }
   
   func skipComment()
@@ -324,9 +408,38 @@ public final class SKCIFParser: SKParser, ProgressReporting
   
   func parseName(_ keyword: CaseInsensitiveString)
   {
-    self.name = keyword.description
-    let range = name.startIndex..<name.index(name.startIndex, offsetBy: 5)
-    self.name.removeSubrange(range)
+    if !atoms.isEmpty || hasEmittedModelsInBlock
+    {
+      if !atoms.isEmpty
+      {
+        finalizeCurrentFrame()
+      }
+      currentMovie += 1
+      currentFrame = 0
+      resetForNewDataBlock()
+    }
+    let raw: String = keyword.description
+    if raw.count > 5
+    {
+      self.name = String(raw.dropFirst(5))
+    }
+  }
+
+  func parseExptl(_ keyword: CaseInsensitiveString)
+  {
+    guard let value: String = parseValue() else {return}
+    switch keyword
+    {
+    case "_exptl.method", "_exptl_method":
+      let method: String = value.uppercased()
+      if method.contains("NMR") || method.contains("ELECTRON MICROSCOPY") ||
+         method.contains("SOLUTION SCATTERING") || method.contains("THEORETICAL MODEL")
+      {
+        experimentIsNonPeriodic = true
+      }
+    default:
+      break
+    }
   }
   
   func parseiRASPA(_ keyword: CaseInsensitiveString)
@@ -364,6 +477,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
     case "_symmetry_cell_setting":
       _ = parseValue()
     case "_space_group_name_Hall",
+         "_space_group.name_Hall",
          "_symmetry_space_group_name_Hall",
          "_symmetry.space_group_name_Hall":
       if let string: String = parseValue(),
@@ -374,7 +488,9 @@ public final class SKCIFParser: SKParser, ProgressReporting
         self.spaceGroupITNumber = spaceGroup.spaceGroupSetting.spaceGroupNumber
       }
     case "_space_group_name_H-M_alt",
+         "_space_group.name_H-M_alt",
          "_symmetry_space_group_name_H-M",
+         "_symmetry.space_group_name_H-M",
          "_symmetry.pdbx_full_space_group_name_H-M":
       if (spaceGroupFound != .HallSymbolFound)
       {
@@ -394,6 +510,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
         _ = parseValue()
       }
     case "_space_group_IT_number",
+         "_space_group.IT_number",
          "_symmetry_Int_Tables_number",
          "_symmetry.Int_Tables_number":
       if (spaceGroupFound == .notFound)
@@ -411,7 +528,9 @@ public final class SKCIFParser: SKParser, ProgressReporting
         self.spaceGroupITNumber = scanInteger()
       }
     case "_symmetry_equiv_pos_as_xyz",
-         "_space_group_symop_operation_xyz":
+         "_symmetry_equiv.pos_as_xyz",
+         "_space_group_symop_operation_xyz",
+         "_space_group_symop.operation_xyz":
       if let string: String = parseValue()
       {
         parseSymmetryEquivPos(string)
@@ -456,6 +575,8 @@ public final class SKCIFParser: SKParser, ProgressReporting
       {
       case .chemical_name_common:
         self.chemicalNameCommon = parseValue()
+      case .chemical_name_mineral:
+        self.chemicalNameMineral = parseValue()
       case .chemical_name_systematic:
         self.chemicalNameSystematic = parseValue()
       case .chemical_name_structure_type:
@@ -494,26 +615,38 @@ public final class SKCIFParser: SKParser, ProgressReporting
     switch(keyword)
     {
     case "_cell_length_a","_cell.length_a":
-      a = scanDouble()
-      cellLengthsDefined = true
-    // assign a to cell-data
+      if let v: Double = parseCIFDouble(parseValue()), v > 0.0
+      {
+        a = v
+        cellLengthsDefined = true
+      }
     case "_cell_length_b","_cell.length_b":
-      b = scanDouble()
-      cellLengthsDefined = true
-    // assign b to cell-data
+      if let v: Double = parseCIFDouble(parseValue()), v > 0.0
+      {
+        b = v
+        cellLengthsDefined = true
+      }
     case "_cell_length_c","_cell.length_c":
-      c = scanDouble()
-      cellLengthsDefined = true
-    // assign c to cell-data
+      if let v: Double = parseCIFDouble(parseValue()), v > 0.0
+      {
+        c = v
+        cellLengthsDefined = true
+      }
     case "_cell_angle_alpha","_cell.angle_alpha":
-      alpha = scanDouble()
-    // assign alpha to cell-data
+      if let v: Double = parseCIFDouble(parseValue()), v > 0.0 && v < 180.0
+      {
+        alpha = v
+      }
     case "_cell_angle_beta","_cell.angle_beta":
-      beta = scanDouble()
-    // assign beta to cell-data
+      if let v: Double = parseCIFDouble(parseValue()), v > 0.0 && v < 180.0
+      {
+        beta = v
+      }
     case "_cell_angle_gamma","_cell.angle_gamma":
-      gamma = scanDouble()
-    // assign gamma to cell-data
+      if let v: Double = parseCIFDouble(parseValue()), v > 0.0 && v < 180.0
+      {
+        gamma = v
+      }
     case "_cell_volume":
       _ = parseValue()
     case "_cell_formula_units_Z","_cell.Z_PDB":
@@ -594,7 +727,8 @@ public final class SKCIFParser: SKParser, ProgressReporting
       return content
     }
     
-    // Single- or double-quoted char strings (CIF allows '' / "" escapes)
+    // Single- or double-quoted char strings (IUCr CIF 1.1: closing quote must be followed by whitespace or EOF,
+    // so internal apostrophes like 'O'Keeffe' or '5'-phosphate' stay intact inside the string).
     if first == "'" || first == "\""
     {
       let quote: Character = first
@@ -606,14 +740,22 @@ public final class SKCIFParser: SKParser, ProgressReporting
         index = source.index(after: index)
         if character == quote
         {
-          if index < source.endIndex && source[index] == quote
+          if index == source.endIndex || source[index].isWhitespace
           {
-            content.append(quote)
-            index = source.index(after: index)
-            continue
+            self.scanner.currentIndex = index
+            return content
           }
-          self.scanner.currentIndex = index
-          return content
+          // Doubled quote escape followed by whitespace/EOF also collapses cleanly.
+          if source[index] == quote
+          {
+            let afterDouble: String.Index = source.index(after: index)
+            if afterDouble == source.endIndex || source[afterDouble].isWhitespace
+            {
+              content.append(quote)
+              self.scanner.currentIndex = afterDouble
+              return content
+            }
+          }
         }
         content.append(character)
       }
@@ -787,13 +929,36 @@ public final class SKCIFParser: SKParser, ProgressReporting
       
       if (value != nil)
       {
-        if let symmetryXYZ: String = dictionary["_symmetry_equiv_pos_as_xyz"] ?? dictionary["_space_group_symop_operation_xyz"]
+        if let symmetryXYZ: String = dictionary["_symmetry_equiv_pos_as_xyz"]
+          ?? dictionary["_symmetry_equiv.pos_as_xyz"]
+          ?? dictionary["_space_group_symop_operation_xyz"]
+          ?? dictionary["_space_group_symop.operation_xyz"]
         {
           parseSymmetryEquivPos(symmetryXYZ)
         }
         else if let chemicalSymbol: String = normalizedChemicalElement(dictionaryValue(dictionary, "_atom_site_type_symbol", "_atom_site.type_symbol"))
+          ?? inferElementFromAtomSiteRow(dictionary)
         {
+          if let modelNum: String = dictionaryValue(dictionary, "_atom_site.pdbx_PDB_model_num", "_atom_site.pdbx_pdb_model_num")
+          {
+            if let current: String = currentModelNum, current != modelNum, !atoms.isEmpty
+            {
+              finalizeCurrentFrame()
+              currentFrame += 1
+              hasEmittedModelsInBlock = true
+            }
+            currentModelNum = modelNum
+          }
           appendAtomSite(from: dictionary, chemicalSymbol: chemicalSymbol)
+        }
+        else if let exptlMethod: String = dictionaryValue(dictionary, "_exptl.method", "_exptl_method")
+        {
+          let method: String = exptlMethod.uppercased()
+          if method.contains("NMR") || method.contains("ELECTRON MICROSCOPY") ||
+             method.contains("SOLUTION SCATTERING") || method.contains("THEORETICAL MODEL")
+          {
+            experimentIsNonPeriodic = true
+          }
         }
         else if let monId: String = dictionaryValue(dictionary, "_entity_poly_seq.mon_id")
         {
@@ -849,12 +1014,43 @@ public final class SKCIFParser: SKParser, ProgressReporting
     guard !chemicalElement.isEmpty else {return nil}
     return chemicalElement.lowercased().capitalizeFirst
   }
+
+  /// Fallback for valid CIFs that omit `_atom_site_type_symbol` and only provide `_atom_site_label`
+  /// alongside coordinates (e.g. `Si1`, `O2`, `Fe3A`, `Zn_1`).
+  private func inferElementFromAtomSiteRow(_ dictionary: Dictionary<CaseInsensitiveString, String>) -> String?
+  {
+    let hasCoords: Bool = dictionaryValue(dictionary, "_atom_site_fract_x", "_atom_site.fract_x", "_atom_site.Cartn_x", "_atom_site.cartn_x", "_atom_site_Cartn_x") != nil
+    guard hasCoords,
+          let label: String = dictionaryValue(dictionary, "_atom_site_label", "_atom_site.label", "_atom_site.label_atom_id", "_atom_site.auth_atom_id") else
+    {
+      return nil
+    }
+    let lettersPrefix: String = String(label.prefix(while: { $0.isLetter }))
+    guard !lettersPrefix.isEmpty else { return nil }
+    // Try two-letter element first (e.g. "Si", "Fe", "Cl", "Zn"), then single-letter (e.g. "O", "C", "N", "H").
+    if lettersPrefix.count >= 2
+    {
+      let two: String = String(lettersPrefix.prefix(2)).lowercased().capitalizeFirst
+      if let z: Int = SKElement.atomicNumber(forSymbol: two), z > 0
+      {
+        return two
+      }
+    }
+    let one: String = String(lettersPrefix.prefix(1)).uppercased()
+    if let z: Int = SKElement.atomicNumber(forSymbol: one), z > 0
+    {
+      return one
+    }
+    return nil
+  }
   
   private func parseCIFDouble(_ string: String?) -> Double?
   {
-    guard let string, !string.isEmpty else {return nil}
-    let cleaned: String = string.split(separator: "(").first.map(String.init) ?? string
-    let value: Double = (cleaned as NSString).doubleValue
+    guard let string else {return nil}
+    let trimmed: String = string.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, trimmed != ".", trimmed != "?" else {return nil}
+    let cleaned: String = trimmed.split(separator: "(").first.map(String.init) ?? trimmed
+    guard let value: Double = Double(cleaned), value.isFinite else {return nil}
     return value
   }
   
@@ -924,6 +1120,12 @@ public final class SKCIFParser: SKParser, ProgressReporting
        let first: Character = insertionCode.first
     {
       atom.codeForInsertionOfResidues = first
+    }
+
+    if let altId: String = dictionaryValue(dictionary, "_atom_site.label_alt_id", "_atom_site.auth_alt_id"),
+       let first: Character = altId.first
+    {
+      atom.alternateLocationIndicator = first
     }
     
     // Prefer fractional for materials/crystals; Cartesian for biomolecular mmCIF sites.
@@ -1129,7 +1331,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
     return agents.contains(residueName)
   }
   
-  private func kindOfCurrentPart() -> SKStructure.Kind
+  private func kindOfCurrentPart(cellIsReal: Bool) -> SKStructure.Kind
   {
     var peptideResidues = 0
     var nucleicResidues = 0
@@ -1185,7 +1387,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
       previousChain = key.chain
     }
     
-    let periodic: Bool = cellLengthsDefined && a > 1e-6 && b > 1e-6 && c > 1e-6 && !asMolecule
+    let periodic: Bool = cellIsReal && !experimentIsNonPeriodic && !asMolecule
     
     let isProtein = peptideResidues >= 2 && peptideBonds >= 1 && peptideResidues > otherResidues
     if isProtein
@@ -1232,7 +1434,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
       return .proteinCrystalSolvent
     }
     
-    if asMolecule
+    if asMolecule || (!cellIsReal && !atoms.isEmpty && atoms.allSatisfy { !$0.fractional })
     {
       return .molecule
     }
