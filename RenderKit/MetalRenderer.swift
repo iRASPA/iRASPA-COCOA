@@ -69,6 +69,7 @@ public class MetalRenderer
   var isosurfaceShader: MetalEnergyIsosurfaceShader = MetalEnergyIsosurfaceShader()
   var geometricSurfaceShader: MetalGeometricSurfaceShader = MetalGeometricSurfaceShader()
   var blockingPocketsShader: MetalBlockingPocketsShader = MetalBlockingPocketsShader()
+  var polyhedraShader: MetalPolyhedraShader = MetalPolyhedraShader()
   var ribbonShader: MetalRibbonShader = MetalRibbonShader()
   var ribbonSelectionShader: MetalRibbonSelectionShader = MetalRibbonSelectionShader()
   var volumeRenderedSurfaceShader: MetalEnergyVolumeRenderedSurfaceShader = MetalEnergyVolumeRenderedSurfaceShader()
@@ -250,6 +251,9 @@ public class MetalRenderer
     
     blockingPocketsShader.renderDataSource = renderDataSource
     blockingPocketsShader.renderStructures = renderStructures
+    
+    polyhedraShader.renderDataSource = renderDataSource
+    polyhedraShader.renderStructures = renderStructures
     
     ribbonShader.renderDataSource = renderDataSource
     ribbonShader.renderStructures = renderStructures
@@ -476,6 +480,11 @@ public class MetalRenderer
     boundingBoxSphereShader.buildVertexBuffers(device: device)
   }
 
+  public func reloadPolyhedraData(device: MTLDevice)
+  {
+    polyhedraShader.buildVertexBuffers(device: device)
+  }
+
   public func reloadRenderDataSelectedAtoms(device: MTLDevice)
   {
     self.rebuildSelectionInstanceBuffers(device: device)
@@ -579,6 +588,7 @@ public class MetalRenderer
     isosurfaceShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     geometricSurfaceShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     blockingPocketsShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
+    polyhedraShader.buildPipeLine(device: device, library: library, maximumNumberOfSamples: maximumNumberOfSamples)
     ribbonShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     ribbonSelectionShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     volumeRenderedSurfaceShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
@@ -705,6 +715,7 @@ public class MetalRenderer
     isosurfaceShader.buildVertexBuffers()
     geometricSurfaceShader.buildVertexBuffers(device: device)
     blockingPocketsShader.buildVertexBuffers(device: device)
+    polyhedraShader.buildVertexBuffers(device: device)
     ribbonShader.buildVertexBuffers(device: device)
     volumeRenderedSurfaceShader.buildVertexBuffers(device: device)
     
@@ -1135,6 +1146,8 @@ public class MetalRenderer
       self.geometricSurfaceShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, isosurfaceUniformBuffers: isosurfaceUniformBuffers, lightUniformBuffers: lightUniformBuffers, camera: camera)
       
       self.blockingPocketsShader.renderWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, blockingPocketUniformBuffers: blockingPocketUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
+      
+      self.polyhedraShader.renderWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers)
       
       self.metalCrystalEllipsoidShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
       self.metalCrystalCylinderShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)

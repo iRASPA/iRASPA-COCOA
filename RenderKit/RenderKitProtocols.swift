@@ -287,6 +287,56 @@ public protocol RKRenderBlockingPocketsSource: RKRenderObject
   var blockingPocketsFrontSideShininess: Double {get}
 }
 
+/// One contiguous index sub-range within a structure's polyhedra mesh, rendered with its own
+/// color and visibility flag so individual polyhedron classes can be toggled or recolored
+/// without rebuilding GPU buffers.
+public struct RKPolyhedronDrawRange
+{
+  public var indexOffset: Int
+  public var indexCount: Int
+  public var color: SIMD4<Float>
+  public var isVisible: Bool
+
+  public init(indexOffset: Int, indexCount: Int, color: SIMD4<Float>, isVisible: Bool = true)
+  {
+    self.indexOffset = indexOffset
+    self.indexCount = indexCount
+    self.color = color
+    self.isVisible = isVisible
+  }
+}
+
+/// Generic translucent polyhedra geometry attached to a renderable structure (such as natural-tiling
+/// cages, coordination polyhedra, or Voronoi cells).
+///
+/// Faces are provided in object space as flat-shaded fan-triangulated `RKPrimitiveVertex` meshes
+/// where `st.x == 0` at a face center and `st.x == 1` on polygon perimeter vertices so the fragment
+/// shader can draw crisp polygon outlines in a single pass. Periodic structures replicate the mesh
+/// across supercells via `polyhedraReplicaShifts`.
+public protocol RKRenderPolyhedraSource: RKRenderObject
+{
+  var drawPolyhedra: Bool { get }
+  var polyhedraOpacity: Double { get }
+  var polyhedraClipToUnitCell: Bool { get }
+  var polyhedraEdgeStrength: Double { get }
+  var polyhedraVertices: [RKPrimitiveVertex] { get }
+  var polyhedraIndices: [UInt32] { get }
+  var polyhedraDrawRanges: [RKPolyhedronDrawRange] { get }
+  var polyhedraReplicaShifts: [SIMD4<Float>] { get }
+}
+
+public extension RKRenderPolyhedraSource
+{
+  var drawPolyhedra: Bool { return false }
+  var polyhedraOpacity: Double { return 0.35 }
+  var polyhedraClipToUnitCell: Bool { return false }
+  var polyhedraEdgeStrength: Double { return 0.55 }
+  var polyhedraVertices: [RKPrimitiveVertex] { return [] }
+  var polyhedraIndices: [UInt32] { return [] }
+  var polyhedraDrawRanges: [RKPolyhedronDrawRange] { return [] }
+  var polyhedraReplicaShifts: [SIMD4<Float>] { return [SIMD4<Float>(0.0, 0.0, 0.0, 0.0)] }
+}
+
 public protocol RKRenderVolumetricDataSource: RKRenderObject
 {
   var drawAdsorptionSurface: Bool {get}

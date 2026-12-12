@@ -410,11 +410,16 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
         
         applyImportedRibbonDefaults(iRASPAstructure.object)
         
-        // a metal-organic framework is laid out as its metal nodes and organic linkers
-        if frame.materialType == .mof || frame.materialType == .zif,
-           let crystal: Crystal = iRASPAstructure.object as? Crystal
+        // a structure is laid out as the building blocks of its material: a metal-organic framework as its metal nodes
+        // and organic linkers, a zeolite as its secondary building units, a molecular crystal as its molecules
+        if let structure: Structure = iRASPAstructure.object as? Structure,
+           let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates,
+           structure.canAssignBuildingBlocks,
+           !structure.atomTreeController.rootNodes.contains(where: {$0.isGroup})
         {
-          FrameworkAtomTreeBuilder.applyHierarchy(to: crystal)
+          // the bonds are computed for the typing only: the tree is tagged and the bonds are set once the groups are made
+          structure.atomTreeController.tag()
+          SKBuildingBlockAssigner.assignBuildingBlocks(in: structure.atomTreeController, bonds: structure.computeBonds(), materialType: structure.chemicalMaterialType, coordinates: coordinates)
         }
         
         // compute the bounding-box of the atoms

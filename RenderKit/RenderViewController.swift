@@ -443,6 +443,16 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
       setViewNeedsDisplay()
     }
   }
+
+  public func reloadPolyhedraData()
+  {
+    if let device = self.device,
+       let _: MetalView = self.view as? MetalView
+    {
+      renderer.reloadPolyhedraData(device: device)
+      setViewNeedsDisplay()
+    }
+  }
   
   public func reloadRenderDataSelectedAtoms()
   {

@@ -441,6 +441,8 @@
 		93AA00021FD2FB9D00B34D07 /* SourceListStyledTableRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA00011FD2FB9D00B34D07 /* SourceListStyledTableRowView.swift */; };
 		93AA0003000000000000B002 /* MetalBlockingPocketsShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0003000000000000B001 /* MetalBlockingPocketsShader.swift */; };
 		93AA0003000000000000B004 /* BlockingPocketShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0003000000000000B003 /* BlockingPocketShader.metal */; };
+		93AA0008000000000000P002 /* MetalPolyhedraShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P001 /* MetalPolyhedraShader.swift */; };
+		93AA0008000000000000P004 /* PolyhedraShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P003 /* PolyhedraShader.metal */; };
 		93AA0003000000000000B006 /* RKBlockingPocketUniforms.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0003000000000000B005 /* RKBlockingPocketUniforms.swift */; };
 		93AA00032F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */; };
 		93AA0004000000000000A002 /* SKVoronoi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000A001 /* SKVoronoi.swift */; };
@@ -453,6 +455,10 @@
 		93AA0004000000000000S004 /* SKGeometricSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000S003 /* SKGeometricSurface.swift */; };
 		93AA0005000000000000M002 /* SKMaterialType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M001 /* SKMaterialType.swift */; };
 		93AA0005000000000000M004 /* SKMaterialTypeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M003 /* SKMaterialTypeTests.swift */; };
+		93C0CA4E1F00006000BST002 /* SKBondSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */; };
+		93C0CA4E1F00006000SBT002 /* SKSecondaryBuildingUnitAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */; };
+		93C0CA4E1F00006000CBT002 /* SKCompositeBuildingUnitAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */; };
+		93C0CA4E1F00006000NTT002 /* SKNaturalTilingAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */; };
 		93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */; };
 		93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */; };
 		93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F001 /* SymmetryFixesTests.swift */; };
@@ -548,7 +554,6 @@
 		93C0CA0A1F00000500RIBN01 /* MetalRibbonShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA091F00000500RIBN01 /* MetalRibbonShader.swift */; };
 		93C0CA0C1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0B1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift */; };
 		93C0CA0E1F00000800BACK01 /* ProteinAtomTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */; };
-		93C0CA4E1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift */; };
 		93C0CA101F00000900BACK01 /* ProteinRibbonSegmentSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */; };
 		93C0CA121F00001700RIBN01 /* MetalRibbonSelectionShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA111F00001600RIBN01 /* MetalRibbonSelectionShader.swift */; };
 		93C0CA141F00001900RIBN01 /* RibbonSelectionShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA131F00001800RIBN01 /* RibbonSelectionShader.metal */; };
@@ -564,6 +569,15 @@
 		93C0CA2E1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA2D1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift */; };
 		93C0CA301F00005200SSM001 /* ProteinRibbonSecondaryStructureMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA2F1F00005200SSM001 /* ProteinRibbonSecondaryStructureMethod.swift */; };
 		93C0CA321F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA311F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift */; };
+		93C0CA4E1F00006000SBU002 /* SKSecondaryBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */; };
+		93C0CA4E1F00006000CBU002 /* SKCompositeBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */; };
+		93C0CA4E1F00006000NTL002 /* SKNaturalTilingAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */; };
+		93C0CA4E1F00006000BND002 /* SKBondSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BND001 /* SKBondSearch.swift */; };
+		93C0CA4E1F00006000BBP002 /* SKBuildingBlockAssigner+Perovskite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */; };
+		93C0CA4E1F00006000BBC002 /* SKBuildingBlockAssigner+CovalentOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */; };
+		93C0CA4E1F00006000BBZ002 /* SKBuildingBlockAssigner+Zeolite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */; };
+		93C0CA4E1F00006000BBM002 /* SKBuildingBlockAssigner+MetalOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */; };
+		93C0CA4E1F00006000BBA002 /* SKBuildingBlockAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */; };
 		93C0CA341F00005400GEOM1 /* SKSecondaryStructureGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA331F00005400GEOM1 /* SKSecondaryStructureGeometry.swift */; };
 		93C0CA361F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA351F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift */; };
 		93C0CA381F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA371F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift */; };
@@ -2155,6 +2169,8 @@
 		93AA00022F02000100AA001 /* SKAminoAcidIdealGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKAminoAcidIdealGeometry.swift; sourceTree = "<group>"; };
 		93AA0003000000000000B001 /* MetalBlockingPocketsShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalBlockingPocketsShader.swift; sourceTree = "<group>"; };
 		93AA0003000000000000B003 /* BlockingPocketShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = BlockingPocketShader.metal; sourceTree = "<group>"; };
+		93AA0008000000000000P001 /* MetalPolyhedraShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolyhedraShader.swift; sourceTree = "<group>"; };
+		93AA0008000000000000P003 /* PolyhedraShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = PolyhedraShader.metal; sourceTree = "<group>"; };
 		93AA0003000000000000B005 /* RKBlockingPocketUniforms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RKBlockingPocketUniforms.swift; sourceTree = "<group>"; };
 		93AA0004000000000000A001 /* SKVoronoi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKVoronoi.swift; sourceTree = "<group>"; };
 		93AA0004000000000000A003 /* SKApolloniusDiagram.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKApolloniusDiagram.swift; sourceTree = "<group>"; };
@@ -2168,6 +2184,10 @@
 		93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinAminoAcidResidueReplacer.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M001 /* SKMaterialType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialType.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M003 /* SKMaterialTypeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialTypeTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKBondSearchTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssignerTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssignerTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssignerTests.swift; sourceTree = "<group>"; };
 		93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupDatabaseTests.swift; sourceTree = "<group>"; };
 		93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSpaceGroupTests.swift; sourceTree = "<group>"; };
 		93AA0007000000000000F001 /* SymmetryFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymmetryFixesTests.swift; sourceTree = "<group>"; };
@@ -2301,7 +2321,6 @@
 		93C0CA091F00000500RIBN01 /* MetalRibbonShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRibbonShader.swift; sourceTree = "<group>"; };
 		93C0CA0B1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSecondaryStructure.swift; sourceTree = "<group>"; };
 		93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinAtomTreeBuilder.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameworkAtomTreeBuilder.swift; sourceTree = "<group>"; };
 		93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSegmentSupport.swift; sourceTree = "<group>"; };
 		93C0CA111F00001600RIBN01 /* MetalRibbonSelectionShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRibbonSelectionShader.swift; sourceTree = "<group>"; };
 		93C0CA131F00001800RIBN01 /* RibbonSelectionShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = RibbonSelectionShader.metal; sourceTree = "<group>"; };
@@ -2317,6 +2336,15 @@
 		93C0CA2D1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKDssSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
 		93C0CA2F1F00005200SSM001 /* ProteinRibbonSecondaryStructureMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSecondaryStructureMethod.swift; sourceTree = "<group>"; };
 		93C0CA311F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKDsspSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BND001 /* SKBondSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBondSearch.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Perovskite.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+CovalentOrganic.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Zeolite.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+MetalOrganic.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner.swift"; sourceTree = "<group>"; };
 		93C0CA331F00005400GEOM1 /* SKSecondaryStructureGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryStructureGeometry.swift; sourceTree = "<group>"; };
 		93C0CA351F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPSeaSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
 		93C0CA371F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSequoiaSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
@@ -3063,6 +3091,15 @@
 				93C0CA2B1F00005000STRD01 /* SKStrideSecondaryStructureAssigner.swift */,
 				93C0CA2D1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift */,
 				93C0CA311F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift */,
+				93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */,
+				93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */,
+				93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */,
+				93C0CA4D1F00006000BND001 /* SKBondSearch.swift */,
+				93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */,
+				93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */,
+				93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */,
+				93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */,
+				93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */,
 				93C0CA331F00005400GEOM1 /* SKSecondaryStructureGeometry.swift */,
 				93C0CA351F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift */,
 				93C0CA371F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift */,
@@ -3226,7 +3263,6 @@
 				93C0CA3F1F00005A00DNA004 /* DNA.swift */,
 				93C0CA411F00005B00DNA005 /* DNACrystal.swift */,
 				93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */,
-				93C0CA4D1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift */,
 				93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */,
 				93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */,
 				930DD6441E26BA5D00B8FE9B /* Structure.swift */,
@@ -3687,6 +3723,10 @@
 				A1C2E3F42680D7A900D47405 /* SKCIFSymmetryOperationTests.swift */,
 				A1C2E3F42680D7A900D47407 /* SKCIFmmCIFTests.swift */,
 				93AA0005000000000000M003 /* SKMaterialTypeTests.swift */,
+				93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */,
+				93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */,
+				93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */,
+				93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */,
 				93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */,
 				93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */,
 				93AA0007000000000000F001 /* SymmetryFixesTests.swift */,
@@ -3978,6 +4018,7 @@
 				93793AEC21C7C04C004CAD9C /* MetalUnitCellCylinderShader.swift */,
 				93793AEE21C7C060004CAD9C /* MetalUnitCellSphereShader.swift */,
 				93AA0003000000000000B001 /* MetalBlockingPocketsShader.swift */,
+				93AA0008000000000000P001 /* MetalPolyhedraShader.swift */,
 				93AA0004000000000000G001 /* MetalGeometricSurfaceShader.swift */,
 				93793AF221C7CB76004CAD9C /* MetalBoundingBoxCylinderShader.swift */,
 				93793AF021C7CB0D004CAD9C /* MetalBoundingBoxSphereShader.swift */,
@@ -4090,6 +4131,7 @@
 				93793B1E21CA4F7D004CAD9C /* BackgroundShader.metal */,
 				930DD5E31E26B62E00B8FE9B /* UnitCellShader.metal */,
 				93AA0003000000000000B003 /* BlockingPocketShader.metal */,
+				93AA0008000000000000P003 /* PolyhedraShader.metal */,
 				93AA0004000000000000G003 /* GeometricSurfaceShader.metal */,
 				93338DFC1FFA8B2B004AE2CA /* BoundingBoxShader.metal */,
 				934A853E200A56E600737BEB /* TextShader.metal */,
@@ -5606,6 +5648,15 @@
 				93C0CA2C1F00005000STRD01 /* SKStrideSecondaryStructureAssigner.swift in Sources */,
 				93C0CA2E1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift in Sources */,
 				93C0CA321F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift in Sources */,
+				93C0CA4E1F00006000SBU002 /* SKSecondaryBuildingUnitAssigner.swift in Sources */,
+				93C0CA4E1F00006000CBU002 /* SKCompositeBuildingUnitAssigner.swift in Sources */,
+				93C0CA4E1F00006000NTL002 /* SKNaturalTilingAssigner.swift in Sources */,
+				93C0CA4E1F00006000BND002 /* SKBondSearch.swift in Sources */,
+				93C0CA4E1F00006000BBP002 /* SKBuildingBlockAssigner+Perovskite.swift in Sources */,
+				93C0CA4E1F00006000BBC002 /* SKBuildingBlockAssigner+CovalentOrganic.swift in Sources */,
+				93C0CA4E1F00006000BBZ002 /* SKBuildingBlockAssigner+Zeolite.swift in Sources */,
+				93C0CA4E1F00006000BBM002 /* SKBuildingBlockAssigner+MetalOrganic.swift in Sources */,
+				93C0CA4E1F00006000BBA002 /* SKBuildingBlockAssigner.swift in Sources */,
 				93C0CA341F00005400GEOM1 /* SKSecondaryStructureGeometry.swift in Sources */,
 				93C0CA361F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift in Sources */,
 				93C0CA381F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift in Sources */,
@@ -5659,6 +5710,7 @@
 				93793B2B21D943F1004CAD9C /* RKTextVertex.swift in Sources */,
 				930DD5EC1E26B62E00B8FE9B /* UnitCellShader.metal in Sources */,
 				93AA0003000000000000B004 /* BlockingPocketShader.metal in Sources */,
+				93AA0008000000000000P004 /* PolyhedraShader.metal in Sources */,
 				93AA0004000000000000G004 /* GeometricSurfaceShader.metal in Sources */,
 				93338DFD1FFA8B2B004AE2CA /* BoundingBoxShader.metal in Sources */,
 				93584CD920011FEC005F01A7 /* Noise3DGrad.metal in Sources */,
@@ -5767,6 +5819,7 @@
 				93584CC81FFFC4C7005F01A7 /* CellularNoise.metal in Sources */,
 				93793AEF21C7C060004CAD9C /* MetalUnitCellSphereShader.swift in Sources */,
 				93AA0003000000000000B002 /* MetalBlockingPocketsShader.swift in Sources */,
+				93AA0008000000000000P002 /* MetalPolyhedraShader.swift in Sources */,
 				93AA0004000000000000G002 /* MetalGeometricSurfaceShader.swift in Sources */,
 				93793AF121C7CB0D004CAD9C /* MetalBoundingBoxSphereShader.swift in Sources */,
 				93793AFD21C80559004CAD9C /* MetalBackgroundShader.swift in Sources */,
@@ -5840,7 +5893,6 @@
 				93C0CA401F00005A00DNA004 /* DNA.swift in Sources */,
 				93C0CA421F00005B00DNA005 /* DNACrystal.swift in Sources */,
 				93C0CA0E1F00000800BACK01 /* ProteinAtomTreeBuilder.swift in Sources */,
-				93C0CA4E1F00006000MOF001 /* FrameworkAtomTreeBuilder.swift in Sources */,
 				93AA00032F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift in Sources */,
 				93C0CA101F00000900BACK01 /* ProteinRibbonSegmentSupport.swift in Sources */,
 				930DD65B1E26BAAD00B8FE9B /* ProjectNode.swift in Sources */,
@@ -5941,6 +5993,10 @@
 				A1C2E3F42680D7A900D47406 /* SKCIFSymmetryOperationTests.swift in Sources */,
 				A1C2E3F42680D7A900D47408 /* SKCIFmmCIFTests.swift in Sources */,
 				93AA0005000000000000M004 /* SKMaterialTypeTests.swift in Sources */,
+				93C0CA4E1F00006000BST002 /* SKBondSearchTests.swift in Sources */,
+				93C0CA4E1F00006000SBT002 /* SKSecondaryBuildingUnitAssignerTests.swift in Sources */,
+				93C0CA4E1F00006000CBT002 /* SKCompositeBuildingUnitAssignerTests.swift in Sources */,
+				93C0CA4E1F00006000NTT002 /* SKNaturalTilingAssignerTests.swift in Sources */,
 				93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */,
 				93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */,
 				93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */,

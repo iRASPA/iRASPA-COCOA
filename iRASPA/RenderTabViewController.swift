@@ -56,6 +56,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   var sequenceStripPanel: SequenceStripPanel? = nil
   weak var sequenceStripStructure: Structure? = nil
   var sequenceStripSelection: Set<SKAtomTreeNode> = []
+  var sequenceStripTilingCache: SequenceStripTilingCache? = nil
   var transformationPanelTopLayoutConstraint : NSLayoutConstraint?
   private var transformationPanelVisibilityGeneration: UInt = 0
 
@@ -501,6 +502,16 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
     {
       renderController.reloadBoundingBoxData()
+    }
+  }
+
+  func reloadPolyhedraData()
+  {
+    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
+    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
+    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
+    {
+      renderController.reloadPolyhedraData()
     }
   }
   

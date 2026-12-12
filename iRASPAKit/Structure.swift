@@ -48,7 +48,7 @@ fileprivate func ==~ (left: Double, right: Double) -> Bool
 
 public let NSPasteboardTypeStructure: String = "nl.iRASPA.Structure"
 
-public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfaceStructure, RKRenderBlockingPocketsSource, AtomStructureEditor, BondStructureEditor, AnnotationEditor, InfoEditor, StructuralPropertyEditor
+public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfaceStructure, RKRenderBlockingPocketsSource, RKRenderPolyhedraSource, AtomStructureEditor, BondStructureEditor, AnnotationEditor, InfoEditor, StructuralPropertyEditor
 {
   private static var classVersionNumber: Int = 22
   
@@ -523,6 +523,28 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   public var blockingPocketsFrontSideDiffuseIntensity: Double = 1.0
   public var blockingPocketsFrontSideSpecularIntensity: Double = 0.5
   public var blockingPocketsFrontSideShininess: Double = 4.0
+
+  // MARK: protocol RKRenderPolyhedraSource implementation (transient display geometry)
+  // =====================================================================
+
+  public var drawPolyhedra: Bool = false
+  public var polyhedraOpacity: Double = 0.35
+  public var polyhedraClipToUnitCell: Bool = false
+  public var polyhedraEdgeStrength: Double = 0.55
+  public var polyhedraVertices: [RKPrimitiveVertex] = []
+  public var polyhedraIndices: [UInt32] = []
+  public var polyhedraDrawRanges: [RKPolyhedronDrawRange] = []
+  private var polyhedraBuiltFlip: Bool3 = Bool3(false, false, false)
+  private var polyhedraBuiltShift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
+
+  public var polyhedraMatchesCurrentCellTransform: Bool
+  {
+    let flip: Bool3 = self.cell.contentFlip
+    return polyhedraBuiltFlip.x == flip.x
+      && polyhedraBuiltFlip.y == flip.y
+      && polyhedraBuiltFlip.z == flip.z
+      && simd_length_squared(polyhedraBuiltShift - self.cell.contentShift) < 1.0e-12
+  }
   
   
   
@@ -2920,7 +2942,233 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     
     return data
   }
+
+  /// Periodic lattice translation vectors for replicating object-space polyhedra across supercells.
+  /// When clipping to the unit cell is enabled on a periodic structure, includes a +-1 cell margin
+  /// so cages straddling cell boundaries still contribute their interior portions cleanly.
+  public var polyhedraReplicaShifts: [SIMD4<Float>]
+  {
+    guard self.periodic else
+    {
+      return [SIMD4<Float>(0.0, 0.0, 0.0, 0.0)]
+    }
+
+    let margin: Int = self.polyhedraClipToUnitCell ? 1 : 0
+    let minX: Int = Int(self.cell.minimumReplica.x) - margin
+    let maxX: Int = Int(self.cell.maximumReplica.x) + margin
+    let minY: Int = Int(self.cell.minimumReplica.y) - margin
+    let maxY: Int = Int(self.cell.maximumReplica.y) + margin
+    let minZ: Int = Int(self.cell.minimumReplica.z) - margin
+    let maxZ: Int = Int(self.cell.maximumReplica.z) + margin
+
+    var shifts: [SIMD4<Float>] = []
+    shifts.reserveCapacity((maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1))
+    for k1 in minX...maxX
+    {
+      for k2 in minY...maxY
+      {
+        for k3 in minZ...maxZ
+        {
+          let cart: SIMD3<Double> = self.cell.convertToCartesian(SIMD3<Double>(Double(k1), Double(k2), Double(k3)))
+          shifts.append(SIMD4<Float>(Float(cart.x), Float(cart.y), Float(cart.z), 0.0))
+        }
+      }
+    }
+    return shifts
+  }
+
+  /// Clears any attached translucent polyhedra mesh and disables polyhedra rendering.
+  public func clearPolyhedra()
+  {
+    self.drawPolyhedra = false
+    self.polyhedraVertices = []
+    self.polyhedraIndices = []
+    self.polyhedraDrawRanges = []
+  }
+
+  /// Curated color palette for distinguishing natural-tiling cage types in both the strip and 3D view.
+  public static let defaultTilePolyhedraColors: [NSColor] = [
+    NSColor(calibratedRed: 0.22, green: 0.62, blue: 0.86, alpha: 1.0), // sky blue
+    NSColor(calibratedRed: 0.90, green: 0.56, blue: 0.18, alpha: 1.0), // warm amber
+    NSColor(calibratedRed: 0.25, green: 0.72, blue: 0.52, alpha: 1.0), // teal green
+    NSColor(calibratedRed: 0.84, green: 0.34, blue: 0.44, alpha: 1.0), // coral rose
+    NSColor(calibratedRed: 0.56, green: 0.44, blue: 0.84, alpha: 1.0), // lavender
+    NSColor(calibratedRed: 0.78, green: 0.70, blue: 0.22, alpha: 1.0), // ochre gold
+    NSColor(calibratedRed: 0.28, green: 0.76, blue: 0.82, alpha: 1.0), // cyan
+    NSColor(calibratedRed: 0.82, green: 0.46, blue: 0.70, alpha: 1.0)  // orchid
+  ]
+
+  public static func defaultTilePolyhedronColor(at index: Int) -> NSColor
+  {
+    let palette: [NSColor] = Structure.defaultTilePolyhedraColors
+    return palette[abs(index) % palette.count]
+  }
+
+  /// Builds flat-shaded fan-triangulated polyhedra buffers from a zeolite natural tiling, grouping
+  /// triangles into one `RKPolyhedronDrawRange` per tile type so each cage class can be toggled or
+  /// recolored without rebuilding GPU buffers.
+  public func setNaturalTilingPolyhedra(
+    _ mapped: SKNaturalTilingAssigner.MappedTiling?,
+    colors: [NSColor]? = nil,
+    visibleTypeIndices: Set<Int>? = nil,
+    shrinkFactor: Double = 0.96)
+  {
+    guard let mapped: SKNaturalTilingAssigner.MappedTiling = mapped,
+          !mapped.tiling.tiles.isEmpty,
+          !mapped.fractionalPositions.isEmpty
+    else
+    {
+      self.polyhedraVertices = []
+      self.polyhedraIndices = []
+      self.polyhedraDrawRanges = []
+      return
+    }
+
+    let tiling: SKNaturalTilingAssigner.NaturalTiling = mapped.tiling
+    let fracPositions: [SIMD3<Double>] = mapped.fractionalPositions
+    let flip: Bool3 = self.cell.contentFlip
+    let oddFlip: Bool = ((flip.x ? 1 : 0) + (flip.y ? 1 : 0) + (flip.z ? 1 : 0)) % 2 == 1
+    let shift: SIMD3<Double> = self.cell.contentShift
+    let boundary: SIMD3<Double> = SIMD3<Double>(1.0, 1.0, 1.0)
+    let clampedShrink: Double = max(0.5, min(1.0, shrinkFactor))
+
+    func objectSpacePosition(for site: SKNaturalTilingAssigner.Site) -> SIMD3<Double>
+    {
+      let rawFrac: SIMD3<Double> = fracPositions[site.vertex]
+        + SIMD3<Double>(Double(site.cell.x), Double(site.cell.y), Double(site.cell.z))
+      let flipped: SIMD3<Double> = SIMD3<Double>.flip(v: rawFrac, flip: flip, boundary: boundary)
+      return self.cell.convertToCartesian(flipped + shift)
+    }
+
+    var vertices: [RKPrimitiveVertex] = []
+    var indices: [UInt32] = []
+    var ranges: [RKPolyhedronDrawRange] = []
+    ranges.reserveCapacity(tiling.tileTypes.count)
+
+    for (typeIdx, tileType) in tiling.tileTypes.enumerated()
+    {
+      let nsColor: NSColor
+      if let colors: [NSColor] = colors, typeIdx < colors.count
+      {
+        nsColor = colors[typeIdx]
+      }
+      else
+      {
+        nsColor = Structure.defaultTilePolyhedronColor(at: typeIdx)
+      }
+      let color4: SIMD4<Float> = SIMD4<Float>(color: nsColor)
+      let rangeStart: Int = indices.count
+
+      for tileIdx in tileType.tileIndices
+      {
+        guard tileIdx >= 0 && tileIdx < tiling.tiles.count else { continue }
+        let tile: SKNaturalTilingAssigner.Tile = tiling.tiles[tileIdx]
+
+        let flippedCenterFrac: SIMD3<Double> = SIMD3<Double>.flip(v: tile.centerFractional, flip: flip, boundary: boundary)
+        let tileCenter: SIMD3<Double> = self.cell.convertToCartesian(flippedCenterFrac + shift)
+
+        for face in tile.faces
+        {
+          let count: Int = face.sites.count
+          guard count >= 3 else { continue }
+
+          var pts: [SIMD3<Double>] = []
+          pts.reserveCapacity(count)
+          var faceSum: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
+          for site in face.sites
+          {
+            let pRaw: SIMD3<Double> = objectSpacePosition(for: site)
+            let p: SIMD3<Double> = tileCenter + clampedShrink * (pRaw - tileCenter)
+            pts.append(p)
+            faceSum += p
+          }
+          let faceCenter: SIMD3<Double> = faceSum / Double(count)
+
+          for k in 0..<count
+          {
+            let p0: SIMD3<Double> = pts[k]
+            let p1: SIMD3<Double> = pts[(k + 1) % count]
+            var normalD: SIMD3<Double> = simd_cross(p0 - faceCenter, p1 - faceCenter)
+            if oddFlip
+            {
+              normalD = -normalD
+            }
+            let len: Double = simd_length(normalD)
+            guard len > 1.0e-12 else { continue }
+            normalD /= len
+
+            let n4: SIMD4<Float> = SIMD4<Float>(Float(normalD.x), Float(normalD.y), Float(normalD.z), 0.0)
+            let vCenter: RKPrimitiveVertex = RKPrimitiveVertex(
+              position: SIMD4<Float>(Float(faceCenter.x), Float(faceCenter.y), Float(faceCenter.z), 1.0),
+              normal: n4,
+              color: color4,
+              st: SIMD2<Float>(0.0, 0.0))
+            let v0: RKPrimitiveVertex = RKPrimitiveVertex(
+              position: SIMD4<Float>(Float(p0.x), Float(p0.y), Float(p0.z), 1.0),
+              normal: n4,
+              color: color4,
+              st: SIMD2<Float>(1.0, 0.0))
+            let v1: RKPrimitiveVertex = RKPrimitiveVertex(
+              position: SIMD4<Float>(Float(p1.x), Float(p1.y), Float(p1.z), 1.0),
+              normal: n4,
+              color: color4,
+              st: SIMD2<Float>(1.0, 0.0))
+
+            let base: UInt32 = UInt32(vertices.count)
+            // MetalRenderer sets MTLWinding.clockwise for front faces:
+            // When !oddFlip, (faceCenter, p0, p1) is CCW from outside, so (faceCenter, p1, p0) is CW.
+            // When oddFlip, (faceCenter, p0, p1) is already CW from outside.
+            if oddFlip
+            {
+              vertices.append(vCenter)
+              vertices.append(v0)
+              vertices.append(v1)
+            }
+            else
+            {
+              vertices.append(vCenter)
+              vertices.append(v1)
+              vertices.append(v0)
+            }
+            indices.append(base)
+            indices.append(base + 1)
+            indices.append(base + 2)
+          }
+        }
+      }
+
+      let isVisible: Bool = visibleTypeIndices?.contains(typeIdx) ?? true
+      ranges.append(RKPolyhedronDrawRange(
+        indexOffset: rangeStart,
+        indexCount: indices.count - rangeStart,
+        color: color4,
+        isVisible: isVisible))
+    }
+
+    self.polyhedraVertices = vertices
+    self.polyhedraIndices = indices
+    self.polyhedraDrawRanges = ranges
+    self.polyhedraBuiltFlip = flip
+    self.polyhedraBuiltShift = shift
+  }
   
+  // MARK: -
+  // MARK: Building blocks
+
+  /// Where the positions of the atoms are for the sorting of the atoms into building blocks, or nil for a structure
+  /// that is not laid out in building blocks (a protein or DNA has its chains and residues, a volumetric data set
+  /// has no atom list to lay out).
+  public var buildingBlockCoordinates: SKBuildingBlockAssigner.Coordinates?
+  {
+    return nil
+  }
+
+  /// Whether the atoms can be sorted into building blocks: the kind of structure and its material type allow it
+  public var canAssignBuildingBlocks: Bool
+  {
+    return buildingBlockCoordinates != nil && !SKBuildingBlockAssigner.schemes(for: self.chemicalMaterialType).isEmpty
+  }
+
   // MARK: -
   // MARK: Compute bonds
   
@@ -2936,275 +3184,14 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func reComputeBonds()
   {
-    let cutoff: Double = 3.0
-    let offsets: [[Int]] = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[-1,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1],[-1,1,1],[-1,0,1],[-1,-1,1],[0,-1,1],[1,-1,1]]
-    
     let atoms: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
-    //atoms.forEach{ $0.bonds.removeAll()}
-    var computedBonds: [SKBondNode] = []
-    
-    let perpendicularWidths: SIMD3<Double> = self.cell.boundingBox.widths + SIMD3<Double>(x: 0.1, y: 0.1, z: 0.1)
-    let numberOfCells: [Int] = [Int(perpendicularWidths.x/cutoff),Int(perpendicularWidths.y/cutoff),Int(perpendicularWidths.z/cutoff)]
-    let totalNumberOfCells: Int = numberOfCells[0] * numberOfCells[1] * numberOfCells[2]
-    let cutoffVector: SIMD3<Double> = SIMD3<Double>(x: perpendicularWidths.x/Double(numberOfCells[0]), y: perpendicularWidths.y/Double(numberOfCells[1]), z: perpendicularWidths.z/Double(numberOfCells[2]))
-    
-    if ((numberOfCells[0]>=3) &&  (numberOfCells[1]>=3) && (numberOfCells[2]>=3))
-    {
-      
-      var head: [Int] = [Int](repeating: -1, count: totalNumberOfCells)
-      var list: [Int] = [Int](repeating: -1, count: atoms.count)
-      
-      // create cell-list based on the bond-cutoff
-      for i in 0..<atoms.count
-      {
-        let position: SIMD3<Double> = atoms[i].position - self.cell.boundingBox.minimum
-        
-        let icell: Int = Int((position.x) / cutoffVector.x) +
-          Int((position.y) / cutoffVector.y) * numberOfCells[0] +
-          Int((position.z) / cutoffVector.z) * numberOfCells[1] * numberOfCells[0]
-        
-        
-        list[i] = head[icell]
-        head[icell] = i
-      }
-      
-      for k1 in 0..<numberOfCells[0]
-      {
-        for k2 in 0..<numberOfCells[1]
-        {
-          for k3 in 0..<numberOfCells[2]
-          {
-            let icell_i: Int = k1 + k2 * numberOfCells[0] + k3 * numberOfCells[1] * numberOfCells[0]
-            
-            var i: Int = head[icell_i]
-            while(i >= 0)
-            {
-              let posA: SIMD3<Double> = atoms[i].position
-              
-              // loop over neighboring cells
-              for offset in offsets
-              {
-                let off: [Int] = [(k1 + offset[0]+numberOfCells[0]) % numberOfCells[0],
-                                  (k2 + offset[1]+numberOfCells[1]) % numberOfCells[1],
-                                  (k3 + offset[2]+numberOfCells[2]) % numberOfCells[2]]
-                let icell_j: Int = off[0] + off[1] * numberOfCells[0] + off[2] * numberOfCells[1] * numberOfCells[0]
-                
-                var j: Int = head[icell_j]
-                while(j >= 0)
-                {
-                  if((i < j) || (icell_i != icell_j))
-                  {
-                    let posB: SIMD3<Double> = atoms[j].position
-                    let separationVector: SIMD3<Double> = posA - posB
-                    
-                    let bondCriteria: Double = (atoms[i].asymmetricParentAtom.bondDistanceCriteria + atoms[j].asymmetricParentAtom.bondDistanceCriteria + 0.4)
-                    
-                    let bondLength: Double = length(separationVector)
-                    if (bondLength < 0.8)
-                    {
-                      // discard as being a bond
-                    }
-                    else if (bondLength < bondCriteria)
-                    {
-                      computedBonds.append(SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .internal))
-                    }
-                  }
-                  j=list[j]
-                }
-              }
-              i=list[i]
-            }
-          }
-        }
-      }
-    }
-    else
-    {
-      for i in 0..<atoms.count
-      {
-        let posA: SIMD3<Double> = atoms[i].position
-        
-        for j in i+1..<atoms.count
-        {
-          let posB: SIMD3<Double> = atoms[j].position
-          
-          let separationVector: SIMD3<Double> = posA - posB
-          
-          let bondCriteria: Double = (atoms[i].asymmetricParentAtom.bondDistanceCriteria + atoms[j].asymmetricParentAtom.bondDistanceCriteria + 0.4)
-          
-          
-          let bondLength: Double = length(separationVector)
-          if (bondLength < 0.8)
-          {
-            // discard as being a bond
-          }
-          else if (bondLength < bondCriteria )
-          {
-            computedBonds.append(SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .internal))
-          }
-        }
-        
-      }
-    }
-    
-    self.bondSetController.bonds = computedBonds
+    self.bondSetController.bonds = SKBondSearch.bonds(boundingBox: self.cell.boundingBox, atoms: atoms)
   }
   
   
   public func reComputeBonds(_ node: ProjectTreeNode, cancelHandler: (()-> Bool), updateHandler: (() -> ()))
   {
-    let cutoff: Double = 3.0
-    let offsets: [[Int]] = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[-1,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1],[-1,1,1],[-1,0,1],[-1,-1,1],[0,-1,1],[1,-1,1]]
-    var totalCount: Int
-    
-    let atoms: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
-    //atoms.forEach{ $0.bonds.removeAll()}
-    var computedBonds: Set<SKBondNode> = []
-    
-    let perpendicularWidths: SIMD3<Double> = self.cell.boundingBox.widths + SIMD3<Double>(x: 0.1, y: 0.1, z: 0.1)
-    let numberOfCells: [Int] = [Int(perpendicularWidths.x/cutoff),Int(perpendicularWidths.y/cutoff),Int(perpendicularWidths.z/cutoff)]
-    let totalNumberOfCells: Int = numberOfCells[0] * numberOfCells[1] * numberOfCells[2]
-    let cutoffVector: SIMD3<Double> = SIMD3<Double>(x: perpendicularWidths.x/Double(numberOfCells[0]), y: perpendicularWidths.y/Double(numberOfCells[1]), z: perpendicularWidths.z/Double(numberOfCells[2]))
-    
-    if ((numberOfCells[0]>=3) &&  (numberOfCells[1]>=3) && (numberOfCells[2]>=3))
-    {
-      
-      var head: [Int] = [Int](repeating: -1, count: totalNumberOfCells)
-      var list: [Int] = [Int](repeating: -1, count: atoms.count)
-      
-      // create cell-list based on the bond-cutoff
-      for i in 0..<atoms.count
-      {
-        let position: SIMD3<Double> = atoms[i].position - self.cell.boundingBox.minimum
-        
-        let icell: Int = Int((position.x) / cutoffVector.x) +
-          Int((position.y) / cutoffVector.y) * numberOfCells[0] +
-          Int((position.z) / cutoffVector.z) * numberOfCells[1] * numberOfCells[0]
-        
-        
-        list[i] = head[icell]
-        head[icell] = i
-      }
-      
-      
-      totalCount = numberOfCells[0] * numberOfCells[1] * numberOfCells[2]
-      
-      
-      let bondProgress: Progress = Progress(totalUnitCount: Int64(totalCount))
-      bondProgress.completedUnitCount = 0
-      
-      for k1 in 0..<numberOfCells[0]
-      {
-        for k2 in 0..<numberOfCells[1]
-        {
-          for k3 in 0..<numberOfCells[2]
-          {
-            let icell_i: Int = k1 + k2 * numberOfCells[0] + k3 * numberOfCells[1] * numberOfCells[0]
-            
-            var i: Int = head[icell_i]
-            while(i >= 0)
-            {
-              let posA: SIMD3<Double> = atoms[i].position
-              
-              // loop over neighboring cells
-              for offset in offsets
-              {
-                let off: [Int] = [(k1 + offset[0]+numberOfCells[0]) % numberOfCells[0],
-                                  (k2 + offset[1]+numberOfCells[1]) % numberOfCells[1],
-                                  (k3 + offset[2]+numberOfCells[2]) % numberOfCells[2]]
-                let icell_j: Int = off[0] + off[1] * numberOfCells[0] + off[2] * numberOfCells[1] * numberOfCells[0]
-                
-                var j: Int = head[icell_j]
-                while(j >= 0)
-                {
-                  if((i < j) || (icell_i != icell_j))
-                  {
-                    let posB: SIMD3<Double> = atoms[j].position
-                    let separationVector: SIMD3<Double> = posA - posB
-                    
-                    let bondCriteria: Double = (atoms[i].asymmetricParentAtom.bondDistanceCriteria + atoms[j].asymmetricParentAtom.bondDistanceCriteria + 0.4)
-                    
-                    let bondLength: Double = length(separationVector)
-                    if (bondLength < 0.8)
-                    {
-                      // discard as being a bond
-                    }
-                    else if (bondLength < bondCriteria)
-                    {
-                      computedBonds.insert(SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .internal))
-                    }
-                  }
-                  j=list[j]
-                }
-              }
-              i=list[i]
-            }
-            
-            
-            bondProgress.completedUnitCount = bondProgress.completedUnitCount + 1
-            
-            if (bondProgress.completedUnitCount % 100 == 0)
-            {
-              updateHandler()
-              //node.updateProgress(node)
-            }
-            
-            if cancelHandler()
-            {
-              return
-            }
-            
-            
-          }
-        }
-      }
-    }
-    else
-    {
-      let bondProgress: Progress = Progress(totalUnitCount: Int64(atoms.count * (atoms.count - 1) / 2))
-      bondProgress.completedUnitCount = 0
-      
-      for i in 0..<atoms.count
-      {
-        let posA: SIMD3<Double> = atoms[i].position
-        
-        for j in i+1..<atoms.count
-        {
-          let posB: SIMD3<Double> = atoms[j].position
-          
-          let separationVector: SIMD3<Double> = posA - posB
-          
-          bondProgress.completedUnitCount = bondProgress.completedUnitCount + 1
-          
-          if (bondProgress.completedUnitCount % 100 == 0)
-          {
-            updateHandler()
-            //node.updateProgress(node)
-          }
-          
-          if cancelHandler()
-          {
-            return
-          }
-          
-          let bondCriteria: Double = (atoms[i].asymmetricParentAtom.bondDistanceCriteria + atoms[j].asymmetricParentAtom.bondDistanceCriteria + 0.4)
-          
-          let bondLength: Double = length(separationVector)
-          if (bondLength < 0.8)
-          {
-            // discard as being a bond
-          }
-          else if (bondLength < bondCriteria )
-          {
-            computedBonds.insert(SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .internal))
-          }
-        }
-        
-      }
-    }
-    
-    
-    //bonds.arrangedObjects = computedBonds
+    // the structures that have bonds compute them in their own override
   }
 
   

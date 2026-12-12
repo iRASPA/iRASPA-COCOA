@@ -775,6 +775,12 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
       
       primitiveAtoms.tag()
       primitiveBonds.tag()
+
+      // a structure that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+      if SKBuildingBlockAssigner.hasBuildingBlocks(self.atomTreeController)
+      {
+        SKBuildingBlockAssigner.assignBuildingBlocks(in: primitiveAtoms, bondSetController: primitiveBonds, materialType: self.chemicalMaterialType, coordinates: .cartesian(primitiveCell))
+      }
       
       return (cell: primitiveCell, spaceGroup: primitiveSpaceGroup, atoms: primitiveAtoms, bonds: primitiveBonds)
     }
@@ -927,6 +933,12 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
     // tag atoms for selection in rendering
     atomsWithRemovedSymmetry.tag()
     atomBonds.tag()
+
+    // a structure that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+    if SKBuildingBlockAssigner.hasBuildingBlocks(self.atomTreeController)
+    {
+      SKBuildingBlockAssigner.assignBuildingBlocks(in: atomsWithRemovedSymmetry, bondSetController: atomBonds, materialType: self.chemicalMaterialType, coordinates: .cartesian(self.cell))
+    }
     
     // set space group to P1 after removal of symmetry
     return (cell: self.cell, spaceGroup: SKSpacegroup(HallNumber: 1), atoms: atomsWithRemovedSymmetry, bonds: atomBonds)
@@ -989,6 +1001,12 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
     
     superCellAtoms.tag()
     bonds.tag()
+
+    // a structure that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+    if SKBuildingBlockAssigner.hasBuildingBlocks(self.atomTreeController)
+    {
+      SKBuildingBlockAssigner.assignBuildingBlocks(in: superCellAtoms, bondSetController: bonds, materialType: self.chemicalMaterialType, coordinates: .cartesian(newCell))
+    }
     
     return (cell: newCell, spaceGroup: spaceGroup, atoms: superCellAtoms, bonds: bonds)
   }
@@ -1051,6 +1069,12 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
     
     superCellAtoms.tag()
     bonds.tag()
+
+    // a structure that is laid out in building blocks is laid out again: which blocks are equivalent has changed
+    if SKBuildingBlockAssigner.hasBuildingBlocks(self.atomTreeController)
+    {
+      SKBuildingBlockAssigner.assignBuildingBlocks(in: superCellAtoms, bondSetController: bonds, materialType: self.chemicalMaterialType, coordinates: .cartesian(newCell))
+    }
     
     return (cell: newCell, spaceGroup: spaceGroup, atoms: superCellAtoms, bonds: bonds)
   }
@@ -1771,6 +1795,14 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
     self.bondSetController.bonds = self.computeBonds(cell: self.cell, atomList: atomList, cancelHandler: cancelHandler, updateHandler: updateHandler)
   }
   
+  // MARK: -
+  // MARK: Building blocks
+
+  public override var buildingBlockCoordinates: SKBuildingBlockAssigner.Coordinates?
+  {
+    return .cartesian(self.cell)
+  }
+
   public override func computeBonds(cancelHandler: (()-> Bool) = {return false}, updateHandler: (() -> ()) = {}) -> [SKBondNode]
   {
     let atomList: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
@@ -1779,184 +1811,7 @@ public final class MolecularCrystal: Structure, AtomEditor, BondEditor, UnitCell
   
   public override func computeBonds(cell structureCell: SKCell, atomList atoms: [SKAtomCopy], cancelHandler: (()-> Bool) = {return false}, updateHandler: (() -> ()) = {}) -> [SKBondNode]
   {
-    let cutoff: Double = 3.0
-    let offsets: [[Int]] = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[-1,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1],[-1,1,1],[-1,0,1],[-1,-1,1],[0,-1,1],[1,-1,1]]
-    var totalCount: Int
-    
-    var computedBonds: [SKBondNode] = []
-    
-    let perpendicularWidths: SIMD3<Double> = structureCell.boundingBox.widths + SIMD3<Double>(x: 0.1, y: 0.1, z: 0.1)
-    guard perpendicularWidths.x > 0.0001 && perpendicularWidths.y > 0.0001 && perpendicularWidths.z > 0.0001 else {return []}
-    
-    let numberOfCells: [Int] = [Int(perpendicularWidths.x/cutoff),Int(perpendicularWidths.y/cutoff),Int(perpendicularWidths.z/cutoff)]
-    let totalNumberOfCells: Int = numberOfCells[0] * numberOfCells[1] * numberOfCells[2]
-    let cutoffVector: SIMD3<Double> = SIMD3<Double>(x: perpendicularWidths.x/Double(numberOfCells[0]), y: perpendicularWidths.y/Double(numberOfCells[1]), z: perpendicularWidths.z/Double(numberOfCells[2]))
-    
-    if ((numberOfCells[0]>=3) &&  (numberOfCells[1]>=3) && (numberOfCells[2]>=3))
-    {
-      
-      var head: [Int] = [Int](repeating: -1, count: totalNumberOfCells)
-      var list: [Int] = [Int](repeating: -1, count: atoms.count)
-      
-      // create cell-list based on the bond-cutoff
-      for i in 0..<atoms.count
-      {
-        //get the position in the unit cell
-        let position: SIMD3<Double> = structureCell.unitCell * fract(structureCell.inverseUnitCell * atoms[i].position)
-        
-        let ix: Int = max(0, min(numberOfCells[0] - 1, Int((position.x) / cutoffVector.x)))
-        let iy: Int = max(0, min(numberOfCells[1] - 1, Int((position.y) / cutoffVector.y)))
-        let iz: Int = max(0, min(numberOfCells[2] - 1, Int((position.z) / cutoffVector.z)))
-        let icell: Int = ix + iy * numberOfCells[0] + iz * numberOfCells[1] * numberOfCells[0]
-                
-        list[i] = head[icell]
-        head[icell] = i
-      }
-      
-      
-      totalCount = numberOfCells[0] * numberOfCells[1] * numberOfCells[2]
-      
-      
-      let bondProgress: Progress = Progress(totalUnitCount: Int64(totalCount))
-      bondProgress.completedUnitCount = 0
-      
-      for k1 in 0..<numberOfCells[0]
-      {
-        for k2 in 0..<numberOfCells[1]
-        {
-          for k3 in 0..<numberOfCells[2]
-          {
-            let icell_i: Int = k1 + k2 * numberOfCells[0] + k3 * numberOfCells[1] * numberOfCells[0]
-            
-            var i: Int = head[icell_i]
-            while(i >= 0)
-            {
-              let posA: SIMD3<Double> = atoms[i].position
-              
-              // loop over neighboring cells
-              for offset in offsets
-              {
-                let off: [Int] = [(k1 + offset[0]+numberOfCells[0]) % numberOfCells[0],
-                                  (k2 + offset[1]+numberOfCells[1]) % numberOfCells[1],
-                                  (k3 + offset[2]+numberOfCells[2]) % numberOfCells[2]]
-                let icell_j: Int = off[0] + off[1] * numberOfCells[0] + off[2] * numberOfCells[1] * numberOfCells[0]
-                
-                var j: Int = head[icell_j]
-                while(j >= 0)
-                {
-                  if((i < j) || (icell_i != icell_j))
-                  {
-                    let posB: SIMD3<Double> = atoms[j].position
-                    let separationVector: SIMD3<Double> = posA - posB
-                    let periodicSeparationVector: SIMD3<Double> = structureCell.applyUnitCellBoundaryCondition(posA - posB)
-                    
-                    let bondCriteria: Double = (atoms[i].asymmetricParentAtom.bondDistanceCriteria + atoms[j].asymmetricParentAtom.bondDistanceCriteria + 0.4)
-                    
-                    let bondLength: Double = length(periodicSeparationVector)
-                    if (bondLength < bondCriteria)
-                    {
-                      // Type atom as 'Double'
-                      if (bondLength < 0.1)
-                      {
-                        atoms[i].type = .duplicate
-                      }
-                      else if (bondLength < 0.8)
-                      {
-                        // discard as being a bond
-                      }
-                      else if (length(separationVector) > bondCriteria)
-                      {
-                        let bond: SKBondNode = SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .external)
-                        computedBonds.append(bond)
-                      }
-                      else
-                      {
-                        let bond: SKBondNode = SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .internal)
-                        computedBonds.append(bond)
-                      }
-                    }
-                  }
-                  j=list[j]
-                }
-              }
-              i=list[i]
-            }
-            
-            bondProgress.completedUnitCount = bondProgress.completedUnitCount + 1
-            
-            if (bondProgress.completedUnitCount % 100 == 0)
-            {
-              updateHandler()
-            }
-            
-            if cancelHandler()
-            {
-              return []
-            }
-          }
-        }
-      }
-    }
-    else
-    {
-      let bondProgress: Progress = Progress(totalUnitCount: Int64(atoms.count))
-      bondProgress.completedUnitCount = 0
-      
-      for i in 0..<atoms.count
-      {
-        let posA: SIMD3<Double> = atoms[i].position
-        
-        for j in i+1..<atoms.count
-        {
-          let posB: SIMD3<Double> = atoms[j].position
-          
-          let separationVector: SIMD3<Double> = posA - posB
-          let periodicSeparationVector: SIMD3<Double> = structureCell.applyUnitCellBoundaryCondition(posA - posB)
-          
-          let bondCriteria: Double = (atoms[i].asymmetricParentAtom.bondDistanceCriteria + atoms[j].asymmetricParentAtom.bondDistanceCriteria + 0.4)
-          
-          
-          
-          let bondLength: Double = length(periodicSeparationVector)
-          if (bondLength < bondCriteria)
-          {
-            // Type atom as 'Double'
-            if (bondLength < 0.1)
-            {
-              atoms[i].type = .duplicate
-            }
-            else if (bondLength < 0.8)
-            {
-              // discard as being a bond
-            }
-            else if (length(separationVector) > bondCriteria)
-            {
-              let bond: SKBondNode = SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .external)
-              computedBonds.append(bond)
-            }
-            else
-            {
-              let bond: SKBondNode = SKBondNode(atom1: atoms[i], atom2: atoms[j], boundaryType: .internal)
-              computedBonds.append(bond)
-            }
-          }
-        }
-        
-        bondProgress.completedUnitCount = bondProgress.completedUnitCount + 1
-        
-        if (bondProgress.completedUnitCount % 100 == 0)
-        {
-          updateHandler()
-        }
-        
-        if cancelHandler()
-        {
-          return []
-        }
-      }
-    }
-    
-    return computedBonds.filter{$0.atom1.type == .copy && $0.atom2.type == .copy}
+    return SKBondSearch.bonds(cell: structureCell, cartesianAtoms: atoms, cancelHandler: cancelHandler, updateHandler: updateHandler)
   }
   
   
