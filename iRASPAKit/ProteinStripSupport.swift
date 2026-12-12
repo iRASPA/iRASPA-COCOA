@@ -1,0 +1,389 @@
+/*************************************************************************************************************
+ The MIT License
+
+ Copyright (c) 2014-2026 David Dubbeldam, Sofia Calero, Thijs J.H. Vlugt.
+
+ D.Dubbeldam@uva.nl            http://www.uva.nl/profiel/d/u/d.dubbeldam/d.dubbeldam.html
+ scaldia@upo.es                http://www.upo.es/raspa/sofiacalero.php
+ t.j.h.vlugt@tudelft.nl        http://homepage.tudelft.nl/v9k6y
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ THE SOFTWARE.
+ *************************************************************************************************************/
+
+import Foundation
+import SymmetryKit
+import MathKit
+
+/// Pure, UI-independent helpers supporting the protein/nucleic-acid sequence strip:
+/// backbone vs. sidechain atom filtering, HETATM ion classification, disulfide bridge detection,
+/// binding-pocket radius queries, sequence-break detection, hydrophobicity scoring, and sequence search.
+public enum ProteinStripSupport
+{
+  public struct ResidueDescriptor
+  {
+    public let chainIndex: Int
+    public let chainLabel: String
+    public let residueName: String
+    public let letter: String
+    public let displayName: String
+    public let residueSequenceNumber: Int?
+
+    public init(chainIndex: Int, chainLabel: String, residueName: String, letter: String, displayName: String, residueSequenceNumber: Int?)
+    {
+      self.chainIndex = chainIndex
+      self.chainLabel = chainLabel
+      self.residueName = residueName
+      self.letter = letter
+      self.displayName = displayName
+      self.residueSequenceNumber = residueSequenceNumber
+    }
+  }
+
+  public struct DisulfideResult
+  {
+    /// Maps residue index -> partner display label (e.g. "CYS 38" or "B: CYS 38")
+    public let partnersByIndex: [Int: String]
+    /// Sorted unique disulfide residue-index pairs (i < j)
+    public let pairs: [(Int, Int)]
+  }
+
+  public static let aminoAcidLetters: [String: String] = [
+    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
+    "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
+    "SEC": "U", "PYL": "O", "MSE": "M", "HID": "H", "HIE": "H", "HIP": "H", "CYX": "C", "ASX": "B", "GLX": "Z"]
+
+  public static let nucleotideLetters: [String: String] = [
+    "DA": "A", "DT": "T", "DG": "G", "DC": "C", "DU": "U", "A": "A", "T": "T", "G": "G", "C": "C", "U": "U",
+    "ADE": "A", "THY": "T", "GUA": "G", "CYT": "C", "URA": "U"]
+
+  private static let knownIonResidueNames: Set<String> = [
+    "ZN", "MG", "CA", "FE", "FE2", "MN", "CU", "CU1", "NA", "K", "CL", "BR", "IOD", "I", "F",
+    "CO", "3CO", "NI", "3NI", "CD", "HG", "AU", "AG", "PT", "SR", "BA", "CS", "RB", "LI", "AL", "PB", "YB", "GD", "EU", "SM"]
+
+  private static let kyteDoolittleHydrophobicity: [String: Double] = [
+    "ILE": 4.5, "VAL": 4.2, "LEU": 3.8, "PHE": 2.8, "CYS": 2.5, "CYX": 2.5, "MET": 1.9, "MSE": 1.9, "ALA": 1.8,
+    "GLY": -0.4, "THR": -0.7, "SER": -0.8, "TRP": -0.9, "TYR": -1.3, "PRO": -1.6, "HIS": -3.2, "HID": -3.2, "HIE": -3.2, "HIP": -3.2,
+    "GLU": -3.5, "GLN": -3.5, "ASP": -3.5, "ASN": -3.5, "LYS": -3.9, "ARG": -4.5]
+
+  private static let peptideBackboneHideNames: Set<String> = [
+    "N", "C", "O", "OXT", "H", "HN", "H1", "H2", "H3", "HA", "HA2", "HA3", "1H", "2H", "3H", "1HA", "2HA"]
+
+  private static let nucleotideBackboneHideNames: Set<String> = [
+    "P", "OP1", "OP2", "OP3", "O1P", "O2P", "O5'", "O5*", "C5'", "C5*", "O3'", "O3*"]
+
+  /// Whether an atom should be hidden when showing sidechains (or nucleobases) on top of a ribbon.
+  /// Keeps Cα (and N on Proline) visible so sidechain sticks connect seamlessly to the ribbon backbone.
+  public static func isBackboneOnlyAtom(_ atom: SKAsymmetricAtom, residueName: String) -> Bool
+  {
+    let atomName: String = atom.displayName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    let upperRes: String = residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    if nucleotideLetters[upperRes] != nil
+    {
+      return nucleotideBackboneHideNames.contains(atomName)
+    }
+    if upperRes == "PRO" && atomName == "N"
+    {
+      return false
+    }
+    if upperRes == "GLY"
+    {
+      return atomName != "CA"
+    }
+    return peptideBackboneHideNames.contains(atomName)
+  }
+
+  /// Classifies a non-water HETATM residue as a monatomic/metal ion vs. a multi-atom organic ligand.
+  public static func isIonResidue(_ residueName: String, leafNodes: [SKAtomTreeNode]) -> Bool
+  {
+    let upper: String = residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    if SKElement.isWaterResidueName(upper) {return false}
+    if knownIonResidueNames.contains(upper) {return true}
+    let heavyCount: Int = leafNodes.filter{$0.representedObject.elementIdentifier != 1}.count
+    return heavyCount == 1 && leafNodes.count <= 2
+  }
+
+  public static func kyteDoolittleScore(for residueName: String) -> Double?
+  {
+    let upper: String = residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    return kyteDoolittleHydrophobicity[upper]
+  }
+
+  public static func hasSequenceBreak(previousChainIndex: Int, previousResSeq: Int?, currentChainIndex: Int, currentResSeq: Int?) -> Bool
+  {
+    guard previousChainIndex == currentChainIndex,
+          let prevNum: Int = previousResSeq,
+          let currNum: Int = currentResSeq else
+    {
+      return false
+    }
+    return currNum > prevNum + 1
+  }
+
+  public static func cartesianPosition(of atom: SKAsymmetricAtom, in structure: Structure?) -> SIMD3<Double>
+  {
+    guard let structure: Structure = structure else {return atom.position}
+    return structure.isFractional ? structure.cell.convertToCartesian(atom.position) : atom.position
+  }
+
+  /// Detects covalent disulfide bridges (CYS/CYX SG–SG distance in 1.5...2.6 Å).
+  public static func detectDisulfideBridges(
+    in residues: [(node: SKAtomTreeNode, residueName: String, displayName: String, chainLabel: String)],
+    structure: Structure?) -> DisulfideResult
+  {
+    var cysSulfurs: [(index: Int, position: SIMD3<Double>)] = []
+    for (idx, r) in residues.enumerated() where r.residueName == "CYS" || r.residueName == "CYX"
+    {
+      if let sg: SKAtomTreeNode = r.node.descendantLeafNodes().first(where: {
+        let atom: SKAsymmetricAtom = $0.representedObject
+        return atom.elementIdentifier == 16 && atom.displayName.trimmingCharacters(in: .whitespaces).uppercased() == "SG"
+      })
+      {
+        cysSulfurs.append((idx, cartesianPosition(of: sg.representedObject, in: structure)))
+      }
+    }
+
+    var partners: [Int: String] = [:]
+    var pairs: [(Int, Int)] = []
+    guard cysSulfurs.count >= 2 else {return DisulfideResult(partnersByIndex: partners, pairs: pairs)}
+
+    for i in 0..<(cysSulfurs.count - 1)
+    {
+      let a = cysSulfurs[i]
+      for j in (i + 1)..<cysSulfurs.count
+      {
+        let b = cysSulfurs[j]
+        let d: SIMD3<Double> = a.position - b.position
+        let distSq: Double = d.x * d.x + d.y * d.y + d.z * d.z
+        if distSq >= 2.25 && distSq <= 6.76 // 1.5 Å ... 2.6 Å
+        {
+          let ra = residues[a.index]
+          let rb = residues[b.index]
+          let bLabel: String = (!rb.chainLabel.isEmpty && rb.chainLabel != ra.chainLabel) ? "\(rb.chainLabel): \(rb.displayName)" : rb.displayName
+          let aLabel: String = (!ra.chainLabel.isEmpty && ra.chainLabel != rb.chainLabel) ? "\(ra.chainLabel): \(ra.displayName)" : ra.displayName
+          partners[a.index] = bLabel
+          partners[b.index] = aLabel
+          pairs.append((a.index, b.index))
+        }
+      }
+    }
+    return DisulfideResult(partnersByIndex: partners, pairs: pairs)
+  }
+
+  /// Finds all polymer residue nodes having at least one atom within `cutoff` Å of any leaf atom in `sourceNodes`.
+  public static func bindingPocketResidues(
+    around sourceNodes: [SKAtomTreeNode],
+    residueNodes: [SKAtomTreeNode],
+    structure: Structure?,
+    cutoff: Double) -> [SKAtomTreeNode]
+  {
+    var sourcePositions: [SIMD3<Double>] = []
+    for node in sourceNodes
+    {
+      for leaf in node.flattenedLeafNodes()
+      {
+        sourcePositions.append(cartesianPosition(of: leaf.representedObject, in: structure))
+      }
+    }
+    guard !sourcePositions.isEmpty else {return []}
+
+    var minBound: SIMD3<Double> = sourcePositions[0]
+    var maxBound: SIMD3<Double> = sourcePositions[0]
+    for p in sourcePositions
+    {
+      minBound = SIMD3<Double>(min(minBound.x, p.x), min(minBound.y, p.y), min(minBound.z, p.z))
+      maxBound = SIMD3<Double>(max(maxBound.x, p.x), max(maxBound.y, p.y), max(maxBound.z, p.z))
+    }
+    minBound -= SIMD3<Double>(repeating: cutoff)
+    maxBound += SIMD3<Double>(repeating: cutoff)
+    let cutoffSq: Double = cutoff * cutoff
+
+    var pocket: [SKAtomTreeNode] = []
+    for resNode in residueNodes
+    {
+      var inPocket: Bool = false
+      for leaf in resNode.flattenedLeafNodes()
+      {
+        let p: SIMD3<Double> = cartesianPosition(of: leaf.representedObject, in: structure)
+        if p.x < minBound.x || p.x > maxBound.x || p.y < minBound.y || p.y > maxBound.y || p.z < minBound.z || p.z > maxBound.z
+        {
+          continue
+        }
+        for sp in sourcePositions
+        {
+          let d: SIMD3<Double> = p - sp
+          if d.x * d.x + d.y * d.y + d.z * d.z <= cutoffSq
+          {
+            inPocket = true
+            break
+          }
+        }
+        if inPocket {break}
+      }
+      if inPocket
+      {
+        pocket.append(resNode)
+      }
+    }
+    return pocket
+  }
+
+  /// Searches polymer residues by:
+  /// - residue number: "142", "A:142", "A 142"
+  /// - residue range: "40-55", "A:40-55"
+  /// - 3-letter residue name (+ optional number/chain): "HIS", "HIS 64", "A:HIS 64"
+  /// - 1-letter sequence motif (with 'X' or '?' wildcard): "RGD", "GXGXXG", "CXXC"
+  public static func searchResidues(query rawQuery: String, in entries: [ResidueDescriptor]) -> [Int]
+  {
+    let trimmed: String = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    guard !trimmed.isEmpty, !entries.isEmpty else {return []}
+
+    // Optional chain prefix "A:..."
+    var chainFilter: String? = nil
+    var body: String = trimmed
+    if let colonIdx: String.Index = trimmed.firstIndex(of: ":")
+    {
+      let prefix: String = String(trimmed[..<colonIdx]).trimmingCharacters(in: .whitespaces)
+      let rest: String = String(trimmed[trimmed.index(after: colonIdx)...]).trimmingCharacters(in: .whitespaces)
+      if !prefix.isEmpty && !rest.isEmpty
+      {
+        chainFilter = prefix
+        body = rest
+      }
+    }
+
+    func matchesChain(_ entry: ResidueDescriptor) -> Bool
+    {
+      guard let wanted: String = chainFilter else {return true}
+      return entry.chainLabel.uppercased() == wanted
+    }
+
+    // 1. Numeric range "40-55"
+    if let dashIdx: String.Index = body.firstIndex(of: "-"), dashIdx != body.startIndex
+    {
+      let lhsStr: String = String(body[..<dashIdx]).trimmingCharacters(in: .whitespaces)
+      let rhsStr: String = String(body[body.index(after: dashIdx)...]).trimmingCharacters(in: .whitespaces)
+      if let low: Int = Int(lhsStr), let high: Int = Int(rhsStr)
+      {
+        let lo: Int = min(low, high)
+        let hi: Int = max(low, high)
+        return entries.indices.filter { idx in
+          let e: ResidueDescriptor = entries[idx]
+          guard matchesChain(e), let num: Int = e.residueSequenceNumber else {return false}
+          return num >= lo && num <= hi
+        }
+      }
+    }
+
+    // 2. Single integer "142"
+    if let exactNum: Int = Int(body)
+    {
+      return entries.indices.filter { idx in
+        matchesChain(entries[idx]) && entries[idx].residueSequenceNumber == exactNum
+      }
+    }
+
+    // 3. Space-separated tokens: "A 142" or "HIS 64" or "A HIS 64"
+    let tokens: [String] = body.split(whereSeparator: {$0.isWhitespace}).map{String($0)}
+    if tokens.count == 2
+    {
+      if let num: Int = Int(tokens[1])
+      {
+        // Could be "<chain> <num>" (1-char chain) or "<resName> <num>"
+        if chainFilter == nil && tokens[0].count == 1 && entries.contains(where: {$0.chainLabel.uppercased() == tokens[0]})
+        {
+          return entries.indices.filter { idx in
+            entries[idx].chainLabel.uppercased() == tokens[0] && entries[idx].residueSequenceNumber == num
+          }
+        }
+        return entries.indices.filter { idx in
+          let e: ResidueDescriptor = entries[idx]
+          return matchesChain(e) && e.residueName.uppercased() == tokens[0] && e.residueSequenceNumber == num
+        }
+      }
+    }
+    else if tokens.count == 3, chainFilter == nil, let num: Int = Int(tokens[2])
+    {
+      return entries.indices.filter { idx in
+        let e: ResidueDescriptor = entries[idx]
+        return e.chainLabel.uppercased() == tokens[0] && e.residueName.uppercased() == tokens[1] && e.residueSequenceNumber == num
+      }
+    }
+
+    // 4. Compact "<resName><num>" like "HIS64" or "ALA42"
+    if tokens.count == 1
+    {
+      let lettersPrefix: String = String(body.prefix(while: {$0.isLetter}))
+      let digitsSuffix: String = String(body.dropFirst(lettersPrefix.count))
+      if !lettersPrefix.isEmpty && !digitsSuffix.isEmpty, let num: Int = Int(digitsSuffix)
+      {
+        if lettersPrefix.count == 1 && chainFilter == nil && entries.contains(where: {$0.chainLabel.uppercased() == lettersPrefix})
+        {
+          return entries.indices.filter { idx in
+            entries[idx].chainLabel.uppercased() == lettersPrefix && entries[idx].residueSequenceNumber == num
+          }
+        }
+        return entries.indices.filter { idx in
+          let e: ResidueDescriptor = entries[idx]
+          return matchesChain(e) && (e.residueName.uppercased() == lettersPrefix || e.letter.uppercased() == lettersPrefix) && e.residueSequenceNumber == num
+        }
+      }
+    }
+
+    // 5. Exact 3-letter residue name match (e.g. "HIS", "CYS", "TRP") when matching residue names exist
+    if tokens.count == 1 && body.count >= 2 && body.count <= 4
+    {
+      let byResName: [Int] = entries.indices.filter { idx in
+        matchesChain(entries[idx]) && entries[idx].residueName.uppercased() == body
+      }
+      if !byResName.isEmpty
+      {
+        return byResName
+      }
+    }
+
+    // 6. Contiguous 1-letter sequence motif within a chain (with 'X' / '?' wildcards)
+    let motif: [Character] = Array(body.filter{$0.isLetter || $0 == "?"})
+    guard !motif.isEmpty else {return []}
+    var matched: Set<Int> = []
+    let n: Int = entries.count
+    let m: Int = motif.count
+    if m <= n
+    {
+      for start in 0...(n - m)
+      {
+        let chainIdx: Int = entries[start].chainIndex
+        guard matchesChain(entries[start]) else {continue}
+        var ok: Bool = true
+        for offset in 0..<m
+        {
+          let e: ResidueDescriptor = entries[start + offset]
+          if e.chainIndex != chainIdx {ok = false; break}
+          let pat: Character = motif[offset]
+          if pat == "X" || pat == "?" {continue}
+          if e.letter.uppercased() != String(pat) {ok = false; break}
+        }
+        if ok
+        {
+          for offset in 0..<m {matched.insert(start + offset)}
+        }
+      }
+    }
+    return matched.sorted()
+  }
+}
