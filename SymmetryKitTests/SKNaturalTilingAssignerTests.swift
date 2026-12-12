@@ -10,11 +10,11 @@ import simd
 
 final class SKNaturalTilingAssignerTests: XCTestCase
 {
-  private func loadZeolite(fileName: String) throws -> (atoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode])
+  private func loadCrystal(subdirectory: String, fileName: String) throws -> (atoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode])
   {
     let bundle: Bundle = Bundle(for: type(of: self))
     let url: URL
-    if let bundled: URL = bundle.url(forResource: "SpglibTestData/zeolites/\(fileName)", withExtension: nil)
+    if let bundled: URL = bundle.url(forResource: "SpglibTestData/\(subdirectory)/\(fileName)", withExtension: nil)
     {
       url = bundled
     }
@@ -22,7 +22,7 @@ final class SKNaturalTilingAssignerTests: XCTestCase
     {
       let fallbackPath: String = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
-        .appendingPathComponent("SpglibTestData/zeolites/\(fileName)").path
+        .appendingPathComponent("SpglibTestData/\(subdirectory)/\(fileName)").path
       url = URL(fileURLWithPath: fallbackPath)
     }
 
@@ -67,6 +67,16 @@ final class SKNaturalTilingAssignerTests: XCTestCase
     let allCopies: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}
     let bonds: [SKBondNode] = SKBondSearch.bonds(cell: cell, atoms: allCopies)
     return (asymmetricAtoms, cell, bonds)
+  }
+
+  private func loadZeolite(fileName: String) throws -> (atoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode])
+  {
+    return try loadCrystal(subdirectory: "zeolites", fileName: fileName)
+  }
+
+  private func loadZIF(fileName: String) throws -> (atoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode])
+  {
+    return try loadCrystal(subdirectory: "zifs", fileName: fileName)
   }
 
   private func expandToP1(_ atoms: [SKAsymmetricAtom]) -> [SKAsymmetricAtom]
@@ -204,5 +214,154 @@ final class SKNaturalTilingAssignerTests: XCTestCase
         XCTAssertEqual(mapped.tileAsymmetricAtomIndices[tileIndex].count, expectedAtoms, "Per-cage T+O atom count mismatch for \(tileType.faceSymbol)")
       }
     }
+  }
+
+  func testZIFNaturalTilingsOnBundledZIFs() throws
+  {
+    let cases: [(fileName: String, expectedSignature: String)] = [
+      ("ZIF-7.cif", "[4^6.6^8]"),                                  // SOD
+      ("ZIF-9.cif", "[4^6.6^8]"),                                  // SOD
+      ("ZIF-71.cif", "3[4^8.8^2] + [4^12.6^8.8^6]"),               // RHO
+      ("ZIF-93.cif", "3[4^8.8^2] + [4^12.6^8.8^6]"),               // RHO
+      ("ZIF-20.cif", "3[4^6] + [4^6.6^8] + [4^12.6^8.8^6]"),       // LTA
+      ("ZIF-68.cif", "[4^6.6^2] + [4^3.8^3.12^2] + [4^9.6^2.8^3]"),// GME
+      ("ZIF-3.cif", "[4^2.6^2] + [6^2.8^2] + [4^2.8^4]"),          // DFT
+      ("ZIF-4.cif", "[4^2.6^8]")                                   // CAG
+    ]
+
+    for item in cases
+    {
+      let crystal = try loadZIF(fileName: item.fileName)
+      guard let net: SKNaturalTilingAssigner.ExtractedNet = SKNaturalTilingAssigner.extractZIFNet(from: crystal.atoms, cell: crystal.cell, bonds: crystal.bonds) else
+      {
+        XCTFail("Failed to extract ZIF net for \(item.fileName)")
+        continue
+      }
+      guard let mapped: SKNaturalTilingAssigner.MappedTiling = SKNaturalTilingAssigner.compute(extractedNet: net) else
+      {
+        XCTFail("Failed to compute natural tiling for \(item.fileName)")
+        continue
+      }
+      XCTAssertTrue(mapped.tiling.isSpaceFilling, "\(item.fileName) should yield a space-filling tiling")
+      XCTAssertEqual(mapped.tiling.signature, item.expectedSignature, "Unexpected tiling signature for \(item.fileName)")
+
+      let totalVolume: Double = mapped.tiling.tiles.reduce(0.0) { $0 + $1.volume }
+      XCTAssertEqual(totalVolume, crystal.cell.volume, accuracy: crystal.cell.volume * 1e-4, "Volume conservation failed for \(item.fileName)")
+
+      // Verify organic linker atoms are mapped onto tiles alongside metal nodes.
+      for tileIdx in mapped.tiling.tiles.indices
+      {
+        let elements: Set<Int> = Set(mapped.tileAsymmetricAtomIndices[tileIdx].map { crystal.atoms[$0].elementIdentifier })
+        XCTAssertTrue(elements.contains(7) && elements.contains(6), "\(item.fileName) tile \(tileIdx) should include imidazolate C/N atoms")
+      }
+    }
+  }
+
+  func testPerovskiteCoordinationOctahedra()
+  {
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+
+    func makeAtom(_ z: Int, _ pos: SIMD3<Double>) -> SKAsymmetricAtom
+    {
+      let a: SKAsymmetricAtom = SKAsymmetricAtom(displayName: elements[z].chemicalSymbol, elementId: z, uniqueForceFieldName: elements[z].chemicalSymbol, position: pos, charge: 0.0, color: NSColor.white, drawRadius: 1.0, bondDistanceCriteria: elements[z].covalentRadius, occupancy: 1.0)
+      let copy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: a, position: pos)
+      copy.type = .copy
+      a.copies = [copy]
+      return a
+    }
+
+    // 1. Cubic SrTiO3 (a = 3.905 A): 1 TiO6 octahedron, exact volume = (4/3)*(a/2)^3
+    let a: Double = 3.905
+    let cellCubic: SKCell = SKCell(a: a, b: a, c: a, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let srTiO3Atoms: [SKAsymmetricAtom] = [
+      makeAtom(38, SIMD3<Double>(0.0, 0.0, 0.0)), // Sr
+      makeAtom(22, SIMD3<Double>(0.5, 0.5, 0.5)), // Ti
+      makeAtom(8,  SIMD3<Double>(0.0, 0.5, 0.5)), // O1
+      makeAtom(8,  SIMD3<Double>(0.5, 0.0, 0.5)), // O2
+      makeAtom(8,  SIMD3<Double>(0.5, 0.5, 0.0))  // O3
+    ]
+    let srTiO3Bonds: [SKBondNode] = SKBondSearch.bonds(cell: cellCubic, atoms: srTiO3Atoms.flatMap{$0.copies})
+    guard let mappedCubic: SKCoordinationPolyhedraAssigner.MappedPolyhedra = SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: srTiO3Atoms, cell: cellCubic, bonds: srTiO3Bonds) else
+    {
+      XCTFail("Expected TiO6 octahedron for cubic SrTiO3")
+      return
+    }
+    XCTAssertEqual(mappedCubic.polyhedronTypes.count, 1)
+    XCTAssertEqual(mappedCubic.polyhedronTypes[0].label, "TiO6")
+    XCTAssertEqual(mappedCubic.polyhedronTypes[0].countPerUnitCell, 1)
+    XCTAssertEqual(mappedCubic.polyhedra[0].faces.count, 8)
+    let expectedVolume: Double = (4.0 / 3.0) * pow(a * 0.5, 3.0)
+    XCTAssertEqual(mappedCubic.polyhedra[0].volume, expectedVolume, accuracy: 1e-4)
+    XCTAssertEqual(mappedCubic.polyhedra[0].averageBondLength, a * 0.5, accuracy: 1e-4)
+
+    // 2. Double perovskite Sr2FeMoO6 (2x2x2 rocksalt-ordered B/B' sublattice, slightly tilted O):
+    //    4 FeO6 + 4 MoO6 octahedra
+    let a2: Double = 7.89
+    let cellDouble: SKCell = SKCell(a: a2, b: a2, c: a2, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    var doubleAtoms: [SKAsymmetricAtom] = []
+    for ix in 0..<2
+    {
+      for iy in 0..<2
+      {
+        for iz in 0..<2
+        {
+          let base: SIMD3<Double> = SIMD3<Double>(Double(ix) * 0.5, Double(iy) * 0.5, Double(iz) * 0.5)
+          doubleAtoms.append(makeAtom(38, base))
+          let bZ: Int = ((ix + iy + iz) % 2 == 0) ? 26 : 42 // Fe vs Mo
+          doubleAtoms.append(makeAtom(bZ, base + SIMD3<Double>(0.25, 0.25, 0.25)))
+          // Slight Glazer-style transverse oxygen tilt
+          let tilt: Double = ((ix + iy + iz) % 2 == 0) ? 0.015 : -0.015
+          doubleAtoms.append(makeAtom(8, base + SIMD3<Double>(0.0, 0.25 + tilt, 0.25)))
+          doubleAtoms.append(makeAtom(8, base + SIMD3<Double>(0.25, 0.0, 0.25 + tilt)))
+          doubleAtoms.append(makeAtom(8, base + SIMD3<Double>(0.25 + tilt, 0.25, 0.0)))
+        }
+      }
+    }
+    let doubleBonds: [SKBondNode] = SKBondSearch.bonds(cell: cellDouble, atoms: doubleAtoms.flatMap{$0.copies})
+    guard let mappedDouble: SKCoordinationPolyhedraAssigner.MappedPolyhedra = SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: doubleAtoms, cell: cellDouble, bonds: doubleBonds) else
+    {
+      XCTFail("Expected FeO6 + MoO6 octahedra for double perovskite Sr2FeMoO6")
+      return
+    }
+    XCTAssertEqual(mappedDouble.polyhedronTypes.map{$0.label}, ["FeO6", "MoO6"])
+    XCTAssertEqual(mappedDouble.polyhedronTypes.map{$0.countPerUnitCell}, [4, 4])
+    XCTAssertTrue(mappedDouble.polyhedra.allSatisfy{$0.faces.count == 8})
+
+    // 3. Rocksalt MgO (every O bridges 6 Mg): must be rejected as non-perovskite (nil)
+    let aMgO: Double = 4.212
+    let cellMgO: SKCell = SKCell(a: aMgO, b: aMgO, c: aMgO, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let mgOAtoms: [SKAsymmetricAtom] = [
+      makeAtom(12, SIMD3<Double>(0.0, 0.0, 0.0)),
+      makeAtom(12, SIMD3<Double>(0.5, 0.5, 0.0)),
+      makeAtom(12, SIMD3<Double>(0.5, 0.0, 0.5)),
+      makeAtom(12, SIMD3<Double>(0.0, 0.5, 0.5)),
+      makeAtom(8,  SIMD3<Double>(0.5, 0.5, 0.5)),
+      makeAtom(8,  SIMD3<Double>(0.0, 0.0, 0.5)),
+      makeAtom(8,  SIMD3<Double>(0.0, 0.5, 0.0)),
+      makeAtom(8,  SIMD3<Double>(0.5, 0.0, 0.0))
+    ]
+    let mgOBonds: [SKBondNode] = SKBondSearch.bonds(cell: cellMgO, atoms: mgOAtoms.flatMap{$0.copies})
+    XCTAssertNil(SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: mgOAtoms, cell: cellMgO, bonds: mgOBonds), "Rocksalt MgO must not be misclassified as perovskite octahedra")
+
+    // 4. Cubic halide perovskite CsPbI3 (a = 6.29 A, Pb–I = 3.145 A > 3.0 A grid cutoff):
+    //    must still find 1 PbI6 octahedron via fallback distance search
+    let aPbI: Double = 6.29
+    let cellPbI: SKCell = SKCell(a: aPbI, b: aPbI, c: aPbI, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let csPbI3Atoms: [SKAsymmetricAtom] = [
+      makeAtom(55, SIMD3<Double>(0.0, 0.0, 0.0)), // Cs
+      makeAtom(82, SIMD3<Double>(0.5, 0.5, 0.5)), // Pb
+      makeAtom(53, SIMD3<Double>(0.0, 0.5, 0.5)), // I1
+      makeAtom(53, SIMD3<Double>(0.5, 0.0, 0.5)), // I2
+      makeAtom(53, SIMD3<Double>(0.5, 0.5, 0.0))  // I3
+    ]
+    let csPbI3Bonds: [SKBondNode] = SKBondSearch.bonds(cell: cellPbI, atoms: csPbI3Atoms.flatMap{$0.copies})
+    guard let mappedPbI: SKCoordinationPolyhedraAssigner.MappedPolyhedra = SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: csPbI3Atoms, cell: cellPbI, bonds: csPbI3Bonds) else
+    {
+      XCTFail("Expected PbI6 octahedron for cubic CsPbI3")
+      return
+    }
+    XCTAssertEqual(mappedPbI.polyhedronTypes.map{$0.label}, ["PbI6"])
+    XCTAssertEqual(mappedPbI.polyhedra[0].faces.count, 8)
+    XCTAssertEqual(mappedPbI.polyhedra[0].averageBondLength, aPbI * 0.5, accuracy: 1e-4)
   }
 }

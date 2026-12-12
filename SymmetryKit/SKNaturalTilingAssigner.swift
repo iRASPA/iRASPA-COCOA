@@ -1311,34 +1311,42 @@ public enum SKNaturalTilingAssigner
     return result.tiling.tiles.isEmpty ? nil : result.tiling
   }
 
-  /// Thread-safe value snapshot of a zeolite T-atom net extracted from a crystal's asymmetric atoms and bonds,
-  /// preserving the mapping back to asymmetric atom indices (both T-atoms and bridging oxygens) for UI selection.
+  /// Thread-safe value snapshot of a periodic 3D net (zeolite T–O–T or ZIF M–linker–M) extracted from a crystal's
+  /// asymmetric atoms and bonds, preserving the mapping back to asymmetric atom indices for UI selection.
   public struct ExtractedNet
   {
     public let fractionalPositions: [SIMD3<Double>]
     public let cell: SKCell
     public let links: [Link]
-    /// index into the caller's `asymmetricAtoms` array for each T-atom vertex
+    /// index into the caller's `asymmetricAtoms` array for each net vertex (T-atom or ZIF metal)
     public let asymmetricAtomIndexOfVertex: [Int]
-    /// index into the caller's `asymmetricAtoms` array for each link's bridging oxygen
-    public let asymmetricAtomIndexOfLink: [Int]
+    /// indices into the caller's `asymmetricAtoms` array for each link's bridging atom(s) (O in zeolites, linker fragment in ZIFs)
+    public let asymmetricAtomIndicesOfLink: [[Int]]
   }
 
-  /// Natural tiling paired with the asymmetric atom indices (T-atoms + internal bridging oxygens) of each tile and tile type.
+  /// Natural tiling paired with the asymmetric atom indices (nodes + cage-edge bridging atoms/linkers) of each tile and tile type.
   public struct MappedTiling
   {
     public let tiling: NaturalTiling
-    /// fractional positions of each T-atom vertex in the extracted net, matching `Site.vertex`
+    /// fractional positions of each vertex in the extracted net, matching `Site.vertex`
     public let fractionalPositions: [SIMD3<Double>]
-    /// per tile in `tiling.tiles`: sorted indices into `asymmetricAtoms` (T-atoms + cage-edge bridging oxygens)
+    /// per tile in `tiling.tiles`: sorted indices into `asymmetricAtoms` (nodes + cage-edge bridges)
     public let tileAsymmetricAtomIndices: [[Int]]
     /// per tile type in `tiling.tileTypes`: sorted indices into `asymmetricAtoms` across all instances of that type
     public let tileTypeAsymmetricAtomIndices: [[Int]]
   }
 
-  /// Extracts a thread-safe zeolite T-atom net snapshot from a crystal's asymmetric atoms, unit cell, and bonds.
-  public static func extractNet(from asymmetricAtoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode], coordinates: SKBuildingBlockAssigner.Coordinates = .fractional) -> ExtractedNet?
+  private struct PeriodicBondContext
   {
+    let atoms: [SKAtomCopy]
+    let atomicNumbers: [Int]
+    let rawNeighbors: [[(index: Int, shift: SIMD3<Int32>)]]
+    let indexOfAsymmetricAtom: [ObjectIdentifier: Int]
+  }
+
+  private static func buildPeriodicBondContext(from asymmetricAtoms: [SKAsymmetricAtom], bonds: [SKBondNode], coordinates: SKBuildingBlockAssigner.Coordinates) -> PeriodicBondContext?
+  {
+    if case .nonPeriodic = coordinates {return nil}
     let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
     guard !atoms.isEmpty else {return nil}
 
@@ -1378,6 +1386,16 @@ public enum SKNaturalTilingAssigner
     }
 
     let atomicNumbers: [Int] = atoms.map{$0.asymmetricParentAtom.elementIdentifier}
+    return PeriodicBondContext(atoms: atoms, atomicNumbers: atomicNumbers, rawNeighbors: rawNeighbors, indexOfAsymmetricAtom: indexOfAsymmetricAtom)
+  }
+
+  /// Extracts a thread-safe zeolite T-atom net snapshot from a crystal's asymmetric atoms, unit cell, and bonds.
+  public static func extractNet(from asymmetricAtoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode], coordinates: SKBuildingBlockAssigner.Coordinates = .fractional) -> ExtractedNet?
+  {
+    guard let ctx: PeriodicBondContext = buildPeriodicBondContext(from: asymmetricAtoms, bonds: bonds, coordinates: coordinates) else {return nil}
+    let atoms: [SKAtomCopy] = ctx.atoms
+    let atomicNumbers: [Int] = ctx.atomicNumbers
+    let rawNeighbors: [[(index: Int, shift: SIMD3<Int32>)]] = ctx.rawNeighbors
     let isOxygen: [Bool] = atomicNumbers.map{$0 == 8}
 
     var vertexOfAtom: [Int] = Array(repeating: -1, count: atomicNumbers.count)
@@ -1399,7 +1417,7 @@ public enum SKNaturalTilingAssigner
     guard !atomOfVertex.isEmpty else {return nil}
 
     var links: [Link] = []
-    var asymmetricAtomIndexOfLink: [Int] = []
+    var asymmetricAtomIndicesOfLink: [[Int]] = []
     var degree: [Int] = Array(repeating: 0, count: atomOfVertex.count)
     for oxygen in atomicNumbers.indices where isOxygen[oxygen]
     {
@@ -1409,7 +1427,14 @@ public enum SKNaturalTilingAssigner
       let v1: Int = vertexOfAtom[bridged[0].index]
       let v2: Int = vertexOfAtom[bridged[1].index]
       links.append(Link(vertex1: v1, vertex2: v2, shift: bridged[1].shift &- bridged[0].shift, symmetryClass: 0))
-      asymmetricAtomIndexOfLink.append(indexOfAsymmetricAtom[ObjectIdentifier(atoms[oxygen].asymmetricParentAtom)] ?? -1)
+      if let asymIdx: Int = ctx.indexOfAsymmetricAtom[ObjectIdentifier(atoms[oxygen].asymmetricParentAtom)]
+      {
+        asymmetricAtomIndicesOfLink.append([asymIdx])
+      }
+      else
+      {
+        asymmetricAtomIndicesOfLink.append([])
+      }
       degree[v1] += 1
       degree[v2] += 1
     }
@@ -1426,19 +1451,139 @@ public enum SKNaturalTilingAssigner
         return atoms[index].position
       }
     }
-    let asymmetricAtomIndexOfVertex: [Int] = atomOfVertex.map{indexOfAsymmetricAtom[ObjectIdentifier(atoms[$0].asymmetricParentAtom)] ?? -1}
+    let asymmetricAtomIndexOfVertex: [Int] = atomOfVertex.map{ctx.indexOfAsymmetricAtom[ObjectIdentifier(atoms[$0].asymmetricParentAtom)] ?? -1}
 
     return ExtractedNet(
       fractionalPositions: fractionalPositions,
       cell: SKCell(cell: cell),
       links: links,
       asymmetricAtomIndexOfVertex: asymmetricAtomIndexOfVertex,
-      asymmetricAtomIndexOfLink: asymmetricAtomIndexOfLink
+      asymmetricAtomIndicesOfLink: asymmetricAtomIndicesOfLink
+    )
+  }
+
+  /// Extracts a thread-safe ZIF metal–linker–metal net snapshot from a crystal's asymmetric atoms, unit cell, and bonds.
+  ///
+  /// Framework metal nodes (e.g. Zn, Co, Cu, Cd, In, Li, B) coordinated to >= 3 nitrogens become net vertices, and each
+  /// connected organic fragment (imidazolate, benzimidazolate, purinate, etc.) bridging exactly two periodic metal sites
+  /// becomes a net link carrying all of its constituent asymmetric atom indices.
+  public static func extractZIFNet(from asymmetricAtoms: [SKAsymmetricAtom], cell: SKCell, bonds: [SKBondNode], coordinates: SKBuildingBlockAssigner.Coordinates = .fractional) -> ExtractedNet?
+  {
+    guard let ctx: PeriodicBondContext = buildPeriodicBondContext(from: asymmetricAtoms, bonds: bonds, coordinates: coordinates) else {return nil}
+    let atoms: [SKAtomCopy] = ctx.atoms
+    let atomicNumbers: [Int] = ctx.atomicNumbers
+    let rawNeighbors: [[(index: Int, shift: SIMD3<Int32>)]] = ctx.rawNeighbors
+    let nonmetals: Set<Int> = SKBondGraph.nonmetalAtomicNumbers
+
+    var vertexOfAtom: [Int] = Array(repeating: -1, count: atomicNumbers.count)
+    var atomOfVertex: [Int] = []
+    for index in atomicNumbers.indices
+    {
+      let z: Int = atomicNumbers[index]
+      // Metal nodes (Zn, Co, In, Cd, Cu, Li, ...) plus boron in boron imidazolate frameworks (BIFs).
+      guard !nonmetals.contains(z) || z == 5 else {continue}
+      let heavyNeighbors: [Int] = rawNeighbors[index].map{$0.index}.filter{atomicNumbers[$0] != 1}
+      let numberOfNitrogens: Int = heavyNeighbors.filter{atomicNumbers[$0] == 7}.count
+      if numberOfNitrogens >= 3 && heavyNeighbors.count <= 6
+      {
+        vertexOfAtom[index] = atomOfVertex.count
+        atomOfVertex.append(index)
+      }
+    }
+    guard !atomOfVertex.isEmpty else {return nil}
+
+    // Partition all non-vertex atoms into connected organic fragments, unwrapping periodic cell offsets along each fragment.
+    var visited: [Bool] = Array(repeating: false, count: atomicNumbers.count)
+    var cellOffset: [SIMD3<Int32>] = Array(repeating: SIMD3<Int32>(0, 0, 0), count: atomicNumbers.count)
+    var links: [Link] = []
+    var asymmetricAtomIndicesOfLink: [[Int]] = []
+    var seenCanonicalLinks: Set<CanonicalEdge> = []
+    var degree: [Int] = Array(repeating: 0, count: atomOfVertex.count)
+
+    for seed in atomicNumbers.indices where vertexOfAtom[seed] < 0 && !visited[seed]
+    {
+      visited[seed] = true
+      cellOffset[seed] = SIMD3<Int32>(0, 0, 0)
+      var queue: [Int] = [seed]
+      var endpoints: [Site] = []
+      var endpointSet: Set<Site> = []
+      var fragmentAsymIndices: Set<Int> = []
+      var head: Int = 0
+
+      while head < queue.count
+      {
+        let u: Int = queue[head]
+        head += 1
+        if let asymIdx: Int = ctx.indexOfAsymmetricAtom[ObjectIdentifier(atoms[u].asymmetricParentAtom)]
+        {
+          fragmentAsymIndices.insert(asymIdx)
+        }
+        let uCell: SIMD3<Int32> = cellOffset[u]
+        for (nbr, shift) in rawNeighbors[u]
+        {
+          let vIdx: Int = vertexOfAtom[nbr]
+          if vIdx >= 0
+          {
+            let site: Site = Site(vertex: vIdx, cell: uCell &+ shift)
+            if endpointSet.insert(site).inserted
+            {
+              endpoints.append(site)
+            }
+          }
+          else if !visited[nbr]
+          {
+            visited[nbr] = true
+            cellOffset[nbr] = uCell &+ shift
+            queue.append(nbr)
+          }
+        }
+      }
+
+      if endpoints.count > 2
+      {
+        // Multi-topic organic linker (not a simple ZIF bridge)
+        return nil
+      }
+      guard endpoints.count == 2 else {continue}
+
+      let s0: Site = endpoints[0]
+      let s1: Site = endpoints[1]
+      let shift: SIMD3<Int32> = s1.cell &- s0.cell
+      let (ce, _, _) = canonicalEdge(Site(vertex: s0.vertex, cell: SIMD3<Int32>(0, 0, 0)), Site(vertex: s1.vertex, cell: shift))
+      guard seenCanonicalLinks.insert(ce).inserted else {continue}
+
+      links.append(Link(vertex1: s0.vertex, vertex2: s1.vertex, shift: shift, symmetryClass: 0))
+      asymmetricAtomIndicesOfLink.append(fragmentAsymIndices.sorted())
+      degree[s0.vertex] += 1
+      degree[s1.vertex] += 1
+    }
+
+    guard !links.isEmpty, degree.allSatisfy({$0 >= 3}) else {return nil}
+
+    let fractionalPositions: [SIMD3<Double>] = atomOfVertex.map{index in
+      switch coordinates
+      {
+      case .fractional:
+        return atoms[index].position
+      case let .cartesian(c):
+        return c.convertToFractional(atoms[index].position)
+      case .nonPeriodic:
+        return atoms[index].position
+      }
+    }
+    let asymmetricAtomIndexOfVertex: [Int] = atomOfVertex.map{ctx.indexOfAsymmetricAtom[ObjectIdentifier(atoms[$0].asymmetricParentAtom)] ?? -1}
+
+    return ExtractedNet(
+      fractionalPositions: fractionalPositions,
+      cell: SKCell(cell: cell),
+      links: links,
+      asymmetricAtomIndexOfVertex: asymmetricAtomIndexOfVertex,
+      asymmetricAtomIndicesOfLink: asymmetricAtomIndicesOfLink
     )
   }
 
   /// Computes the natural tiling from an extracted net snapshot together with the asymmetric atom indices
-  /// (T-atoms and cage-edge bridging oxygens) belonging to each tile and tile type.
+  /// (nodes and cage-edge bridging atoms/linkers) belonging to each tile and tile type.
   public static func compute(extractedNet: ExtractedNet, maximumRingSize: Int = 20, cancelHandler: () -> Bool = {return false}) -> MappedTiling?
   {
     guard let tiling: NaturalTiling = compute(fractionalPositions: extractedNet.fractionalPositions, cell: extractedNet.cell, links: extractedNet.links, maximumRingSize: maximumRingSize, cancelHandler: cancelHandler) else
@@ -1446,14 +1591,14 @@ public enum SKNaturalTilingAssigner
       return nil
     }
 
-    // Index bridging oxygen asymmetric atom indices by canonical periodic edge
-    var oxygenAsymByEdge: [CanonicalEdge: [Int]] = [:]
+    // Index bridging atom/linker asymmetric atom indices by canonical periodic edge
+    var bridgeAsymByEdge: [CanonicalEdge: [Int]] = [:]
     for (linkIndex, link) in extractedNet.links.enumerated()
     {
-      let asymIdx: Int = extractedNet.asymmetricAtomIndexOfLink[linkIndex]
-      guard asymIdx >= 0 else {continue}
+      let asymList: [Int] = extractedNet.asymmetricAtomIndicesOfLink[linkIndex]
+      guard !asymList.isEmpty else {continue}
       let (ce, _, _) = canonicalEdge(Site(vertex: link.vertex1, cell: SIMD3<Int32>(0, 0, 0)), Site(vertex: link.vertex2, cell: link.shift))
-      oxygenAsymByEdge[ce, default: []].append(asymIdx)
+      bridgeAsymByEdge[ce, default: []].append(contentsOf: asymList)
     }
 
     var tileAsymIndices: [[Int]] = []
@@ -1472,9 +1617,9 @@ public enum SKNaturalTilingAssigner
         for k in 0..<count
         {
           let (ce, _, _) = canonicalEdge(face.sites[k], face.sites[(k + 1) % count])
-          if let oxygenIndices: [Int] = oxygenAsymByEdge[ce]
+          if let bridgeIndices: [Int] = bridgeAsymByEdge[ce]
           {
-            for oIdx in oxygenIndices {indices.insert(oIdx)}
+            for bIdx in bridgeIndices where bIdx >= 0 {indices.insert(bIdx)}
           }
         }
       }

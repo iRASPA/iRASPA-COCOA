@@ -3806,8 +3806,23 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       self.windowController?.document?.updateChangeCount(.changeDone)
       ProjectTreeNode.representedObject.isEdited = true
       self.renderStructureMaterialType = sender.stringValue
+      var clearedPolyhedra: Bool = false
+      for object in self.iRASPAObjects
+      {
+        if let structure: Structure = object.object as? Structure,
+           structure.drawPolyhedra || !structure.polyhedraVertices.isEmpty
+        {
+          structure.clearPolyhedra()
+          clearedPolyhedra = true
+        }
+      }
       self.applyStructureForceField(named: SKForceFieldSets.suggestedDisplayName(forMaterialTypeName: sender.stringValue))
       self.updateOutlineView(identifiers: [self.structuralPropertiesCell])
+      if clearedPolyhedra
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.reloadPolyhedraData()
+      }
+      self.windowController?.detailTabViewController?.renderViewController?.reloadSequenceStrip()
     }
   }
   

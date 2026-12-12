@@ -572,6 +572,7 @@
 		93C0CA4E1F00006000SBU002 /* SKSecondaryBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */; };
 		93C0CA4E1F00006000CBU002 /* SKCompositeBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */; };
 		93C0CA4E1F00006000NTL002 /* SKNaturalTilingAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */; };
+		93C0CA4E1F00006000CPL002 /* SKCoordinationPolyhedraAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */; };
 		93C0CA4E1F00006000BND002 /* SKBondSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BND001 /* SKBondSearch.swift */; };
 		93C0CA4E1F00006000BBP002 /* SKBuildingBlockAssigner+Perovskite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */; };
 		93C0CA4E1F00006000BBC002 /* SKBuildingBlockAssigner+CovalentOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */; };
@@ -2339,6 +2340,7 @@
 		93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssigner.swift; sourceTree = "<group>"; };
 		93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssigner.swift; sourceTree = "<group>"; };
 		93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCoordinationPolyhedraAssigner.swift; sourceTree = "<group>"; };
 		93C0CA4D1F00006000BND001 /* SKBondSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBondSearch.swift"; sourceTree = "<group>"; };
 		93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Perovskite.swift"; sourceTree = "<group>"; };
 		93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+CovalentOrganic.swift"; sourceTree = "<group>"; };
@@ -3094,6 +3096,7 @@
 				93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */,
 				93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */,
 				93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */,
+				93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */,
 				93C0CA4D1F00006000BND001 /* SKBondSearch.swift */,
 				93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */,
 				93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */,
@@ -5651,6 +5654,7 @@
 				93C0CA4E1F00006000SBU002 /* SKSecondaryBuildingUnitAssigner.swift in Sources */,
 				93C0CA4E1F00006000CBU002 /* SKCompositeBuildingUnitAssigner.swift in Sources */,
 				93C0CA4E1F00006000NTL002 /* SKNaturalTilingAssigner.swift in Sources */,
+				93C0CA4E1F00006000CPL002 /* SKCoordinationPolyhedraAssigner.swift in Sources */,
 				93C0CA4E1F00006000BND002 /* SKBondSearch.swift in Sources */,
 				93C0CA4E1F00006000BBP002 /* SKBuildingBlockAssigner+Perovskite.swift in Sources */,
 				93C0CA4E1F00006000BBC002 /* SKBuildingBlockAssigner+CovalentOrganic.swift in Sources */,

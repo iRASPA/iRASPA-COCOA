@@ -904,53 +904,120 @@ final class SequenceStripScrollView: NSScrollView
   }
 }
 
-/// One natural-tiling cage/cavity type displayed as a clickable pill in the zeolite Tiles row of the strip.
+/// Kind of 3D polyhedra shown in the top row of the strip (zeolite/ZIF natural tiling cages or perovskite octahedra).
+enum SequenceStripPolyhedraMode: Equatable
+{
+  case zeoliteTiles
+  case zifTiles
+  case perovskiteOctahedra
+
+  var rowTitle: String
+  {
+    switch self
+    {
+    case .zeoliteTiles, .zifTiles:
+      return NSLocalizedString("Tiles", comment: "")
+    case .perovskiteOctahedra:
+      return NSLocalizedString("Octahedra", comment: "")
+    }
+  }
+
+  var singularName: String
+  {
+    switch self
+    {
+    case .zeoliteTiles, .zifTiles:
+      return NSLocalizedString("Cage", comment: "")
+    case .perovskiteOctahedra:
+      return NSLocalizedString("Octahedron", comment: "")
+    }
+  }
+
+  var plural3DTitle: String
+  {
+    switch self
+    {
+    case .zeoliteTiles, .zifTiles:
+      return NSLocalizedString("3D Tile Polyhedra", comment: "")
+    case .perovskiteOctahedra:
+      return NSLocalizedString("3D Octahedra", comment: "")
+    }
+  }
+
+  var colorItemLabel: String
+  {
+    switch self
+    {
+    case .zeoliteTiles, .zifTiles:
+      return NSLocalizedString("3D Tile Color", comment: "")
+    case .perovskiteOctahedra:
+      return NSLocalizedString("3D Octahedron Color", comment: "")
+    }
+  }
+}
+
+/// One natural-tiling cage type or coordination polyhedron type displayed as a clickable pill in the strip.
 struct SequenceStripTileItem
 {
   let tileTypeIndex: Int
   let title: String
   let detail: String
   let nodes: Set<SKAtomTreeNode>
-  /// per individual cage instance in the unit cell (distinct sets in P1 or lower-symmetry supercells)
+  /// per individual cage/polyhedron instance in the unit cell (distinct sets in P1 or lower-symmetry supercells)
   let instanceNodes: [Set<SKAtomTreeNode>]
   let hasDistinctInstances: Bool
   let accentColor: NSColor
   let isPolyhedronVisible: Bool
 }
 
-/// Cached natural-tiling result for the structure currently shown in the strip.
+/// Cached polyhedra result (natural tiling for zeolites/ZIFs or coordination octahedra for perovskites)
+/// for the structure currently shown in the strip.
 final class SequenceStripTilingCache
 {
   let structureID: ObjectIdentifier
+  let mode: SequenceStripPolyhedraMode
   let atomCount: Int
   let bondCount: Int
   let cellVolume: Double
   var isComputing: Bool
   var mappedTiling: SKNaturalTilingAssigner.MappedTiling?
+  var mappedCoordination: SKCoordinationPolyhedraAssigner.MappedPolyhedra?
   var tiling: SKNaturalTilingAssigner.NaturalTiling?
   {
     return mappedTiling?.tiling
   }
-  /// per tile: asymmetric atom ObjectIdentifiers (T-atoms + cage-edge bridging oxygens)
+  var polyhedronTypeCount: Int
+  {
+    if let tiling: SKNaturalTilingAssigner.NaturalTiling = mappedTiling?.tiling {return tiling.tileTypes.count}
+    if let coord: SKCoordinationPolyhedraAssigner.MappedPolyhedra = mappedCoordination {return coord.polyhedronTypes.count}
+    return 0
+  }
+  /// per instance: asymmetric atom ObjectIdentifiers
   var tileAtomIDs: [[ObjectIdentifier]]
-  /// per tile type: asymmetric atom ObjectIdentifiers across all instances of that type
+  /// per type: asymmetric atom ObjectIdentifiers across all instances of that type
   var tileTypeAtomIDs: [[ObjectIdentifier]]
 
-  init(structureID: ObjectIdentifier, atomCount: Int, bondCount: Int, cellVolume: Double, isComputing: Bool)
+  init(structureID: ObjectIdentifier, mode: SequenceStripPolyhedraMode, atomCount: Int, bondCount: Int, cellVolume: Double, isComputing: Bool)
   {
     self.structureID = structureID
+    self.mode = mode
     self.atomCount = atomCount
     self.bondCount = bondCount
     self.cellVolume = cellVolume
     self.isComputing = isComputing
     self.mappedTiling = nil
+    self.mappedCoordination = nil
     self.tileAtomIDs = []
     self.tileTypeAtomIDs = []
   }
 
-  func matches(structure: Structure, atomCount: Int, bondCount: Int) -> Bool
+  func matches(structure: Structure, mode: SequenceStripPolyhedraMode, atomCount: Int, bondCount: Int) -> Bool
   {
-    return structureID == ObjectIdentifier(structure) && self.atomCount == atomCount && self.bondCount == bondCount && abs(self.cellVolume - structure.cell.volume) < 1e-4
+    return structureID == ObjectIdentifier(structure)
+      && self.mode == mode
+      && self.atomCount == atomCount
+      && self.bondCount == bondCount
+      && abs(self.cellVolume - structure.cell.volume) < 1e-4
   }
 }
 
@@ -992,6 +1059,7 @@ final class SequenceStripTilesView: NSView
   private var pillRects: [NSRect] = []
   private var selectedNodes: Set<SKAtomTreeNode> = []
   private var tilingSignature: String = ""
+  private var polyhedraMode: SequenceStripPolyhedraMode = .zeoliteTiles
   private var hoverIndex: Int? = nil
   private var hoverOnSwatch: Bool = false
   private var trackingArea: NSTrackingArea? = nil
@@ -1000,10 +1068,11 @@ final class SequenceStripTilesView: NSView
   override var acceptsFirstResponder: Bool {return false}
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {return true}
 
-  func setItems(_ newItems: [SequenceStripTileItem], signature: String, selectedNodes newSelection: Set<SKAtomTreeNode>)
+  func setItems(_ newItems: [SequenceStripTileItem], signature: String, mode: SequenceStripPolyhedraMode = .zeoliteTiles, selectedNodes newSelection: Set<SKAtomTreeNode>)
   {
     items = newItems
     tilingSignature = signature
+    polyhedraMode = mode
     selectedNodes = newSelection
     pillRects = []
     pillRects.reserveCapacity(items.count)
@@ -1181,8 +1250,8 @@ final class SequenceStripTilesView: NSView
     let polyState: (isDrawing: Bool, opacity: Double, clipToUnitCell: Bool) = delegate?.sequenceStripTilesPolyhedraState(self) ?? (false, 0.35, false)
 
     let toggleAllTitle: String = polyState.isDrawing
-      ? NSLocalizedString("Hide 3D Tile Polyhedra", comment: "")
-      : NSLocalizedString("Show 3D Tile Polyhedra", comment: "")
+      ? String(format: NSLocalizedString("Hide %@", comment: ""), polyhedraMode.plural3DTitle)
+      : String(format: NSLocalizedString("Show %@", comment: ""), polyhedraMode.plural3DTitle)
     let toggleAllItem: NSMenuItem = NSMenuItem(title: toggleAllTitle, action: #selector(toggleAllPolyhedraFromMenu(_:)), keyEquivalent: "")
     toggleAllItem.target = self
     menu.addItem(toggleAllItem)
@@ -1203,11 +1272,11 @@ final class SequenceStripTilesView: NSView
         menu.addItem(isolatePolyItem)
       }
 
-      let polyColorItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set 3D Tile Color…", comment: ""), action: #selector(setPolyhedronColorFromMenu(_:)), keyEquivalent: "")
+      let polyColorItem: NSMenuItem = NSMenuItem(title: String(format: NSLocalizedString("Set %@…", comment: ""), polyhedraMode.colorItemLabel), action: #selector(setPolyhedronColorFromMenu(_:)), keyEquivalent: "")
       polyColorItem.target = self
       menu.addItem(polyColorItem)
 
-      let resetPolyColorItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset 3D Tile Color", comment: ""), action: #selector(resetPolyhedronColorFromMenu(_:)), keyEquivalent: "")
+      let resetPolyColorItem: NSMenuItem = NSMenuItem(title: String(format: NSLocalizedString("Reset %@", comment: ""), polyhedraMode.colorItemLabel), action: #selector(resetPolyhedronColorFromMenu(_:)), keyEquivalent: "")
       resetPolyColorItem.target = self
       menu.addItem(resetPolyColorItem)
     }
@@ -1222,11 +1291,11 @@ final class SequenceStripTilesView: NSView
       entry.state = abs(polyState.opacity - value) < 0.03 ? .on : .off
       opacityMenu.addItem(entry)
     }
-    let opacityParent: NSMenuItem = NSMenuItem(title: NSLocalizedString("Tile Opacity", comment: ""), action: nil, keyEquivalent: "")
+    let opacityParent: NSMenuItem = NSMenuItem(title: NSLocalizedString("Polyhedra Opacity", comment: ""), action: nil, keyEquivalent: "")
     opacityParent.submenu = opacityMenu
     menu.addItem(opacityParent)
 
-    let clipItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Clip Tiles to Unit Cell", comment: ""), action: #selector(togglePolyhedraClipFromMenu(_:)), keyEquivalent: "")
+    let clipItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Clip Polyhedra to Unit Cell", comment: ""), action: #selector(togglePolyhedraClipFromMenu(_:)), keyEquivalent: "")
     clipItem.target = self
     clipItem.state = polyState.clipToUnitCell ? .on : .off
     menu.addItem(clipItem)
@@ -1245,7 +1314,7 @@ final class SequenceStripTilesView: NSView
         let isolateOneMenu: NSMenu = NSMenu()
         for (idx, _) in item.instanceNodes.enumerated()
         {
-          let label: String = String(format: NSLocalizedString("Cage %d", comment: ""), idx + 1)
+          let label: String = String(format: "%@ %d", polyhedraMode.singularName, idx + 1)
           let selEntry: NSMenuItem = NSMenuItem(title: label, action: #selector(selectSingleInstanceFromMenu(_:)), keyEquivalent: "")
           selEntry.target = self
           selEntry.tag = idx
@@ -1256,11 +1325,11 @@ final class SequenceStripTilesView: NSView
           isoEntry.tag = idx
           isolateOneMenu.addItem(isoEntry)
         }
-        let selectOneParent: NSMenuItem = NSMenuItem(title: NSLocalizedString("Select Individual Cage", comment: ""), action: nil, keyEquivalent: "")
+        let selectOneParent: NSMenuItem = NSMenuItem(title: String(format: NSLocalizedString("Select Individual %@", comment: ""), polyhedraMode.singularName), action: nil, keyEquivalent: "")
         selectOneParent.submenu = selectOneMenu
         menu.addItem(selectOneParent)
 
-        let isolateOneParent: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Only Individual Cage", comment: ""), action: nil, keyEquivalent: "")
+        let isolateOneParent: NSMenuItem = NSMenuItem(title: String(format: NSLocalizedString("Show Only Individual %@", comment: ""), polyhedraMode.singularName), action: nil, keyEquivalent: "")
         isolateOneParent.submenu = isolateOneMenu
         menu.addItem(isolateOneParent)
       }
@@ -1359,7 +1428,7 @@ final class SequenceStripTilesView: NSView
   @objc private func isolateSingleInstanceFromMenu(_ sender: NSMenuItem)
   {
     guard let item: SequenceStripTileItem = menuItemTarget, sender.tag >= 0, sender.tag < item.instanceNodes.count else {return}
-    delegate?.sequenceStripTiles(self, isolate: item.instanceNodes[sender.tag], actionTitle: NSLocalizedString("Show Only Cage", comment: ""))
+    delegate?.sequenceStripTiles(self, isolate: item.instanceNodes[sender.tag], actionTitle: String(format: NSLocalizedString("Show Only %@", comment: ""), polyhedraMode.singularName))
   }
 
   @objc private func showAllAtomsFromMenu(_ sender: NSMenuItem)
@@ -1602,13 +1671,15 @@ final class SequenceStripPanel: NSVisualEffectView
     updateLayout()
   }
 
-  func setTiles(_ items: [SequenceStripTileItem], signature: String, transitivity: SIMD4<Int>?, selectedNodes: Set<SKAtomTreeNode>, shows3DPolyhedra: Bool = false)
+  func setTiles(_ items: [SequenceStripTileItem], signature: String, transitivity: SIMD4<Int>?, selectedNodes: Set<SKAtomTreeNode>, mode: SequenceStripPolyhedraMode = .zeoliteTiles, shows3DPolyhedra: Bool = false)
   {
     hasTiles = !items.isEmpty
     tilesScrollView.isHidden = !hasTiles
     tilesLabel.isHidden = !hasTiles
     tiles3DButton.isHidden = !hasTiles
     tilesDivider.isHidden = !hasTiles
+    tilesLabel.stringValue = mode.rowTitle
+    tiles3DButton.toolTip = String(format: NSLocalizedString("Toggle %@", comment: ""), mode.plural3DTitle)
     updateTiles3DButtonAppearance(active: shows3DPolyhedra)
     if let t: SIMD4<Int> = transitivity, !signature.isEmpty
     {
@@ -1618,7 +1689,7 @@ final class SequenceStripPanel: NSVisualEffectView
     {
       tilesLabel.toolTip = signature.isEmpty ? nil : signature
     }
-    tilesView.setItems(items, signature: signature, selectedNodes: selectedNodes)
+    tilesView.setItems(items, signature: signature, mode: mode, selectedNodes: selectedNodes)
     updateLayout()
   }
 
@@ -2151,14 +2222,32 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.windowController?.currentDocument?.updateChangeCount(.changeDone)
   }
 
-  // MARK: Natural tiling / cages row (zeolites)
+  // MARK: Polyhedra row (zeolite/ZIF natural tiling cages and perovskite coordination octahedra)
   // =====================================================================
+
+  private func polyhedraMode(for structure: Structure) -> SequenceStripPolyhedraMode?
+  {
+    let materialType: SKStructure.MaterialType = structure.chemicalMaterialType
+    if SKBuildingBlockAssigner.schemes(for: materialType).contains(.secondaryBuildingUnits)
+    {
+      return .zeoliteTiles
+    }
+    switch materialType
+    {
+    case .zif:
+      return .zifTiles
+    case .perovskite:
+      return .perovskiteOctahedra
+    default:
+      return nil
+    }
+  }
 
   private func updateSequenceStripTiles(for structure: Structure, content: SequenceStripContent, selection: Set<SKAtomTreeNode>, panel: SequenceStripPanel)
   {
     guard content == .atoms,
           let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates,
-          SKBuildingBlockAssigner.schemes(for: structure.chemicalMaterialType).contains(.secondaryBuildingUnits) else
+          let mode: SequenceStripPolyhedraMode = polyhedraMode(for: structure) else
     {
       panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection)
       return
@@ -2173,79 +2262,121 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     let bondCount: Int = structure.bondSetController.bonds.count
 
     if let cache: SequenceStripTilingCache = sequenceStripTilingCache,
-       cache.matches(structure: structure, atomCount: leafNodes.count, bondCount: bondCount)
+       cache.matches(structure: structure, mode: mode, atomCount: leafNodes.count, bondCount: bondCount)
     {
-      if let mapped: SKNaturalTilingAssigner.MappedTiling = cache.mappedTiling
-      {
-        if structure.drawPolyhedra && !structure.polyhedraMatchesCurrentCellTransform
-        {
-          if ensureTilePolyhedraBuilt(for: structure, mapped: mapped, forceRebuild: true)
-          {
-            self.reloadPolyhedraData()
-          }
-        }
-        let tiling: SKNaturalTilingAssigner.NaturalTiling = mapped.tiling
-        let items: [SequenceStripTileItem] = buildSequenceStripTileItems(for: structure, tiling: tiling, tileAtomIDs: cache.tileAtomIDs, tileTypeAtomIDs: cache.tileTypeAtomIDs, leafNodes: leafNodes)
-        let shows3D: Bool = structure.drawPolyhedra && structure.polyhedraDrawRanges.contains(where: {$0.isVisible})
-        panel.setTiles(items, signature: tiling.signature, transitivity: tiling.transitivity, selectedNodes: selection, shows3DPolyhedra: shows3D)
-      }
-      else
-      {
-        panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection)
-      }
+      applyCachedPolyhedra(cache, to: structure, leafNodes: leafNodes, selection: selection, panel: panel)
       return
     }
 
-    // Extract a thread-safe value snapshot on the main thread, then compute the natural tiling asynchronously.
     let asymmetricAtoms: [SKAsymmetricAtom] = leafNodes.map{$0.representedObject}
     let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
     let atomIDs: [ObjectIdentifier] = asymmetricAtoms.map{ObjectIdentifier($0)}
-    let cache: SequenceStripTilingCache = SequenceStripTilingCache(structureID: ObjectIdentifier(structure), atomCount: leafNodes.count, bondCount: bondCount, cellVolume: structure.cell.volume, isComputing: true)
+    let cache: SequenceStripTilingCache = SequenceStripTilingCache(
+      structureID: ObjectIdentifier(structure),
+      mode: mode,
+      atomCount: leafNodes.count,
+      bondCount: bondCount,
+      cellVolume: structure.cell.volume,
+      isComputing: true)
     sequenceStripTilingCache = cache
 
-    guard let extractedNet: SKNaturalTilingAssigner.ExtractedNet = SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates) else
+    switch mode
     {
+    case .perovskiteOctahedra:
       cache.isComputing = false
-      panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection)
-      return
-    }
-
-    panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection)
-
-    DispatchQueue.global(qos: .userInitiated).async
-    { [weak self, weak structure] in
-      let mapped: SKNaturalTilingAssigner.MappedTiling? = SKNaturalTilingAssigner.compute(extractedNet: extractedNet)
-      DispatchQueue.main.async
+      if let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra = SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(
+           from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
       {
-        guard let self: RenderTabViewController = self,
-              let structure: Structure = structure,
-              self.sequenceStripTilingCache === cache else {return}
-        cache.isComputing = false
-        if let mapped: SKNaturalTilingAssigner.MappedTiling = mapped, mapped.tiling.isSpaceFilling
+        cache.mappedCoordination = mapped
+        cache.tileAtomIDs = mapped.polyhedra.map{$0.asymmetricAtomIndices.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
+        cache.tileTypeAtomIDs = mapped.polyhedronTypes.map{$0.asymmetricAtomIndices.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
+        if structure.drawPolyhedra
         {
-          cache.mappedTiling = mapped
-          cache.tileAtomIDs = mapped.tileAsymmetricAtomIndices.map{$0.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
-          cache.tileTypeAtomIDs = mapped.tileTypeAsymmetricAtomIndices.map{$0.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
-
-          // If 3D polyhedra are already enabled on this structure, keep its GPU mesh synchronized with the updated tiling.
-          if structure.drawPolyhedra
-          {
-            self.ensureTilePolyhedraBuilt(for: structure, mapped: mapped, forceRebuild: true)
-            self.reloadPolyhedraData()
-          }
+          self.ensurePolyhedraBuilt(for: structure, cache: cache, forceRebuild: true)
+          self.reloadPolyhedraData()
         }
-        if self.sequenceStripStructure === structure
+      }
+      applyCachedPolyhedra(cache, to: structure, leafNodes: leafNodes, selection: selection, panel: panel)
+
+    case .zeoliteTiles, .zifTiles:
+      let extractedNet: SKNaturalTilingAssigner.ExtractedNet? = (mode == .zeoliteTiles)
+        ? SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+        : SKNaturalTilingAssigner.extractZIFNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+
+      guard let net: SKNaturalTilingAssigner.ExtractedNet = extractedNet else
+      {
+        cache.isComputing = false
+        panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection, mode: mode)
+        return
+      }
+
+      panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection, mode: mode)
+
+      DispatchQueue.global(qos: .userInitiated).async
+      { [weak self, weak structure] in
+        let mapped: SKNaturalTilingAssigner.MappedTiling? = SKNaturalTilingAssigner.compute(extractedNet: net)
+        DispatchQueue.main.async
         {
-          self.reloadSequenceStripNow()
+          guard let self: RenderTabViewController = self,
+                let structure: Structure = structure,
+                self.sequenceStripTilingCache === cache else {return}
+          cache.isComputing = false
+          if let mapped: SKNaturalTilingAssigner.MappedTiling = mapped, mapped.tiling.isSpaceFilling
+          {
+            cache.mappedTiling = mapped
+            cache.tileAtomIDs = mapped.tileAsymmetricAtomIndices.map{$0.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
+            cache.tileTypeAtomIDs = mapped.tileTypeAsymmetricAtomIndices.map{$0.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
+
+            if structure.drawPolyhedra
+            {
+              self.ensurePolyhedraBuilt(for: structure, cache: cache, forceRebuild: true)
+              self.reloadPolyhedraData()
+            }
+          }
+          if self.sequenceStripStructure === structure
+          {
+            self.reloadSequenceStripNow()
+          }
         }
       }
     }
   }
 
-  @discardableResult
-  private func ensureTilePolyhedraBuilt(for structure: Structure, mapped: SKNaturalTilingAssigner.MappedTiling, visibleTypeIndices: Set<Int>? = nil, forceRebuild: Bool = false) -> Bool
+  private func applyCachedPolyhedra(_ cache: SequenceStripTilingCache, to structure: Structure, leafNodes: [SKAtomTreeNode], selection: Set<SKAtomTreeNode>, panel: SequenceStripPanel)
   {
-    let expectedCount: Int = mapped.tiling.tileTypes.count
+    if structure.drawPolyhedra && !structure.polyhedraMatchesCurrentCellTransform && cache.polyhedronTypeCount > 0
+    {
+      if ensurePolyhedraBuilt(for: structure, cache: cache, forceRebuild: true)
+      {
+        self.reloadPolyhedraData()
+      }
+    }
+
+    if let mapped: SKNaturalTilingAssigner.MappedTiling = cache.mappedTiling
+    {
+      let tiling: SKNaturalTilingAssigner.NaturalTiling = mapped.tiling
+      let items: [SequenceStripTileItem] = buildSequenceStripTileItems(for: structure, tiling: tiling, mode: cache.mode, tileAtomIDs: cache.tileAtomIDs, tileTypeAtomIDs: cache.tileTypeAtomIDs, leafNodes: leafNodes)
+      let shows3D: Bool = structure.drawPolyhedra && structure.polyhedraDrawRanges.contains(where: {$0.isVisible})
+      panel.setTiles(items, signature: tiling.signature, transitivity: tiling.transitivity, selectedNodes: selection, mode: cache.mode, shows3DPolyhedra: shows3D)
+    }
+    else if let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra = cache.mappedCoordination
+    {
+      let items: [SequenceStripTileItem] = buildSequenceStripCoordinationItems(for: structure, mapped: mapped, polyAtomIDs: cache.tileAtomIDs, polyTypeAtomIDs: cache.tileTypeAtomIDs, leafNodes: leafNodes)
+      let shows3D: Bool = structure.drawPolyhedra && structure.polyhedraDrawRanges.contains(where: {$0.isVisible})
+      let summary: String = mapped.polyhedronTypes.map{"\($0.countPerUnitCell)× \($0.label)"}.joined(separator: " + ")
+      panel.setTiles(items, signature: summary, transitivity: nil, selectedNodes: selection, mode: cache.mode, shows3DPolyhedra: shows3D)
+    }
+    else
+    {
+      panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection, mode: cache.mode)
+    }
+  }
+
+  @discardableResult
+  private func ensurePolyhedraBuilt(for structure: Structure, cache: SequenceStripTilingCache, visibleTypeIndices: Set<Int>? = nil, forceRebuild: Bool = false) -> Bool
+  {
+    let expectedCount: Int = cache.polyhedronTypeCount
+    guard expectedCount > 0 else {return false}
     if !forceRebuild && !structure.polyhedraVertices.isEmpty && structure.polyhedraDrawRanges.count == expectedCount && structure.polyhedraMatchesCurrentCellTransform
     {
       return false
@@ -2256,11 +2387,20 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     let existingVisible: Set<Int>? = visibleTypeIndices ?? ((structure.polyhedraDrawRanges.count == expectedCount)
       ? Set(structure.polyhedraDrawRanges.indices.filter{structure.polyhedraDrawRanges[$0].isVisible})
       : nil)
-    structure.setNaturalTilingPolyhedra(mapped, colors: existingColors, visibleTypeIndices: existingVisible)
-    return true
+    if let mapped: SKNaturalTilingAssigner.MappedTiling = cache.mappedTiling
+    {
+      structure.setNaturalTilingPolyhedra(mapped, colors: existingColors, visibleTypeIndices: existingVisible)
+      return true
+    }
+    if let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra = cache.mappedCoordination
+    {
+      structure.setCoordinationPolyhedra(mapped, colors: existingColors, visibleTypeIndices: existingVisible)
+      return true
+    }
+    return false
   }
 
-  private func buildSequenceStripTileItems(for structure: Structure, tiling: SKNaturalTilingAssigner.NaturalTiling, tileAtomIDs: [[ObjectIdentifier]], tileTypeAtomIDs: [[ObjectIdentifier]], leafNodes: [SKAtomTreeNode]) -> [SequenceStripTileItem]
+  private func buildSequenceStripTileItems(for structure: Structure, tiling: SKNaturalTilingAssigner.NaturalTiling, mode: SequenceStripPolyhedraMode, tileAtomIDs: [[ObjectIdentifier]], tileTypeAtomIDs: [[ObjectIdentifier]], leafNodes: [SKAtomTreeNode]) -> [SequenceStripTileItem]
   {
     var nodeOfAtomID: [ObjectIdentifier: SKAtomTreeNode] = [:]
     nodeOfAtomID.reserveCapacity(leafNodes.count)
@@ -2271,6 +2411,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     var items: [SequenceStripTileItem] = []
     items.reserveCapacity(tiling.tileTypes.count)
+    let vertexUnitLabel: String = (mode == .zifTiles) ? "M" : "T"
 
     for (typeIdx, tileType) in tiling.tileTypes.enumerated()
     {
@@ -2284,11 +2425,63 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         labelBody = tileType.faceSymbol
       }
       let title: String = "\(tileType.countPerUnitCell)× \(labelBody)"
-      let detail: String = String(format: "%@ — %d/cell, %d T, %d faces, %.0f Å³", labelBody, tileType.countPerUnitCell, tileType.vertexCount, tileType.faceCount, tileType.averageVolume)
+      let detail: String = String(format: "%@ — %d/cell, %d %@, %d faces, %.0f Å³", labelBody, tileType.countPerUnitCell, tileType.vertexCount, vertexUnitLabel, tileType.faceCount, tileType.averageVolume)
 
       let typeNodes: Set<SKAtomTreeNode> = Set(tileTypeAtomIDs[typeIdx].compactMap{nodeOfAtomID[$0]})
       let instanceNodeSets: [Set<SKAtomTreeNode>] = tileType.tileIndices.map{tileIdx in
         Set(tileAtomIDs[tileIdx].compactMap{nodeOfAtomID[$0]})
+      }
+      let firstSet: Set<SKAtomTreeNode>? = instanceNodeSets.first
+      let hasDistinctInstances: Bool = instanceNodeSets.contains(where: {$0 != firstSet})
+
+      let accent: NSColor
+      let isPolyVisible: Bool
+      if typeIdx < structure.polyhedraDrawRanges.count
+      {
+        let c: SIMD4<Float> = structure.polyhedraDrawRanges[typeIdx].color
+        accent = NSColor(calibratedRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1.0)
+        isPolyVisible = structure.drawPolyhedra && structure.polyhedraDrawRanges[typeIdx].isVisible
+      }
+      else
+      {
+        accent = Structure.defaultTilePolyhedronColor(at: typeIdx)
+        isPolyVisible = false
+      }
+
+      items.append(SequenceStripTileItem(
+        tileTypeIndex: typeIdx,
+        title: title,
+        detail: detail,
+        nodes: typeNodes,
+        instanceNodes: instanceNodeSets,
+        hasDistinctInstances: hasDistinctInstances,
+        accentColor: accent,
+        isPolyhedronVisible: isPolyVisible
+      ))
+    }
+    return items
+  }
+
+  private func buildSequenceStripCoordinationItems(for structure: Structure, mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra, polyAtomIDs: [[ObjectIdentifier]], polyTypeAtomIDs: [[ObjectIdentifier]], leafNodes: [SKAtomTreeNode]) -> [SequenceStripTileItem]
+  {
+    var nodeOfAtomID: [ObjectIdentifier: SKAtomTreeNode] = [:]
+    nodeOfAtomID.reserveCapacity(leafNodes.count)
+    for leaf in leafNodes
+    {
+      nodeOfAtomID[ObjectIdentifier(leaf.representedObject)] = leaf
+    }
+
+    var items: [SequenceStripTileItem] = []
+    items.reserveCapacity(mapped.polyhedronTypes.count)
+
+    for (typeIdx, polyType) in mapped.polyhedronTypes.enumerated()
+    {
+      let title: String = "\(polyType.countPerUnitCell)× \(polyType.label)"
+      let detail: String = String(format: "%@ — %d/cell, %.2f Å, %.1f Å³", polyType.label, polyType.countPerUnitCell, polyType.averageBondLength, polyType.averageVolume)
+
+      let typeNodes: Set<SKAtomTreeNode> = Set(polyTypeAtomIDs[typeIdx].compactMap{nodeOfAtomID[$0]})
+      let instanceNodeSets: [Set<SKAtomTreeNode>] = polyType.polyhedronIndices.map{polyIdx in
+        Set(polyAtomIDs[polyIdx].compactMap{nodeOfAtomID[$0]})
       }
       let firstSet: Set<SKAtomTreeNode>? = instanceNodeSets.first
       let hasDistinctInstances: Bool = instanceNodeSets.contains(where: {$0 != firstSet})
@@ -2400,7 +2593,8 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   func sequenceStripTilesToggleAllPolyhedra(_ view: SequenceStripTilesView)
   {
     guard let structure: Structure = sequenceStripStructure,
-          let mapped: SKNaturalTilingAssigner.MappedTiling = sequenceStripTilingCache?.mappedTiling else {return}
+          let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          cache.polyhedronTypeCount > 0 else {return}
 
     let currentlyDrawing: Bool = structure.drawPolyhedra && structure.polyhedraDrawRanges.contains(where: {$0.isVisible})
     if currentlyDrawing
@@ -2410,7 +2604,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     }
     else
     {
-      let rebuilt: Bool = ensureTilePolyhedraBuilt(for: structure, mapped: mapped)
+      let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache)
       for idx in structure.polyhedraDrawRanges.indices
       {
         structure.polyhedraDrawRanges[idx].isVisible = true
@@ -2431,14 +2625,14 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   func sequenceStripTiles(_ view: SequenceStripTilesView, togglePolyhedronForType typeIndex: Int)
   {
     guard let structure: Structure = sequenceStripStructure,
-          let mapped: SKNaturalTilingAssigner.MappedTiling = sequenceStripTilingCache?.mappedTiling,
-          typeIndex >= 0, typeIndex < mapped.tiling.tileTypes.count else {return}
+          let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          typeIndex >= 0, typeIndex < cache.polyhedronTypeCount else {return}
 
     let rebuilt: Bool
     if !structure.drawPolyhedra
     {
-      // Turning on a single tile type while 3D tiles are globally off shows only that type.
-      rebuilt = ensureTilePolyhedraBuilt(for: structure, mapped: mapped, visibleTypeIndices: [typeIndex])
+      // Turning on a single polyhedron type while 3D polyhedra are globally off shows only that type.
+      rebuilt = ensurePolyhedraBuilt(for: structure, cache: cache, visibleTypeIndices: [typeIndex])
       for idx in structure.polyhedraDrawRanges.indices
       {
         structure.polyhedraDrawRanges[idx].isVisible = (idx == typeIndex)
@@ -2447,7 +2641,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     }
     else
     {
-      rebuilt = ensureTilePolyhedraBuilt(for: structure, mapped: mapped)
+      rebuilt = ensurePolyhedraBuilt(for: structure, cache: cache)
       structure.polyhedraDrawRanges[typeIndex].isVisible.toggle()
       if !structure.polyhedraDrawRanges.contains(where: {$0.isVisible})
       {
@@ -2469,10 +2663,10 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   func sequenceStripTiles(_ view: SequenceStripTilesView, isolatePolyhedronForType typeIndex: Int)
   {
     guard let structure: Structure = sequenceStripStructure,
-          let mapped: SKNaturalTilingAssigner.MappedTiling = sequenceStripTilingCache?.mappedTiling,
-          typeIndex >= 0, typeIndex < mapped.tiling.tileTypes.count else {return}
+          let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          typeIndex >= 0, typeIndex < cache.polyhedronTypeCount else {return}
 
-    let rebuilt: Bool = ensureTilePolyhedraBuilt(for: structure, mapped: mapped, visibleTypeIndices: [typeIndex])
+    let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache, visibleTypeIndices: [typeIndex])
     for idx in structure.polyhedraDrawRanges.indices
     {
       structure.polyhedraDrawRanges[idx].isVisible = (idx == typeIndex)
@@ -2492,10 +2686,10 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   func sequenceStripTiles(_ view: SequenceStripTilesView, pickPolyhedronColorForType typeIndex: Int)
   {
     guard let structure: Structure = sequenceStripStructure,
-          let mapped: SKNaturalTilingAssigner.MappedTiling = sequenceStripTilingCache?.mappedTiling,
-          typeIndex >= 0, typeIndex < mapped.tiling.tileTypes.count else {return}
+          let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          typeIndex >= 0, typeIndex < cache.polyhedronTypeCount else {return}
 
-    let rebuilt: Bool = ensureTilePolyhedraBuilt(for: structure, mapped: mapped)
+    let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache)
     if rebuilt
     {
       self.reloadPolyhedraData()

@@ -3151,6 +3151,144 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.polyhedraBuiltFlip = flip
     self.polyhedraBuiltShift = shift
   }
+
+  /// Builds flat-shaded fan-triangulated polyhedra buffers from local coordination polyhedra
+  /// (such as perovskite BX6 octahedra), grouping triangles into one `RKPolyhedronDrawRange` per
+  /// coordination type so each class can be toggled or recolored without rebuilding GPU buffers.
+  public func setCoordinationPolyhedra(
+    _ mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra?,
+    colors: [NSColor]? = nil,
+    visibleTypeIndices: Set<Int>? = nil,
+    shrinkFactor: Double = 0.99)
+  {
+    guard let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra = mapped,
+          !mapped.polyhedra.isEmpty
+    else
+    {
+      self.polyhedraVertices = []
+      self.polyhedraIndices = []
+      self.polyhedraDrawRanges = []
+      return
+    }
+
+    let flip: Bool3 = self.cell.contentFlip
+    let oddFlip: Bool = ((flip.x ? 1 : 0) + (flip.y ? 1 : 0) + (flip.z ? 1 : 0)) % 2 == 1
+    let shift: SIMD3<Double> = self.cell.contentShift
+    let boundary: SIMD3<Double> = SIMD3<Double>(1.0, 1.0, 1.0)
+    let clampedShrink: Double = max(0.5, min(1.0, shrinkFactor))
+
+    func objectSpacePosition(for rawFrac: SIMD3<Double>) -> SIMD3<Double>
+    {
+      let flipped: SIMD3<Double> = SIMD3<Double>.flip(v: rawFrac, flip: flip, boundary: boundary)
+      return self.cell.convertToCartesian(flipped + shift)
+    }
+
+    var vertices: [RKPrimitiveVertex] = []
+    var indices: [UInt32] = []
+    var ranges: [RKPolyhedronDrawRange] = []
+    ranges.reserveCapacity(mapped.polyhedronTypes.count)
+
+    for (typeIdx, polyType) in mapped.polyhedronTypes.enumerated()
+    {
+      let nsColor: NSColor
+      if let colors: [NSColor] = colors, typeIdx < colors.count
+      {
+        nsColor = colors[typeIdx]
+      }
+      else
+      {
+        nsColor = Structure.defaultTilePolyhedronColor(at: typeIdx)
+      }
+      let color4: SIMD4<Float> = SIMD4<Float>(color: nsColor)
+      let rangeStart: Int = indices.count
+
+      for polyIdx in polyType.polyhedronIndices
+      {
+        guard polyIdx >= 0 && polyIdx < mapped.polyhedra.count else { continue }
+        let poly: SKCoordinationPolyhedraAssigner.Polyhedron = mapped.polyhedra[polyIdx]
+        let polyCenter: SIMD3<Double> = objectSpacePosition(for: poly.centerFractional)
+
+        for face in poly.faces
+        {
+          let count: Int = face.fractionalVertices.count
+          guard count >= 3 else { continue }
+
+          var pts: [SIMD3<Double>] = []
+          pts.reserveCapacity(count)
+          var faceSum: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
+          for frac in face.fractionalVertices
+          {
+            let pRaw: SIMD3<Double> = objectSpacePosition(for: frac)
+            let p: SIMD3<Double> = polyCenter + clampedShrink * (pRaw - polyCenter)
+            pts.append(p)
+            faceSum += p
+          }
+          let faceCenter: SIMD3<Double> = faceSum / Double(count)
+
+          for k in 0..<count
+          {
+            let p0: SIMD3<Double> = pts[k]
+            let p1: SIMD3<Double> = pts[(k + 1) % count]
+            var normalD: SIMD3<Double> = simd_cross(p0 - faceCenter, p1 - faceCenter)
+            if oddFlip
+            {
+              normalD = -normalD
+            }
+            let len: Double = simd_length(normalD)
+            guard len > 1.0e-12 else { continue }
+            normalD /= len
+
+            let n4: SIMD4<Float> = SIMD4<Float>(Float(normalD.x), Float(normalD.y), Float(normalD.z), 0.0)
+            let vCenter: RKPrimitiveVertex = RKPrimitiveVertex(
+              position: SIMD4<Float>(Float(faceCenter.x), Float(faceCenter.y), Float(faceCenter.z), 1.0),
+              normal: n4,
+              color: color4,
+              st: SIMD2<Float>(0.0, 0.0))
+            let v0: RKPrimitiveVertex = RKPrimitiveVertex(
+              position: SIMD4<Float>(Float(p0.x), Float(p0.y), Float(p0.z), 1.0),
+              normal: n4,
+              color: color4,
+              st: SIMD2<Float>(1.0, 0.0))
+            let v1: RKPrimitiveVertex = RKPrimitiveVertex(
+              position: SIMD4<Float>(Float(p1.x), Float(p1.y), Float(p1.z), 1.0),
+              normal: n4,
+              color: color4,
+              st: SIMD2<Float>(1.0, 0.0))
+
+            let base: UInt32 = UInt32(vertices.count)
+            if oddFlip
+            {
+              vertices.append(vCenter)
+              vertices.append(v0)
+              vertices.append(v1)
+            }
+            else
+            {
+              vertices.append(vCenter)
+              vertices.append(v1)
+              vertices.append(v0)
+            }
+            indices.append(base)
+            indices.append(base + 1)
+            indices.append(base + 2)
+          }
+        }
+      }
+
+      let isVisible: Bool = visibleTypeIndices?.contains(typeIdx) ?? true
+      ranges.append(RKPolyhedronDrawRange(
+        indexOffset: rangeStart,
+        indexCount: indices.count - rangeStart,
+        color: color4,
+        isVisible: isVisible))
+    }
+
+    self.polyhedraVertices = vertices
+    self.polyhedraIndices = indices
+    self.polyhedraDrawRanges = ranges
+    self.polyhedraBuiltFlip = flip
+    self.polyhedraBuiltShift = shift
+  }
   
   // MARK: -
   // MARK: Building blocks
