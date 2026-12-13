@@ -421,7 +421,8 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
   
   public var invertedSelection: Set<SKAtomTreeNode>
   {
-    return Set(self.flattenedLeafNodes()).subtracting(self.selectedTreeNodes)
+    let selectedLeaves: Set<SKAtomTreeNode> = Set(self.selectedTreeNodes.flatMap { $0.flattenedLeafNodes() })
+    return Set(self.flattenedLeafNodes()).subtracting(selectedLeaves)
   }
   
   public var allSelectedNodes: [SKAtomTreeNode]!

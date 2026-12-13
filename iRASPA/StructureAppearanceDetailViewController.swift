@@ -70,6 +70,477 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     
   var heights : [String : CGFloat] = [:]
   private var rowHeightCacheWidth: CGFloat = 0
+  private weak var activeSliderControl: AnyObject? = nil
+  private var activeSliderUndoSnapshots: [(object: Object, snapshot: ObjectAppearanceSnapshot)]? = nil
+
+  struct PrimitiveAppearanceSnapshot
+  {
+    let primitiveTransformationMatrix: double3x3
+    let primitiveOrientation: simd_quatd
+    let primitiveRotationDelta: Double
+    let primitiveOpacity: Double
+    let primitiveIsCapped: Bool
+    let primitiveIsFractional: Bool
+    let primitiveNumberOfSides: Int
+    let primitiveThickness: Double
+    let primitiveHue: Double
+    let primitiveSaturation: Double
+    let primitiveValue: Double
+    let primitiveSelectionStyle: RKSelectionStyle
+    let primitiveSelectionScaling: Double
+    let primitiveSelectionStripesDensity: Double
+    let primitiveSelectionStripesFrequency: Double
+    let primitiveSelectionWorleyNoise3DFrequency: Double
+    let primitiveSelectionWorleyNoise3DJitter: Double
+    let primitiveSelectionIntensity: Double
+    let primitiveFrontSideHDR: Bool
+    let primitiveFrontSideHDRExposure: Double
+    let primitiveFrontSideAmbientColor: NSColor
+    let primitiveFrontSideDiffuseColor: NSColor
+    let primitiveFrontSideSpecularColor: NSColor
+    let primitiveFrontSideAmbientIntensity: Double
+    let primitiveFrontSideDiffuseIntensity: Double
+    let primitiveFrontSideSpecularIntensity: Double
+    let primitiveFrontSideShininess: Double
+    let primitiveBackSideHDR: Bool
+    let primitiveBackSideHDRExposure: Double
+    let primitiveBackSideAmbientColor: NSColor
+    let primitiveBackSideDiffuseColor: NSColor
+    let primitiveBackSideSpecularColor: NSColor
+    let primitiveBackSideAmbientIntensity: Double
+    let primitiveBackSideDiffuseIntensity: Double
+    let primitiveBackSideSpecularIntensity: Double
+    let primitiveBackSideShininess: Double
+
+    init(primitive: Primitive)
+    {
+      self.primitiveTransformationMatrix = primitive.primitiveTransformationMatrix
+      self.primitiveOrientation = primitive.primitiveOrientation
+      self.primitiveRotationDelta = primitive.primitiveRotationDelta
+      self.primitiveOpacity = primitive.primitiveOpacity
+      self.primitiveIsCapped = primitive.primitiveIsCapped
+      self.primitiveIsFractional = primitive.primitiveIsFractional
+      self.primitiveNumberOfSides = primitive.primitiveNumberOfSides
+      self.primitiveThickness = primitive.primitiveThickness
+      self.primitiveHue = primitive.primitiveHue
+      self.primitiveSaturation = primitive.primitiveSaturation
+      self.primitiveValue = primitive.primitiveValue
+      self.primitiveSelectionStyle = primitive.primitiveSelectionStyle
+      self.primitiveSelectionScaling = primitive.primitiveSelectionScaling
+      self.primitiveSelectionStripesDensity = primitive.primitiveSelectionStripesDensity
+      self.primitiveSelectionStripesFrequency = primitive.primitiveSelectionStripesFrequency
+      self.primitiveSelectionWorleyNoise3DFrequency = primitive.primitiveSelectionWorleyNoise3DFrequency
+      self.primitiveSelectionWorleyNoise3DJitter = primitive.primitiveSelectionWorleyNoise3DJitter
+      self.primitiveSelectionIntensity = primitive.primitiveSelectionIntensity
+      self.primitiveFrontSideHDR = primitive.primitiveFrontSideHDR
+      self.primitiveFrontSideHDRExposure = primitive.primitiveFrontSideHDRExposure
+      self.primitiveFrontSideAmbientColor = primitive.primitiveFrontSideAmbientColor
+      self.primitiveFrontSideDiffuseColor = primitive.primitiveFrontSideDiffuseColor
+      self.primitiveFrontSideSpecularColor = primitive.primitiveFrontSideSpecularColor
+      self.primitiveFrontSideAmbientIntensity = primitive.primitiveFrontSideAmbientIntensity
+      self.primitiveFrontSideDiffuseIntensity = primitive.primitiveFrontSideDiffuseIntensity
+      self.primitiveFrontSideSpecularIntensity = primitive.primitiveFrontSideSpecularIntensity
+      self.primitiveFrontSideShininess = primitive.primitiveFrontSideShininess
+      self.primitiveBackSideHDR = primitive.primitiveBackSideHDR
+      self.primitiveBackSideHDRExposure = primitive.primitiveBackSideHDRExposure
+      self.primitiveBackSideAmbientColor = primitive.primitiveBackSideAmbientColor
+      self.primitiveBackSideDiffuseColor = primitive.primitiveBackSideDiffuseColor
+      self.primitiveBackSideSpecularColor = primitive.primitiveBackSideSpecularColor
+      self.primitiveBackSideAmbientIntensity = primitive.primitiveBackSideAmbientIntensity
+      self.primitiveBackSideDiffuseIntensity = primitive.primitiveBackSideDiffuseIntensity
+      self.primitiveBackSideSpecularIntensity = primitive.primitiveBackSideSpecularIntensity
+      self.primitiveBackSideShininess = primitive.primitiveBackSideShininess
+    }
+
+    func apply(to primitive: Primitive)
+    {
+      primitive.primitiveTransformationMatrix = self.primitiveTransformationMatrix
+      primitive.primitiveOrientation = self.primitiveOrientation
+      primitive.primitiveRotationDelta = self.primitiveRotationDelta
+      primitive.primitiveOpacity = self.primitiveOpacity
+      primitive.primitiveIsCapped = self.primitiveIsCapped
+      primitive.primitiveIsFractional = self.primitiveIsFractional
+      primitive.primitiveNumberOfSides = self.primitiveNumberOfSides
+      primitive.primitiveThickness = self.primitiveThickness
+      primitive.primitiveHue = self.primitiveHue
+      primitive.primitiveSaturation = self.primitiveSaturation
+      primitive.primitiveValue = self.primitiveValue
+      primitive.primitiveSelectionStyle = self.primitiveSelectionStyle
+      primitive.primitiveSelectionScaling = self.primitiveSelectionScaling
+      primitive.primitiveSelectionStripesDensity = self.primitiveSelectionStripesDensity
+      primitive.primitiveSelectionStripesFrequency = self.primitiveSelectionStripesFrequency
+      primitive.primitiveSelectionWorleyNoise3DFrequency = self.primitiveSelectionWorleyNoise3DFrequency
+      primitive.primitiveSelectionWorleyNoise3DJitter = self.primitiveSelectionWorleyNoise3DJitter
+      primitive.primitiveSelectionIntensity = self.primitiveSelectionIntensity
+      primitive.primitiveFrontSideHDR = self.primitiveFrontSideHDR
+      primitive.primitiveFrontSideHDRExposure = self.primitiveFrontSideHDRExposure
+      primitive.primitiveFrontSideAmbientColor = self.primitiveFrontSideAmbientColor
+      primitive.primitiveFrontSideDiffuseColor = self.primitiveFrontSideDiffuseColor
+      primitive.primitiveFrontSideSpecularColor = self.primitiveFrontSideSpecularColor
+      primitive.primitiveFrontSideAmbientIntensity = self.primitiveFrontSideAmbientIntensity
+      primitive.primitiveFrontSideDiffuseIntensity = self.primitiveFrontSideDiffuseIntensity
+      primitive.primitiveFrontSideSpecularIntensity = self.primitiveFrontSideSpecularIntensity
+      primitive.primitiveFrontSideShininess = self.primitiveFrontSideShininess
+      primitive.primitiveBackSideHDR = self.primitiveBackSideHDR
+      primitive.primitiveBackSideHDRExposure = self.primitiveBackSideHDRExposure
+      primitive.primitiveBackSideAmbientColor = self.primitiveBackSideAmbientColor
+      primitive.primitiveBackSideDiffuseColor = self.primitiveBackSideDiffuseColor
+      primitive.primitiveBackSideSpecularColor = self.primitiveBackSideSpecularColor
+      primitive.primitiveBackSideAmbientIntensity = self.primitiveBackSideAmbientIntensity
+      primitive.primitiveBackSideDiffuseIntensity = self.primitiveBackSideDiffuseIntensity
+      primitive.primitiveBackSideSpecularIntensity = self.primitiveBackSideSpecularIntensity
+      primitive.primitiveBackSideShininess = self.primitiveBackSideShininess
+    }
+  }
+
+  struct ObjectAppearanceSnapshot
+  {
+    let drawUnitCell: Bool
+    let unitCellScaleFactor: Double
+    let unitCellDiffuseColor: NSColor
+    let unitCellDiffuseIntensity: Double
+    let localAxis: RKLocalAxes
+    let atomAppearance: AtomAppearance?
+    let bondAppearance: BondAppearance?
+    let atomAnnotation: AtomAnnotationStyle?
+    let blockingPocketsState: BlockingPocketsState?
+    let adsorptionSurface: AdsorptionSurfaceAppearance?
+    let proteinRibbon: ProteinRibbonComponent?
+    let dnaRibbon: DNARibbonComponent?
+    let primitive: PrimitiveAppearanceSnapshot?
+
+    init(object: Object)
+    {
+      self.drawUnitCell = object.drawUnitCell
+      self.unitCellScaleFactor = object.unitCellScaleFactor
+      self.unitCellDiffuseColor = object.unitCellDiffuseColor
+      self.unitCellDiffuseIntensity = object.unitCellDiffuseIntensity
+      self.localAxis = RKLocalAxes(axes: object.renderLocalAxis)
+      if let structure = object as? Structure
+      {
+        self.atomAppearance = structure.atomAppearance
+        self.bondAppearance = structure.bondAppearance
+        self.atomAnnotation = structure.atomAnnotation
+        self.blockingPocketsState = structure.blockingPocketsState
+        self.adsorptionSurface = structure.adsorptionSurfaceAppearance.copy()
+        self.proteinRibbon = structure.proteinRibbon?.copy()
+        self.dnaRibbon = structure.dnaRibbon?.copy()
+      }
+      else
+      {
+        self.atomAppearance = nil
+        self.bondAppearance = nil
+        self.atomAnnotation = nil
+        self.blockingPocketsState = nil
+        self.adsorptionSurface = nil
+        self.proteinRibbon = nil
+        self.dnaRibbon = nil
+      }
+      if let primitive = object as? Primitive
+      {
+        self.primitive = PrimitiveAppearanceSnapshot(primitive: primitive)
+      }
+      else
+      {
+        self.primitive = nil
+      }
+    }
+
+    struct RestoreEffects
+    {
+      var invalidateAO: Bool = false
+      var invalidateIsosurface: Bool = false
+      var updateIsosurface: Bool = false
+      var updateBlockingPockets: Bool = false
+      var reloadBoundingBox: Bool = false
+      var reloadAtoms: [Object] = []
+    }
+
+    func apply(to object: Object, document: iRASPADocument?) -> RestoreEffects
+    {
+      var effects = RestoreEffects()
+      object.drawUnitCell = self.drawUnitCell
+      object.unitCellScaleFactor = self.unitCellScaleFactor
+      object.unitCellDiffuseColor = self.unitCellDiffuseColor
+      object.unitCellDiffuseIntensity = self.unitCellDiffuseIntensity
+      object.renderLocalAxis = RKLocalAxes(axes: self.localAxis)
+
+      if let structure = object as? Structure
+      {
+        if let savedAtoms = self.atomAppearance
+        {
+          let current = structure.atomAppearance
+          let colorChanged = (current.atomColorSchemeIdentifier != savedAtoms.atomColorSchemeIdentifier ||
+                              current.atomColorSchemeOrder != savedAtoms.atomColorSchemeOrder)
+          let ffChanged = (current.atomForceFieldIdentifier != savedAtoms.atomForceFieldIdentifier ||
+                           current.atomForceFieldOrder != savedAtoms.atomForceFieldOrder)
+          let typeChanged = (current.atomRepresentationType != savedAtoms.atomRepresentationType)
+          let aoOrSizeChanged = (current.drawAtoms != savedAtoms.drawAtoms ||
+                                 current.atomAmbientOcclusion != savedAtoms.atomAmbientOcclusion ||
+                                 current.atomScaleFactor != savedAtoms.atomScaleFactor ||
+                                 typeChanged || ffChanged)
+          structure.atomAppearance = savedAtoms
+          if let document = document
+          {
+            if colorChanged
+            {
+              structure.setRepresentationColorOrder(order: savedAtoms.atomColorSchemeOrder, colorSets: document.colorSets)
+              structure.setRepresentationColorScheme(scheme: savedAtoms.atomColorSchemeIdentifier, colorSets: document.colorSets)
+            }
+            if ffChanged
+            {
+              structure.setRepresentationForceFieldOrder(order: savedAtoms.atomForceFieldOrder, forceFieldSets: document.forceFieldSets)
+              structure.setRepresentationForceField(forceField: savedAtoms.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+              effects.reloadAtoms.append(structure)
+            }
+          }
+          if aoOrSizeChanged
+          {
+            effects.invalidateAO = true
+            effects.reloadBoundingBox = true
+          }
+          if ffChanged || typeChanged || current.atomScaleFactor != savedAtoms.atomScaleFactor
+          {
+            effects.invalidateIsosurface = true
+          }
+        }
+        if let savedBonds = self.bondAppearance
+        {
+          let current = structure.bondAppearance
+          if current.drawBonds != savedBonds.drawBonds || current.bondScaleFactor != savedBonds.bondScaleFactor
+          {
+            effects.invalidateAO = true
+          }
+          structure.bondAppearance = savedBonds
+        }
+        if let savedAnnotation = self.atomAnnotation
+        {
+          structure.atomAnnotation = savedAnnotation
+        }
+        if let savedBlocking = self.blockingPocketsState
+        {
+          let current = structure.blockingPocketsState
+          if current.applyBlockingPockets != savedBlocking.applyBlockingPockets
+          {
+            effects.invalidateIsosurface = true
+            effects.updateIsosurface = true
+          }
+          structure.blockingPocketsState = savedBlocking
+          effects.updateBlockingPockets = true
+        }
+        if let savedSurface = self.adsorptionSurface
+        {
+          let cur = structure.adsorptionSurfaceAppearance
+          let needsRecompute = (cur.adsorptionSurfaceRenderingMethod != savedSurface.adsorptionSurfaceRenderingMethod ||
+                                cur.adsorptionSurfaceProbeMolecule != savedSurface.adsorptionSurfaceProbeMolecule ||
+                                cur.adsorptionSurfaceProbeEpsilon != savedSurface.adsorptionSurfaceProbeEpsilon ||
+                                cur.adsorptionSurfaceProbeSigma != savedSurface.adsorptionSurfaceProbeSigma ||
+                                cur.encompassingPowerOfTwoCubicGridSize != savedSurface.encompassingPowerOfTwoCubicGridSize)
+          let needsSurfaceUpdate = needsRecompute ||
+                                   (cur.drawAdsorptionSurface != savedSurface.drawAdsorptionSurface ||
+                                    cur.adsorptionSurfaceIsoValue != savedSurface.adsorptionSurfaceIsoValue ||
+                                    cur.adsorptionVolumeStepLength != savedSurface.adsorptionVolumeStepLength)
+          structure.adsorptionSurfaceAppearance = savedSurface.copy()
+          if needsRecompute { effects.invalidateIsosurface = true }
+          if needsSurfaceUpdate { effects.updateIsosurface = true }
+        }
+        if let savedRibbon = self.proteinRibbon, let currentRibbon = structure.proteinRibbon
+        {
+          let ssChanged = (currentRibbon.ribbonSecondaryStructureMethod != savedRibbon.ribbonSecondaryStructureMethod)
+          let meshChanged = ssChanged ||
+                            (currentRibbon.appearance.drawRibbon != savedRibbon.appearance.drawRibbon ||
+                             currentRibbon.appearance.ribbonScaleFactor != savedRibbon.appearance.ribbonScaleFactor ||
+                             currentRibbon.ribbonSplineType != savedRibbon.ribbonSplineType ||
+                             currentRibbon.ribbonCoilRadiusScale != savedRibbon.ribbonCoilRadiusScale ||
+                             currentRibbon.ribbonWidthClamp != savedRibbon.ribbonWidthClamp ||
+                             currentRibbon.ribbonSheetArrowLengthExtent != savedRibbon.ribbonSheetArrowLengthExtent ||
+                             currentRibbon.ribbonSheetArrowWingPosition != savedRibbon.ribbonSheetArrowWingPosition ||
+                             currentRibbon.ribbonSheetArrowPeakWidthFactor != savedRibbon.ribbonSheetArrowPeakWidthFactor ||
+                             currentRibbon.ribbonNormalSmoothingRadius != savedRibbon.ribbonNormalSmoothingRadius)
+          let aoChanged = meshChanged || (currentRibbon.appearance.ribbonAmbientOcclusion != savedRibbon.appearance.ribbonAmbientOcclusion)
+          currentRibbon.copySettings(from: savedRibbon)
+          if ssChanged
+          {
+            currentRibbon.rebuildRibbonSecondaryStructureHierarchy()
+          }
+          else if meshChanged
+          {
+            currentRibbon.rebuildBackbone()
+            currentRibbon.rebuildRibbonMesh()
+          }
+          if aoChanged { effects.invalidateAO = true }
+        }
+        if let savedDNA = self.dnaRibbon, let currentDNA = structure.dnaRibbon
+        {
+          let backboneChanged = (currentDNA.nucleicAcidTraceMode != savedDNA.nucleicAcidTraceMode ||
+                                 currentDNA.appearance.drawRibbon != savedDNA.appearance.drawRibbon)
+          let meshChanged = backboneChanged ||
+                            (currentDNA.appearance.ribbonScaleFactor != savedDNA.appearance.ribbonScaleFactor ||
+                             currentDNA.nucleicAcidBackboneStyle != savedDNA.nucleicAcidBackboneStyle ||
+                             currentDNA.nucleicAcidOvalLength != savedDNA.nucleicAcidOvalLength ||
+                             currentDNA.nucleicAcidOvalWidth != savedDNA.nucleicAcidOvalWidth)
+          let aoChanged = meshChanged || (currentDNA.appearance.ribbonAmbientOcclusion != savedDNA.appearance.ribbonAmbientOcclusion)
+          currentDNA.copySettings(from: savedDNA)
+          if backboneChanged
+          {
+            currentDNA.rebuildBackbone()
+          }
+          if meshChanged
+          {
+            currentDNA.rebuildRibbonMesh()
+          }
+          if aoChanged { effects.invalidateAO = true }
+        }
+      }
+
+      if let savedPrimitive = self.primitive, let primitive = object as? Primitive
+      {
+        let geomChanged = (primitive.primitiveOrientation != savedPrimitive.primitiveOrientation ||
+                           primitive.primitiveTransformationMatrix != savedPrimitive.primitiveTransformationMatrix ||
+                           primitive.primitiveNumberOfSides != savedPrimitive.primitiveNumberOfSides ||
+                           primitive.primitiveIsCapped != savedPrimitive.primitiveIsCapped ||
+                           primitive.primitiveIsFractional != savedPrimitive.primitiveIsFractional)
+        savedPrimitive.apply(to: primitive)
+        if geomChanged
+        {
+          effects.invalidateAO = true
+          effects.reloadBoundingBox = true
+        }
+      }
+      return effects
+    }
+  }
+
+  func captureAppearanceSnapshots() -> [(object: Object, snapshot: ObjectAppearanceSnapshot)]
+  {
+    return self.iRASPAObjects.map { ($0.object, ObjectAppearanceSnapshot(object: $0.object)) }
+  }
+
+  func captureAppearanceUndoIfNeeded(for sender: AnyObject?) -> [(object: Object, snapshot: ObjectAppearanceSnapshot)]?
+  {
+    guard self.proxyProject?.isEnabled == true else { return nil }
+    if let slider = sender as? NSSlider
+    {
+      let eventType = NSApplication.shared.currentEvent?.type
+      let isStarting = (eventType == .leftMouseDown || eventType != .leftMouseDragged && eventType != .leftMouseUp)
+      if isStarting || self.activeSliderControl !== slider || self.activeSliderUndoSnapshots == nil
+      {
+        self.activeSliderControl = slider
+        self.activeSliderUndoSnapshots = self.captureAppearanceSnapshots()
+      }
+      return nil
+    }
+    return self.captureAppearanceSnapshots()
+  }
+
+  func finishAppearanceUndo(before captured: [(object: Object, snapshot: ObjectAppearanceSnapshot)]?, for sender: AnyObject?, actionName: String)
+  {
+    guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+
+    let undoBefore: [(object: Object, snapshot: ObjectAppearanceSnapshot)]
+    if let slider = sender as? NSSlider
+    {
+      let eventType = NSApplication.shared.currentEvent?.type
+      let isEnding = (eventType == .leftMouseUp || (eventType != .leftMouseDown && eventType != .leftMouseDragged))
+      guard isEnding, self.activeSliderControl === slider, let saved = self.activeSliderUndoSnapshots else
+      {
+        return
+      }
+      self.activeSliderControl = nil
+      self.activeSliderUndoSnapshots = nil
+      undoBefore = saved
+    }
+    else if let captured = captured
+    {
+      undoBefore = captured
+    }
+    else
+    {
+      return
+    }
+
+    guard !undoBefore.isEmpty else { return }
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyAppearanceSnapshots(undoBefore, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    self.proxyProject?.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  func applyAppearanceSnapshots(_ snapshots: [(object: Object, snapshot: ObjectAppearanceSnapshot)], actionName: String)
+  {
+    guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    let reverseSnapshots: [(object: Object, snapshot: ObjectAppearanceSnapshot)] = snapshots.map { ($0.object, ObjectAppearanceSnapshot(object: $0.object)) }
+
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyAppearanceSnapshots(reverseSnapshots, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    let document = self.windowController?.currentDocument
+    var combined = ObjectAppearanceSnapshot.RestoreEffects()
+    for entry in snapshots
+    {
+      let effects = entry.snapshot.apply(to: entry.object, document: document)
+      if effects.invalidateAO { combined.invalidateAO = true }
+      if effects.invalidateIsosurface { combined.invalidateIsosurface = true }
+      if effects.updateIsosurface { combined.updateIsosurface = true }
+      if effects.updateBlockingPockets { combined.updateBlockingPockets = true }
+      if effects.reloadBoundingBox { combined.reloadBoundingBox = true }
+      combined.reloadAtoms.append(contentsOf: effects.reloadAtoms)
+    }
+
+    if combined.reloadBoundingBox
+    {
+      project.renderCamera?.boundingBox = project.renderBoundingBox
+    }
+    let renderVC = self.windowController?.detailTabViewController?.renderViewController
+    if combined.invalidateIsosurface
+    {
+      renderVC?.invalidateIsosurface(cachedIsosurfaces: [])
+    }
+    if combined.invalidateAO
+    {
+      renderVC?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
+    }
+    if combined.updateIsosurface
+    {
+      renderVC?.updateIsosurface(completionHandler: self.surfaceUpdateBlock)
+    }
+    renderVC?.updateIsosurfaceUniforms()
+    if combined.updateBlockingPockets
+    {
+      renderVC?.updateBlockingPocketUniforms()
+    }
+    renderVC?.updateStructureUniforms()
+    renderVC?.reloadVisibility()
+    renderVC?.reloadData()
+    if combined.invalidateAO
+    {
+      renderVC?.updateAmbientOcclusion()
+    }
+    if combined.reloadBoundingBox
+    {
+      renderVC?.reloadBoundingBoxData()
+    }
+    renderVC?.redraw()
+
+    for obj in combined.reloadAtoms
+    {
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: obj)
+    }
+
+    self.reloadData()
+    self.proxyProject?.representedObject.isEdited = true
+    document?.recordProjectChange(undoManager: project.undoManager)
+  }
   
   let primitiveOrientationPropertiesCell: OutlineViewItem = OutlineViewItem("PrimitiveOrientationPropertiesCell")
   let primitiveTransformationPropertiesCell: OutlineViewItem = OutlineViewItem("PrimitiveTransformationPropertiesCell")
@@ -141,7 +612,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
            let row: Int = self.appearanceOutlineView?.row(forItem: self.adsorptionPropertiesCell), row >= 0
         {
           // fast way of updating: get the current-view, set properties on it, and update the rect to redraw
-          if let proxyProject = self.proxyProject, proxyProject.isEditable,
+          if self.proxyProject != nil,
              !self.iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty,
              let view: NSTableCellView = self.appearanceOutlineView?.view(atColumn: 0, row: row, makeIfNecessary: false) as?  NSTableCellView,
              let isovalue: Double = self.renderAdsorptionSurfaceIsovalue,
@@ -375,7 +846,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldYawMinusX.isEnabled = false
         textFieldYawMinusY.isEnabled = false
         textFieldYawMinusZ.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldRotationAngle.isEditable = enabled
@@ -419,7 +890,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldEulerAngleY.stringValue = "0.0"
         textFieldEulerAngleZ.stringValue = "0.0"
         
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           if let renderEulerAngleX: Double = self.renderPrimitiveEulerAngleX,
@@ -476,7 +947,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAtomScalingCX.stringValue = "0"
         textFieldAtomScalingCY.stringValue = "0"
         textFieldAtomScalingCZ.stringValue = "1"
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldAtomScalingAX.isEditable = enabled
@@ -519,7 +990,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           button.isEnabled = enabled
@@ -540,7 +1011,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldOpacity.isEditable = false
         textFieldOpacity.stringValue = "1.0"
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldOpacity.isEditable = enabled
@@ -558,7 +1029,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldNumberOfSides.isEditable = false
         textFieldNumberOfSides.stringValue = "41"
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldNumberOfSides.isEditable = enabled
@@ -576,7 +1047,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderOpacity: NSSlider = view.viewWithTag(4) as? NSSlider
       {
         sliderOpacity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderOpacity.isEnabled = enabled
@@ -598,7 +1069,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderNumberOfSides: NSSlider = view.viewWithTag(5) as? NSSlider
       {
         sliderNumberOfSides.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderNumberOfSides.isEnabled = enabled
@@ -628,7 +1099,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionFrequency.stringValue = ""
         textFieldSelectionDensity.isEditable = false
         textFieldSelectionDensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           popUpbuttonSelectionStyle.isEditable = enabled
@@ -677,7 +1148,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBondSelectionIntensityLevel.isEditable = false
         textFieldBondSelectionIntensityLevel.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldBondSelectionIntensityLevel.isEditable = enabled
@@ -697,7 +1168,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSelectionIntensityLevel.isEnabled = false
         sliderSelectionIntensityLevel.minValue = 0.0
         sliderSelectionIntensityLevel.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderSelectionIntensityLevel.isEnabled = enabled
@@ -713,7 +1184,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSelectionScaling.isEditable = false
         textFieldSelectionScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldSelectionScaling.isEditable = enabled
@@ -732,7 +1203,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSelectionScaling.isEnabled = false
         sliderSelectionScaling.minValue = 1.0
         sliderSelectionScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderSelectionScaling.isEnabled = enabled
@@ -749,7 +1220,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldHue.isEditable = enabled
@@ -765,7 +1236,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldSaturation.isEditable = enabled
@@ -781,7 +1252,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldValue.isEditable = enabled
@@ -797,7 +1268,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.isEnabled = false
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderHue.isEnabled = enabled
@@ -813,7 +1284,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.isEnabled = false
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderSaturation.isEnabled = enabled
@@ -830,7 +1301,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.isEnabled = false
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderValue.isEnabled = enabled
@@ -847,7 +1318,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           button.isEnabled = enabled
@@ -870,7 +1341,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldExposure.isEditable = enabled
@@ -889,7 +1360,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderExposure.isEnabled = enabled
@@ -906,7 +1377,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontAmbientIntensity.isEditable = false
         textFieldFrontAmbientIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldFrontAmbientIntensity.isEditable = enabled
@@ -923,7 +1394,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontAmbientIntensity: NSSlider = view.viewWithTag(5) as? NSSlider
       {
         sliderFrontAmbientIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderFrontAmbientIntensity.isEnabled = enabled
@@ -939,7 +1410,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientFrontSideColor.isEnabled = false
         ambientFrontSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           ambientFrontSideColor.isEnabled = enabled
@@ -955,7 +1426,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontDiffuseIntensity.isEditable = false
         textFieldFrontDiffuseIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldFrontDiffuseIntensity.isEditable = enabled
@@ -972,7 +1443,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontDiffuseIntensity: NSSlider = view.viewWithTag(8) as? NSSlider
       {
         sliderFrontDiffuseIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderFrontDiffuseIntensity.isEnabled = enabled
@@ -988,7 +1459,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseFrontSideColor.isEnabled = false
         diffuseFrontSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           diffuseFrontSideColor.isEnabled = enabled
@@ -1004,7 +1475,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontSpecularIntensity.isEditable = false
         textFieldFrontSpecularIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldFrontSpecularIntensity.isEditable = enabled
@@ -1021,7 +1492,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontSpecularIntensity: NSSlider = view.viewWithTag(11) as? NSSlider
       {
         sliderFrontSpecularIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderFrontSpecularIntensity.isEnabled = enabled
@@ -1037,7 +1508,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularFrontSideColor.isEnabled = false
         specularFrontSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           specularFrontSideColor.isEnabled = enabled
@@ -1054,7 +1525,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontShininess.isEditable = false
         textFieldFrontShininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldFrontShininess.isEditable = enabled
@@ -1071,7 +1542,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontShininess: NSSlider = view.viewWithTag(14) as? NSSlider
       {
         sliderFrontShininess.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderFrontShininess.isEnabled = enabled
@@ -1089,7 +1560,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           button.isEnabled = enabled
@@ -1111,7 +1582,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldExposure.isEditable = enabled
@@ -1130,7 +1601,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderExposure.isEnabled = enabled
@@ -1147,7 +1618,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackAmbientIntensity.isEditable = false
         textFieldBackAmbientIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldBackAmbientIntensity.isEditable = enabled
@@ -1164,7 +1635,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackAmbientIntensity: NSSlider = view.viewWithTag(5) as? NSSlider
       {
         sliderBackAmbientIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderBackAmbientIntensity.isEnabled = enabled
@@ -1180,7 +1651,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientBackSideColor.isEnabled = false
         ambientBackSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           ambientBackSideColor.isEnabled = enabled
@@ -1196,7 +1667,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackDiffuseIntensity.isEditable = false
         textFieldBackDiffuseIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldBackDiffuseIntensity.isEditable = enabled
@@ -1213,7 +1684,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackDiffuseIntensity: NSSlider = view.viewWithTag(8) as? NSSlider
       {
         sliderBackDiffuseIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderBackDiffuseIntensity.isEnabled = enabled
@@ -1229,7 +1700,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseBackSideColor.isEnabled = false
         diffuseBackSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           diffuseBackSideColor.isEnabled = enabled
@@ -1245,7 +1716,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackSpecularIntensity.isEditable = false
         textFieldBackSpecularIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldBackSpecularIntensity.isEditable = enabled
@@ -1262,7 +1733,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackSpecularIntensity: NSSlider = view.viewWithTag(11) as? NSSlider
       {
         sliderBackSpecularIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderBackSpecularIntensity.isEnabled = enabled
@@ -1278,7 +1749,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularBackSideColor.isEnabled = false
         specularBackSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           specularBackSideColor.isEnabled = enabled
@@ -1294,7 +1765,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackShininess.isEditable = false
         textFieldBackShininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           textFieldBackShininess.isEditable = enabled
@@ -1311,7 +1782,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackShininess: NSSlider = view.viewWithTag(14) as? NSSlider
       {
         sliderBackShininess.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is PrimitiveEditor}).isEmpty
         {
           sliderBackShininess.isEnabled = enabled
@@ -1337,7 +1808,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpButtonEdgeCueing: iRASPAPopUpButton = view.viewWithTag(6) as? iRASPAPopUpButton
       {
         popUpButtonEdgeCueing.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonEdgeCueing.isEditable = enabled
@@ -1357,7 +1828,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpButtonSecondaryStructure: iRASPAPopUpButton = view.viewWithTag(5) as? iRASPAPopUpButton
       {
         popUpButtonSecondaryStructure.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonSecondaryStructure.isEditable = enabled
@@ -1376,7 +1847,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpButtonSpline: iRASPAPopUpButton = view.viewWithTag(4) as? iRASPAPopUpButton
       {
         popUpButtonSpline.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonSpline.isEditable = enabled
@@ -1425,7 +1896,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         popUpButtonColorSet.removeAllItems()
         ProteinRibbonColorSet.allCases.forEach { popUpButtonColorSet.addItem(withTitle: $0.displayName) }
         popUpButtonColorSet.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonColorSet.isEditable = enabled
@@ -1444,7 +1915,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawRibbonsButton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawRibbonsButton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           checkDrawRibbonsButton.isEnabled = enabled
@@ -1465,7 +1936,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldRibbonScaling.isEditable = false
         textFieldRibbonScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldRibbonScaling.isEditable = enabled
@@ -1485,7 +1956,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderRibbonScaling.isEnabled = false
         sliderRibbonScaling.minValue = 0.1
         sliderRibbonScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderRibbonScaling.isEnabled = enabled
@@ -1505,7 +1976,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionFrequency.stringValue = ""
         textFieldSelectionDensity.isEditable = false
         textFieldSelectionDensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpbuttonSelectionStyle.isEditable = enabled
@@ -1554,7 +2025,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldRibbonSelectionIntensityLevel.isEditable = false
         textFieldRibbonSelectionIntensityLevel.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldRibbonSelectionIntensityLevel.isEditable = enabled
@@ -1574,7 +2045,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderRibbonSelectionIntensityLevel.isEnabled = false
         sliderRibbonSelectionIntensityLevel.minValue = 0.0
         sliderRibbonSelectionIntensityLevel.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderRibbonSelectionIntensityLevel.isEnabled = enabled
@@ -1589,7 +2060,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSelectionScaling.isEditable = false
         textFieldSelectionScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldSelectionScaling.isEditable = enabled
@@ -1609,7 +2080,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSelectionScaling.isEnabled = false
         sliderSelectionScaling.minValue = 1.0
         sliderSelectionScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderSelectionScaling.isEnabled = enabled
@@ -1624,7 +2095,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           button.isEnabled = enabled
@@ -1647,7 +2118,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled
@@ -1666,7 +2137,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled
@@ -1682,7 +2153,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldHue.isEditable = enabled
@@ -1701,7 +2172,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.isEnabled = false
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderHue.isEnabled = enabled
@@ -1717,7 +2188,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldSaturation.isEditable = enabled
@@ -1736,7 +2207,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.isEnabled = false
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderSaturation.isEnabled = enabled
@@ -1752,7 +2223,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldValue.isEditable = enabled
@@ -1771,7 +2242,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.isEnabled = false
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderValue.isEnabled = enabled
@@ -1788,7 +2259,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawAtomsbutton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawAtomsbutton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           checkDrawAtomsbutton.isEnabled = enabled
@@ -1810,7 +2281,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldAtomScaling.isEditable = false
         textFieldAtomScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldAtomScaling.isEditable = enabled
@@ -1830,7 +2301,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAtomScaling.isEnabled = false
         sliderAtomScaling.minValue = 0.1
         sliderAtomScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderAtomScaling.isEnabled = enabled
@@ -1845,7 +2316,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let buttonAmbientOcclusion: NSButton = view.viewWithTag(1) as? NSButton
       {
         buttonAmbientOcclusion.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           buttonAmbientOcclusion.isEnabled = enabled
@@ -1867,7 +2338,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientLightIntensitity.isEditable = false
         ambientLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           ambientLightIntensitity.isEditable = enabled
@@ -1887,7 +2358,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAmbientLightIntensitity.isEnabled = false
         sliderAmbientLightIntensitity.minValue = 0.0
         sliderAmbientLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderAmbientLightIntensitity.isEnabled = enabled
@@ -1901,7 +2372,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientColor.isEnabled = false
         ambientColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           ambientColor.isEnabled = enabled
@@ -1921,7 +2392,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseLightIntensitity.isEditable = false
         diffuseLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           diffuseLightIntensitity.isEditable = enabled
@@ -1940,7 +2411,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderDiffuseLightIntensitity.isEnabled = false
         sliderDiffuseLightIntensitity.minValue = 0.0
         sliderDiffuseLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderDiffuseLightIntensitity.isEnabled = enabled
@@ -1954,7 +2425,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseColor.isEnabled = false
         diffuseColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           diffuseColor.isEnabled = enabled
@@ -1974,7 +2445,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularLightIntensitity.isEditable = false
         specularLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           specularLightIntensitity.isEditable = enabled
@@ -1993,7 +2464,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSpecularLightIntensitity.isEnabled = false
         sliderSpecularLightIntensitity.minValue = 0.0
         sliderSpecularLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderSpecularLightIntensitity.isEnabled = enabled
@@ -2007,7 +2478,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularColor.isEnabled = false
         specularColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           specularColor.isEnabled = enabled
@@ -2023,7 +2494,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         shininess.isEditable = false
         shininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           shininess.isEditable = enabled
@@ -2042,7 +2513,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderShininess.isEnabled = false
         sliderShininess.minValue = 0.1
         sliderShininess.maxValue = 128.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderShininess.isEnabled = enabled
@@ -2059,7 +2530,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     }
   }
   
-  private func applyRibbonMeshChanges(updateIdentifiers: [OutlineViewItem])
+  private func applyRibbonMeshChanges(updateIdentifiers: [OutlineViewItem], markDirty: Bool = true)
   {
     self.updateOutlineView(identifiers: updateIdentifiers)
     for treeNode in self.iRASPAObjects
@@ -2070,19 +2541,23 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     self.windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
+    if markDirty
+    {
+      self.proxyProject?.representedObject.isEdited = true
+    }
   }
   
-  private func applyRibbonRepresentationChanges(updateIdentifiers: [OutlineViewItem])
+  private func applyRibbonRepresentationChanges(updateIdentifiers: [OutlineViewItem], markDirty: Bool = true)
   {
     self.updateOutlineView(identifiers: updateIdentifiers)
     self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
     self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
     self.windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
+    if markDirty
+    {
+      self.proxyProject?.representedObject.isEdited = true
+    }
   }
   
   private func ribbonAppearanceDidChange(updateIdentifiers: [OutlineViewItem])
@@ -2128,7 +2603,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpButtonEdgeCueing: iRASPAPopUpButton = view.viewWithTag(7) as? iRASPAPopUpButton
       {
         popUpButtonEdgeCueing.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpButtonEdgeCueing.isEditable = enabled
@@ -2149,7 +2624,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonRepresentationType: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
         popUpbuttonRepresentationType.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonRepresentationType.isEditable = enabled
@@ -2170,7 +2645,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonRepresentationStyle: iRASPAPopUpButton = view.viewWithTag(2) as? iRASPAPopUpButton
       {
         popUpbuttonRepresentationStyle.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonRepresentationStyle.isEditable = enabled
@@ -2210,7 +2685,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         }
         
         popUpbuttonColorScheme.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonColorScheme.isEditable = enabled
@@ -2238,7 +2713,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonColorOrder: iRASPAPopUpButton = view.viewWithTag(5) as? iRASPAPopUpButton
       {
         popUpbuttonColorOrder.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonColorOrder.isEditable = enabled
@@ -2259,7 +2734,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonForceFieldOrder: iRASPAPopUpButton = view.viewWithTag(6) as? iRASPAPopUpButton
       {
         popUpbuttonForceFieldOrder.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonForceFieldOrder.isEditable = enabled
@@ -2286,7 +2761,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionFrequency.stringValue = ""
         textFieldSelectionDensity.isEditable = false
         textFieldSelectionDensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonSelectionStyle.isEditable = enabled
@@ -2335,7 +2810,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldAtomSelectionIntensityLevel.isEditable = false
         textFieldAtomSelectionIntensityLevel.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldAtomSelectionIntensityLevel.isEditable = enabled
@@ -2355,7 +2830,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAtomSelectionIntensityLevel.isEnabled = false
         sliderAtomSelectionIntensityLevel.minValue = 0.0
         sliderAtomSelectionIntensityLevel.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderAtomSelectionIntensityLevel.isEnabled = enabled
@@ -2371,7 +2846,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSelectionScaling.isEditable = false
         textFieldSelectionScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldSelectionScaling.isEditable = enabled
@@ -2390,7 +2865,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSelectionScaling.isEnabled = false
         sliderSelectionScaling.minValue = 1.0
         sliderSelectionScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderSelectionScaling.isEnabled = enabled
@@ -2406,7 +2881,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           button.isEnabled = enabled
@@ -2429,7 +2904,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldExposure.isEditable = enabled
@@ -2448,7 +2923,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderExposure.isEnabled = enabled
@@ -2464,7 +2939,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldHue.isEditable = enabled
@@ -2483,7 +2958,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.isEnabled = false
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderHue.isEnabled = enabled
@@ -2499,7 +2974,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldSaturation.isEditable = enabled
@@ -2518,7 +2993,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.isEnabled = false
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderSaturation.isEnabled = enabled
@@ -2534,7 +3009,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldValue.isEditable = enabled
@@ -2553,7 +3028,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.isEnabled = false
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderValue.isEnabled = enabled
@@ -2570,7 +3045,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawAtomsbutton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawAtomsbutton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           checkDrawAtomsbutton.isEnabled = enabled
@@ -2592,7 +3067,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldAtomScaling.isEditable = false
         textFieldAtomScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           textFieldAtomScaling.isEditable = enabled
@@ -2612,7 +3087,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAtomScaling.isEnabled = false
         sliderAtomScaling.minValue = 0.1
         sliderAtomScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderAtomScaling.isEnabled = enabled
@@ -2627,7 +3102,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let buttonAmbientOcclusion: NSButton = view.viewWithTag(1) as? NSButton
       {
         buttonAmbientOcclusion.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           buttonAmbientOcclusion.isEnabled = enabled
@@ -2649,7 +3124,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientLightIntensitity.isEditable = false
         ambientLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           ambientLightIntensitity.isEditable = enabled
@@ -2669,7 +3144,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAmbientLightIntensitity.isEnabled = false
         sliderAmbientLightIntensitity.minValue = 0.0
         sliderAmbientLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderAmbientLightIntensitity.isEnabled = enabled
@@ -2683,7 +3158,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientColor.isEnabled = false
         ambientColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           ambientColor.isEnabled = enabled
@@ -2703,7 +3178,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseLightIntensitity.isEditable = false
         diffuseLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           diffuseLightIntensitity.isEditable = enabled
@@ -2722,7 +3197,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderDiffuseLightIntensitity.isEnabled = false
         sliderDiffuseLightIntensitity.minValue = 0.0
         sliderDiffuseLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderDiffuseLightIntensitity.isEnabled = enabled
@@ -2736,7 +3211,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseColor.isEnabled = false
         diffuseColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           diffuseColor.isEnabled = enabled
@@ -2756,7 +3231,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularLightIntensitity.isEditable = false
         specularLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           specularLightIntensitity.isEditable = enabled
@@ -2775,7 +3250,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSpecularLightIntensitity.isEnabled = false
         sliderSpecularLightIntensitity.minValue = 0.0
         sliderSpecularLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderSpecularLightIntensitity.isEnabled = enabled
@@ -2789,7 +3264,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularColor.isEnabled = false
         specularColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           specularColor.isEnabled = enabled
@@ -2805,7 +3280,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         shininess.isEditable = false
         shininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           shininess.isEditable = enabled
@@ -2824,7 +3299,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderShininess.isEnabled = false
         sliderShininess.minValue = 0.1
         sliderShininess.maxValue = 128.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           sliderShininess.isEnabled = enabled
@@ -2848,7 +3323,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawBondsbutton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawBondsbutton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           checkDrawBondsbutton.isEnabled = enabled
@@ -2870,7 +3345,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBondScaling.isEditable = false
         textFieldBondScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           textFieldBondScaling.isEditable = enabled
@@ -2885,7 +3360,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderBondScaling.isEnabled = false
         sliderBondScaling.minValue = 0.1
         sliderBondScaling.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderBondScaling.isEnabled = enabled
@@ -2900,7 +3375,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonBondColorMode: iRASPAPopUpButton = view.viewWithTag(4) as? iRASPAPopUpButton
       {
         popUpbuttonBondColorMode.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           popUpbuttonBondColorMode.isEditable = enabled
@@ -2921,7 +3396,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionFrequency.stringValue = ""
         textFieldSelectionDensity.isEditable = false
         textFieldSelectionDensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           popUpbuttonSelectionStyle.isEditable = enabled
@@ -2970,7 +3445,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBondSelectionIntensityLevel.isEditable = false
         textFieldBondSelectionIntensityLevel.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
           {
             textFieldBondSelectionIntensityLevel.isEditable = enabled
@@ -2990,7 +3465,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
           sliderBondSelectionIntensityLevel.isEnabled = false
           sliderBondSelectionIntensityLevel.minValue = 0.0
           sliderBondSelectionIntensityLevel.maxValue = 1.0
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
           {
             sliderBondSelectionIntensityLevel.isEnabled = enabled
@@ -3006,7 +3481,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         {
           textFieldBondSelectionScaling.isEditable = false
           textFieldBondSelectionScaling.stringValue = ""
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
           {
             textFieldBondSelectionScaling.isEditable = enabled
@@ -3025,7 +3500,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
           sliderBondSelectionScaling.isEnabled = false
           sliderBondSelectionScaling.minValue = 1.0
           sliderBondSelectionScaling.maxValue = 2.0
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
           {
             sliderBondSelectionScaling.isEnabled = enabled
@@ -3040,7 +3515,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawHDRButton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawHDRButton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           checkDrawHDRButton.isEnabled = enabled
@@ -3063,7 +3538,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           textFieldExposure.isEditable = enabled
@@ -3078,7 +3553,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderExposure.isEnabled = enabled
@@ -3094,7 +3569,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           textFieldHue.isEditable = enabled
@@ -3109,7 +3584,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.isEnabled = false
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderHue.isEnabled = enabled
@@ -3125,7 +3600,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           textFieldSaturation.isEditable = enabled
@@ -3140,7 +3615,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.isEnabled = false
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderSaturation.isEnabled = enabled
@@ -3156,7 +3631,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           textFieldValue.isEditable = enabled
@@ -3171,7 +3646,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.isEnabled = false
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderValue.isEnabled = enabled
@@ -3187,7 +3662,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let buttonAmbientOcclusion: NSButton = view.viewWithTag(1) as? NSButton
       {
         buttonAmbientOcclusion.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           buttonAmbientOcclusion.isEnabled = enabled
@@ -3212,7 +3687,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientLightIntensitity.isEditable = false
         ambientLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           ambientLightIntensitity.isEditable = enabled
@@ -3227,7 +3702,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAmbientLightIntensitity.isEnabled = false
         sliderAmbientLightIntensitity.minValue = 0.0
         sliderAmbientLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderAmbientLightIntensitity.isEnabled = enabled
@@ -3241,7 +3716,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientColor.isEnabled = false
         ambientColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           ambientColor.isEnabled = enabled
@@ -3257,7 +3732,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseLightIntensitity.isEditable = false
         diffuseLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           diffuseLightIntensitity.isEditable = enabled
@@ -3272,7 +3747,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderDiffuseLightIntensitity.isEnabled = false
         sliderDiffuseLightIntensitity.minValue = 0.0
         sliderDiffuseLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderDiffuseLightIntensitity.isEnabled = enabled
@@ -3286,7 +3761,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseColor.isEnabled = false
         diffuseColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           diffuseColor.isEnabled = enabled
@@ -3302,7 +3777,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularLightIntensitity.isEditable = false
         specularLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           specularLightIntensitity.isEditable = enabled
@@ -3317,7 +3792,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSpecularLightIntensitity.isEnabled = false
         sliderSpecularLightIntensitity.minValue = 0.0
         sliderSpecularLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderSpecularLightIntensitity.isEnabled = enabled
@@ -3331,7 +3806,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularColor.isEnabled = false
         specularColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           specularColor.isEnabled = enabled
@@ -3347,7 +3822,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         shininess.isEditable = false
         shininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           shininess.isEditable = enabled
@@ -3362,7 +3837,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderShininess.isEnabled = false
         sliderShininess.minValue = 0.1
         sliderShininess.maxValue = 128.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is BondStructureEditor}).isEmpty
         {
           sliderShininess.isEnabled = enabled
@@ -3385,7 +3860,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawUnitCellButton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawUnitCellButton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.unitCellViewer != nil}).isEmpty
         {
           checkDrawUnitCellButton.isEnabled = enabled
@@ -3407,7 +3882,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         unitCellScaling.isEditable = false
         unitCellScaling.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           unitCellScaling.isEditable = enabled
@@ -3423,7 +3898,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderUnitCellScaling.isEnabled = false
         sliderUnitCellScaling.minValue = 0.0
         sliderUnitCellScaling.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           sliderUnitCellScaling.isEnabled = enabled
@@ -3438,7 +3913,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         unitCellLightIntensitity.isEditable = false
         unitCellLightIntensitity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           unitCellLightIntensitity.isEditable = enabled
@@ -3454,7 +3929,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderUnitCellLightIntensitity.isEnabled = false
         sliderUnitCellLightIntensitity.minValue = 0.0
         sliderUnitCellLightIntensitity.maxValue = 1.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           sliderUnitCellLightIntensitity.isEnabled = enabled
@@ -3469,7 +3944,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         unitCellColor.isEnabled = false
         unitCellColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           unitCellColor.isEnabled = enabled
@@ -3493,7 +3968,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonPosition: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
         popUpbuttonPosition.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           popUpbuttonPosition.isEditable = enabled
           
@@ -3511,7 +3986,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonStyle: iRASPAPopUpButton = view.viewWithTag(2) as? iRASPAPopUpButton
       {
         popUpbuttonStyle.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           popUpbuttonStyle.isEditable = enabled
           
@@ -3529,7 +4004,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonScalingType: iRASPAPopUpButton = view.viewWithTag(3) as? iRASPAPopUpButton
       {
         popUpbuttonScalingType.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           popUpbuttonScalingType.isEditable = enabled
           
@@ -3548,7 +4023,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldLength.isEditable = false
         textFieldLength.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           textFieldLength.isEditable = enabled
           if let value = self.renderLocalAxesLength
@@ -3566,7 +4041,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderLength.isEnabled = false
         sliderLength.minValue = 0.0
         sliderLength.maxValue = 10.0
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           sliderLength.isEnabled = enabled
           if let renderLengthFactor: Double = self.renderLocalAxesLength
@@ -3579,7 +4054,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldWidth.isEditable = false
         textFieldWidth.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           textFieldWidth.isEditable = enabled
           if let value = self.renderLocalAxesWidth
@@ -3597,7 +4072,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderWidth.isEnabled = false
         sliderWidth.minValue = 0.0
         sliderWidth.maxValue = 2.0
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           sliderWidth.isEnabled = enabled
           if let renderWidthFactor: Double = self.renderLocalAxesWidth
@@ -3610,7 +4085,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldOffsetX.isEditable = false
         textFieldOffsetX.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           textFieldOffsetX.isEditable = enabled
           if let value = self.renderLocalAxesOffsetX
@@ -3627,7 +4102,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldOffsetY.isEditable = false
         textFieldOffsetY.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           textFieldOffsetY.isEditable = enabled
           if let value = self.renderLocalAxesOffsetY
@@ -3644,7 +4119,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldOffsetZ.isEditable = false
         textFieldOffsetZ.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable
+        if proxyProject != nil
         {
           textFieldOffsetZ.isEditable = enabled
           if let value = self.renderLocalAxesOffsetZ
@@ -3665,7 +4140,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   func setPropertiesAdsorptionTableCells(on view: NSTableCellView, identifier: String, enabled: Bool)
   {
     var adsorptionSurfaceOn: Bool = false
-    if let proxyProject = proxyProject, proxyProject.isEditable,
+    if proxyProject != nil,
        !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
     {
       adsorptionSurfaceOn = self.renderAdsorptionSurfaceOn ?? false
@@ -3678,7 +4153,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkDrawAdsorptionSurfacebutton: NSButton = view.viewWithTag(1) as? NSButton
       {
         checkDrawAdsorptionSurfacebutton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           checkDrawAdsorptionSurfacebutton.isEnabled = enabled
@@ -3700,7 +4175,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonRenderingType: iRASPAPopUpButton = view.viewWithTag(52) as? iRASPAPopUpButton
       {
         popUpbuttonRenderingType.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonRenderingType.isEditable = enabled && adsorptionSurfaceOn
@@ -3722,7 +4197,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldStepLength.isEditable = false
         textFieldStepLength.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldStepLength.isEditable = enabled && adsorptionSurfaceOn
@@ -3741,7 +4216,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonTransferFunction: iRASPAPopUpButton = view.viewWithTag(54) as? iRASPAPopUpButton
       {
         popUpbuttonTransferFunction.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonTransferFunction.isEditable = enabled && adsorptionSurfaceOn
@@ -3762,7 +4237,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonProbeParticle: iRASPAPopUpButton = view.viewWithTag(2) as? iRASPAPopUpButton
       {
         popUpbuttonProbeParticle.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonProbeParticle.isEditable = enabled && adsorptionSurfaceOn
@@ -3790,7 +4265,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAdsorptionSurfaceProbeEpsilon.isEditable = false
         textFieldAdsorptionSurfaceProbeEpsilon.stringValue = ""
         textFieldAdsorptionSurfaceProbeEpsilon.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldAdsorptionSurfaceProbeEpsilon.isEnabled = enabled && adsorptionSurfaceOn
@@ -3810,7 +4285,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAdsorptionSurfaceProbeSigma.isEditable = false
         textFieldAdsorptionSurfaceProbeSigma.stringValue = ""
         textFieldAdsorptionSurfaceProbeSigma.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldAdsorptionSurfaceProbeSigma.isEnabled = enabled && adsorptionSurfaceOn
@@ -3830,7 +4305,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let checkApplyBlockingPocketsButton: NSButton = view.viewWithTag(111) as? NSButton
       {
         checkApplyBlockingPocketsButton.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure && $0.object.volumetricDataViewer != nil}).isEmpty
         {
           checkApplyBlockingPocketsButton.isEnabled = enabled && adsorptionSurfaceOn
@@ -3852,7 +4327,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldIsovalue.isEditable = false
         textFieldIsovalue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldIsovalue.isEditable = enabled && adsorptionSurfaceOn
@@ -3869,7 +4344,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderIsovalue: NSSlider = view.viewWithTag(4) as? NSSlider
       {
         sliderIsovalue.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderIsovalue.isEnabled = enabled && adsorptionSurfaceOn
@@ -3889,7 +4364,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldOpacity.isEditable = false
         textFieldOpacity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldOpacity.isEditable = enabled && adsorptionSurfaceOn
@@ -3906,7 +4381,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderOpacity: NSSlider = view.viewWithTag(6) as? NSSlider
       {
         sliderOpacity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderOpacity.isEnabled = enabled && adsorptionSurfaceOn
@@ -3929,7 +4404,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldTransparencyThreshold.isEditable = false
         textFieldTransparencyThreshold.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldTransparencyThreshold.isEditable = enabled && adsorptionSurfaceOn
@@ -3946,7 +4421,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderTransparencyThreshold: NSSlider = view.viewWithTag(106) as? NSSlider
       {
         sliderTransparencyThreshold.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderTransparencyThreshold.isEnabled = enabled && adsorptionSurfaceOn
@@ -3971,7 +4446,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         popUpbuttonSurfaceSize.isEditable = false
         popUpbuttonSurfaceSize.autoenablesItems = false
         
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonSurfaceSize.isEditable = enabled && adsorptionSurfaceOn
@@ -3999,7 +4474,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldHue.isEditable = enabled && adsorptionSurfaceOn
@@ -4014,7 +4489,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.isEnabled = false
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderHue.isEnabled = enabled && adsorptionSurfaceOn
@@ -4030,7 +4505,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldSaturation.isEditable = enabled && adsorptionSurfaceOn
@@ -4045,7 +4520,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.isEnabled = false
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderSaturation.isEnabled = enabled && adsorptionSurfaceOn
@@ -4061,7 +4536,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldValue.isEditable = enabled && adsorptionSurfaceOn
@@ -4076,7 +4551,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.isEnabled = false
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderValue.isEnabled = enabled && adsorptionSurfaceOn
@@ -4092,7 +4567,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           button.isEnabled = enabled && adsorptionSurfaceOn
@@ -4115,7 +4590,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled && adsorptionSurfaceOn
@@ -4134,7 +4609,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled && adsorptionSurfaceOn
@@ -4151,7 +4626,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontAmbientIntensity.isEditable = false
         textFieldFrontAmbientIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontAmbientIntensity.isEditable = enabled && adsorptionSurfaceOn
@@ -4168,7 +4643,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontAmbientIntensity: NSSlider = view.viewWithTag(5) as? NSSlider
       {
         sliderFrontAmbientIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontAmbientIntensity.isEnabled = enabled && adsorptionSurfaceOn
@@ -4184,7 +4659,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientFrontSideColor.isEnabled = false
         ambientFrontSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           ambientFrontSideColor.isEnabled = enabled && adsorptionSurfaceOn
@@ -4200,7 +4675,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontDiffuseIntensity.isEditable = false
         textFieldFrontDiffuseIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontDiffuseIntensity.isEditable = enabled && adsorptionSurfaceOn
@@ -4217,7 +4692,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontDiffuseIntensity: NSSlider = view.viewWithTag(8) as? NSSlider
       {
         sliderFrontDiffuseIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontDiffuseIntensity.isEnabled = enabled && adsorptionSurfaceOn
@@ -4233,7 +4708,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseFrontSideColor.isEnabled = false
         diffuseFrontSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           diffuseFrontSideColor.isEnabled = enabled && adsorptionSurfaceOn
@@ -4249,7 +4724,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontSpecularIntensity.isEditable = false
         textFieldFrontSpecularIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontSpecularIntensity.isEditable = enabled && adsorptionSurfaceOn
@@ -4266,7 +4741,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontSpecularIntensity: NSSlider = view.viewWithTag(11) as? NSSlider
       {
         sliderFrontSpecularIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontSpecularIntensity.isEnabled = enabled && adsorptionSurfaceOn
@@ -4282,7 +4757,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularFrontSideColor.isEnabled = false
         specularFrontSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           specularFrontSideColor.isEnabled = enabled && adsorptionSurfaceOn
@@ -4299,7 +4774,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldFrontShininess.isEditable = false
         textFieldFrontShininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontShininess.isEditable = enabled && adsorptionSurfaceOn
@@ -4316,7 +4791,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderFrontShininess: NSSlider = view.viewWithTag(14) as? NSSlider
       {
         sliderFrontShininess.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontShininess.isEnabled = enabled && adsorptionSurfaceOn
@@ -4335,7 +4810,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           button.isEnabled = enabled && adsorptionSurfaceOn
@@ -4357,7 +4832,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled && adsorptionSurfaceOn
@@ -4376,7 +4851,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled && adsorptionSurfaceOn
@@ -4392,7 +4867,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackAmbientIntensity.isEditable = false
         textFieldBackAmbientIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackAmbientIntensity.isEditable = enabled && adsorptionSurfaceOn
@@ -4409,7 +4884,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackAmbientIntensity: NSSlider = view.viewWithTag(5) as? NSSlider
       {
         sliderBackAmbientIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackAmbientIntensity.isEnabled = enabled && adsorptionSurfaceOn
@@ -4425,7 +4900,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientBackSideColor.isEnabled = false
         ambientBackSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           ambientBackSideColor.isEnabled = enabled && adsorptionSurfaceOn
@@ -4441,7 +4916,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackDiffuseIntensity.isEditable = false
         textFieldBackDiffuseIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackDiffuseIntensity.isEditable = enabled && adsorptionSurfaceOn
@@ -4458,7 +4933,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackDiffuseIntensity: NSSlider = view.viewWithTag(8) as? NSSlider
       {
         sliderBackDiffuseIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackDiffuseIntensity.isEnabled = enabled && adsorptionSurfaceOn
@@ -4474,7 +4949,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseBackSideColor.isEnabled = false
         diffuseBackSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           diffuseBackSideColor.isEnabled = enabled && adsorptionSurfaceOn
@@ -4490,7 +4965,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackSpecularIntensity.isEditable = false
         textFieldBackSpecularIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackSpecularIntensity.isEditable = enabled && adsorptionSurfaceOn
@@ -4507,7 +4982,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackSpecularIntensity: NSSlider = view.viewWithTag(11) as? NSSlider
       {
         sliderBackSpecularIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackSpecularIntensity.isEnabled = enabled && adsorptionSurfaceOn
@@ -4523,7 +4998,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularBackSideColor.isEnabled = false
         specularBackSideColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           specularBackSideColor.isEnabled = enabled && adsorptionSurfaceOn
@@ -4539,7 +5014,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldBackShininess.isEditable = false
         textFieldBackShininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackShininess.isEditable = enabled && adsorptionSurfaceOn
@@ -4556,7 +5031,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderBackShininess: NSSlider = view.viewWithTag(14) as? NSSlider
       {
         sliderBackShininess.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackShininess.isEnabled = enabled && adsorptionSurfaceOn
@@ -4587,7 +5062,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           button.isEnabled = enabled
@@ -4610,7 +5085,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let button: NSButton = view.viewWithTag(1) as? NSButton
       {
         button.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           button.isEnabled = enabled && drawBlockingPockets
@@ -4633,7 +5108,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           textFieldExposure.isEditable = enabled && drawBlockingPockets
@@ -4652,7 +5127,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.isEnabled = false
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           sliderExposure.isEnabled = enabled && drawBlockingPockets
@@ -4668,7 +5143,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldAmbientIntensity.isEditable = false
         textFieldAmbientIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           textFieldAmbientIntensity.isEditable = enabled && drawBlockingPockets
@@ -4685,7 +5160,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderAmbientIntensity: NSSlider = view.viewWithTag(5) as? NSSlider
       {
         sliderAmbientIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           sliderAmbientIntensity.isEnabled = enabled && drawBlockingPockets
@@ -4701,7 +5176,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         ambientColor.isEnabled = false
         ambientColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           ambientColor.isEnabled = enabled && drawBlockingPockets
@@ -4717,7 +5192,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldDiffuseIntensity.isEditable = false
         textFieldDiffuseIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           textFieldDiffuseIntensity.isEditable = enabled && drawBlockingPockets
@@ -4734,7 +5209,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderDiffuseIntensity: NSSlider = view.viewWithTag(8) as? NSSlider
       {
         sliderDiffuseIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           sliderDiffuseIntensity.isEnabled = enabled && drawBlockingPockets
@@ -4750,7 +5225,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         diffuseColor.isEnabled = false
         diffuseColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           diffuseColor.isEnabled = enabled && drawBlockingPockets
@@ -4766,7 +5241,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldSpecularIntensity.isEditable = false
         textFieldSpecularIntensity.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           textFieldSpecularIntensity.isEditable = enabled && drawBlockingPockets
@@ -4783,7 +5258,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderSpecularIntensity: NSSlider = view.viewWithTag(11) as? NSSlider
       {
         sliderSpecularIntensity.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           sliderSpecularIntensity.isEnabled = enabled && drawBlockingPockets
@@ -4799,7 +5274,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         specularColor.isEnabled = false
         specularColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           specularColor.isEnabled = enabled && drawBlockingPockets
@@ -4815,7 +5290,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textFieldShininess.isEditable = false
         textFieldShininess.stringValue = ""
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           textFieldShininess.isEditable = enabled && drawBlockingPockets
@@ -4832,7 +5307,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let sliderShininess: NSSlider = view.viewWithTag(14) as? NSSlider
       {
         sliderShininess.isEnabled = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           sliderShininess.isEnabled = enabled && drawBlockingPockets
@@ -4859,7 +5334,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpbuttonAnnotationType: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
         popUpbuttonAnnotationType.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
         {
           popUpbuttonAnnotationType.isEditable = enabled
@@ -4880,7 +5355,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         textColor.isEnabled = false
         textColor.color = NSColor.lightGray
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
         {
           textColor.isEnabled = enabled
@@ -4900,7 +5375,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpbuttonFontFamily.isEditable = false
         popUpbuttonFontFamilyMembers.isEditable = false
-        if let proxyProject = proxyProject, proxyProject.isEditable,
+        if proxyProject != nil,
            !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
         {
           popUpbuttonFontFamily.isEditable = enabled
@@ -4943,7 +5418,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         if let popUpbuttonAnnotationAlignment: iRASPAPopUpButton = view.viewWithTag(5) as? iRASPAPopUpButton
         {
           popUpbuttonAnnotationAlignment.isEditable = false
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             popUpbuttonAnnotationAlignment.isEditable = enabled
@@ -4963,7 +5438,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         if let popUpbuttonAnnotationStyle: iRASPAPopUpButton = view.viewWithTag(6) as? iRASPAPopUpButton
         {
           popUpbuttonAnnotationStyle.isEditable = false
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             popUpbuttonAnnotationStyle.isEditable = enabled
@@ -4986,7 +5461,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         {
           textFieldScaling.isEditable = false
           textFieldScaling.stringValue = ""
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             textFieldScaling.isEditable = enabled
@@ -5005,7 +5480,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
           sliderScaling.isEnabled = false
           sliderScaling.minValue = 0.0
           sliderScaling.maxValue = 3.0
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             sliderScaling.isEnabled = enabled
@@ -5020,7 +5495,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         {
           textFieldAnnotionTextDisplacementX.isEditable = false
           textFieldAnnotionTextDisplacementX.stringValue = ""
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             textFieldAnnotionTextDisplacementX.isEditable = enabled
@@ -5039,7 +5514,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         {
           textFieldAnnotionTextDisplacementY.isEditable = false
           textFieldAnnotionTextDisplacementY.stringValue = ""
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             textFieldAnnotionTextDisplacementY.isEditable = enabled
@@ -5058,7 +5533,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         {
           textFieldAnnotionTextDisplacementZ.isEditable = false
           textFieldAnnotionTextDisplacementZ.stringValue = ""
-          if let proxyProject = proxyProject, proxyProject.isEditable,
+          if proxyProject != nil,
              !iRASPAObjects.filter({$0.object is AnnotationEditor}).isEmpty
           {
             textFieldAnnotionTextDisplacementZ.isEditable = enabled
@@ -5125,6 +5600,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changedPrimitiveEulerAngleX(_ sender: NSTextField)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderOrientation: simd_quatd = self.renderPrimitiveOrientation
@@ -5143,8 +5619,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Changed Primitive Euler Angle X", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5152,6 +5627,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changedPrimitiveEulerAngleY(_ sender: NSTextField)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderOrientation: simd_quatd = self.renderPrimitiveOrientation
@@ -5170,8 +5646,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Changed Primitive Euler Angle Y", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5179,6 +5654,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changedPrimitiveEulerAngleZ(_ sender: NSTextField)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderOrientation: simd_quatd = self.renderPrimitiveOrientation
@@ -5197,8 +5673,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Changed Primitive Euler Angle Z", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5206,6 +5681,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func rotatePrimitiveYawPlus(_ sender: NSButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderRotationDelta = self.renderPrimitiveRotationDelta,
@@ -5226,8 +5702,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Rotate Primitive Yaw Plus", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5236,6 +5711,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func rotatePrimitiveYawMinus(_ sender: NSButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderRotationDelta = self.renderPrimitiveRotationDelta,
@@ -5256,8 +5732,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Rotate Primitive Yaw Minus", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5266,6 +5741,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func rotatePrimitivePitchPlus(_ sender: NSButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderRotationDelta = self.renderPrimitiveRotationDelta,
@@ -5286,8 +5762,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Rotate Primitive Pitch Plus", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5296,6 +5771,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func rotatePrimitivePitchMinus(_ sender: NSButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderRotationDelta = self.renderPrimitiveRotationDelta,
@@ -5316,8 +5792,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Rotate Primitive Pitch Minus", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5325,6 +5800,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func rotatePrimitiveRollPlus(_ sender: NSButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderRotationDelta = self.renderPrimitiveRotationDelta,
@@ -5345,8 +5821,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Rotate Primitive Roll Plus", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5355,6 +5830,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func rotatePrimitiveRollMinus(_ sender: NSButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderRotationDelta = self.renderPrimitiveRotationDelta,
@@ -5375,8 +5851,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Rotate Primitive Roll Minus", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5384,6 +5859,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changePrimitiveRotationYawSlider(_ sender: NSSlider)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderOrientation = self.renderPrimitiveOrientation
@@ -5425,13 +5901,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Rotation Yaw", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveRotationPitchSlider(_ sender: NSSlider)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderOrientation = self.renderPrimitiveOrientation
@@ -5471,13 +5947,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Rotation Pitch", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveRotationRollSlider(_ sender: NSSlider)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
       let renderOrientation = self.renderPrimitiveOrientation
@@ -5517,19 +5993,18 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Rotation Roll", comment: ""))
     }
   }
   
   @IBAction func changedPrimitiveRotationAngle(_ sender: NSTextField)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveRotationDelta = sender.doubleValue
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Changed Primitive Rotation Angle", comment: ""))
       
       self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
     }
@@ -5538,160 +6013,170 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeTransformationAXTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixAX = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation AX", comment: ""))
     }
   }
   
   @IBAction func changeTransformationAYTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixAY = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation AY", comment: ""))
     }
   }
   
   @IBAction func changeTransformationAZTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixAZ = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation AZ", comment: ""))
     }
   }
   
   @IBAction func changeTransformationBXTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixBX = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation BX", comment: ""))
     }
   }
   
   @IBAction func changeTransformationBYTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixBY = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation BY", comment: ""))
     }
   }
   
   @IBAction func changeTransformationBZTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixBZ = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation BZ", comment: ""))
     }
   }
   
   @IBAction func changeTransformationCXTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixCX = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation CX", comment: ""))
     }
   }
   
   @IBAction func changeTransformationCYTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixCY = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation CY", comment: ""))
     }
   }
   
   @IBAction func changeTransformationCZTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.renderPrimitiveTransformationMatrixCZ = sender.doubleValue
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Transformation CZ", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveOpaquenessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveOpacity = sender.doubleValue
       
@@ -5716,14 +6201,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Opaqueness", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveOpaquenessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveOpacity = sender.doubleValue
       
@@ -5732,15 +6217,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Opaqueness", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveNumberOfSidesSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveNumberOfSides = max(2,sender.integerValue)
       
@@ -5761,37 +6246,38 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         }
       }
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Number Of Sides", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveNumberOfSidesTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveNumberOfSides = max(2,sender.integerValue)
       
       self.updateOutlineView(identifiers: [self.primitiveOpacityPropertiesCell])
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
-
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Number Of Sides", comment: ""))
     }
   }
   
   @IBAction func togglePrimitiveIsCapped(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderPrimitiveIsCapped = (sender.state == NSControl.StateValue.on)
@@ -5800,14 +6286,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Primitive Is Capped", comment: ""))
     }
   }
   
   @IBAction func togglePrimitiveIsFractional(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderPrimitiveIsFractional = (sender.state == NSControl.StateValue.on)
@@ -5816,15 +6302,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Primitive Is Fractional", comment: ""))
     }
   }
   
   // High dynamic range
   @IBAction func togglePrimitiveFrontSideHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderPrimitiveFrontSideHDR = (sender.state == NSControl.StateValue.on)
@@ -5833,15 +6319,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Primitive Front Side HDR", comment: ""))
     }
   }
   
   // Selection style
   @IBAction func changePrimitiveSelectionStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let selectionStyle = RKSelectionStyle(rawValue: sender.indexOfSelectedItem)
     {
       self.renderPrimitiveSelectionStyle = selectionStyle
@@ -5853,14 +6339,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Style", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveSelectionFrequencyTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveSelectionFrequency = sender.doubleValue
       
@@ -5869,14 +6355,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Frequency", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveSelectionDensityTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveSelectionDensity = sender.doubleValue
       
@@ -5885,14 +6371,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Density", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveSelectionIntensityField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveSelectionIntensity = sender.doubleValue
       
@@ -5901,14 +6387,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Intensity", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveSelectionIntensity(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveSelectionIntensity = sender.doubleValue
       
@@ -5933,15 +6419,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveSelectionScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveSelectionScaling = sender.doubleValue
       
@@ -5950,14 +6436,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Scaling", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveSelectionScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveSelectionScaling = sender.doubleValue
       
@@ -5982,8 +6468,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Selection Scaling", comment: ""))
     }
   }
   
@@ -5991,7 +6476,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   // Hue textfield
    @IBAction func changePrimitiveHueTextField(_ sender: NSTextField)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderPrimitiveHue = sender.doubleValue
        
@@ -6000,15 +6486,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Hue", comment: ""))
      }
    }
    
    // Hue slider
    @IBAction func changePrimitiveHueSlider(_ sender: NSSlider)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderPrimitiveHue = sender.doubleValue
        
@@ -6033,15 +6519,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
        self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Hue", comment: ""))
      }
    }
    
    // Saturation textfield
    @IBAction func changePrimitiveSaturationTextField(_ sender: NSTextField)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderPrimitiveSaturation = sender.doubleValue
        
@@ -6050,15 +6536,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Saturation", comment: ""))
      }
    }
    
    // Saturation slider
    @IBAction func changePrimitiveSaturationSlider(_ sender: NSSlider)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderPrimitiveSaturation = sender.doubleValue
        
@@ -6083,15 +6569,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
        self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Saturation", comment: ""))
      }
    }
    
    // Value textfield
    @IBAction func changePrimitiveValueTextField(_ sender: NSTextField)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderPrimitiveValue = sender.doubleValue
        
@@ -6100,15 +6586,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Value", comment: ""))
      }
    }
    
    // Value slider
    @IBAction func changePrimitiveValueSlider(_ sender: NSSlider)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderPrimitiveValue = sender.doubleValue
        
@@ -6133,8 +6619,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
        self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Value", comment: ""))
      }
    }
    
@@ -6144,7 +6629,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changePrimitiveFrontSideHDRExporeTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideHDRExposure = sender.doubleValue
       
@@ -6153,15 +6639,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side HDR Expore", comment: ""))
     }
   }
   
   // Exposure slider
   @IBAction func changePrimitiveFrontSideExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideHDRExposure = sender.doubleValue
       
@@ -6171,14 +6657,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Exposure", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveFrontSideAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideAmbientIntensity = sender.doubleValue
       
@@ -6187,15 +6673,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Ambient", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveFrontSideAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideAmbientIntensity = sender.doubleValue
       
@@ -6205,14 +6691,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Ambient Intensity", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveFrontSideAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideAmbientColor = sender.color
       
@@ -6220,14 +6706,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Ambient Color", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveFrontSideDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideDiffuseIntensity = sender.doubleValue
       
@@ -6236,33 +6722,33 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Diffuse", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveFrontSideDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideDiffuseIntensity = sender.doubleValue
       
-      self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
+      self.updateOutlineView(identifiers: [self.primitiveFrontPropertiesCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Diffuse Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveFrontSideDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideDiffuseColor = sender.color
       
@@ -6270,14 +6756,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveFrontSideSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideSpecularIntensity = sender.doubleValue
       
@@ -6286,26 +6772,25 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Specular", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveFrontSideSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideSpecularIntensity = sender.doubleValue
       
-      self.updateOutlineView(identifiers: [self.primitiveOrientationPropertiesCell])
+      self.updateOutlineView(identifiers: [self.primitiveFrontPropertiesCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Specular Intensity", comment: ""))
     }
   }
   
@@ -6313,7 +6798,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changePrimitiveFrontSideSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideSpecularColor = sender.color
       
@@ -6321,14 +6807,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Specular Color", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveFrontSideShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideShininess = sender.doubleValue
       
@@ -6337,14 +6823,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Shininess", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveFrontSideShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveFrontSideShininess = sender.doubleValue
       
@@ -6354,14 +6840,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Front Side Shininess", comment: ""))
     }
   }
   
   @IBAction func togglePrimitiveBackSideHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderPrimitiveBackSideHDR = (sender.state == NSControl.StateValue.on)
@@ -6370,14 +6856,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Primitive Back Side HDR", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveBackSideHDRExporeTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideHDRExposure = sender.doubleValue
       
@@ -6386,15 +6872,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side HDR Expore", comment: ""))
     }
   }
   
   // Exposure slider
   @IBAction func changePrimitiveBackSideExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideHDRExposure = sender.doubleValue
       
@@ -6404,15 +6890,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Exposure", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideAmbientIntensity = sender.doubleValue
       
@@ -6421,15 +6907,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Ambient", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideAmbientIntensity = sender.doubleValue
       
@@ -6439,15 +6925,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Ambient Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideAmbientColor = sender.color
       
@@ -6455,14 +6941,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Ambient Color", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveBackSideDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideDiffuseIntensity = sender.doubleValue
       
@@ -6471,15 +6957,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Diffuse", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideDiffuseIntensity = sender.doubleValue
       
@@ -6489,15 +6975,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Diffuse Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideDiffuseColor = sender.color
       
@@ -6505,14 +6991,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveBackSideSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideSpecularIntensity = sender.doubleValue
       
@@ -6521,15 +7007,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Specular", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideSpecularIntensity = sender.doubleValue
       
@@ -6539,15 +7025,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Specular Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideSpecularColor = sender.color
       
@@ -6555,15 +7041,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Specular Color", comment: ""))
     }
   }
   
   
   @IBAction func changePrimitiveBackSideShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideShininess = sender.doubleValue
       
@@ -6572,14 +7058,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Shininess", comment: ""))
     }
   }
   
   @IBAction func changePrimitiveBackSideShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderPrimitiveBackSideShininess = sender.doubleValue
       
@@ -6589,8 +7075,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Primitive Back Side Shininess", comment: ""))
     }
   }
   
@@ -6600,7 +7085,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   // Representation type
   @IBAction func changeRepresentation(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let representationType = Structure.RepresentationType(rawValue: sender.indexOfSelectedItem)
     {
       self.setRepresentationType(type: representationType)
@@ -6615,8 +7101,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Representation", comment: ""))
     }
   }
   
@@ -6625,7 +7110,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   /// nothing has to be rebuilt: the uniforms carry the choice and the next frame shows it.
   @IBAction func changeAtomEdgeCueing(_ sender: NSPopUpButton)
   {
-    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
           let cueing: RKEdgeCueing = RKEdgeCueing.presets.first(where: {$0.displayName == sender.titleOfSelectedItem})
     else
     {
@@ -6642,13 +7128,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
 
     self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
+    self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Edge Cueing", comment: ""))
   }
 
   @IBAction func changeRibbonEdgeCueing(_ sender: NSPopUpButton)
   {
-    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
           let cueing: RKEdgeCueing = RKEdgeCueing.presets.first(where: {$0.displayName == sender.titleOfSelectedItem})
     else
     {
@@ -6664,14 +7150,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
 
     self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
+    self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Edge Cueing", comment: ""))
   }
 
   @IBAction func changeRepresentationStyle(_ sender: NSPopUpButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let document: iRASPADocument = self.windowController?.currentDocument,
-       let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+       let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        sender.indexOfSelectedItem >= 0, sender.indexOfSelectedItem < Structure.RepresentationStyle.selectableCases.count
     {
       let representationStyle: Structure.RepresentationStyle = Structure.RepresentationStyle.selectableCases[sender.indexOfSelectedItem]
@@ -6687,18 +7173,20 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Representation Style", comment: ""))
     }
   }
   
   // Color scheme
   @IBAction func changeColorScheme(_ sender: NSPopUpButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let document: iRASPADocument = self.windowController?.currentDocument,
-       let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+       let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       let selectedTitle: String = sender.titleOfSelectedItem,
+       selectedTitle != NSLocalizedString("Multiple Values", comment: "")
     {
-      self.setRepresentationColorScheme(scheme: sender.titleOfSelectedItem ?? SKColorSets.ColorScheme.jmol.rawValue, colorSets: document.colorSets)
+      self.setRepresentationColorScheme(scheme: selectedTitle, colorSets: document.colorSets)
       
       self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
@@ -6707,14 +7195,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Color Scheme", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSecondaryStructureMethod(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let title: String = sender.titleOfSelectedItem,
        let secondaryStructureMethod: ProteinRibbonSecondaryStructureMethod = ProteinRibbonSecondaryStructureMethod.allCases.first(where: {$0.displayName == title})
     {
@@ -6732,26 +7220,28 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Secondary Structure Method", comment: ""))
     }
   }
   
   @IBAction func changeRibbonRepresentationStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let title: String = sender.titleOfSelectedItem,
        let representationStyle: ProteinRibbonRepresentationStyle = ProteinRibbonRepresentationStyle.selectableCases.first(where: {$0.displayName == title})
     {
       self.setRibbonRepresentationStyle(representationStyle)
-      self.applyRibbonRepresentationChanges(updateIdentifiers: [self.ribbonsRepresentationStyleCell, self.ribbonsHDRCell, self.ribbonsLightingCell])
+      self.applyRibbonRepresentationChanges(updateIdentifiers: [self.ribbonsRepresentationStyleCell, self.ribbonsHDRCell, self.ribbonsLightingCell], markDirty: false)
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Representation Style", comment: ""))
     }
   }
   
   @IBAction func changeRibbonColorSet(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let colorSet = ProteinRibbonColorSet(rawValue: sender.titleOfSelectedItem ?? ProteinRibbonColorSet.standardAcademic.rawValue)
     {
       self.setRibbonColorSet(colorSet)
@@ -6762,14 +7252,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Color Set", comment: ""))
     }
   }
   
   @IBAction func toggleDrawRibbons(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       let drawRibbon: Bool = (sender.state == NSControl.StateValue.on)
@@ -6777,88 +7267,96 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       if drawRibbon
       {
-        self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.rebuildBackbone()}
+        for treeNode in self.iRASPAObjects
+        {
+          if let editor = treeNode.object.proteinRibbonEditor
+          {
+            editor.rebuildBackbone()
+            editor.rebuildRibbonMesh()
+          }
+        }
       }
       
       self.updateOutlineView(identifiers: [self.ribbonsScalingCell])
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.reloadVisibility()
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       if drawRibbon
       {
         self.windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
       }
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Draw Ribbons", comment: ""))
     }
   }
   
   @IBAction func changeRibbonScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonScaleFactor = sender.doubleValue
       
       self.updateOutlineView(identifiers: [self.ribbonsScalingCell])
       
-      if let event: NSEvent = NSApplication.shared.currentEvent
+      let eventType = NSApplication.shared.currentEvent?.type
+      let startingDrag: Bool = eventType == NSEvent.EventType.leftMouseDown
+      let endingDrag: Bool = eventType == NSEvent.EventType.leftMouseUp || (eventType != NSEvent.EventType.leftMouseDown && eventType != NSEvent.EventType.leftMouseDragged)
+      
+      if startingDrag
       {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if startingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        if endingDrag
-        {
-          self.renderRibbonScaleFactorCompleted = sender.doubleValue
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-          self.applyRibbonMeshChanges(updateIdentifiers: [self.ribbonsScalingCell])
-        }
+        self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
+      }
+      if endingDrag
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
+        self.applyRibbonMeshChanges(updateIdentifiers: [self.ribbonsScalingCell], markDirty: false)
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Scaling", comment: ""))
     }
   }
   
 
   @IBAction func changeRibbonSplineType(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let title: String = sender.titleOfSelectedItem,
        let splineType: ProteinRibbonSplineType = ProteinRibbonSplineType.allCases.first(where: {$0.displayName == title})
     {
       self.renderRibbonSplineType = splineType
-      self.applyRibbonMeshChanges(updateIdentifiers: [self.ribbonsRepresentationStyleCell])
+      self.applyRibbonMeshChanges(updateIdentifiers: [self.ribbonsRepresentationStyleCell], markDirty: false)
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Spline Type", comment: ""))
     }
   }
   
   @IBAction func changeRibbonScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
-      self.renderRibbonScaleFactorCompleted = sender.doubleValue
+      self.renderRibbonScaleFactor = sender.doubleValue
       
-      self.applyRibbonMeshChanges(updateIdentifiers: [self.ribbonsScalingCell])
+      self.applyRibbonMeshChanges(updateIdentifiers: [self.ribbonsScalingCell], markDirty: false)
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Scaling", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let selectionStyle = RKSelectionStyle(rawValue: sender.indexOfSelectedItem)
     {
       self.renderRibbonSelectionStyle = selectionStyle
@@ -6870,14 +7368,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Style", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionFrequencyTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSelectionFrequency = sender.doubleValue
       
@@ -6886,14 +7384,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Frequency", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionDensityTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSelectionDensity = sender.doubleValue
       
@@ -6902,14 +7400,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Density", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionIntensityLevelField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSelectionIntensity = sender.doubleValue
       
@@ -6918,14 +7416,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Intensity Level", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionIntensityLevel(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSelectionIntensity = sender.doubleValue
       
@@ -6934,14 +7432,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Intensity Level", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSelectionScaling = sender.doubleValue
       
@@ -6950,14 +7448,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Scaling", comment: ""))
     }
   }
   
   @IBAction func changeRibbonSelectionScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSelectionScaling = sender.doubleValue
       
@@ -6966,14 +7464,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Selection Scaling", comment: ""))
     }
   }
   
   @IBAction func toggleRibbonHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderRibbonHDR = (sender.state == NSControl.StateValue.on)
@@ -6984,14 +7482,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Ribbon HDR", comment: ""))
     }
   }
 
   @IBAction func changeRibbonHDRExposureTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonHDRExposure = sender.doubleValue
       
@@ -7000,14 +7498,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon HDR Exposure", comment: ""))
     }
   }
 
   @IBAction func changeRibbonExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonHDRExposure = sender.doubleValue
       
@@ -7016,14 +7514,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Exposure", comment: ""))
     }
   }
 
   @IBAction func changeRibbonHueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonHue = sender.doubleValue
       
@@ -7032,14 +7530,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Hue", comment: ""))
     }
   }
 
   @IBAction func changeRibbonHueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonHue = sender.doubleValue
       
@@ -7064,14 +7562,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Hue", comment: ""))
     }
   }
 
   @IBAction func changeRibbonSaturationTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSaturation = sender.doubleValue
       
@@ -7080,14 +7578,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Saturation", comment: ""))
     }
   }
 
   @IBAction func changeRibbonSaturationSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSaturation = sender.doubleValue
       
@@ -7112,14 +7610,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Saturation", comment: ""))
     }
   }
 
   @IBAction func changeRibbonValueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonValue = sender.doubleValue
       
@@ -7128,14 +7626,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Value", comment: ""))
     }
   }
 
   @IBAction func changeRibbonValueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonValue = sender.doubleValue
       
@@ -7160,14 +7658,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Value", comment: ""))
     }
   }
 
   @IBAction func toggleRibbonAmbientOcclusion(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderRibbonAmbientOcclusion = (sender.state == NSControl.StateValue.on)
@@ -7182,14 +7680,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Ribbon Ambient Occlusion", comment: ""))
     }
   }
 
   @IBAction func changeRibbonAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonAmbientIntensity = sender.doubleValue
       
@@ -7198,14 +7696,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Ambient", comment: ""))
     }
   }
 
   @IBAction func changeRibbonAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonAmbientIntensity = sender.doubleValue
       
@@ -7215,14 +7713,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Ambient Intensity", comment: ""))
     }
   }
 
   @IBAction func changeRibbonAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonAmbientColor = sender.color
       
@@ -7232,14 +7730,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Ambient Color", comment: ""))
     }
   }
 
   @IBAction func changeRibbonDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonDiffuseIntensity = sender.doubleValue
       
@@ -7248,14 +7746,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Diffuse", comment: ""))
     }
   }
 
   @IBAction func changeRibbonDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonDiffuseIntensity = sender.doubleValue
       
@@ -7265,14 +7763,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Diffuse Intensity", comment: ""))
     }
   }
 
   @IBAction func changeRibbonDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonDiffuseColor = sender.color
       
@@ -7282,14 +7780,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Diffuse Color", comment: ""))
     }
   }
 
   @IBAction func changeRibbonSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSpecularIntensity = sender.doubleValue
       
@@ -7298,14 +7796,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Specular", comment: ""))
     }
   }
 
   @IBAction func changeRibbonSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSpecularIntensity = sender.doubleValue
       
@@ -7315,14 +7813,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Specular Intensity", comment: ""))
     }
   }
 
   @IBAction func changeRibbonSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonSpecularColor = sender.color
       
@@ -7332,14 +7830,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Specular Color", comment: ""))
     }
   }
 
   @IBAction func changeRibbonShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonShininess = sender.doubleValue
       
@@ -7348,14 +7846,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Shininess", comment: ""))
     }
   }
 
   @IBAction func changeRibbonShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderRibbonShininess = sender.doubleValue
       
@@ -7365,18 +7863,20 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ribbon Shininess", comment: ""))
     }
   }
   
   // Force field
   @IBAction func changeForceField(_ sender: NSPopUpButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let document: iRASPADocument = self.windowController?.currentDocument,
-       let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+       let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       let selectedTitle: String = sender.titleOfSelectedItem,
+       selectedTitle != NSLocalizedString("Multiple Values", comment: "")
     {
-      self.setRepresentationForceField(forceField: sender.titleOfSelectedItem ?? "Default", forceFieldSets: document.forceFieldSets)
+      self.setRepresentationForceField(forceField: selectedTitle, forceFieldSets: document.forceFieldSets)
       
       self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
@@ -7394,8 +7894,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       }
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Force", comment: ""))
     }
   }
   
@@ -7403,8 +7902,9 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   // Color order
   @IBAction func changeRepresentationColorOrder(_ sender: NSPopUpButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let document: iRASPADocument = self.windowController?.currentDocument,
-       let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+       let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let representationColorOrder = SKColorSets.ColorOrder(rawValue: sender.indexOfSelectedItem)
     {
       self.setRepresentationColorOrder(order: representationColorOrder, colorSets: document.colorSets)
@@ -7419,16 +7919,16 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Representation Color Order", comment: ""))
     }
   }
   
   // Force field order
   @IBAction func changeRepresentationForceFieldOrder(_ sender: NSPopUpButton)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     if let document: iRASPADocument = self.windowController?.currentDocument,
-       let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+       let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let representationForceFieldOrder = SKForceFieldSets.ForceFieldOrder(rawValue: sender.indexOfSelectedItem)
     {
       self.setRepresentationForceFieldOrder(order:  representationForceFieldOrder, forceFieldSets: document.forceFieldSets)
@@ -7443,15 +7943,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Representation Force Order", comment: ""))
     }
   }
   
   // Selection style
   @IBAction func changeAtomSelectionStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let selectionStyle = RKSelectionStyle(rawValue: sender.indexOfSelectedItem)
     {
       self.renderAtomSelectionStyle = selectionStyle
@@ -7464,31 +7964,31 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Style", comment: ""))
     }
   }
   
   @IBAction func changeAtomSelectionFrequencyTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSelectionFrequency = sender.doubleValue
       
       self.recheckRepresentationStyle()
-      self.updateOutlineView(identifiers: [self.bondsSelectionCell, self.atomsRepresentationStyleCell])
+      self.updateOutlineView(identifiers: [self.atomsSelectionCell, self.atomsRepresentationStyleCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Frequency", comment: ""))
     }
   }
   
   @IBAction func changeAtomSelectionDensityTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSelectionDensity = sender.doubleValue
       
@@ -7498,14 +7998,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Density", comment: ""))
     }
   }
   
   @IBAction func changeAtomSelectionIntensityLevelField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSelectionIntensity = sender.doubleValue
       
@@ -7515,14 +8015,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Intensity Level", comment: ""))
     }
   }
   
   @IBAction func changeAtomSelectionIntensityLevel(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSelectionIntensity = sender.doubleValue
       
@@ -7548,15 +8048,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Intensity Level", comment: ""))
     }
   }
   
   
   @IBAction func changeAtomSelectionScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSelectionScaling = sender.doubleValue
       
@@ -7566,14 +8066,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Scaling", comment: ""))
     }
   }
   
   @IBAction func changeAtomSelectionScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSelectionScaling = sender.doubleValue
       
@@ -7599,8 +8099,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Selection Scaling", comment: ""))
     }
   }
   
@@ -7608,7 +8107,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   // High dynamic range
   @IBAction func toggleHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderAtomHDR = (sender.state == NSControl.StateValue.on)
@@ -7620,14 +8120,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle HDR", comment: ""))
     }
   }
   
   @IBAction func changeAtomHDRExporeTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomHDRExposure = sender.doubleValue
       
@@ -7638,15 +8138,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom HDR Expore", comment: ""))
     }
   }
   
   // Exposure slider
   @IBAction func changeExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomHDRExposure = sender.doubleValue
       
@@ -7656,15 +8156,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Exposure", comment: ""))
     }
   }
   
   // Hue textfield
   @IBAction func changeHueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomHue = sender.doubleValue
       
@@ -7674,15 +8174,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Hue", comment: ""))
     }
   }
   
   // Hue slider
   @IBAction func changeHueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomHue = sender.doubleValue
       
@@ -7708,15 +8208,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Hue", comment: ""))
     }
   }
   
   // Saturation textfield
   @IBAction func changeSaturationTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSaturation = sender.doubleValue
       
@@ -7726,15 +8226,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Saturation", comment: ""))
     }
   }
   
   // Saturation slider
   @IBAction func changeSaturationSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSaturation = sender.doubleValue
       
@@ -7760,15 +8260,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Saturation", comment: ""))
     }
   }
   
   // Value textfield
   @IBAction func changeValueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomValue = sender.doubleValue
       
@@ -7778,15 +8278,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Value", comment: ""))
     }
   }
   
   // Value slider
   @IBAction func changeValueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomValue = sender.doubleValue
       
@@ -7812,42 +8312,39 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Value", comment: ""))
     }
   }
   
   @IBAction func changeAtomScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomScaleFactor = sender.doubleValue
       
       self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsScalingCell, self.atomsRepresentationStyleCell])
       
-      if let event: NSEvent = NSApplication.shared.currentEvent
+      let eventType = NSApplication.shared.currentEvent?.type
+      let startingDrag: Bool = eventType == NSEvent.EventType.leftMouseDown
+      let endingDrag: Bool = eventType == NSEvent.EventType.leftMouseUp || (eventType != NSEvent.EventType.leftMouseDown && eventType != NSEvent.EventType.leftMouseDragged)
+      
+      if startingDrag
       {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
+        self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
+      }
+      if endingDrag
+      {
+        self.renderAtomScaleFactorCompleted = sender.doubleValue
+        self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
         
-        if startingDrag
+        let anyHasAO: Bool = self.iRASPAObjects.contains { ($0.object as? AtomStructureEditor)?.atomAmbientOcclusion == true }
+        if anyHasAO
         {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        if endingDrag
-        {
-         
-          self.renderAtomScaleFactorCompleted = sender.doubleValue
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-          
-          if let renderAtomAmbientOcclusion = self.renderAtomAmbientOcclusion , renderAtomAmbientOcclusion == true
-          {
-            
-            self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [])
-            self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
-            self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-          }
+          self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [])
+          self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
+          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
         }
       }
       
@@ -7857,21 +8354,22 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Scaling", comment: ""))
     }
   }
   
   @IBAction func changeAtomScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomScaleFactorCompleted = sender.doubleValue
       
       self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsScalingCell, self.atomsRepresentationStyleCell])
       
-      if let renderAtomAmbientOcclusion: Bool = self.renderAtomAmbientOcclusion , renderAtomAmbientOcclusion == true
+      let anyHasAO: Bool = self.iRASPAObjects.contains { ($0.object as? AtomStructureEditor)?.atomAmbientOcclusion == true }
+      if anyHasAO
       {
         self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [])
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
@@ -7881,15 +8379,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Scaling", comment: ""))
     }
   }
   
  
   @IBAction func toggleAmbientOcclusion(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderAtomAmbientOcclusion = (sender.state == NSControl.StateValue.on)
@@ -7905,14 +8403,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Ambient Occlusion", comment: ""))
     }
   }
   
   @IBAction func changeAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomAmbientIntensity = sender.doubleValue
       
@@ -7922,15 +8420,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ambient", comment: ""))
     }
   }
   
   
   @IBAction func changeAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomAmbientIntensity = sender.doubleValue
       
@@ -7941,32 +8439,33 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Ambient Intensity", comment: ""))
     }
   }
   
   @IBAction func changeAtomAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomAmbientColor = sender.color
       
+      self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsLightingCell, self.atomsRepresentationStyleCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Ambient Color", comment: ""))
     }
   }
   
   
   @IBAction func changeDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomDiffuseIntensity = sender.doubleValue
       
@@ -7976,14 +8475,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Diffuse", comment: ""))
     }
   }
   
   @IBAction func changeDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomDiffuseIntensity = sender.doubleValue
       
@@ -7994,31 +8493,32 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Diffuse Intensity", comment: ""))
     }
   }
   
   @IBAction func changeAtomDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomDiffuseColor = sender.color
       
+      self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsLightingCell, self.atomsRepresentationStyleCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changeSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSpecularIntensity = sender.doubleValue
       
@@ -8028,32 +8528,33 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Specular", comment: ""))
     }
   }
   
   
   @IBAction func changeSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSpecularIntensity = sender.doubleValue
       
+      self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsLightingCell, self.atomsRepresentationStyleCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Specular Intensity", comment: ""))
     }
   }
   
   @IBAction func changeAtomSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomSpecularColor = sender.color
       
@@ -8064,14 +8565,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Specular Color", comment: ""))
     }
   }
   
   @IBAction func changeShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomShininess = sender.doubleValue
       
@@ -8081,14 +8582,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Shininess", comment: ""))
     }
   }
   
   @IBAction func changeShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAtomShininess = sender.doubleValue
       
@@ -8099,8 +8600,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Shininess", comment: ""))
     }
   }
   
@@ -8109,7 +8609,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func toggleAtomBonds(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderDrawAtoms=(sender.state == NSControl.StateValue.on)
@@ -8117,12 +8618,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.recheckRepresentationStyle()
       self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Atom Bonds", comment: ""))
     }
   }
   
@@ -8133,26 +8635,30 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func toggleDrawBonds(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
+      sender.allowsMixedState = false
       self.renderDrawBonds = (sender.state == NSControl.StateValue.on)
       
       self.recheckRepresentationStyleBond()
       self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      self.windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Draw Bonds", comment: ""))
     }
   }
   
   
   @IBAction func changeBondColorMode(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let renderBondColorMode = RKBondColorMode(rawValue: sender.indexOfSelectedItem)
     {
       self.renderBondColorMode = renderBondColorMode
@@ -8164,32 +8670,32 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Color Mode", comment: ""))
     }
   }
   
   @IBAction func changeBondScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondScaleFactor = sender.doubleValue
       
+      self.recheckRepresentationStyleBond()
       self.updateOutlineView(identifiers: [self.bondsScalingCell, self.atomsRepresentationStyleCell])
       
-      if let event: NSEvent = NSApplication.shared.currentEvent
+      let eventType = NSApplication.shared.currentEvent?.type
+      let startingDrag: Bool = eventType == NSEvent.EventType.leftMouseDown
+      let endingDrag: Bool = eventType == NSEvent.EventType.leftMouseUp || (eventType != NSEvent.EventType.leftMouseDown && eventType != NSEvent.EventType.leftMouseDragged)
+      
+      if startingDrag
       {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if startingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        if endingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-        }
+        self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
+      }
+      if endingDrag
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
+        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
@@ -8197,37 +8703,39 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Scaling", comment: ""))
     }
   }
   
   @IBAction func changeBondScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondScaleFactor = sender.doubleValue
       
       self.recheckRepresentationStyleBond()
       self.updateOutlineView(identifiers: [self.bondsScalingCell, self.atomsRepresentationStyleCell])
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Scaling", comment: ""))
     }
   }
   
   // Selection style
   @IBAction func changeBondSelectionStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let selectionStyle = RKSelectionStyle(rawValue: sender.indexOfSelectedItem)
     {
       self.renderBondSelectionStyle = selectionStyle
       
+      self.recheckRepresentationStyleBond()
       self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell, self.bondsSelectionCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
@@ -8235,14 +8743,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Style", comment: ""))
     }
   }
   
   @IBAction func changeBondSelectionFrequencyTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSelectionFrequency = sender.doubleValue
       
@@ -8252,14 +8760,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Frequency", comment: ""))
     }
   }
   
   @IBAction func changeBondSelectionDensityTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSelectionDensity = sender.doubleValue
       
@@ -8269,14 +8777,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Density", comment: ""))
     }
   }
   
   @IBAction func changeBondSelectionIntensityField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSelectionIntensity = sender.doubleValue
       
@@ -8286,14 +8794,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBondSelectionIntensity(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSelectionIntensity = sender.doubleValue
       
@@ -8319,15 +8827,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changeBondSelectionScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSelectionScaling = sender.doubleValue
       
@@ -8337,14 +8845,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Scaling", comment: ""))
     }
   }
   
   @IBAction func changeBondSelectionScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSelectionScaling = sender.doubleValue
       
@@ -8370,8 +8878,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Selection Scaling", comment: ""))
     }
   }
   
@@ -8380,7 +8887,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   // High dynamic range
   @IBAction func toggleBondHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondHDR = (sender.state == NSControl.StateValue.on)
       
@@ -8391,15 +8899,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Bond HDR", comment: ""))
     }
   }
   
   // Exposure slider
   @IBAction func changeBondExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondHDRExposure = sender.doubleValue
       
@@ -8409,15 +8917,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Exposure", comment: ""))
     }
   }
   
   // Hue textfield
   @IBAction func changeBondHueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondHue = sender.doubleValue
       
@@ -8426,15 +8934,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Hue", comment: ""))
     }
   }
   
   // Hue slider
   @IBAction func changeBondHueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondHue = sender.doubleValue
       
@@ -8459,15 +8967,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Hue", comment: ""))
     }
   }
   
   // Saturation textfield
   @IBAction func changeBondSaturationTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSaturation = sender.doubleValue
       
@@ -8476,15 +8984,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Saturation", comment: ""))
     }
   }
   
   // Saturation slider
   @IBAction func changeBondSaturationSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSaturation = sender.doubleValue
       
@@ -8509,15 +9017,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Saturation", comment: ""))
     }
   }
   
   // Value textfield
   @IBAction func changeBondValueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondValue = sender.doubleValue
       
@@ -8526,15 +9034,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Value", comment: ""))
     }
   }
   
   // Value slider
   @IBAction func changeBondValueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondValue = sender.doubleValue
       
@@ -8559,15 +9067,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Value", comment: ""))
     }
   }
   
 
   @IBAction func changeBondAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondAmbientIntensity = sender.doubleValue
       
@@ -8576,15 +9084,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Ambient", comment: ""))
     }
   }
   
   
   @IBAction func changeBondAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondAmbientIntensity = sender.doubleValue
       
@@ -8594,29 +9102,29 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Ambient Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBondAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondAmbientColor = sender.color
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Ambient Color", comment: ""))
     }
   }
   
   
   @IBAction func changeBondDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondDiffuseIntensity = sender.doubleValue
       
@@ -8625,14 +9133,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Diffuse", comment: ""))
     }
   }
   
   @IBAction func changeBondDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondDiffuseIntensity = sender.doubleValue
       
@@ -8642,14 +9150,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Diffuse Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBondDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondDiffuseColor = sender.color
       
@@ -8657,14 +9165,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changeBondSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSpecularIntensity = sender.doubleValue
       
@@ -8673,15 +9181,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Specular", comment: ""))
     }
   }
   
   
   @IBAction func changeBondSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSpecularIntensity = sender.doubleValue
       
@@ -8691,14 +9199,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Specular Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBondSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondSpecularColor = sender.color
       
@@ -8706,14 +9214,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Specular Color", comment: ""))
     }
   }
   
   @IBAction func changeBondShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondShininess = sender.doubleValue
       
@@ -8722,14 +9230,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Shininess", comment: ""))
     }
   }
   
   @IBAction func changeBondShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBondShininess = sender.doubleValue
       
@@ -8739,8 +9247,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Bond Shininess", comment: ""))
     }
   }
   
@@ -8752,7 +9259,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func toggleDrawUnitCell(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderDrawUnitCell = (sender.state == NSControl.StateValue.on)
       
@@ -8767,14 +9275,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Draw Unit Cell", comment: ""))
     }
   }
   
   @IBAction func changeUnitCellScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellScaleFactor = sender.doubleValue
       
@@ -8799,14 +9307,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Unit Cell Scaling", comment: ""))
     }
   }
   
   @IBAction func changeUnitCellScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellScaleFactor = sender.doubleValue
       
@@ -8815,15 +9323,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Unit Cell Scaling", comment: ""))
     }
   }
   
   
   @IBAction func changeUnitCellDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellDiffuseIntensity = sender.doubleValue
       
@@ -8832,14 +9340,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Unit Cell Diffuse", comment: ""))
     }
   }
   
   @IBAction func changeUnitCellDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellDiffuseIntensity = sender.doubleValue
       
@@ -8849,14 +9357,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Unit Cell Diffuse Intensity", comment: ""))
     }
   }
   
   @IBAction func changeUnitCellDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellDiffuseColor = sender.color
       
@@ -8864,8 +9372,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Unit Cell Diffuse Color", comment: ""))
     }
   }
   
@@ -8875,7 +9382,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeLocalAxesPosition(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let position: RKLocalAxes.Position = RKLocalAxes.Position(rawValue: sender.indexOfSelectedItem)
     {
       self.renderLocalAxesPosition = position
@@ -8884,14 +9392,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axes Position", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxesStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let presentationStyle: RKLocalAxes.Style = RKLocalAxes.Style(rawValue: sender.indexOfSelectedItem)
     {
       self.renderLocalAxesStyle = presentationStyle
@@ -8900,14 +9408,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axes Style", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxesScalingStyle(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let scalingsType: RKLocalAxes.ScalingType = RKLocalAxes.ScalingType(rawValue: sender.indexOfSelectedItem)
     {
       self.renderLocalAxesScalingType = scalingsType
@@ -8916,14 +9424,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axes Scaling Style", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxisLengthTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesLength  = sender.doubleValue
       
@@ -8932,14 +9440,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.reloadLocalAxesSystem()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axis Length", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxesLengthSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesLength = sender.doubleValue
       
@@ -8949,14 +9457,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axes Length", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxisWidthTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesWidth  = sender.doubleValue
       
@@ -8965,14 +9473,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.reloadLocalAxesSystem()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axis Width", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxesWidthSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesWidth = sender.doubleValue
       
@@ -8982,15 +9490,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axes Width", comment: ""))
     }
   }
   
   
   @IBAction func changeLocalAxisOffsetXTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesOffsetX  = sender.doubleValue
       
@@ -8999,14 +9507,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axis Offset X", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxisOffsetYTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesOffsetY  = sender.doubleValue
       
@@ -9015,14 +9523,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axis Offset Y", comment: ""))
     }
   }
   
   @IBAction func changeLocalAxisOffsetZTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderLocalAxesOffsetZ  = sender.doubleValue
       
@@ -9031,13 +9539,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Local Axis Offset Z", comment: ""))
     }
   }
   
   @IBAction func updateStepperLocalAxisOffsetX(_ sender: NSStepper)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     let deltaValue: Double = sender.doubleValue
     
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
@@ -9051,8 +9559,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Update Stepper Local Axis Offset X", comment: ""))
     }
     
     sender.doubleValue = 0
@@ -9060,6 +9567,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func updateStepperLocalAxisOffsetY(_ sender: NSStepper)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     let deltaValue: Double = sender.doubleValue
     
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
@@ -9073,8 +9581,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Update Stepper Local Axis Offset Y", comment: ""))
     }
     
     sender.doubleValue = 0
@@ -9082,6 +9589,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func updateStepperLocalAxisOffsetZ(_ sender: NSStepper)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     let deltaValue: Double = sender.doubleValue
     
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
@@ -9095,8 +9603,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Update Stepper Local Axis Offset Z", comment: ""))
     }
     
     sender.doubleValue = 0
@@ -9107,8 +9614,10 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func toggleAdsorptionSurface(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
+      sender.allowsMixedState = false
       self.renderAdsorptionSurfaceOn = (sender.state == NSControl.StateValue.on)
       
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: surfaceUpdateBlock)
@@ -9116,8 +9625,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Adsorption Surface", comment: ""))
       
       self.updateOutlineView(identifiers: [self.adsorptionPropertiesCell, self.adsorptionHSVCell, self.adsorptionFrontSurfaceCell, self.adsorptionBackSurfaceCell])
     }
@@ -9125,46 +9633,56 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeAdsorptionRenderingType(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       sender.titleOfSelectedItem != NSLocalizedString("Multiple Values", comment: ""),
        let adsorptionSurfaceRenderingMethod = RKEnergySurfaceType(rawValue: sender.indexOfSelectedItem)
     {
       self.renderAdsorptionRenderingMethod = adsorptionSurfaceRenderingMethod
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: iRASPAObjects.flatMap{$0.selectedRenderFrames})
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: surfaceUpdateBlock)
+      self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
+      self.updateOutlineView(identifiers: [self.adsorptionPropertiesCell])
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Rendering Type", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceProbeMolecule(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       sender.titleOfSelectedItem != NSLocalizedString("Multiple Values", comment: ""),
        sender.indexOfSelectedItem >= 0,
        sender.indexOfSelectedItem < Structure.ProbeMolecule.selectableCases.count
     {
       self.renderAdsorptionSurfaceProbeMolecule = Structure.ProbeMolecule.selectableCases[sender.indexOfSelectedItem]
       self.recomputeAdsorptionIsosurface()
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Probe Molecule", comment: ""))
     }
   }
   
   @IBAction func setAdsorptionSurfaceProbeEpsilon(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceProbeEpsilon = sender.doubleValue
       self.recomputeAdsorptionIsosurface()
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Set Adsorption Surface Probe Epsilon", comment: ""))
     }
   }
   
   @IBAction func setAdsorptionSurfaceProbeSigma(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceProbeSigma = sender.doubleValue
       self.recomputeAdsorptionIsosurface()
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Set Adsorption Surface Probe Sigma", comment: ""))
     }
   }
   
@@ -9175,15 +9693,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
     
     self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
-    
     self.updateOutlineView(identifiers: [self.adsorptionPropertiesCell])
   }
   
   @IBAction func toggleShowBlockingPockets(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderDrawBlockingPockets = (sender.state == NSControl.StateValue.on)
@@ -9191,8 +9707,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Show Blocking Pockets", comment: ""))
       
       // the material is only editable while the pockets are shown
       self.updateOutlineView(identifiers: [self.blockingPocketsPropertiesCell, self.blockingPocketsFrontSurfaceCell])
@@ -9201,8 +9716,10 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func toggleApplyBlockingPockets(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
+      sender.allowsMixedState = false
       self.renderApplyBlockingPockets = (sender.state == NSControl.StateValue.on)
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: iRASPAObjects.flatMap{$0.selectedRenderFrames})
@@ -9210,8 +9727,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Apply Blocking Pockets", comment: ""))
       
       self.updateOutlineView(identifiers: [self.adsorptionPropertiesCell])
     }
@@ -9219,7 +9735,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func toggleBlockingPocketsFrontSideHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderBlockingPocketsFrontSideHDR = (sender.state == NSControl.StateValue.on)
@@ -9228,14 +9745,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Blocking Pockets Front Side HDR", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideHDRExposureTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideHDRExposure = sender.doubleValue
       
@@ -9244,14 +9761,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateBlockingPocketUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side HDR Exposure", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideHDRExposure = sender.doubleValue
       
@@ -9261,14 +9778,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Exposure", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideAmbientIntensity = sender.doubleValue
       
@@ -9277,14 +9794,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateBlockingPocketUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Ambient", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideAmbientIntensity = sender.doubleValue
       
@@ -9294,14 +9811,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Ambient Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideAmbientColor = sender.color
       
@@ -9309,14 +9826,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Ambient Color", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideDiffuseIntensity = sender.doubleValue
       
@@ -9325,14 +9842,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateBlockingPocketUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Diffuse", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideDiffuseIntensity = sender.doubleValue
       
@@ -9342,14 +9859,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Diffuse Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideDiffuseColor = sender.color
       
@@ -9357,14 +9874,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideSpecularIntensity = sender.doubleValue
       
@@ -9373,14 +9890,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateBlockingPocketUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Specular", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideSpecularIntensity = sender.doubleValue
       
@@ -9390,14 +9907,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Specular Intensity", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideSpecularColor = sender.color
       
@@ -9405,14 +9922,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Specular Color", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideShininess = sender.doubleValue
       
@@ -9421,14 +9938,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateBlockingPocketUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Shininess", comment: ""))
     }
   }
   
   @IBAction func changeBlockingPocketsFrontSideShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderBlockingPocketsFrontSideShininess = sender.doubleValue
       
@@ -9438,14 +9955,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Blocking Pockets Front Side Shininess", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionTransferFunction(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let adsorptionVolumeTransferFunction = RKPredefinedVolumeRenderingTransferFunction(rawValue: sender.indexOfSelectedItem)
     {
       self.renderAdsorptionVolumeTransferFunction = adsorptionVolumeTransferFunction
@@ -9453,14 +9970,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Transfer Function", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionVolumeStepLengthTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionVolumeStepLength = sender.doubleValue
       
@@ -9469,14 +9986,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Volume Step Length", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceIsovalueSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceIsovalue = sender.doubleValue
       
@@ -9506,14 +10023,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Isovalue", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceIsovalueTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceIsovalue = sender.doubleValue
       
@@ -9523,8 +10040,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Isovalue", comment: ""))
     }
   }
   
@@ -9532,7 +10048,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeAdsorptionSurfaceOpaquenessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceOpacity = sender.doubleValue
       
@@ -9557,14 +10074,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Opaqueness", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceOpaquenessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceOpacity = sender.doubleValue
       
@@ -9573,15 +10090,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Opaqueness", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionTransparencyThresholdSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionTransparencyThreshold = sender.doubleValue
       
@@ -9606,14 +10123,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Transparency Threshold", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionTransparencyThresholdTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionTransparencyThreshold = sender.doubleValue
       
@@ -9622,32 +10139,36 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Transparency Threshold", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceSize(_ sender: NSPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       sender.titleOfSelectedItem != NSLocalizedString("Multiple Values", comment: ""),
+       sender.indexOfSelectedItem >= 0
     {
       self.renderEncompassingPowerOfTwoCubicGridSize = sender.indexOfSelectedItem
       
       self.updateOutlineView(identifiers: [self.adsorptionPropertiesCell])
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: iRASPAObjects.flatMap{$0.selectedRenderFrames})
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: surfaceUpdateBlock)
+      self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Size", comment: ""))
     }
   }
   
   // Hue textfield
    @IBAction func changeAdsorptionSurfaceHueTextField(_ sender: NSTextField)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderAdsorptionSurfaceHue = sender.doubleValue
        
@@ -9657,15 +10178,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Hue", comment: ""))
      }
    }
    
    // Hue slider
    @IBAction func changeAdsorptionSurfaceHueSlider(_ sender: NSSlider)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderAdsorptionSurfaceHue = sender.doubleValue
        
@@ -9691,15 +10212,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
        self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Hue", comment: ""))
      }
    }
    
    // Saturation textfield
    @IBAction func changeAdsorptionSurfaceSaturationTextField(_ sender: NSTextField)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderAdsorptionSurfaceSaturation = sender.doubleValue
        
@@ -9709,15 +10230,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Saturation", comment: ""))
      }
    }
    
    // Saturation slider
    @IBAction func changeAdsorptionSurfaceSaturationSlider(_ sender: NSSlider)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderAdsorptionSurfaceSaturation = sender.doubleValue
        
@@ -9743,15 +10264,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
        self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Saturation", comment: ""))
      }
    }
    
    // Value textfield
    @IBAction func changeAdsorptionSurfaceValueTextField(_ sender: NSTextField)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderAdsorptionSurfaceValue = sender.doubleValue
        
@@ -9761,15 +10282,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Value", comment: ""))
      }
    }
    
    // Value slider
    @IBAction func changeAdsorptionSurfaceValueSlider(_ sender: NSSlider)
    {
-     if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+     if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
      {
        self.renderAdsorptionSurfaceValue = sender.doubleValue
        
@@ -9795,8 +10316,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
        self.windowController?.detailTabViewController?.renderViewController?.redraw()
        
        self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-       self.windowController?.document?.updateChangeCount(.changeDone)
-       self.proxyProject?.representedObject.isEdited = true
+       self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Value", comment: ""))
      }
    }
    
@@ -9804,7 +10324,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   // High dynamic range
   @IBAction func toggleAdsorptionSurfaceFrontSideHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderAdsorptionSurfaceFrontSideHDR = (sender.state == NSControl.StateValue.on)
@@ -9813,31 +10334,31 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Adsorption Surface Front Side HDR", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideHDRExporeTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideHDRExposure = sender.doubleValue
       
-      self.updateOutlineView(identifiers: [self.adsorptionHSVCell])
+      self.updateOutlineView(identifiers: [self.adsorptionFrontSurfaceCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side HDR Expore", comment: ""))
     }
   }
   
   // Exposure slider
   @IBAction func changeAdsorptionSurfaceFrontSideExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideHDRExposure = sender.doubleValue
       
@@ -9847,14 +10368,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Exposure", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideAmbientIntensity = sender.doubleValue
       
@@ -9863,15 +10384,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Ambient", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceFrontSideAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideAmbientIntensity = sender.doubleValue
       
@@ -9881,14 +10402,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Ambient Intensity", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideAmbientColor = sender.color
       
@@ -9896,14 +10417,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Ambient Color", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideDiffuseIntensity = sender.doubleValue
       
@@ -9912,15 +10433,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Diffuse", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceFrontSideDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideDiffuseIntensity = sender.doubleValue
       
@@ -9930,15 +10451,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Diffuse Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceFrontSideDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideDiffuseColor = sender.color
       
@@ -9946,14 +10467,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideSpecularIntensity = sender.doubleValue
       
@@ -9962,15 +10483,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Specular", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceFrontSideSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideSpecularIntensity = sender.doubleValue
       
@@ -9980,8 +10501,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Specular Intensity", comment: ""))
     }
   }
   
@@ -9989,7 +10509,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeAdsorptionSurfaceFrontSideSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideSpecularColor = sender.color
       
@@ -9997,14 +10518,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Specular Color", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideShininess = sender.doubleValue
       
@@ -10013,14 +10534,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Shininess", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceFrontSideShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceFrontSideShininess = sender.doubleValue
       
@@ -10030,14 +10551,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Front Side Shininess", comment: ""))
     }
   }
   
   @IBAction func toggleAdsorptionSurfaceBackSideHDR(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderAdsorptionSurfaceBackSideHDR = (sender.state == NSControl.StateValue.on)
@@ -10046,14 +10567,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Toggle Adsorption Surface Back Side HDR", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceBackSideHDRExporeTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideHDRExposure = sender.doubleValue
       
@@ -10062,15 +10583,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side HDR Expore", comment: ""))
     }
   }
   
   // Exposure slider
   @IBAction func changeAdsorptionSurfaceBackSideExposureSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideHDRExposure = sender.doubleValue
       
@@ -10080,15 +10601,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Exposure", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideAmbientTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideAmbientIntensity = sender.doubleValue
       
@@ -10097,15 +10618,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Ambient", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideAmbientIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideAmbientIntensity = sender.doubleValue
       
@@ -10115,15 +10636,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Ambient Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideAmbientColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideAmbientColor = sender.color
       
@@ -10131,14 +10652,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Ambient Color", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceBackSideDiffuseTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideDiffuseIntensity = sender.doubleValue
       
@@ -10147,15 +10668,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Diffuse", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideDiffuseIntensity = sender.doubleValue
       
@@ -10165,15 +10686,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Diffuse Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideDiffuseColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideDiffuseColor = sender.color
       
@@ -10181,14 +10702,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Diffuse Color", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceBackSideSpecularTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideSpecularIntensity = sender.doubleValue
       
@@ -10197,15 +10718,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Specular", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideSpecularIntensitySlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideSpecularIntensity = sender.doubleValue
       
@@ -10215,15 +10736,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Specular Intensity", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideSpecularColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideSpecularColor = sender.color
       
@@ -10231,15 +10752,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Specular Color", comment: ""))
     }
   }
   
   
   @IBAction func changeAdsorptionSurfaceBackSideShininessTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideShininess = sender.doubleValue
       
@@ -10248,14 +10769,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Shininess", comment: ""))
     }
   }
   
   @IBAction func changeAdsorptionSurfaceBackSideShininessSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderAdsorptionSurfaceBackSideShininess = sender.doubleValue
       
@@ -10265,8 +10786,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Adsorption Surface Back Side Shininess", comment: ""))
     }
   }
   
@@ -10275,12 +10795,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeAtomTextAnnotationStyle(_ sender: iRASPAPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
-      let renderTextType = RKTextType(rawValue: sender.indexOfSelectedItem)
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       sender.titleOfSelectedItem != NSLocalizedString("Multiple Values", comment: ""),
+       let renderTextType = RKTextType(rawValue: sender.indexOfSelectedItem)
     {
       self.renderTextType = renderTextType
       
-      self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
+      self.updateOutlineView(identifiers: [self.annotationVisualAppearanceCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       
@@ -10288,14 +10810,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Text Annotation Style", comment: ""))
     }
   }
   
   @IBAction func changeAtomTextColor(_ sender: NSColorWell)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderTextColor = sender.color
       
@@ -10305,71 +10827,70 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Text Color", comment: ""))
     }
   }
   
   @IBAction func changeAtomTextAnnotationFontFamily(_ sender: iRASPAPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       let family = sender.titleOfSelectedItem,
+       family != NSLocalizedString("Multiple Values", comment: "")
     {
-      if let family = sender.titleOfSelectedItem
-      {
-        self.renderTextFont = NSFontManager.shared.font(withFamily: family, traits: .unitalicFontMask, weight: 5, size: 12.0)?.fontName ?? family
-      }
+      self.renderTextFont = NSFontManager.shared.font(withFamily: family, traits: .unitalicFontMask, weight: 5, size: 12.0)?.fontName ?? family
       
       self.updateOutlineView(identifiers: [self.annotationVisualAppearanceCell])
       
-      LogQueue.shared.info(destination: self.windowController, message: "Creating new font-atlas for font \(sender.titleOfSelectedItem ?? "unknown font")", completionHandler: {
-      
-        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
+      LogQueue.shared.info(destination: self.windowController, message: "Creating new font-atlas for font \(family)", completionHandler: { [weak self] in
+        self?.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+        self?.windowController?.detailTabViewController?.renderViewController?.reloadData()
+        self?.windowController?.detailTabViewController?.renderViewController?.redraw()
       })
       
-      
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Text Annotation Font Family", comment: ""))
     }
   }
   
   
   @IBAction func changeAtomTextAnnotationFontMember(_ sender: iRASPAPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       sender.titleOfSelectedItem != NSLocalizedString("Multiple Values", comment: "")
     {
       if let fontFamilyName = self.renderTextFontFamily,
          let availableMembers: [[Any]] = NSFontManager.shared.availableMembers(ofFontFamily: fontFamilyName)
       {
-        let fontNames = availableMembers.compactMap{$0[0] as? String}
-        self.renderTextFont = fontNames[sender.indexOfSelectedItem]
+        let fontNames = availableMembers.compactMap{$0.first as? String}
+        let selectedIndex = sender.indexOfSelectedItem
+        guard selectedIndex >= 0 && selectedIndex < fontNames.count else { return }
+        let selectedFontName = fontNames[selectedIndex]
+        self.renderTextFont = selectedFontName
         
-        LogQueue.shared.info(destination: self.windowController, message: "Creating new font-atlas for font \(fontNames[sender.indexOfSelectedItem])", completionHandler: {
-          
-          self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-          
-          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-          self.windowController?.detailTabViewController?.renderViewController?.redraw()
+        LogQueue.shared.info(destination: self.windowController, message: "Creating new font-atlas for font \(selectedFontName)", completionHandler: { [weak self] in
+          self?.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+          self?.windowController?.detailTabViewController?.renderViewController?.reloadData()
+          self?.windowController?.detailTabViewController?.renderViewController?.redraw()
         })
         
-        
         self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
+        self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Text Annotation Font Member", comment: ""))
       }
     }
   }
   
   @IBAction func changeAtomTextAnnotationAlignment(_ sender: iRASPAPopUpButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
-      let renderTextAlignment = RKTextAlignment(rawValue: sender.indexOfSelectedItem)
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       sender.titleOfSelectedItem != NSLocalizedString("Multiple Values", comment: ""),
+       let renderTextAlignment = RKTextAlignment(rawValue: sender.indexOfSelectedItem)
     {
       self.renderTextAlignment = renderTextAlignment
       
-      self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
+      self.updateOutlineView(identifiers: [self.annotationVisualAppearanceCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       
@@ -10377,15 +10898,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Atom Text Annotation Alignment", comment: ""))
     }
   }
   
   
   @IBAction func changeTextScalingTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderTextScaling = sender.doubleValue
       
@@ -10395,15 +10916,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
 
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Text Scaling", comment: ""))
     }
   }
   
   // Text scaling slider
   @IBAction func changeTextScalingSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderTextScaling = sender.doubleValue
       
@@ -10412,15 +10933,15 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Text Scaling", comment: ""))
     }
   }
   
   
   @IBAction func changeTextOffsetXTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderTextOffsetX = sender.doubleValue
       
@@ -10430,13 +10951,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Text Offset X", comment: ""))
     }
   }
   
   @IBAction func updateStepperOffsetX(_ sender: NSStepper)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     let deltaValue: Double = sender.doubleValue
     
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
@@ -10451,8 +10972,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Update Stepper Offset X", comment: ""))
     }
     
     sender.doubleValue = 0
@@ -10460,7 +10980,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeTextOffsetYTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderTextOffsetY = sender.doubleValue
       
@@ -10470,13 +10991,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Text Offset Y", comment: ""))
     }
   }
   
   @IBAction func updateStepperOffsetY(_ sender: NSStepper)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     let deltaValue: Double = sender.doubleValue
     
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
@@ -10491,8 +11012,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Update Stepper Offset Y", comment: ""))
     }
     
     sender.doubleValue = 0
@@ -10500,7 +11020,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   @IBAction func changeTextOffsetZTextField(_ sender: NSTextField)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderTextOffsetZ = sender.doubleValue
       
@@ -10510,13 +11031,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Change Text Offset Z", comment: ""))
     }
   }
   
   @IBAction func updateStepperOffsetZ(_ sender: NSStepper)
   {
+    let undoBefore = self.captureAppearanceUndoIfNeeded(for: sender)
     let deltaValue: Double = sender.doubleValue
     
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
@@ -10531,8 +11052,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishAppearanceUndo(before: undoBefore, for: sender, actionName: NSLocalizedString("Update Stepper Offset Z", comment: ""))
     }
     
     sender.doubleValue = 0

@@ -136,7 +136,9 @@ public class Cloud
               {
                 let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, recordID: recordID)
                 DispatchQueue.main.async {
-                  let notification: Notification = Notification(name: NSNotification.Name(rawValue: NotificationStrings.iCloudAddNodeNotification), object: self, userInfo: ["node": proxyProject, "parent": parent])
+                  let index: Int = parent.childNodes.binarySearch { $0.displayName.lowercased() < proxyProject.displayName.lowercased() }
+                  Cloud.shared.projectData.insertNode(proxyProject, inItem: parent, atIndex: index)
+                  let notification: Notification = Notification(name: NSNotification.Name(rawValue: NotificationStrings.iCloudAddNodeNotification), object: self, userInfo: ["node": proxyProject, "parent": parent, "index": index])
                   NotificationCenter.default.post(notification)
                 }
               }

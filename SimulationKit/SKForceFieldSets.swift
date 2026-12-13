@@ -158,6 +158,7 @@ public final class SKForceFieldSets: BinaryDecodable, BinaryEncodable
   {
     lock.lock()
     defer { lock.unlock() }
+    ensurePredefinedSetsLocked()
     if firstIndex(named: forceFieldSet.displayName) != nil,
        SKForceFieldSet.isAluminosilicateFamily(forceFieldSet.displayName) ||
        forceFieldSet.displayName.caseInsensitiveCompare(SKForceFieldSets.defaultDisplayName) == .orderedSame
@@ -165,6 +166,16 @@ public final class SKForceFieldSets: BinaryDecodable, BinaryEncodable
       return
     }
     self.forceFieldSets.append(forceFieldSet)
+  }
+
+  @discardableResult
+  public func remove(at index: Int) -> SKForceFieldSet?
+  {
+    lock.lock()
+    defer { lock.unlock() }
+    ensurePredefinedSetsLocked()
+    guard index >= 0 && index < self.forceFieldSets.count, self.forceFieldSets[index].editable else { return nil }
+    return self.forceFieldSets.remove(at: index)
   }
   
   public var count: Int

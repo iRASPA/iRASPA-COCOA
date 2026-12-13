@@ -683,15 +683,16 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
         
         if let data: Data = renderer.renderPictureData(device: device, size: size, camera: camera, imageQuality: .rgb_8_bits, renderQuality: .picture)
         {
-          let cgImage: CGImage
-          
           let bitmapInfo: CGBitmapInfo = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.first.rawValue)
           let colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB()
-          let dataProvider: CGDataProvider = CGDataProvider(data: data as CFData)!
           let bitsPerComponent: Int = 8
           let bitsPerPixel: Int = 32
           let bytesPerRow: Int = 4 * Int(size.width)
-          cgImage = CGImage(width: Int(size.width), height: Int(size.height), bitsPerComponent: bitsPerComponent, bitsPerPixel: bitsPerPixel, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo, provider: dataProvider, decode: nil, shouldInterpolate: false, intent: CGColorRenderingIntent.defaultIntent)!
+          guard let dataProvider: CGDataProvider = CGDataProvider(data: data as CFData),
+                let cgImage: CGImage = CGImage(width: Int(size.width), height: Int(size.height), bitsPerComponent: bitsPerComponent, bitsPerPixel: bitsPerPixel, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo, provider: dataProvider, decode: nil, shouldInterpolate: false, intent: CGColorRenderingIntent.defaultIntent) else
+          {
+            return nil
+          }
             
           #if os(macOS)
           let imageRep: NSBitmapImageRep = NSBitmapImageRep(cgImage: cgImage)
@@ -743,18 +744,20 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   public func makeCVPicture(_ pixelBuffer: CVPixelBuffer, camera: RKCamera?, width: Int, height: Int)
   {
     if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
+       let camera: RKCamera = camera,
        let device = MTLCreateSystemDefaultDevice()
     {
       var coreVideoTextureCache: CVMetalTextureCache? = nil
       CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &coreVideoTextureCache)
+      guard let textureCache: CVMetalTextureCache = coreVideoTextureCache else { return }
     
       var renderTexture: CVMetalTexture? = nil
-      CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, coreVideoTextureCache!, pixelBuffer, nil, MTLPixelFormat.bgra8Unorm, width, height, 0, &renderTexture)
+      CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, textureCache, pixelBuffer, nil, MTLPixelFormat.bgra8Unorm, width, height, 0, &renderTexture)
     
       let size: CGSize = CGSize(width: CGFloat(width), height: CGFloat(height))
       
-      let renderer: MetalRenderer = MetalRenderer(device: device, size: size, dataSource: crystalProjectData, camera: camera!)
-      if let data: Data = renderer.renderPictureData(device: device, size: size, camera: camera!, imageQuality: .rgb_8_bits, renderQuality: .picture)
+      let renderer: MetalRenderer = MetalRenderer(device: device, size: size, dataSource: crystalProjectData, camera: camera)
+      if let data: Data = renderer.renderPictureData(device: device, size: size, camera: camera, imageQuality: .rgb_8_bits, renderQuality: .picture)
       {
         let destBytesPerRow: Int = CVPixelBufferGetBytesPerRow(pixelBuffer)
         let srcBytesPerRow: Int = 4 * width

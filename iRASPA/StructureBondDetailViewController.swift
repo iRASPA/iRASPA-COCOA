@@ -49,6 +49,43 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
   // =====================================================================
   
   weak var proxyProject: ProjectTreeNode?
+  private weak var observedObject: Object?
+  private var isViewVisible: Bool = false
+
+  override var representedObject: Any?
+  {
+    didSet
+    {
+      if self.isViewVisible
+      {
+        self.updateNotificationObservers()
+      }
+    }
+  }
+
+  deinit
+  {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  private func updateNotificationObservers()
+  {
+    NotificationCenter.default.removeObserver(self)
+    self.observedObject = nil
+
+    guard self.isViewVisible else { return }
+
+    if let windowController = self.windowController
+    {
+      NotificationCenter.default.addObserver(self, selector: #selector(StructureBondDetailViewController.reloadData), name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
+    }
+
+    if let object = (self.representedObject as? iRASPAObject)?.object
+    {
+      self.observedObject = object
+      NotificationCenter.default.addObserver(self, selector: #selector(StructureBondDetailViewController.reloadData), name: NSNotification.Name(rawValue: NotificationStrings.BondsShouldReloadNotification), object: object)
+    }
+  }
     
   override func viewDidLoad()
   {
@@ -95,12 +132,8 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
   {
     super.viewDidAppear()
     
-    NotificationCenter.default.addObserver(self, selector: #selector(StructureBondDetailViewController.reloadData), name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
-    
-    if let object = (self.representedObject as? iRASPAObject)?.object
-    {
-      NotificationCenter.default.addObserver(self, selector: #selector(StructureBondDetailViewController.reloadData), name: NSNotification.Name(rawValue: NotificationStrings.BondsShouldReloadNotification), object: object)
-    }
+    self.isViewVisible = true
+    self.updateNotificationObservers()
   }
   
   // the windowController still exists when the view is there
@@ -108,19 +141,21 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
   {
     super.viewWillDisappear()
     
+    self.isViewVisible = false
+    self.observedObject = nil
     self.bondTableView?.dataSource = nil
     self.bondTableView?.delegate = nil
     
-    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
-    if let object = (self.representedObject as? iRASPAObject)?.object
-    {
-      NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.BondsShouldReloadNotification), object: object)
-    }
+    NotificationCenter.default.removeObserver(self)
   }
   
   
   @objc func reloadData()
   {
+    if self.isViewVisible && self.observedObject !== (self.representedObject as? iRASPAObject)?.object
+    {
+      self.updateNotificationObservers()
+    }
     self.bondTableView?.reloadData()
     self.programmaticallySetSelection()
   }
@@ -417,7 +452,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     }
   }
   
-  func updatePositions(object: Object, atoms: [SKAsymmetricAtom], newpositions: [SIMD3<Double>], oldpositions: [SIMD3<Double>], newbonds: [SKBondNode], newBondSelection: IndexSet, oldbonds: [SKBondNode], oldBondSelection: IndexSet)
+  func updatePositions(object: Object, atoms: [SKAsymmetricAtom], newpositions: [SIMD3<Double>], oldpositions: [SIMD3<Double>], newbonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>], newBondSelection: IndexSet, oldbonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>], oldBondSelection: IndexSet)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
@@ -434,15 +469,16 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       for i in 0..<atoms.count
       {
         atoms[i].position = newpositions[i]
-        atoms[i].displacement =  SIMD3<Double>(0.0,0.0,0.0)
+        atoms[i].displacement = SIMD3<Double>(0.0,0.0,0.0)
         atomViewer.expandSymmetry(asymmetricAtom: atoms[i])
       }
       atomViewer.atomTreeController.tag()
+      atomViewer.recomputeSelectionBodyFixedBasis(index: -1)
       
       if let bondViewer: BondEditor = object as? BondEditor
       {
-        bondViewer.bondSetController.replaceBonds(atoms: atoms, bonds: newbonds)
-        bondViewer.bondSetController.selectedObjects = newBondSelection
+        bondViewer.bondSetController.arrangedObjects = newbonds
+        bondViewer.bondSetController.selectedObjects = newBondSelection.filteredIndexSet { $0 >= 0 && $0 < newbonds.count }
         bondViewer.bondSetController.tag()
       }
       
@@ -451,7 +487,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       if let structure: Structure = object as? Structure
       {
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       if self.isDisplayingObject(object)
@@ -475,29 +511,34 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     if let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor
     {
-      let oldPos1: SIMD3<Double> = atom1.position
-      let oldPos2: SIMD3<Double> = atom2.position
+      let isSelfBond: Bool = (atom1 === atom2)
+      let targetAtoms: [SKAsymmetricAtom] = isSelfBond ? [atom1] : [atom1, atom2]
+      let oldPositions: [SIMD3<Double>] = isSelfBond ? [atom1.position] : [atom1.position, atom2.position]
+      let newPositions: [SIMD3<Double>] = isSelfBond ? [pos1] : [pos1, pos2]
       
+      let oldArrangedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = bondViewer.bondSetController.arrangedObjects
       let oldBondSelection: IndexSet = bondViewer.bondSetController.selectedObjects
-      // Snapshot the actual current bonds touching atom1/atom2 (not hypothetical recomputed bonds, which would resurrect deleted bonds)
-      let oldbonds: [SKBondNode] = bondViewer.bondSetController.arrangedObjects.filter {
-        $0.atom1 === atom1 || $0.atom2 === atom1 || $0.atom1 === atom2 || $0.atom2 === atom2
-      }.flatMap { $0.copies }
       
-      atom1.position = pos1
-      atom2.position = pos2
-      bondViewer.expandSymmetry(asymmetricAtom: atom1)
-      bondViewer.expandSymmetry(asymmetricAtom: atom2)
-      let newbonds: [SKBondNode] = bondViewer.bonds(subset: [atom1,atom2])
-      let newBondSelection: IndexSet = bondViewer.bondSetController.selectedAsymmetricBonds(atoms: [atom1,atom2], bonds: newbonds)
+      for i in 0..<targetAtoms.count
+      {
+        targetAtoms[i].position = newPositions[i]
+        bondViewer.expandSymmetry(asymmetricAtom: targetAtoms[i])
+      }
+      let recomputedBondNodes: [SKBondNode] = bondViewer.bonds(subset: targetAtoms)
+      let newBondSelection: IndexSet = bondViewer.bondSetController.selectedAsymmetricBonds(atoms: targetAtoms, bonds: recomputedBondNodes)
+      let tempController: SKBondSetController = SKBondSetController()
+      tempController.arrangedObjects = oldArrangedBonds
+      tempController.replaceBonds(atoms: targetAtoms, bonds: recomputedBondNodes)
+      let newArrangedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = tempController.arrangedObjects
 
       // Restore old positions before calling updatePositions so if updatePositions guards out, model stays unmodified
-      atom1.position = oldPos1
-      atom2.position = oldPos2
-      bondViewer.expandSymmetry(asymmetricAtom: atom1)
-      bondViewer.expandSymmetry(asymmetricAtom: atom2)
+      for i in 0..<targetAtoms.count
+      {
+        targetAtoms[i].position = oldPositions[i]
+        bondViewer.expandSymmetry(asymmetricAtom: targetAtoms[i])
+      }
       
-      self.updatePositions(object: object, atoms: [atom1,atom2], newpositions: [pos1,pos2], oldpositions: [oldPos1, oldPos2], newbonds: newbonds, newBondSelection: newBondSelection, oldbonds: oldbonds, oldBondSelection: oldBondSelection)
+      self.updatePositions(object: object, atoms: targetAtoms, newpositions: newPositions, oldpositions: oldPositions, newbonds: newArrangedBonds, newBondSelection: newBondSelection, oldbonds: oldArrangedBonds, oldBondSelection: oldBondSelection)
     }
   }
 
@@ -554,23 +595,20 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       }
       
       
-      if let event: NSEvent = NSApplication.shared.currentEvent
+      let eventType: NSEvent.EventType? = NSApplication.shared.currentEvent?.type
+      let shouldCommit: Bool = (eventType != .leftMouseDown && eventType != .leftMouseDragged)
+      if shouldCommit
       {
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if endingDrag
+        let asymmetricBond: SKAsymmetricBond = bondViewer.bondSetController.arrangedObjects[row]
+        if let bond: SKBondNode = asymmetricBond.copies.first
         {
-          let asymmetricBond: SKAsymmetricBond = bondViewer.bondSetController.arrangedObjects[row]
-          if let bond: SKBondNode = asymmetricBond.copies.first
-          {
-            let asymmetricAtom1: SKAsymmetricAtom = bond.atom1.asymmetricParentAtom
-            let asymmetricAtom2: SKAsymmetricAtom = bond.atom2.asymmetricParentAtom
-          
-            let bondLength: Double = sender.doubleValue
-          
-            let newPos: (SIMD3<Double>, SIMD3<Double>) = bondViewer.computeChangedBondLength(bond: bond, to: bondLength)
-            setBondAtomPositions(atom1: asymmetricAtom1, pos1: newPos.0, atom2: asymmetricAtom2, pos2: newPos.1)
-          }
+          let asymmetricAtom1: SKAsymmetricAtom = bond.atom1.asymmetricParentAtom
+          let asymmetricAtom2: SKAsymmetricAtom = bond.atom2.asymmetricParentAtom
+        
+          let bondLength: Double = sender.doubleValue
+        
+          let newPos: (SIMD3<Double>, SIMD3<Double>) = bondViewer.computeChangedBondLength(bond: bond, to: bondLength)
+          setBondAtomPositions(atom1: asymmetricAtom1, pos1: newPos.0, atom2: asymmetricAtom2, pos2: newPos.1)
         }
       }
     }
@@ -586,19 +624,19 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
-    if let proxyProject: ProjectTreeNode = self.proxyProject, !proxyProject.isEnabled
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else
     {
       return false
     }
     
     if (menuItem.action == #selector(RecomputeBonds(_:)))
     {
-      return true
+      return (self.representedObject as? iRASPAObject)?.object is BondEditor
     }
     
     if (menuItem.action == #selector(TypeBonds(_:)))
     {
-      return true
+      return (self.representedObject as? iRASPAObject)?.object is BondEditor
     }
     
     return true
@@ -699,7 +737,18 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
           changes.append((row, toggledState))
         }
       }
-      self.setBondVisibilities(changes, inObject: object, actionName: NSLocalizedString("Change Bond Visibility", comment: ""))
+      if changes.isEmpty
+      {
+        if row < (self.bondTableView?.numberOfRows ?? 0),
+           let col: Int = self.bondTableView?.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "bondVisibilityColumn")), col >= 0
+        {
+          self.bondTableView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: col))
+        }
+      }
+      else
+      {
+        self.setBondVisibilities(changes, inObject: object, actionName: NSLocalizedString("Change Bond Visibility", comment: ""))
+      }
     }
   }
   
@@ -771,6 +820,14 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       if isDisplaying
       {
         self.bondTableView?.endUpdates()
+        if let bondTableView = self.bondTableView, bondTableView.numberOfRows > 0
+        {
+          let idCol: Int = bondTableView.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "bondIdColumn"))
+          if idCol >= 0
+          {
+            bondTableView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<bondTableView.numberOfRows), columnIndexes: IndexSet(integer: idCol))
+          }
+        }
       }
     
       project.isEdited = true
@@ -816,6 +873,14 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       if isDisplaying
       {
         self.bondTableView?.endUpdates()
+        if let bondTableView = self.bondTableView, bondTableView.numberOfRows > 0
+        {
+          let idCol: Int = bondTableView.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "bondIdColumn"))
+          if idCol >= 0
+          {
+            bondTableView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<bondTableView.numberOfRows), columnIndexes: IndexSet(integer: idCol))
+          }
+        }
       }
       
       project.isEdited = true
@@ -850,8 +915,8 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let bondViewer: BondEditor = (self.representedObject as? iRASPAObject)?.object as? BondEditor
     {
-      // add the bonds due the atom selection
-      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(bondViewer.atomTreeController.selectedTreeNodes.map{$0.representedObject})
+      // add the bonds due the atom selection (including group children)
+      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(bondViewer.atomTreeController.selectedTreeNodes.flatMap{$0.flattenedNodes()}.map{$0.representedObject})
     
       // add also all the bonds that are connected to a selected atom
       for (index, bond) in bondViewer.bondSetController.arrangedObjects.enumerated()
@@ -871,7 +936,10 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
       let bondViewer: BondEditor = object as? BondEditor
     {
-      project.undoManager.setActionName(NSLocalizedString("Change Bond Selection", comment: ""))
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Bond Selection", comment: ""))
+      }
       
       // save off the current selectedNode and current selection for undo/redo
       project.undoManager.registerUndo(withTarget: self, handler: {$0.setCurrentSelection(object: object, atomSelection: previousAtomSelection, previousAtomSelection: atomSelection, bondSelection: previousBondSelection, previousBondSelection: bondSelection)})
@@ -882,7 +950,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       // reload the selection in the renderer
       self.windowController?.detailTabViewController?.renderViewController?.reloadRenderDataSelectedInternalBonds()
     
-      if (project.undoManager.isUndoing || project.undoManager.isRedoing)
+      if (project.undoManager.isUndoing || project.undoManager.isRedoing) && self.isDisplayingObject(object)
       {
         self.reloadData()
       }
@@ -899,6 +967,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     {
       if (self.observeNotifications && !(project.undoManager.isUndoing || project.undoManager.isRedoing))
       {
+        guard selectedBonds != bondViewer.bondSetController.selectedObjects else { return }
         setCurrentSelection(object: object, atomSelection: bondViewer.atomTreeController.selectedTreeNodes, previousAtomSelection: bondViewer.atomTreeController.selectedTreeNodes, bondSelection: selectedBonds, previousBondSelection: bondViewer.bondSetController.selectedObjects)
       }
     }

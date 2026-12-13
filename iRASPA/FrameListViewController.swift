@@ -342,6 +342,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
         movie.selectedFrame = nil
       }
       movie.selectedFrames.remove(removedFrame)
+      self.ensureFrameListSelection(movie: movie)
       
       if isDisplayedMovie
       {
@@ -358,6 +359,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.setDetailViewController()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: project.renderStructures)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
@@ -401,6 +403,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.setDetailViewController()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: project.renderStructures)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
@@ -413,6 +416,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     {
       let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
       let clampedToIndex: Int = min(max(0, toIndex), max(0, movie.frames.count - 1))
+      guard fromIndex != clampedToIndex else { return }
       
       if !project.undoManager.isUndoing
       {
@@ -474,10 +478,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       
       let isSelectedInTable = tableView.selectedRowIndexes.contains(row)
       let isSelectedInModel = movie.selectedFrames.contains(frame)
-      if isSelectedInTable || isSelectedInModel
-      {
-        view.backgroundStyle = .emphasized
-      }
+      view.backgroundStyle = (isSelectedInTable || isSelectedInModel) ? .emphasized : .normal
       view.syncSelectionAppearance(for: view.backgroundStyle)
       
       return view
@@ -590,7 +591,8 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
        let proxyProject = self.proxyProject, proxyProject.isEditable,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let selectedScene: Scene = project.sceneList.selectedScene,
-       let selectedMovie: Movie = selectedScene.selectedMovie
+       let selectedMovie: Movie = selectedScene.selectedMovie,
+       row < selectedMovie.frames.count
     {
       let newValue: String = sender.stringValue
       
@@ -787,8 +789,13 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       {
         self.windowController?.setPageControllerObjects(arrangedObjects: [[]], selectedArrangedObjects: [[]], selectedIndex: 0)
         
-          self.windowController?.setPageControllerFrameObject(arrangedObjects: [[]],  selectedIndex: 0)
+        self.windowController?.setPageControllerFrameObject(arrangedObjects: [[]],  selectedIndex: 0)
       }
+    }
+    else
+    {
+      self.windowController?.setPageControllerObjects(arrangedObjects: [[]], selectedArrangedObjects: [[]], selectedIndex: 0)
+      self.windowController?.setPageControllerFrameObject(arrangedObjects: [[]], selectedIndex: 0)
     }
   }
   
@@ -807,12 +814,18 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       
       self.windowController?.setPageControllerFrameSelection(selectedIndex: selectionIndex)
     }
+    else
+    {
+      self.windowController?.setPageControllerObjects(arrangedObjects: [[]], selectedArrangedObjects: [[]], selectedIndex: 0)
+      self.windowController?.setPageControllerFrameObject(arrangedObjects: [[]], selectedIndex: 0)
+    }
   }
   
   func setSelectionIndex(index: Int)
   {
     if let sceneList = (self.proxyProject?.representedObject.loadedProjectStructureNode)?.sceneList,
-       let movie: Movie = sceneList.selectedScene?.selectedMovie
+       let movie: Movie = sceneList.selectedScene?.selectedMovie,
+       movie.frames.indices.contains(index)
     {
       movie.selectedFrames = [movie.frames[index]]
       movie.selectedFrame = movie.frames[index]
@@ -849,9 +862,17 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       {
         self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: selectedFrame.infoPanelIcon, message: selectedFrame.infoPanelString))
       }
+      else
+      {
+        self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: proxyProject.infoPanelIcon, message: proxyProject.infoPanelString))
+      }
       
       syncFrameRowViewHighlights()
       syncFrameListCellBackgroundStyles()
+    }
+    else if let proxyProject = self.proxyProject
+    {
+      self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: proxyProject.infoPanelIcon, message: proxyProject.infoPanelString))
     }
     
     self.observeNotifications = storedObserveNotifications
@@ -900,6 +921,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     {
       if let proxyProject = self.proxyProject,
          let project = proxyProject.representedObject.loadedProjectStructureNode,
+         !project.undoManager.isUndoing && !project.undoManager.isRedoing,
          let selectedMovie: Movie = project.sceneList.selectedScene?.selectedMovie,
          let tableView = self.framesTableView
       {
@@ -914,7 +936,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
         let oldSelectedRow: Int = selectedMovie.selectedFrame != nil ? selectedMovie.frames.firstIndex(of: selectedMovie.selectedFrame!) ?? -1 : -1
         let selectedRow = tableView.selectedRow
         let selectedRows = tableView.selectedRowIndexes
-        if selectedRow >= 0
+        if selectedRow >= 0 && selectedRow < selectedMovie.frames.count
         {
           if ((selectedRows.count == 1) || (!selectedRows.contains(oldSelectedRow)))
           {
@@ -925,7 +947,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
           
             project.sceneList.synchronizeAllMovieFrames(to: selectedRow)
           }
-          else
+          else if oldSelectedRow >= 0 && oldSelectedRow < selectedMovie.frames.count
           {
             tableView.selectRowIndexes(IndexSet(integer: oldSelectedRow), byExtendingSelection: true)
           }
@@ -936,7 +958,6 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
         }
       }
       
-      //windowController?.masterViewControllerSelectionChanged(tab: 2)
       self.updateDetailViewController()
         
       if let proxyProject = self.proxyProject,
@@ -949,9 +970,6 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      //self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
-     
     }
   }
   
@@ -1031,109 +1049,48 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   
   
-  @IBAction func addCrystal(_ sender: AnyObject)
+  private func insertNewStructureFrame(_ structure: Structure)
   {
-    if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-      let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
+    if let proxyProject = self.proxyProject, proxyProject.isEditable,
+       let projectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
+       let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
     {
       var insertionIndex: Int = 0
       if let selectedFrame: iRASPAObject = movie.selectedFrame,
-        let index = movie.frames.firstIndex(of: selectedFrame)
+         let index = movie.frames.firstIndex(of: selectedFrame)
       {
         insertionIndex = index + 1
       }
       
-      self.framesTableView?.beginUpdates()
-      let crystal: Structure = Structure.crystal(name: "New crystal")
-      crystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: crystal)
-      self.addFrame(frame, atIndex: insertionIndex)
-      self.framesTableView?.endUpdates()
+      structure.reComputeBoundingBox()
+      let frame: iRASPAObject = iRASPAObject(structure: structure)
+      self.addFrame(frame, atIndex: insertionIndex, in: movie)
     }
+  }
+  
+  @IBAction func addCrystal(_ sender: AnyObject)
+  {
+    self.insertNewStructureFrame(Structure.crystal(name: "New crystal"))
   }
   
   @IBAction func addMolecularCrystal(_ sender: NSMenuItem)
   {
-    if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-      let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
-    {
-      var insertionIndex: Int = 0
-      if let selectedFrame: iRASPAObject = movie.selectedFrame,
-        let index = movie.frames.firstIndex(of: selectedFrame)
-      {
-        insertionIndex = index + 1
-      }
-      
-      self.framesTableView?.beginUpdates()
-      let molecularCrystal: Structure = Structure.molecularCrystal(name: "New molecular crystal")
-      molecularCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: molecularCrystal)
-      self.addFrame(frame, atIndex: insertionIndex)
-      self.framesTableView?.endUpdates()
-    }
+    self.insertNewStructureFrame(Structure.molecularCrystal(name: "New molecular crystal"))
   }
   
   @IBAction func addMolecule(_ sender: NSMenuItem)
   {
-    if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-      let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
-    {
-      var insertionIndex: Int = 0
-      if let selectedFrame: iRASPAObject = movie.selectedFrame,
-        let index = movie.frames.firstIndex(of: selectedFrame)
-      {
-        insertionIndex = index + 1
-      }
-      
-      self.framesTableView?.beginUpdates()
-      let molecule: Structure = Structure.molecule(name: "New molecule")
-      molecule.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: molecule)
-      self.addFrame(frame, atIndex: insertionIndex)
-      self.framesTableView?.endUpdates()
-    }
+    self.insertNewStructureFrame(Structure.molecule(name: "New molecule"))
   }
   
   @IBAction func addProtein(_ sender: NSMenuItem)
   {
-    if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-      let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
-    {
-      var insertionIndex: Int = 0
-      if let selectedFrame: iRASPAObject = movie.selectedFrame,
-        let index = movie.frames.firstIndex(of: selectedFrame)
-      {
-        insertionIndex = index + 1
-      }
-      
-      self.framesTableView?.beginUpdates()
-      let protein: Structure = Structure.protein(name: "New protein")
-      protein.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: protein)
-      self.addFrame(frame, atIndex: insertionIndex)
-      self.framesTableView?.endUpdates()
-    }
+    self.insertNewStructureFrame(Structure.protein(name: "New protein"))
   }
   
   @IBAction func addProteinCrystal(_ sender: NSMenuItem)
   {
-    if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-      let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
-    {
-      var insertionIndex: Int = 0
-      if let selectedFrame: iRASPAObject = movie.selectedFrame,
-        let index = movie.frames.firstIndex(of: selectedFrame)
-      {
-        insertionIndex = index + 1
-      }
-      
-      self.framesTableView?.beginUpdates()
-      let proteinCrystal: Structure = Structure.proteinCrystal(name: "New protein crystal")
-      proteinCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: proteinCrystal)
-      self.addFrame(frame, atIndex: insertionIndex)
-      self.framesTableView?.endUpdates()
-    }
+    self.insertNewStructureFrame(Structure.proteinCrystal(name: "New protein crystal"))
   }
   
   // MARK: Drag & Drop
@@ -1144,10 +1101,9 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
     {
-      // store the dragged-node locally as an array of movies
-      self.draggedNodes = (movie.frames as NSArray).objects(at: rowIndexes).compactMap{$0 as? iRASPAObject}
-      self.draggedIndexSet = rowIndexes
-      debugPrint("draggedNodes count: \(self.draggedNodes.count)")
+      let validIndexes = rowIndexes.filteredIndexSet { $0 >= 0 && $0 < movie.frames.count }
+      self.draggedNodes = validIndexes.map { movie.frames[$0] }
+      self.draggedIndexSet = validIndexes
     
       let location: NSPoint = session.draggingLocation
       let numberOfDragItems: Int = self.draggedNodes.count
@@ -1160,11 +1116,18 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       })
     }
   }
+
+  func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation)
+  {
+    self.draggedNodes = []
+    self.draggedIndexSet = []
+  }
   
   func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting?
   {
     if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
+       let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie,
+       row >= 0 && row < movie.frames.count
     {
       return movie.frames[row]
     }
@@ -1173,15 +1136,25 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation
   {
+    guard let proxyProject = self.proxyProject, proxyProject.isEditable,
+          proxyProject.representedObject.loadedProjectStructureNode?.sceneList.selectedScene?.selectedMovie != nil else
+    {
+      return []
+    }
     if dropOperation == .on
     {
       return []
     }
-    return .move
+    if let draggingSource = info.draggingSource as? NSTableView, tableView === draggingSource
+    {
+      return .move
+    }
+    return .copy
   }
   
   func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool
   {
+    guard self.proxyProject?.isEditable == true else { return false }
     if let draggingSource = info.draggingSource as? NSTableView, tableView === draggingSource
     {
       return internalDrop(info: info, row: row)
@@ -1194,72 +1167,75 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
 
   func internalDrop(info: NSDraggingInfo, row: Int) -> Bool
   {
-    debugPrint("internalDrop frame")
-    
-    if let projectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
+    guard let proxyProject = self.proxyProject, proxyProject.isEditable,
+          let projectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
+          let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie,
+          !self.draggedNodes.isEmpty else
     {
-      var childIndex: Int = row
-      
-      let observeNotificationsStored: Bool = self.observeNotifications
-      self.observeNotifications = false
-      
-      // drag/drop occured within the same outlineView -> reordering
-      self.framesTableView?.beginUpdates()
-      for frame: iRASPAObject in self.draggedNodes
-      {
-        // Moving it from within the same parent! Account for the remove, if it is past the oldIndex
-        
-        if let fromIndex = movie.frames.firstIndex(of: frame)
-        {
-          if (childIndex > fromIndex)
-          {
-            childIndex = childIndex - 1 // account for the remove
-          }
-          
-          self.moveFrame(fromIndex: fromIndex, toIndex: childIndex, in: movie)
-          childIndex = childIndex + 1
-        }
-
-      }
-      self.framesTableView?.endUpdates()
-     
-      self.observeNotifications = observeNotificationsStored
-      
-      self.reloadSelection()
-      self.setDetailViewController()
+      return false
     }
-    debugPrint("drop done")
+
+    var childIndex: Int = min(max(0, row), movie.frames.count)
+    let observeNotificationsStored: Bool = self.observeNotifications
+    self.observeNotifications = false
+    
+    for frame: iRASPAObject in self.draggedNodes
+    {
+      if let fromIndex = movie.frames.firstIndex(of: frame)
+      {
+        if (childIndex > fromIndex)
+        {
+          childIndex = childIndex - 1
+        }
+        
+        self.moveFrame(fromIndex: fromIndex, toIndex: childIndex, in: movie)
+        childIndex = childIndex + 1
+      }
+    }
+    self.draggedNodes = []
+    self.draggedIndexSet = []
+    self.observeNotifications = observeNotificationsStored
+    
+    self.reloadSelection()
+    self.setDetailViewController()
     
     return true
   }
   
   func externalDrop(info: NSDraggingInfo, tableView: NSTableView, row: Int) -> Bool
   {
-    debugPrint("externalDrop frame")
-    var childIndex: Int = row
+    guard let proxyProject = self.proxyProject, proxyProject.isEditable,
+          let project = proxyProject.representedObject.loadedProjectStructureNode,
+          let movie: Movie = project.sceneList.selectedScene?.selectedMovie else
+    {
+      return false
+    }
+
+    var childIndex: Int = min(max(0, row), movie.frames.count)
+    var insertedAny: Bool = false
     
-    self.framesTableView?.beginUpdates()
-    info.enumerateDraggingItems(options: .concurrent, for: self.framesTableView, classes: [iRASPAObject.self], searchOptions: [:], using: { (draggingItem , idx, stop)  in
+    info.enumerateDraggingItems(options: [], for: self.framesTableView, classes: [iRASPAObject.self], searchOptions: [:], using: { (draggingItem , idx, stop)  in
       if let frame  = draggingItem.item as? iRASPAObject
       {
-        debugPrint("external frame: \(frame)")
-        self.addFrame(frame, atIndex: childIndex)
+        self.addFrame(frame, atIndex: childIndex, in: movie)
+        let insertedRow: Int = childIndex
         childIndex += 1
+        insertedAny = true
         
-        // set the draggingframe for all pasteboard-items
-        if let height: CGFloat = self.framesTableView?.rowHeight,
-           let frame: NSRect = self.framesTableView?.frameOfCell(atColumn: 0, row: childIndex),
-           frame.width > 0, height > 0
+        if let tableView = self.framesTableView,
+           insertedRow >= 0 && insertedRow < tableView.numberOfRows
         {
-          // frameOfCell(atColumn:row:) not working in NSOutlineview 'Sourcelist'-style
-          draggingItem.draggingFrame = NSMakeRect(frame.origin.x, frame.origin.y + height * CGFloat(childIndex - 1), frame.width, height)
+          let height: CGFloat = tableView.rowHeight
+          let cellFrame: NSRect = tableView.frameOfCell(atColumn: 0, row: insertedRow)
+          if cellFrame.width > 0 && height > 0
+          {
+            draggingItem.draggingFrame = NSMakeRect(cellFrame.origin.x, cellFrame.origin.y, cellFrame.width, height)
+          }
         }
       }
     })
-    self.framesTableView?.endUpdates()
-    
-    if let project = self.proxyProject?.representedObject.project as? ProjectStructureNode
+
+    if insertedAny
     {
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
@@ -1270,7 +1246,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
         self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       }
     }
-    return true
+    return insertedAny
   }
   
   // NOTE: only used for drag&drop (not copy&paste) and not called when the item is an NSPasteboardItemDataProvider
@@ -1300,64 +1276,63 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   // MARK: Copy / Paste / Cut / Delete
   // =====================================================================
   
-  // copy all selected 'movie'-elements as 'ProjectTreeNode' so that it can also be copied to the 'ProjectTreeController'
+  // copy all selected 'frame'-elements in table order
   @objc func copy(_ sender: AnyObject)
   {
     if let proxyProject: ProjectTreeNode = self.proxyProject,
-       let parentProject: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
+       let parentProject: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
+       let selectedMovie: Movie = parentProject.sceneList.selectedScene?.selectedMovie
     {
+      let selectedFrames: [iRASPAObject] = selectedMovie.frames.filter { selectedMovie.selectedFrames.contains($0) }
+      guard !selectedFrames.isEmpty else { return }
       let pasteboard = NSPasteboard.general
       pasteboard.clearContents()
-      
-      if let selectedFrames: [iRASPAObject] = parentProject.sceneList.selectedScene?.selectedMovies.flatMap({$0.selectedFrames})
-      {
-        pasteboard.writeObjects(selectedFrames)
-      }
+      pasteboard.writeObjects(selectedFrames)
     }
   }
   
   @objc func paste(_ sender: AnyObject)
   {
-    var insertionIndex: Int = 0
-    if let selectedRow = self.framesTableView?.selectedRow
+    guard let proxyProject = self.proxyProject, proxyProject.isEditable,
+          let project = proxyProject.representedObject.loadedProjectStructureNode,
+          let selectedMovie: Movie = project.sceneList.selectedScene?.selectedMovie else
     {
-      insertionIndex = selectedRow + 1
+      return
+    }
+
+    var insertionIndex: Int = selectedMovie.frames.count
+    if let selectedRow = self.framesTableView?.selectedRow, selectedRow >= 0
+    {
+      insertionIndex = min(selectedRow + 1, selectedMovie.frames.count)
     }
     
     let pasteboard = NSPasteboard.general
-    if let pasteboardItems: [Any]  = pasteboard.readObjects(forClasses: [iRASPAObject.self], options: nil)
+    if let pasteboardItems: [Any] = pasteboard.readObjects(forClasses: [iRASPAObject.self], options: nil),
+       !pasteboardItems.isEmpty
     {
-      self.framesTableView?.beginUpdates()
-      for pasteboardItem in pasteboardItems
+      let frames: [iRASPAObject] = pasteboardItems.compactMap { $0 as? iRASPAObject }
+      guard !frames.isEmpty else { return }
+      for frame in frames
       {
-        if let frame  = pasteboardItem as? iRASPAObject
-        {
-          self.addFrame(frame, atIndex: insertionIndex)
-          insertionIndex += 1
-        }
+        self.addFrame(frame, atIndex: insertionIndex, in: selectedMovie)
+        insertionIndex += 1
       }
-      self.framesTableView?.endUpdates()
       
-      //self.windowController?.masterViewControllerTabChanged(tab: 2)
       self.setDetailViewController()
       
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let project = self.proxyProject?.representedObject.project as? ProjectStructureNode
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      let renderStructures: [RKRenderObject] = project.renderStructures
+      if !renderStructures.isEmpty
       {
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
-        let renderStructures: [RKRenderObject] = project.renderStructures
-        if !renderStructures.isEmpty
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        }
+        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
       }
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
   
   @objc func cut(_ sender: AnyObject)
   {
+    guard self.proxyProject?.isEditable == true else { return }
     copy(sender)
     self.deleteSelection()
   }

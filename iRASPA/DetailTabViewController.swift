@@ -44,26 +44,21 @@ protocol Collapsable: AnyObject
 
 class DetailTabViewController: NSTabViewController, WindowControllerConsumer, Reloadable
 {
-  var rightSplitViewItem: NSSplitViewItem?
+  private var selectedTabViewController: NSViewController?
   {
     let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      return (currentViewController as? Collapsable)?.rightSplitViewItem
-      
-    }
-    return nil
+    guard self.tabViewItems.indices.contains(index) else { return nil }
+    return self.tabViewItems[index].viewController
+  }
+
+  var rightSplitViewItem: NSSplitViewItem?
+  {
+    return (self.selectedTabViewController as? Collapsable)?.rightSplitViewItem
   }
   
   var bottomSplitViewItem: NSSplitViewItem?
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      return (currentViewController as? Collapsable)?.bottomSplitViewItem
-      
-    }
-    return nil
+    return (self.selectedTabViewController as? Collapsable)?.bottomSplitViewItem
   }
   
   weak var windowController: iRASPAWindowController?
@@ -77,29 +72,30 @@ class DetailTabViewController: NSTabViewController, WindowControllerConsumer, Re
   func reloadData()
   {
     debugPrint("DetailTabViewController reload")
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      if let viewController = currentViewController as? Reloadable
-      {
-        viewController.reloadData()
-      }
-    }
+    (self.selectedTabViewController as? Reloadable)?.reloadData()
   }
   
   var renderViewController: RenderTabViewController?
   {
-    return self.tabViewItems[0].viewController?.children[0].children[0] as? RenderTabViewController
+    guard self.tabViewItems.indices.contains(0),
+          let root = self.tabViewItems[0].viewController,
+          root.children.indices.contains(0) else { return nil }
+    return root.children[0].children.first as? RenderTabViewController
   }
   
   var directoryViewController: DirectoryViewController?
   {
-    return self.selectedTabViewItemIndex == 1 ? self.tabViewItems[1].viewController as? DirectoryViewController : nil
+    guard self.selectedTabViewItemIndex == 1,
+          self.tabViewItems.indices.contains(1) else { return nil }
+    return self.tabViewItems[1].viewController as? DirectoryViewController
   }
   
   var structureDetailTabViewController: StructureDetailTabViewController?
   {
-    return self.tabViewItems[0].viewController?.children[1].children[0] as? StructureDetailTabViewController
+    guard self.tabViewItems.indices.contains(0),
+          let root = self.tabViewItems[0].viewController,
+          root.children.indices.contains(1) else { return nil }
+    return root.children[1].children.first as? StructureDetailTabViewController
   }
   
   public enum ProjectViewType: Int
@@ -121,50 +117,30 @@ class DetailTabViewController: NSTabViewController, WindowControllerConsumer, Re
   
   override func cancelOperation(_ sender: Any?)
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      currentViewController.cancelOperation(sender)
-    }
+    self.selectedTabViewController?.cancelOperation(sender)
   }
 
   // shift-option-up
   override func moveParagraphBackwardAndModifySelection(_ sender: Any?)
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      currentViewController.moveParagraphBackwardAndModifySelection(sender)
-    }
+    self.selectedTabViewController?.moveParagraphBackwardAndModifySelection(sender)
   }
   
   // shift-option-down
   override func moveParagraphForwardAndModifySelection(_ sender: Any?)
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      currentViewController.moveParagraphForwardAndModifySelection(sender)
-    }
+    self.selectedTabViewController?.moveParagraphForwardAndModifySelection(sender)
   }
   
   // shift-option-left
   override func moveWordLeftAndModifySelection(_ sender: Any?)
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      currentViewController.moveWordLeftAndModifySelection(sender)
-    }
+    self.selectedTabViewController?.moveWordLeftAndModifySelection(sender)
   }
   
   // shift-option-right
   override func moveWordRightAndModifySelection(_ sender: Any?)
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      currentViewController.moveWordRightAndModifySelection(sender)
-    }
+    self.selectedTabViewController?.moveWordRightAndModifySelection(sender)
   }
 }

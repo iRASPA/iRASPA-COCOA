@@ -37,6 +37,8 @@ protocol SequenceStripViewDelegate: AnyObject
   func sequenceStrip(_ strip: SequenceStripView, select nodes: Set<SKAtomTreeNode>)
   /// A lane was painted over these residues; called repeatedly during the drag
   func sequenceStrip(_ strip: SequenceStripView, paint lane: SequenceStripLane, nodes: [SKAtomTreeNode], on: Bool)
+  /// Residues were backtracked out of the paint drag and should restore their pre-drag visibility
+  func sequenceStrip(_ strip: SequenceStripView, restoreOriginal lane: SequenceStripLane, nodes: [SKAtomTreeNode])
   /// The drag over a lane ended
   func sequenceStripDidEndPainting(_ strip: SequenceStripView)
   /// A color lane (.ribbonColor or .atomColor) was clicked for these residues
@@ -147,7 +149,7 @@ final class SequenceStripView: NSView
   {
     case none
     case select(anchor: Int, base: Set<SKAtomTreeNode>, toggling: Bool)
-    case paint(lane: SequenceStripLane, anchor: Int, on: Bool, original: [Bool])
+    case paint(lane: SequenceStripLane, anchor: Int, on: Bool, painted: Set<Int>)
   }
   private var dragMode: DragMode = .none
   private var liveSelection: Set<SKAtomTreeNode>? = nil
@@ -712,7 +714,7 @@ final class SequenceStripView: NSView
         return
       }
       let on: Bool = !isOn(lane, residues[hitIndex])
-      dragMode = .paint(lane: lane, anchor: hitIndex, on: on, original: residues.map{isOn(lane, $0)})
+      dragMode = .paint(lane: lane, anchor: hitIndex, on: on, painted: [])
       updatePaintDrag(to: hitIndex)
     }
   }
@@ -1048,27 +1050,35 @@ final class SequenceStripView: NSView
 
   private func updatePaintDrag(to index: Int)
   {
-    guard case .paint(let lane, let anchor, let on, let original) = dragMode else {return}
+    guard case .paint(let lane, let anchor, let on, var painted) = dragMode else {return}
     let range: ClosedRange<Int> = min(anchor, index)...max(anchor, index)
 
-    var switchOn: [SKAtomTreeNode] = []
-    var switchOff: [SKAtomTreeNode] = []
+    var toPaint: [SKAtomTreeNode] = []
+    var toRestore: [SKAtomTreeNode] = []
     for (residueIndex, residue) in residues.enumerated()
     {
-      let wanted: Bool = range.contains(residueIndex) ? on : original[residueIndex]
-      if isOn(lane, residue) != wanted
+      if range.contains(residueIndex)
       {
-        if wanted {switchOn.append(residue.node)}
-        else {switchOff.append(residue.node)}
+        if !painted.contains(residueIndex)
+        {
+          painted.insert(residueIndex)
+          toPaint.append(residue.node)
+        }
+      }
+      else if painted.contains(residueIndex)
+      {
+        painted.remove(residueIndex)
+        toRestore.append(residue.node)
       }
     }
-    if !switchOn.isEmpty
+    dragMode = .paint(lane: lane, anchor: anchor, on: on, painted: painted)
+    if !toPaint.isEmpty
     {
-      delegate?.sequenceStrip(self, paint: lane, nodes: switchOn, on: true)
+      delegate?.sequenceStrip(self, paint: lane, nodes: toPaint, on: on)
     }
-    if !switchOff.isEmpty
+    if !toRestore.isEmpty
     {
-      delegate?.sequenceStrip(self, paint: lane, nodes: switchOff, on: false)
+      delegate?.sequenceStrip(self, restoreOriginal: lane, nodes: toRestore)
     }
     self.needsDisplay = true
   }

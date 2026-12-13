@@ -199,6 +199,11 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     guard let candidate: (structure: Structure, content: SequenceStripContent, residues: [SequenceStripResidue]) = sequenceStripCandidate() else
     {
+      if let hiddenStructure: Structure = currentStripStructure,
+         hiddenStructure.drawPolyhedra && !hiddenStructure.polyhedraMatchesCurrentCellTransform && polyhedraMode(for: hiddenStructure) != nil
+      {
+        updateSequenceStripTiles(for: hiddenStructure, content: .atoms, selection: [], panel: panel)
+      }
       sequenceStripStructure = nil
       sequenceStripSelection = []
       panel.stripView.setResidues([], content: .polymer, selectedNodes: [])
@@ -232,6 +237,23 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     panel.entityBarView.isEnabled = isEnabled
     panel.setContent(candidate.content)
     panel.stripView.setResidues(candidate.residues, content: candidate.content, selectedNodes: selection)
+
+    if !structureChanged && !panel.currentSearchQuery.isEmpty
+    {
+      let descriptors: [ProteinStripSupport.ResidueDescriptor] = candidate.residues.map {
+        ProteinStripSupport.ResidueDescriptor(
+          chainIndex: $0.chainIndex,
+          chainLabel: $0.chainLabel,
+          residueName: $0.residueName,
+          letter: $0.letter,
+          displayName: $0.name,
+          residueSequenceNumber: $0.residueSequenceNumber)
+      }
+      let matches: [Int] = ProteinStripSupport.searchResidues(query: panel.currentSearchQuery, in: descriptors)
+      panel.searchMatches = matches
+      panel.searchCursor = matches.isEmpty ? 0 : min(panel.searchCursor, matches.count - 1)
+      panel.stripView.setSearchMatchIndices(Set(matches))
+    }
 
     if candidate.content == .polymer
     {
@@ -268,9 +290,11 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     for scene in project.sceneList.scenes
     {
-      for movie in scene.movies where movie.frames.contains(where: {$0.object === object})
+      for movie in scene.movies
       {
-        if project.sceneList.selectedScene === scene && scene.selectedMovie === movie
+        guard let matchingFrame: iRASPAObject = movie.frames.first(where: {$0.object === object}) else {continue}
+
+        if project.sceneList.selectedScene === scene && scene.selectedMovie === movie && movie.selectedFrame === matchingFrame
         {
           return
         }
@@ -282,21 +306,27 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         project.sceneList.selectedScene = scene
         scene.selectedMovie = movie
         scene.selectedMovies = [movie]
+        movie.selectedFrame = matchingFrame
+        movie.selectedFrames = [matchingFrame]
 
         if let masterViewController: NSViewController = self.windowController?.masterTabViewController?.masterViewController as? NSViewController,
            let tabViewController: NSTabViewController = masterViewController.children.first as? NSTabViewController
         {
-          let viewController: NSViewController? = tabViewController.tabViewItems[tabViewController.selectedTabViewItemIndex].viewController
-          switch viewController
+          let selectedIndex: Int = tabViewController.selectedTabViewItemIndex
+          if selectedIndex >= 0 && selectedIndex < tabViewController.tabViewItems.count
           {
-          case let movieListViewController as MovieListViewController:
-            movieListViewController.reloadData()
-          case let frameListViewController as FrameListViewController:
-            frameListViewController.reloadData()
-          case let projectViewController as ProjectViewController:
-            projectViewController.setDetailViewController()
-          default:
-            break
+            let viewController: NSViewController? = tabViewController.tabViewItems[selectedIndex].viewController
+            switch viewController
+            {
+            case let movieListViewController as MovieListViewController:
+              movieListViewController.reloadData()
+            case let frameListViewController as FrameListViewController:
+              frameListViewController.reloadData()
+            case let projectViewController as ProjectViewController:
+              projectViewController.setDetailViewController()
+            default:
+              break
+            }
           }
         }
         reloadSequenceStrip()
@@ -318,7 +348,8 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     let center: SIMD3<Double> = structure.boundingBox.center
     let rotation: double4x4 = double4x4(transformation: double4x4(structure.orientation), aroundPoint: center)
-    let shift: SIMD3<Double> = structure.cell.contentShift
+    let rawShift: SIMD3<Double> = structure.cell.contentShift
+    let shift: SIMD3<Double> = structure.periodicDomain != nil ? structure.cell.convertToCartesian(rawShift) : rawShift
 
     var minP: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
     var maxP: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
@@ -339,6 +370,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     camera.boundingBox = box
     camera.resetCameraDistance()
     self.redraw()
+    self.cameraDidChange()
   }
 
   // MARK: SequenceStripViewDelegate
@@ -349,13 +381,24 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     guard let structure: Structure = sequenceStripStructure else {return}
 
     let previousAtomSelection: Set<SKAtomTreeNode> = structure.atomTreeController.selectedTreeNodes
-    guard nodes != previousAtomSelection else {return}
     let previousBondSelection: IndexSet = structure.bondSetController.selectedObjects
 
+    let selectedAtoms: Set<SKAsymmetricAtom> = Set(nodes.flatMap{$0.flattenedLeafNodes()}.map{$0.representedObject})
+    var incidentBonds: IndexSet = []
+    for (index, bond) in structure.bondSetController.arrangedObjects.enumerated()
+    {
+      if selectedAtoms.contains(bond.atom1) || selectedAtoms.contains(bond.atom2)
+      {
+        incidentBonds.insert(index)
+      }
+    }
+    guard nodes != previousAtomSelection || incidentBonds != previousBondSelection else {return}
+
     sequenceStripSelection = nodes
+    strip.setSelectedNodes(nodes)
     sequenceStripPanel?.tilesView.setSelectedNodes(nodes)
     sequenceStripPanel?.entityBarView.setSelectedNodes(nodes)
-    self.setCurrentSelection(object: structure, atomSelection: nodes, previousAtomSelection: previousAtomSelection, bondSelection: [], previousBondSelection: previousBondSelection)
+    self.setCurrentSelection(object: structure, atomSelection: nodes, previousAtomSelection: previousAtomSelection, bondSelection: incidentBonds, previousBondSelection: previousBondSelection)
     (self.view as? RenderTabView)?.evaluateSelectionAnimation()
     self.redraw()
   }
@@ -439,6 +482,49 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     }
   }
 
+  func sequenceStrip(_ strip: SequenceStripView, restoreOriginal lane: SequenceStripLane, nodes: [SKAtomTreeNode])
+  {
+    for target in sequenceStripTargetNodes(for: nodes)
+    {
+      guard let entry = sequenceStripPaintUndoSnapshots[ObjectIdentifier(target.structure)] else {continue}
+      var originalVisibility: [ObjectIdentifier: Bool] = [:]
+      originalVisibility.reserveCapacity(entry.atoms.count)
+      for item in entry.atoms
+      {
+        originalVisibility[ObjectIdentifier(item.atom)] = item.wasVisible
+      }
+
+      for node in target.nodes
+      {
+        switch lane
+        {
+        case .ribbon:
+          for affected in node.flattenedNodes() where affected.isGroup
+          {
+            if let wasVisible: Bool = originalVisibility[ObjectIdentifier(affected.representedObject)]
+            {
+              affected.representedObject.isVisible = wasVisible
+            }
+          }
+          if let wasVisible: Bool = originalVisibility[ObjectIdentifier(node.representedObject)]
+          {
+            node.representedObject.isVisible = wasVisible
+          }
+        case .atoms:
+          for leafNode in node.flattenedLeafNodes()
+          {
+            if let wasVisible: Bool = originalVisibility[ObjectIdentifier(leafNode.representedObject)]
+            {
+              leafNode.representedObject.isVisible = wasVisible
+            }
+          }
+        case .ribbonColor, .atomColor:
+          break
+        }
+      }
+    }
+  }
+
   func sequenceStripDidEndPainting(_ strip: SequenceStripView)
   {
     let snapshots = sequenceStripPaintUndoSnapshots
@@ -507,7 +593,11 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     let targets: [(structure: Structure, nodes: [SKAtomTreeNode])] = mappedTargets.contains(where: {!$0.nodes.isEmpty}) ? mappedTargets : [(structure, nodes)]
 
     let isStillValid: () -> Bool = { [weak self, weak structure] in
-      return structure != nil && self?.sequenceStripStructure === structure
+      guard let self: RenderTabViewController = self,
+            let structure: Structure = structure,
+            self.sequenceStripStructure === structure else {return false}
+      let liveNodeIDs: Set<ObjectIdentifier> = Set(structure.atomTreeController.flattenedNodes().map{ObjectIdentifier($0)})
+      return nodes.allSatisfy{liveNodeIDs.contains(ObjectIdentifier($0))}
     }
 
     if lane == .ribbonColor
@@ -585,7 +675,10 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.redraw()
 
     self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    if registerUndo || project.undoManager.isUndoing || project.undoManager.isRedoing
+    {
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    }
   }
 
   func sequenceStrip(_ strip: SequenceStripView, hover residue: SequenceStripResidue?)
@@ -634,6 +727,15 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   {
     guard !batches.isEmpty,
           let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else {return}
+
+    let hasAnyChange: Bool = batches.contains { batch in
+      batch.groupVisibilities.contains { $0.node.representedObject.isVisible != $0.isVisible } ||
+      batch.leafVisibilities.contains { $0.node.representedObject.isVisible != $0.isVisible } ||
+      (batch.drawRibbon != nil && batch.drawRibbon != drawsRibbon(for: batch.structure)) ||
+      (batch.drawAtoms != nil && batch.drawAtoms != batch.structure.drawAtoms) ||
+      (batch.drawBonds != nil && batch.drawBonds != batch.structure.drawBonds)
+    }
+    guard hasAnyChange || project.undoManager.isUndoing || project.undoManager.isRedoing else {return}
 
     let undoBatches: [StructureVisibilityBatch] = batches.map { batch in
       StructureVisibilityBatch(
@@ -1753,7 +1855,8 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   {
     let batches: [StructureVisibilityBatch] = sequenceStripTargets().map { target in
       let allLeaves: [SKAtomTreeNode] = target.structure.atomTreeController.flattenedLeafNodes()
-      return StructureVisibilityBatch(structure: target.structure, groupVisibilities: [], leafVisibilities: allLeaves.map{($0, true)}, drawRibbon: nil, drawAtoms: true, drawBonds: true)
+      let groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: allLeaves)
+      return StructureVisibilityBatch(structure: target.structure, groupVisibilities: groupChanges, leafVisibilities: allLeaves.map{($0, true)}, drawRibbon: nil, drawAtoms: true, drawBonds: true)
     }
     applyVisibilityBatches(batches, actionName: NSLocalizedString("Show All Atoms", comment: ""))
   }
@@ -1955,6 +2058,16 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
                 let structure: Structure = structure,
                 self.sequenceStripTilingCache === cache else {return}
           cache.isComputing = false
+          let currentAtomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
+          let currentBondCount: Int = structure.bondSetController.bonds.count
+          guard cache.matches(structure: structure, mode: mode, atomCount: currentAtomCount, bondCount: currentBondCount) else
+          {
+            if self.sequenceStripStructure === structure
+            {
+              self.reloadSequenceStripNow()
+            }
+            return
+          }
           if let mapped: SKNaturalTilingAssigner.MappedTiling = mapped, mapped.tiling.isSpaceFilling
           {
             cache.mappedTiling = mapped
@@ -2019,12 +2132,36 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     {
       return false
     }
-    let existingColors: [NSColor]? = (structure.polyhedraDrawRanges.count == expectedCount)
-      ? structure.polyhedraDrawRanges.map{NSColor(calibratedRed: CGFloat($0.color.x), green: CGFloat($0.color.y), blue: CGFloat($0.color.z), alpha: 1.0)}
-      : nil
-    let existingVisible: Set<Int>? = visibleTypeIndices ?? ((structure.polyhedraDrawRanges.count == expectedCount)
-      ? Set(structure.polyhedraDrawRanges.indices.filter{structure.polyhedraDrawRanges[$0].isVisible})
-      : nil)
+    let existingColors: [NSColor]?
+    if structure.polyhedraDrawRanges.count == expectedCount
+    {
+      existingColors = structure.polyhedraDrawRanges.map{NSColor(calibratedRed: CGFloat($0.color.x), green: CGFloat($0.color.y), blue: CGFloat($0.color.z), alpha: 1.0)}
+    }
+    else if let savedColors: [NSColor] = structure.polyhedraSavedColors, savedColors.count == expectedCount
+    {
+      existingColors = savedColors
+    }
+    else
+    {
+      existingColors = nil
+    }
+    let existingVisible: Set<Int>?
+    if let explicitVisible: Set<Int> = visibleTypeIndices
+    {
+      existingVisible = explicitVisible
+    }
+    else if structure.polyhedraDrawRanges.count == expectedCount
+    {
+      existingVisible = Set(structure.polyhedraDrawRanges.indices.filter{structure.polyhedraDrawRanges[$0].isVisible})
+    }
+    else if let savedVisible: Set<Int> = structure.polyhedraSavedVisibleIndices
+    {
+      existingVisible = savedVisible.filter { $0 >= 0 && $0 < expectedCount }
+    }
+    else
+    {
+      existingVisible = nil
+    }
     if let mapped: SKNaturalTilingAssigner.MappedTiling = cache.mappedTiling
     {
       structure.setNaturalTilingPolyhedra(mapped, colors: existingColors, visibleTypeIndices: existingVisible)
@@ -2157,29 +2294,19 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   private func setTileAtomVisibilities(_ visibilities: [Bool], of leafNodes: [SKAtomTreeNode], in structure: Structure, actionName: String)
   {
-    guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else {return}
-
-    let oldVisibilities: [Bool] = leafNodes.map{$0.representedObject.isVisible}
-    project.undoManager.registerUndo(withTarget: self, handler: {$0.setTileAtomVisibilities(oldVisibilities, of: leafNodes, in: structure, actionName: actionName)})
-    if !project.undoManager.isUndoing
-    {
-      project.undoManager.setActionName(actionName)
-    }
-
-    for (leaf, visible) in zip(leafNodes, visibilities)
-    {
-      leaf.representedObject.isVisible = visible
-    }
-
-    structure.atomTreeController.tag()
-    self.reloadData()
-    self.reloadVisibility()
-    self.redraw()
-
-    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
-
-    self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    let showingNodes: [SKAtomTreeNode] = zip(leafNodes, visibilities).compactMap { $0.1 ? $0.0 : nil }
+    let groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: showingNodes)
+    let leafChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = Array(zip(leafNodes, visibilities))
+    let drawAtomsFlag: Bool? = (!showingNodes.isEmpty && !structure.drawAtoms) ? true : nil
+    applyVisibilityBatches([
+      StructureVisibilityBatch(
+        structure: structure,
+        groupVisibilities: groupChanges,
+        leafVisibilities: leafChanges,
+        drawRibbon: nil,
+        drawAtoms: drawAtomsFlag,
+        drawBonds: nil)
+    ], actionName: actionName)
   }
 
   func sequenceStripTiles(_ view: SequenceStripTilesView, pickColorFor nodes: [SKAtomTreeNode])
@@ -2206,72 +2333,210 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     return (isDrawing, structure.polyhedraOpacity, structure.polyhedraClipToUnitCell)
   }
 
+  private func applyPolyhedraState(
+    in structure: Structure,
+    drawPolyhedra: Bool,
+    visibleFlags: [Bool]?,
+    colors: [SIMD4<Float>]?,
+    opacity: Double,
+    clipToUnitCell: Bool,
+    actionName: String,
+    registerUndo: Bool = true,
+    reloadGeometry: Bool = false)
+  {
+    guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else {return}
+
+    let clampedOpacity: Double = max(0.05, min(1.0, opacity))
+    let oldDrawPolyhedra: Bool = structure.drawPolyhedra
+    let oldVisibleFlags: [Bool] = structure.polyhedraDrawRanges.map{$0.isVisible}
+    let oldColors: [SIMD4<Float>] = structure.polyhedraDrawRanges.map{$0.color}
+    let oldOpacity: Double = structure.polyhedraOpacity
+    let oldClipToUnitCell: Bool = structure.polyhedraClipToUnitCell
+
+    let visibleChanged: Bool = visibleFlags.map{$0 != oldVisibleFlags} ?? false
+    let colorChanged: Bool = colors.map{$0 != oldColors} ?? false
+    let hasChange: Bool =
+      (drawPolyhedra != oldDrawPolyhedra) ||
+      visibleChanged ||
+      colorChanged ||
+      (abs(clampedOpacity - oldOpacity) > 1.0e-9) ||
+      (clipToUnitCell != oldClipToUnitCell)
+
+    if !hasChange && registerUndo && !project.undoManager.isUndoing && !project.undoManager.isRedoing
+    {
+      return
+    }
+
+    let needsGeometryReload: Bool = reloadGeometry || (oldClipToUnitCell != clipToUnitCell)
+    if registerUndo
+    {
+      project.undoManager.registerUndo(withTarget: self, handler: { target in
+        target.applyPolyhedraState(
+          in: structure,
+          drawPolyhedra: oldDrawPolyhedra,
+          visibleFlags: oldVisibleFlags,
+          colors: oldColors,
+          opacity: oldOpacity,
+          clipToUnitCell: oldClipToUnitCell,
+          actionName: actionName,
+          registerUndo: true,
+          reloadGeometry: needsGeometryReload)
+      })
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(actionName)
+      }
+    }
+
+    var rebuilt: Bool = false
+    if drawPolyhedra && structure.polyhedraDrawRanges.isEmpty,
+       let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+       cache.structureID == ObjectIdentifier(structure)
+    {
+      rebuilt = ensurePolyhedraBuilt(for: structure, cache: cache)
+    }
+
+    structure.drawPolyhedra = drawPolyhedra
+    structure.polyhedraOpacity = clampedOpacity
+    structure.polyhedraClipToUnitCell = clipToUnitCell
+
+    if let visibleFlags: [Bool] = visibleFlags
+    {
+      for idx in structure.polyhedraDrawRanges.indices where idx < visibleFlags.count
+      {
+        structure.polyhedraDrawRanges[idx].isVisible = visibleFlags[idx]
+      }
+      structure.polyhedraSavedVisibleIndices = Set(visibleFlags.indices.filter{visibleFlags[$0]})
+    }
+    if let colors: [SIMD4<Float>] = colors
+    {
+      for idx in structure.polyhedraDrawRanges.indices where idx < colors.count
+      {
+        structure.polyhedraDrawRanges[idx].color = colors[idx]
+      }
+      structure.polyhedraSavedColors = colors.map {
+        NSColor(calibratedRed: CGFloat($0.x), green: CGFloat($0.y), blue: CGFloat($0.z), alpha: 1.0)
+      }
+    }
+
+    if needsGeometryReload || rebuilt
+    {
+      self.reloadPolyhedraData()
+    }
+    else
+    {
+      self.redraw()
+    }
+    self.reloadSequenceStripNow()
+
+    self.proxyProject?.representedObject.isEdited = true
+    if registerUndo || project.undoManager.isUndoing || project.undoManager.isRedoing
+    {
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    }
+  }
+
   func sequenceStripTilesToggleAllPolyhedra(_ view: SequenceStripTilesView)
   {
     guard let structure: Structure = sequenceStripStructure,
           let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          cache.structureID == ObjectIdentifier(structure),
           cache.polyhedronTypeCount > 0 else {return}
 
     let currentlyDrawing: Bool = structure.drawPolyhedra && structure.polyhedraDrawRanges.contains(where: {$0.isVisible})
     if currentlyDrawing
     {
-      structure.drawPolyhedra = false
-      self.redraw()
+      applyPolyhedraState(
+        in: structure,
+        drawPolyhedra: false,
+        visibleFlags: nil,
+        colors: nil,
+        opacity: structure.polyhedraOpacity,
+        clipToUnitCell: structure.polyhedraClipToUnitCell,
+        actionName: NSLocalizedString("Hide Polyhedra", comment: ""))
     }
     else
     {
       let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache)
-      for idx in structure.polyhedraDrawRanges.indices {structure.polyhedraDrawRanges[idx].isVisible = true}
-      structure.drawPolyhedra = true
-      if rebuilt {self.reloadPolyhedraData()} else {self.redraw()}
+      guard !structure.polyhedraDrawRanges.isEmpty else {return}
+      let allVisible: [Bool] = Array(repeating: true, count: structure.polyhedraDrawRanges.count)
+      applyPolyhedraState(
+        in: structure,
+        drawPolyhedra: true,
+        visibleFlags: allVisible,
+        colors: nil,
+        opacity: structure.polyhedraOpacity,
+        clipToUnitCell: structure.polyhedraClipToUnitCell,
+        actionName: NSLocalizedString("Show Polyhedra", comment: ""),
+        reloadGeometry: rebuilt)
     }
-    self.reloadSequenceStripNow()
   }
 
   func sequenceStripTiles(_ view: SequenceStripTilesView, togglePolyhedronForType typeIndex: Int)
   {
     guard let structure: Structure = sequenceStripStructure,
           let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          cache.structureID == ObjectIdentifier(structure),
           typeIndex >= 0, typeIndex < cache.polyhedronTypeCount else {return}
 
-    let rebuilt: Bool
+    let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache)
+    guard typeIndex < structure.polyhedraDrawRanges.count else {return}
+
+    var newVisible: [Bool] = structure.polyhedraDrawRanges.map{$0.isVisible}
+    let newDraw: Bool
     if !structure.drawPolyhedra
     {
-      rebuilt = ensurePolyhedraBuilt(for: structure, cache: cache, visibleTypeIndices: [typeIndex])
-      for idx in structure.polyhedraDrawRanges.indices {structure.polyhedraDrawRanges[idx].isVisible = (idx == typeIndex)}
-      structure.drawPolyhedra = true
+      newVisible = structure.polyhedraDrawRanges.indices.map{$0 == typeIndex}
+      newDraw = true
     }
     else
     {
-      rebuilt = ensurePolyhedraBuilt(for: structure, cache: cache)
-      structure.polyhedraDrawRanges[typeIndex].isVisible.toggle()
-      if !structure.polyhedraDrawRanges.contains(where: {$0.isVisible}) {structure.drawPolyhedra = false}
+      newVisible[typeIndex].toggle()
+      newDraw = newVisible.contains(true)
     }
 
-    if rebuilt {self.reloadPolyhedraData()} else {self.redraw()}
-    self.reloadSequenceStripNow()
+    applyPolyhedraState(
+      in: structure,
+      drawPolyhedra: newDraw,
+      visibleFlags: newVisible,
+      colors: nil,
+      opacity: structure.polyhedraOpacity,
+      clipToUnitCell: structure.polyhedraClipToUnitCell,
+      actionName: NSLocalizedString("Toggle Polyhedron Visibility", comment: ""),
+      reloadGeometry: rebuilt)
   }
 
   func sequenceStripTiles(_ view: SequenceStripTilesView, isolatePolyhedronForType typeIndex: Int)
   {
     guard let structure: Structure = sequenceStripStructure,
           let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          cache.structureID == ObjectIdentifier(structure),
           typeIndex >= 0, typeIndex < cache.polyhedronTypeCount else {return}
 
-    let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache, visibleTypeIndices: [typeIndex])
-    for idx in structure.polyhedraDrawRanges.indices {structure.polyhedraDrawRanges[idx].isVisible = (idx == typeIndex)}
-    structure.drawPolyhedra = true
-    if rebuilt {self.reloadPolyhedraData()} else {self.redraw()}
-    self.reloadSequenceStripNow()
+    let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache)
+    guard typeIndex < structure.polyhedraDrawRanges.count else {return}
+
+    let newVisible: [Bool] = structure.polyhedraDrawRanges.indices.map{$0 == typeIndex}
+    applyPolyhedraState(
+      in: structure,
+      drawPolyhedra: true,
+      visibleFlags: newVisible,
+      colors: nil,
+      opacity: structure.polyhedraOpacity,
+      clipToUnitCell: structure.polyhedraClipToUnitCell,
+      actionName: NSLocalizedString("Isolate Polyhedron Type", comment: ""),
+      reloadGeometry: rebuilt)
   }
 
   func sequenceStripTiles(_ view: SequenceStripTilesView, pickPolyhedronColorForType typeIndex: Int)
   {
     guard let structure: Structure = sequenceStripStructure,
           let cache: SequenceStripTilingCache = sequenceStripTilingCache,
+          cache.structureID == ObjectIdentifier(structure),
           typeIndex >= 0, typeIndex < cache.polyhedronTypeCount else {return}
 
     let rebuilt: Bool = ensurePolyhedraBuilt(for: structure, cache: cache)
+    guard typeIndex < structure.polyhedraDrawRanges.count else {return}
     if rebuilt {self.reloadPolyhedraData()}
 
     let current: SIMD4<Float> = structure.polyhedraDrawRanges[typeIndex].color
@@ -2281,18 +2546,32 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     }
 
     AtomColorPicker.run(in: self.view, initialColor: initialColor, isStillValid: isStillValid,
-      apply: { [weak self, weak structure] color, _ in
+      apply: { [weak self, weak structure] color, isFirstChange in
         guard let self: RenderTabViewController = self,
               let structure: Structure = structure,
               typeIndex < structure.polyhedraDrawRanges.count else {return}
-        structure.polyhedraDrawRanges[typeIndex].color = SIMD4<Float>(color: color)
+        var newColors: [SIMD4<Float>] = structure.polyhedraDrawRanges.map{$0.color}
+        newColors[typeIndex] = SIMD4<Float>(color: color)
+        var newVisible: [Bool] = structure.polyhedraDrawRanges.map{$0.isVisible}
+        let newDraw: Bool
         if !structure.drawPolyhedra
         {
-          structure.drawPolyhedra = true
-          structure.polyhedraDrawRanges[typeIndex].isVisible = true
+          newDraw = true
+          newVisible[typeIndex] = true
         }
-        self.redraw()
-        self.reloadSequenceStripNow()
+        else
+        {
+          newDraw = true
+        }
+        self.applyPolyhedraState(
+          in: structure,
+          drawPolyhedra: newDraw,
+          visibleFlags: newVisible,
+          colors: newColors,
+          opacity: structure.polyhedraOpacity,
+          clipToUnitCell: structure.polyhedraClipToUnitCell,
+          actionName: NSLocalizedString("Change Polyhedron Color", comment: ""),
+          registerUndo: isFirstChange)
       })
   }
 
@@ -2300,22 +2579,42 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   {
     guard let structure: Structure = sequenceStripStructure,
           typeIndex >= 0, typeIndex < structure.polyhedraDrawRanges.count else {return}
-    structure.polyhedraDrawRanges[typeIndex].color = SIMD4<Float>(color: Structure.defaultTilePolyhedronColor(at: typeIndex))
-    self.redraw()
-    self.reloadSequenceStripNow()
+    var newColors: [SIMD4<Float>] = structure.polyhedraDrawRanges.map{$0.color}
+    newColors[typeIndex] = SIMD4<Float>(color: Structure.defaultTilePolyhedronColor(at: typeIndex))
+    applyPolyhedraState(
+      in: structure,
+      drawPolyhedra: structure.drawPolyhedra,
+      visibleFlags: nil,
+      colors: newColors,
+      opacity: structure.polyhedraOpacity,
+      clipToUnitCell: structure.polyhedraClipToUnitCell,
+      actionName: NSLocalizedString("Reset Polyhedron Color", comment: ""))
   }
 
   func sequenceStripTiles(_ view: SequenceStripTilesView, setPolyhedraOpacity opacity: Double)
   {
     guard let structure: Structure = sequenceStripStructure else {return}
-    structure.polyhedraOpacity = max(0.05, min(1.0, opacity))
-    self.redraw()
+    applyPolyhedraState(
+      in: structure,
+      drawPolyhedra: structure.drawPolyhedra,
+      visibleFlags: nil,
+      colors: nil,
+      opacity: opacity,
+      clipToUnitCell: structure.polyhedraClipToUnitCell,
+      actionName: NSLocalizedString("Change Polyhedra Opacity", comment: ""))
   }
 
   func sequenceStripTilesTogglePolyhedraClipToUnitCell(_ view: SequenceStripTilesView)
   {
     guard let structure: Structure = sequenceStripStructure else {return}
-    structure.polyhedraClipToUnitCell.toggle()
-    self.reloadPolyhedraData()
+    applyPolyhedraState(
+      in: structure,
+      drawPolyhedra: structure.drawPolyhedra,
+      visibleFlags: nil,
+      colors: nil,
+      opacity: structure.polyhedraOpacity,
+      clipToUnitCell: !structure.polyhedraClipToUnitCell,
+      actionName: NSLocalizedString("Toggle Clip Polyhedra to Unit Cell", comment: ""),
+      reloadGeometry: true)
   }
 }

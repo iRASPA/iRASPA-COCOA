@@ -34,13 +34,14 @@
 import Cocoa
 import simd
 import LogViewKit
+import SymmetryKit
 import RenderKit
 import iRASPAKit
 import MathKit
 import Dispatch
 
 
-class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelegate, WindowControllerConsumer, ProjectConsumer
+class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelegate, WindowControllerConsumer, ProjectConsumer, Reloadable
 {
   weak var windowController: iRASPAWindowController?
   
@@ -48,6 +49,10 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   
   var heights: [String : CGFloat] = [:]
   private var rowHeightCacheWidth: CGFloat = 0
+  private weak var observedRenderView: NSView? = nil
+  private var cameraSliderDragStart: CameraStateSnapshot? = nil
+  private var lightingSliderDragStart: LightingStateSnapshot? = nil
+  private var backgroundSliderDragStart: BackgroundStateSnapshot? = nil
   
   let cameraOrientationCell: OutlineViewItem = OutlineViewItem("CameraOrientationCell")
   let cameraRotationCell: OutlineViewItem = OutlineViewItem("CameraRotationCell")
@@ -91,6 +96,10 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   {
     didSet
     {
+      self.stopMovieTimer()
+      self.cameraSliderDragStart = nil
+      self.lightingSliderDragStart = nil
+      self.backgroundSliderDragStart = nil
       if let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode
       {
         self.representedObject = project
@@ -99,8 +108,15 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       else
       {
         self.representedObject = nil
+        self.reloadData()
       }
     }
+  }
+
+  deinit
+  {
+    self.stopMovieTimer()
+    NotificationCenter.default.removeObserver(self)
   }
   
   // ViewDidLoad: bounds are not yet set (do not do geometry-related etup here)
@@ -136,12 +152,18 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   override func viewDidAppear()
   {
     super.viewDidAppear()
-    
-    // update the aspect-ratio data in the Camera-views when the view of the renderViewConroller changes
-    NotificationCenter.default.addObserver(self, selector: #selector(StructureCameraDetailViewController.updateAspectRatioView), name: NSView.boundsDidChangeNotification, object: self.windowController?.detailTabViewController?.renderViewController)
+
+    if let renderView: NSView = self.windowController?.detailTabViewController?.renderViewController?.view
+    {
+      renderView.postsFrameChangedNotifications = true
+      renderView.postsBoundsChangedNotifications = true
+      self.observedRenderView = renderView
+      NotificationCenter.default.addObserver(self, selector: #selector(StructureCameraDetailViewController.updateAspectRatioView), name: NSView.frameDidChangeNotification, object: renderView)
+      NotificationCenter.default.addObserver(self, selector: #selector(StructureCameraDetailViewController.updateAspectRatioView), name: NSView.boundsDidChangeNotification, object: renderView)
+    }
     
     // update the camera view-matrix data in the Camera-views when the camera direction or distance changes
-    NotificationCenter.default.addObserver(self, selector: #selector(StructureCameraDetailViewController.updateCameraViews), name: NSNotification.Name(rawValue: CameraNotificationStrings.didChangeNotification), object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(StructureCameraDetailViewController.updateCameraViews), name: NSNotification.Name(rawValue: CameraNotificationStrings.didChangeNotification), object: windowController)
     
     // update the camera Projection Camera-views when the camera direction or distance changes
     NotificationCenter.default.addObserver(self, selector: #selector(StructureCameraDetailViewController.updateCameraOrientationView), name: NSNotification.Name(rawValue: CameraNotificationStrings.projectionDidChangeNotification), object: windowController)
@@ -151,10 +173,16 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   override func viewWillDisappear()
   {
     super.viewWillDisappear()
-    
-    NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: self.windowController?.detailTabViewController?.renderViewController)
+    self.stopMovieTimer()
 
-    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: CameraNotificationStrings.didChangeNotification), object: nil)
+    if let renderView = self.observedRenderView
+    {
+      NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: renderView)
+      NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: renderView)
+      self.observedRenderView = nil
+    }
+
+    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: CameraNotificationStrings.didChangeNotification), object: windowController)
     
     NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: CameraNotificationStrings.projectionDidChangeNotification), object: windowController)
   }
@@ -516,10 +544,25 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       {
         if let position: SIMD3<Double> = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.position
         {
+          textFieldCameraPositionX.isEnabled = true
+          textFieldCameraPositionY.isEnabled = true
+          textFieldCameraPositionZ.isEnabled = true
+          textFieldCameraDistance.isEnabled = true
           textFieldCameraPositionX.doubleValue = position.x
           textFieldCameraPositionY.doubleValue = position.y
           textFieldCameraPositionZ.doubleValue = position.z
           textFieldCameraDistance.doubleValue = length(position)
+        }
+        else
+        {
+          textFieldCameraPositionX.isEnabled = false
+          textFieldCameraPositionY.isEnabled = false
+          textFieldCameraPositionZ.isEnabled = false
+          textFieldCameraDistance.isEnabled = false
+          textFieldCameraPositionX.stringValue = ""
+          textFieldCameraPositionY.stringValue = ""
+          textFieldCameraPositionZ.stringValue = ""
+          textFieldCameraDistance.stringValue = ""
         }
       }
     default:
@@ -1079,6 +1122,22 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
          let buttonRadialGradient: NSButton = view.viewWithTag(3) as? NSButton,
          let buttonImage: NSButton = view.viewWithTag(4) as? NSButton
       {
+        let hasProject: Bool = (representedObject as? ProjectStructureNode) != nil
+        buttonColor.isEnabled = hasProject
+        buttonLinearGradient.isEnabled = hasProject
+        buttonRadialGradient.isEnabled = hasProject
+        buttonImage.isEnabled = hasProject
+        (view.viewWithTag(10) as? NSColorWell)?.isEnabled = hasProject
+        (view.viewWithTag(20) as? NSColorWell)?.isEnabled = hasProject
+        (view.viewWithTag(21) as? NSColorWell)?.isEnabled = hasProject
+        (view.viewWithTag(22) as? NSSlider)?.isEnabled = hasProject
+        (view.viewWithTag(23) as? NSTextField)?.isEnabled = hasProject
+        (view.viewWithTag(30) as? NSColorWell)?.isEnabled = hasProject
+        (view.viewWithTag(31) as? NSColorWell)?.isEnabled = hasProject
+        (view.viewWithTag(32) as? NSSlider)?.isEnabled = hasProject
+        (view.viewWithTag(33) as? NSTextField)?.isEnabled = hasProject
+        (view.viewWithTag(40) as? NSButton)?.isEnabled = hasProject
+
         if let project = representedObject as? ProjectStructureNode
         {
           switch(project.renderBackgroundType)
@@ -1165,90 +1224,611 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     })
   }
   
+  // MARK: Undo snapshots
+  // =====================================================================
+
+  private struct CameraStateSnapshot
+  {
+    let worldRotation: simd_quatd
+    let resetDirectionType: RKCamera.ResetDirectionType
+    let frustrumType: RKCamera.FrustrumType
+    let angleOfView: Double
+    let resetPercentage: Double
+    let rotationDelta: Double
+    let bloomLevel: Double
+    let boundingBox: SKBoundingBox
+    let centerOfScene: SIMD3<Double>
+    let distance: SIMD3<Double>
+    let panning: SIMD3<Double>
+    let trucking: SIMD3<Double>
+    let orthoScale: Double
+
+    init(camera: RKCamera)
+    {
+      self.worldRotation = camera.worldRotation
+      self.resetDirectionType = camera.resetDirectionType
+      self.frustrumType = camera.frustrumType
+      self.angleOfView = camera.angleOfView
+      self.resetPercentage = camera.resetPercentage
+      self.rotationDelta = camera.rotationDelta
+      self.bloomLevel = camera.bloomLevel
+      self.boundingBox = camera.boundingBox
+      self.centerOfScene = camera.centerOfScene
+      self.distance = camera.distance
+      self.panning = camera.panning
+      self.trucking = camera.trucking
+      self.orthoScale = camera.orthoScale
+    }
+
+    func apply(to camera: RKCamera)
+    {
+      camera.boundingBox = self.boundingBox
+      camera.centerOfScene = self.centerOfScene
+      camera.panning = self.panning
+      camera.trucking = self.trucking
+      camera.orthoScale = self.orthoScale
+      camera.distance = self.distance
+      camera.resetDirectionType = self.resetDirectionType
+      camera.resetPercentage = self.resetPercentage
+      camera.rotationDelta = self.rotationDelta
+      camera.bloomLevel = self.bloomLevel
+      camera.worldRotation = self.worldRotation
+      switch self.frustrumType
+      {
+      case .perspective:
+        camera.setCameraToPerspective()
+      case .orthographic:
+        camera.setCameraToOrthographic()
+      }
+      camera.updateFieldOfView(newAngle: self.angleOfView)
+      camera.distance = self.distance
+      camera.orthoScale = self.orthoScale
+    }
+  }
+
+  private struct AxesStateSnapshot
+  {
+    let style: RKGlobalAxes.Style
+    let position: RKGlobalAxes.Position
+    let borderOffsetScreenFraction: Double
+    let sizeScreenFraction: Double
+    let axesBackgroundColor: NSColor
+    let axesBackgroundAdditionalSize: Double
+    let axesBackgroundStyle: RKGlobalAxes.BackgroundStyle
+    let textScale: SIMD3<Double>
+    let textColorX: NSColor
+    let textColorY: NSColor
+    let textColorZ: NSColor
+    let textDisplacementX: SIMD3<Double>
+    let textDisplacementY: SIMD3<Double>
+    let textDisplacementZ: SIMD3<Double>
+
+    init(axes: RKGlobalAxes)
+    {
+      self.style = axes.style
+      self.position = axes.position
+      self.borderOffsetScreenFraction = axes.borderOffsetScreenFraction
+      self.sizeScreenFraction = axes.sizeScreenFraction
+      self.axesBackgroundColor = axes.axesBackgroundColor
+      self.axesBackgroundAdditionalSize = axes.axesBackgroundAdditionalSize
+      self.axesBackgroundStyle = axes.axesBackgroundStyle
+      self.textScale = axes.textScale
+      self.textColorX = axes.textColorX
+      self.textColorY = axes.textColorY
+      self.textColorZ = axes.textColorZ
+      self.textDisplacementX = axes.textDisplacementX
+      self.textDisplacementY = axes.textDisplacementY
+      self.textDisplacementZ = axes.textDisplacementZ
+    }
+
+    func apply(to axes: RKGlobalAxes)
+    {
+      axes.style = self.style
+      axes.setStyle(style: self.style)
+      axes.position = self.position
+      axes.borderOffsetScreenFraction = self.borderOffsetScreenFraction
+      axes.sizeScreenFraction = self.sizeScreenFraction
+      axes.axesBackgroundColor = self.axesBackgroundColor
+      axes.axesBackgroundAdditionalSize = self.axesBackgroundAdditionalSize
+      axes.axesBackgroundStyle = self.axesBackgroundStyle
+      axes.textScale = self.textScale
+      axes.textColorX = self.textColorX
+      axes.textColorY = self.textColorY
+      axes.textColorZ = self.textColorZ
+      axes.textDisplacementX = self.textDisplacementX
+      axes.textDisplacementY = self.textDisplacementY
+      axes.textDisplacementZ = self.textDisplacementZ
+    }
+  }
+
+  private struct LightingStateSnapshot
+  {
+    let renderLights: [RKRenderLight]
+    let renderLightStyle: RKLightStyle
+    let renderSceneAmbientIntensity: Double
+    let renderSceneAmbientColor: NSColor
+    let renderAmbientOcclusionStrength: Double
+    let renderShadows: Bool
+
+    init(project: ProjectStructureNode)
+    {
+      self.renderLights = project.renderLights
+      self.renderLightStyle = project.renderLightStyle
+      self.renderSceneAmbientIntensity = project.renderSceneAmbientIntensity
+      self.renderSceneAmbientColor = project.renderSceneAmbientColor
+      self.renderAmbientOcclusionStrength = project.renderAmbientOcclusionStrength
+      self.renderShadows = project.renderShadows
+    }
+
+    func apply(to project: ProjectStructureNode)
+    {
+      project.renderLights = self.renderLights
+      project.renderLightStyle = self.renderLightStyle
+      project.renderSceneAmbientIntensity = self.renderSceneAmbientIntensity
+      project.renderSceneAmbientColor = self.renderSceneAmbientColor
+      project.renderAmbientOcclusionStrength = self.renderAmbientOcclusionStrength
+      project.renderShadows = self.renderShadows
+    }
+  }
+
+  private struct BackgroundStateSnapshot
+  {
+    let renderBackgroundType: RKBackgroundType
+    let renderBackgroundColor: NSColor
+    let backgroundLinearGradientFromColor: NSColor
+    let backgroundLinearGradientToColor: NSColor
+    let backgroundLinearGradientAngle: Double
+    let backgroundRadialGradientFromColor: NSColor
+    let backgroundRadialGradientToColor: NSColor
+    let backgroundRadialGradientRoundness: Double
+    let renderBackgroundImage: CGImage?
+
+    init(project: ProjectStructureNode)
+    {
+      self.renderBackgroundType = project.renderBackgroundType
+      self.renderBackgroundColor = project.renderBackgroundColor
+      self.backgroundLinearGradientFromColor = project.backgroundLinearGradientFromColor
+      self.backgroundLinearGradientToColor = project.backgroundLinearGradientToColor
+      self.backgroundLinearGradientAngle = project.backgroundLinearGradientAngle
+      self.backgroundRadialGradientFromColor = project.backgroundRadialGradientFromColor
+      self.backgroundRadialGradientToColor = project.backgroundRadialGradientToColor
+      self.backgroundRadialGradientRoundness = project.backgroundRadialGradientRoundness
+      self.renderBackgroundImage = project.renderBackgroundImage
+    }
+
+    func apply(to project: ProjectStructureNode)
+    {
+      project.renderBackgroundType = self.renderBackgroundType
+      project.renderBackgroundColor = self.renderBackgroundColor
+      project.backgroundLinearGradientFromColor = self.backgroundLinearGradientFromColor
+      project.backgroundLinearGradientToColor = self.backgroundLinearGradientToColor
+      project.backgroundLinearGradientAngle = self.backgroundLinearGradientAngle
+      project.backgroundRadialGradientFromColor = self.backgroundRadialGradientFromColor
+      project.backgroundRadialGradientToColor = self.backgroundRadialGradientToColor
+      project.backgroundRadialGradientRoundness = self.backgroundRadialGradientRoundness
+      project.renderBackgroundImage = self.renderBackgroundImage
+      project.renderBackgroundCachedImage = (self.renderBackgroundType == .image && self.renderBackgroundImage != nil)
+        ? self.renderBackgroundImage
+        : project.drawGradientCGImage()
+    }
+  }
+
+  private struct ExportSettingsSnapshot
+  {
+    let renderPictureRayTracing: Bool
+    let renderPictureSampleCount: Int
+    let renderPictureMaximumBounces: Int
+    let imageDimensions: ProjectStructureNode.Dimensions
+    let imageUnits: ProjectStructureNode.Units
+    let imageDPI: ProjectStructureNode.DPI
+    let renderImageQuality: RKImageQuality
+    let renderImagePhysicalSizeInInches: Double
+    let renderImageNumberOfPixels: Int
+    let numberOfFramesPerSecond: Int
+    let movieType: ProjectStructureNode.MovieType
+
+    init(project: ProjectStructureNode)
+    {
+      self.renderPictureRayTracing = project.renderPictureRayTracing
+      self.renderPictureSampleCount = project.renderPictureSampleCount
+      self.renderPictureMaximumBounces = project.renderPictureMaximumBounces
+      self.imageDimensions = project.imageDimensions
+      self.imageUnits = project.imageUnits
+      self.imageDPI = project.imageDPI
+      self.renderImageQuality = project.renderImageQuality
+      self.renderImagePhysicalSizeInInches = project.renderImagePhysicalSizeInInches
+      self.renderImageNumberOfPixels = project.renderImageNumberOfPixels
+      self.numberOfFramesPerSecond = project.numberOfFramesPerSecond
+      self.movieType = project.movieType
+    }
+
+    func apply(to project: ProjectStructureNode)
+    {
+      project.renderPictureRayTracing = self.renderPictureRayTracing
+      project.renderPictureSampleCount = self.renderPictureSampleCount
+      project.renderPictureMaximumBounces = self.renderPictureMaximumBounces
+      project.imageDimensions = self.imageDimensions
+      project.imageUnits = self.imageUnits
+      project.imageDPI = self.imageDPI
+      project.renderImageQuality = self.renderImageQuality
+      project.renderImagePhysicalSizeInInches = self.renderImagePhysicalSizeInInches
+      project.renderImageNumberOfPixels = self.renderImageNumberOfPixels
+      project.numberOfFramesPerSecond = self.numberOfFramesPerSecond
+      project.movieType = self.movieType
+    }
+  }
+
+  private func sliderEventPhase() -> (isStarting: Bool, isEnding: Bool, isContinuousDrag: Bool)
+  {
+    guard let event: NSEvent = NSApplication.shared.currentEvent else
+    {
+      return (true, true, false)
+    }
+    switch event.type
+    {
+    case .leftMouseDown:
+      return (true, false, true)
+    case .leftMouseDragged:
+      return (false, false, true)
+    case .leftMouseUp:
+      return (false, true, true)
+    default:
+      return (true, true, false)
+    }
+  }
+
+  private func applyCameraSnapshot(
+    _ snapshot: CameraStateSnapshot,
+    to project: ProjectStructureNode,
+    actionName: String,
+    refreshCells: [OutlineViewItem] = [])
+  {
+    guard let camera: RKCamera = project.renderCamera else { return }
+    let previous: CameraStateSnapshot = CameraStateSnapshot(camera: camera)
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyCameraSnapshot(previous, to: project, actionName: actionName, refreshCells: refreshCells)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    snapshot.apply(to: camera)
+    if (self.representedObject as? ProjectStructureNode) === project
+    {
+      self.updateCameraOrientationView()
+      self.updateCameraViews()
+      if !refreshCells.isEmpty
+      {
+        self.updateOutlineView(identifiers: refreshCells)
+      }
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+    project.isEdited = true
+    self.proxyProject?.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  private func mutateCamera(actionName: String, refreshCells: [OutlineViewItem] = [], _ mutate: (ProjectStructureNode, RKCamera) -> Void)
+  {
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
+          let camera: RKCamera = project.renderCamera else { return }
+    let before: CameraStateSnapshot = CameraStateSnapshot(camera: camera)
+    mutate(project, camera)
+    let after: CameraStateSnapshot = CameraStateSnapshot(camera: camera)
+    before.apply(to: camera)
+    self.applyCameraSnapshot(after, to: project, actionName: actionName, refreshCells: refreshCells)
+  }
+
+  private func mutateCameraSlider(actionName: String, refreshCells: [OutlineViewItem] = [], _ mutate: (RKCamera) -> Void)
+  {
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
+          let camera: RKCamera = project.renderCamera else { return }
+    let phase = self.sliderEventPhase()
+    if phase.isStarting || self.cameraSliderDragStart == nil
+    {
+      self.cameraSliderDragStart = CameraStateSnapshot(camera: camera)
+    }
+    mutate(camera)
+    self.updateCameraViews()
+    if !refreshCells.isEmpty
+    {
+      self.updateOutlineView(identifiers: refreshCells)
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+    if phase.isEnding, let startSnapshot: CameraStateSnapshot = self.cameraSliderDragStart
+    {
+      self.cameraSliderDragStart = nil
+      project.undoManager.registerUndo(withTarget: self, handler: { target in
+        target.applyCameraSnapshot(startSnapshot, to: project, actionName: actionName, refreshCells: refreshCells)
+      })
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(actionName)
+      }
+      project.isEdited = true
+      self.proxyProject?.representedObject.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    }
+  }
+
+  private func applyAxesSnapshot(_ snapshot: AxesStateSnapshot, to project: ProjectStructureNode, actionName: String, refreshCells: [OutlineViewItem])
+  {
+    let previous: AxesStateSnapshot = AxesStateSnapshot(axes: project.renderAxes)
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyAxesSnapshot(previous, to: project, actionName: actionName, refreshCells: refreshCells)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    snapshot.apply(to: project.renderAxes)
+    if (self.representedObject as? ProjectStructureNode) === project
+    {
+      self.updateOutlineView(identifiers: refreshCells)
+      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+    project.isEdited = true
+    self.proxyProject?.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  private func mutateAxes(actionName: String, refreshCells: [OutlineViewItem], _ mutate: (RKGlobalAxes) -> Void)
+  {
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode else { return }
+    let before: AxesStateSnapshot = AxesStateSnapshot(axes: project.renderAxes)
+    mutate(project.renderAxes)
+    let after: AxesStateSnapshot = AxesStateSnapshot(axes: project.renderAxes)
+    before.apply(to: project.renderAxes)
+    self.applyAxesSnapshot(after, to: project, actionName: actionName, refreshCells: refreshCells)
+  }
+
+  private func applyLightingSnapshot(
+    _ snapshot: LightingStateSnapshot,
+    to project: ProjectStructureNode,
+    actionName: String,
+    refreshCells: [OutlineViewItem],
+    updateLights: Bool,
+    updateStructures: Bool)
+  {
+    let previous: LightingStateSnapshot = LightingStateSnapshot(project: project)
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyLightingSnapshot(previous, to: project, actionName: actionName, refreshCells: refreshCells, updateLights: updateLights, updateStructures: updateStructures)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    snapshot.apply(to: project)
+    if (self.representedObject as? ProjectStructureNode) === project
+    {
+      self.updateOutlineView(identifiers: refreshCells)
+      if updateLights
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.updateLightUniforms()
+      }
+      if updateStructures
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      }
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+    project.isEdited = true
+    self.proxyProject?.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  private func mutateLighting(
+    actionName: String,
+    refreshCells: [OutlineViewItem],
+    updateLights: Bool,
+    updateStructures: Bool,
+    isSlider: Bool = false,
+    _ mutate: (ProjectStructureNode) -> Void)
+  {
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode else { return }
+    if isSlider
+    {
+      let phase = self.sliderEventPhase()
+      if phase.isStarting || self.lightingSliderDragStart == nil
+      {
+        self.lightingSliderDragStart = LightingStateSnapshot(project: project)
+      }
+      mutate(project)
+      self.updateOutlineView(identifiers: refreshCells)
+      if updateLights
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.updateLightUniforms()
+      }
+      if updateStructures
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      }
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+      if phase.isEnding, let startSnapshot: LightingStateSnapshot = self.lightingSliderDragStart
+      {
+        self.lightingSliderDragStart = nil
+        project.undoManager.registerUndo(withTarget: self, handler: { target in
+          target.applyLightingSnapshot(startSnapshot, to: project, actionName: actionName, refreshCells: refreshCells, updateLights: updateLights, updateStructures: updateStructures)
+        })
+        if !project.undoManager.isUndoing
+        {
+          project.undoManager.setActionName(actionName)
+        }
+        project.isEdited = true
+        self.proxyProject?.representedObject.isEdited = true
+        self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+      }
+    }
+    else
+    {
+      let before: LightingStateSnapshot = LightingStateSnapshot(project: project)
+      mutate(project)
+      let after: LightingStateSnapshot = LightingStateSnapshot(project: project)
+      before.apply(to: project)
+      self.applyLightingSnapshot(after, to: project, actionName: actionName, refreshCells: refreshCells, updateLights: updateLights, updateStructures: updateStructures)
+    }
+  }
+
+  private func applyBackgroundSnapshot(_ snapshot: BackgroundStateSnapshot, to project: ProjectStructureNode, actionName: String)
+  {
+    let previous: BackgroundStateSnapshot = BackgroundStateSnapshot(project: project)
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyBackgroundSnapshot(previous, to: project, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    snapshot.apply(to: project)
+    if (self.representedObject as? ProjectStructureNode) === project
+    {
+      self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
+      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+    project.isEdited = true
+    self.proxyProject?.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  private func mutateBackground(actionName: String, isSlider: Bool = false, _ mutate: (ProjectStructureNode) -> Void)
+  {
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode else { return }
+    if isSlider
+    {
+      let phase = self.sliderEventPhase()
+      if phase.isStarting || self.backgroundSliderDragStart == nil
+      {
+        self.backgroundSliderDragStart = BackgroundStateSnapshot(project: project)
+      }
+      mutate(project)
+      project.renderBackgroundCachedImage = (project.renderBackgroundType == .image && project.renderBackgroundImage != nil)
+        ? project.renderBackgroundImage
+        : project.drawGradientCGImage()
+      self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
+      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+      if phase.isEnding, let startSnapshot: BackgroundStateSnapshot = self.backgroundSliderDragStart
+      {
+        self.backgroundSliderDragStart = nil
+        project.undoManager.registerUndo(withTarget: self, handler: { target in
+          target.applyBackgroundSnapshot(startSnapshot, to: project, actionName: actionName)
+        })
+        if !project.undoManager.isUndoing
+        {
+          project.undoManager.setActionName(actionName)
+        }
+        project.isEdited = true
+        self.proxyProject?.representedObject.isEdited = true
+        self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+      }
+    }
+    else
+    {
+      let before: BackgroundStateSnapshot = BackgroundStateSnapshot(project: project)
+      mutate(project)
+      let after: BackgroundStateSnapshot = BackgroundStateSnapshot(project: project)
+      before.apply(to: project)
+      self.applyBackgroundSnapshot(after, to: project, actionName: actionName)
+    }
+  }
+
+  private func applyExportSettingsSnapshot(_ snapshot: ExportSettingsSnapshot, to project: ProjectStructureNode, actionName: String, refreshCells: [OutlineViewItem])
+  {
+    let previous: ExportSettingsSnapshot = ExportSettingsSnapshot(project: project)
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyExportSettingsSnapshot(previous, to: project, actionName: actionName, refreshCells: refreshCells)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    snapshot.apply(to: project)
+    if (self.representedObject as? ProjectStructureNode) === project
+    {
+      if self.movieTimer != nil
+      {
+        self.startMovieTimer(fps: project.numberOfFramesPerSecond)
+      }
+      self.updateOutlineView(identifiers: refreshCells)
+    }
+    project.isEdited = true
+    self.proxyProject?.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  private func mutateExportSettings(actionName: String, refreshCells: [OutlineViewItem], _ mutate: (ProjectStructureNode) -> Void)
+  {
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode else { return }
+    let before: ExportSettingsSnapshot = ExportSettingsSnapshot(project: project)
+    mutate(project)
+    let after: ExportSettingsSnapshot = ExportSettingsSnapshot(project: project)
+    before.apply(to: project)
+    self.applyExportSettingsSnapshot(after, to: project, actionName: actionName, refreshCells: refreshCells)
+  }
+
   // MARK: Camera actions
   // =====================================================================
   
   @IBAction func changedCameraDefaultViewPosition(_ sender: NSButtonCell)
   {
-    let button: NSButtonCell = sender as NSButtonCell
-    
-    if let renderCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
+    let direction: RKCamera.ResetDirectionType
+    switch sender.tag
     {
-      switch(button.tag)
-      {
-      case 2:
-        renderCamera.resetDirectionType = RKCamera.ResetDirectionType.minus_X
-      case 3:
-        renderCamera.resetDirectionType = RKCamera.ResetDirectionType.minus_Y
-      case 4:
-        renderCamera.resetDirectionType = RKCamera.ResetDirectionType.minus_Z
-      case 5:
-        renderCamera.resetDirectionType = RKCamera.ResetDirectionType.plus_X
-      case 6:
-        renderCamera.resetDirectionType = RKCamera.ResetDirectionType.plus_Y
-      case 7:
-        renderCamera.resetDirectionType = RKCamera.ResetDirectionType.plus_Z
-      default:
-        LogQueue.shared.error(destination: self.windowController, message: "Undefined camera-direction in 'changedCameraDefaultViewPosition'")
-      }
-      
-      self.updateCameraViews()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    case 2: direction = .minus_X
+    case 3: direction = .minus_Y
+    case 4: direction = .minus_Z
+    case 5: direction = .plus_X
+    case 6: direction = .plus_Y
+    case 7: direction = .plus_Z
+    default:
+      LogQueue.shared.error(destination: self.windowController, message: "Undefined camera-direction in 'changedCameraDefaultViewPosition'")
+      return
     }
+    self.mutateCamera(actionName: NSLocalizedString("Change Camera Reset Direction", comment: ""), refreshCells: [self.cameraOrientationCell]) { _, camera in
+      camera.resetDirectionType = direction
+    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
   
   @IBAction func resetCamera(_ sender: NSButtonCell)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-      let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      // recompute bounding-box
-      renderCamera.boundingBox = crystalProject.renderBoundingBox
-      renderCamera.resetCameraToDirection()
-      renderCamera.resetCameraDistance()
-      
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      
-      updateCameraViews()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    self.mutateCamera(actionName: NSLocalizedString("Reset Camera", comment: ""), refreshCells: [self.cameraOrientationCell]) { project, camera in
+      camera.boundingBox = project.renderBoundingBox
+      camera.resetCameraToDirection()
+      camera.resetCameraDistance()
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func switchCameraProjection(_ sender: NSButtonCell)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      switch(sender.tag)
+    guard sender.tag == 9 || sender.tag == 10 else { return }
+    self.mutateCamera(actionName: NSLocalizedString("Change Camera Projection", comment: ""), refreshCells: [self.cameraOrientationCell]) { _, camera in
+      if sender.tag == 9
       {
-      case 9:
-        renderCamera.setCameraToPerspective()
-      case 10:
-        renderCamera.setCameraToOrthographic()
-      default:
-        fatalError("Unknown camera projection")
+        camera.setCameraToPerspective()
       }
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+      else
+      {
+        camera.setCameraToOrthographic()
+      }
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @objc func updateCameraOrientationView()
   {
-    self.windowController?.document?.updateChangeCount(.changeDone)
-   
     if let row: Int = self.cameraOutlineView?.row(forItem: self.cameraOrientationCell), row >= 0,
        let outlineView: NSOutlineView = self.cameraOutlineView,
-       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as?  NSTableCellView
+       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView
     {
       setPropertiesCameraTableCells(on: view, identifier: "CameraOrientationCell")
       outlineView.setNeedsDisplay(outlineView.rect(ofRow: row))
@@ -1257,11 +1837,9 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
  
   @objc func updateCameraViews()
   {
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    
     if let row: Int = self.cameraOutlineView?.row(forItem: self.cameraRotationCell), row >= 0,
        let outlineView: NSOutlineView = self.cameraOutlineView,
-       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as?  NSTableCellView
+       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView
     {
       setPropertiesCameraTableCells(on: view, identifier: "CameraRotationCell")
       outlineView.setNeedsDisplay(outlineView.rect(ofRow: row))
@@ -1269,7 +1847,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     
     if let row: Int = self.cameraOutlineView?.row(forItem: self.cameraViewMatrixCell), row >= 0,
        let outlineView: NSOutlineView = self.cameraOutlineView,
-       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as?  NSTableCellView
+       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView
     {
       setPropertiesCameraTableCells(on: view, identifier: "CameraViewMatrixCell")
       outlineView.setNeedsDisplay(outlineView.rect(ofRow: row))
@@ -1277,10 +1855,9 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       
     if let row: Int = self.cameraOutlineView?.row(forItem: self.cameraVirtualPositionCell), row >= 0,
        let outlineView: NSOutlineView = self.cameraOutlineView,
-       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as?  NSTableCellView
+       let view: NSTableCellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView
     {
       setPropertiesCameraTableCells(on: view, identifier: "CameraVirtualPositionCell")
-        
       outlineView.setNeedsDisplay(outlineView.rect(ofRow: row))
     }
   }
@@ -1289,20 +1866,18 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   {
     if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
     {
-      if let nf: NumberFormatter = sender.formatter as?  NumberFormatter,
-        let number: NSNumber = nf.number(from: sender.stringValue)
+      if let nf: NumberFormatter = sender.formatter as? NumberFormatter,
+         let number: NSNumber = nf.number(from: sender.stringValue),
+         number.doubleValue > 0.0 && number.doubleValue < 180.0
       {
         let newValue: Double = number.doubleValue
-        
-        renderCamera.updateFieldOfView(newAngle: newValue * Double.pi / 180.0)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
+        self.mutateCamera(actionName: NSLocalizedString("Change Field of View", comment: ""), refreshCells: [self.cameraOrientationCell]) { _, camera in
+          camera.updateFieldOfView(newAngle: newValue * Double.pi / 180.0)
+        }
       }
       else
       {
-        let angleOfView = renderCamera.angleOfView
-        sender.doubleValue = angleOfView
+        sender.doubleValue = renderCamera.angleOfView * 180.0 / Double.pi
       }
     }
   }
@@ -1312,40 +1887,45 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
     {
       var deltaValue: Double = Double(sender.intValue)
-      if(deltaValue < 0 && Int(rint(renderCamera.angleOfView * 180.0 / Double.pi)) <= 10)
+      if deltaValue < 0 && Int(rint(renderCamera.angleOfView * 180.0 / Double.pi)) <= 10
       {
         deltaValue /= 5.0
       }
-      if(deltaValue > 0 && Int(rint(renderCamera.angleOfView * 180.0 / Double.pi)) < 10)
+      if deltaValue > 0 && Int(rint(renderCamera.angleOfView * 180.0 / Double.pi)) < 10
       {
         deltaValue /= 5.0
       }
     
       let newAngle: Int = Int(rint(renderCamera.angleOfView * 180.0 / Double.pi + deltaValue))
-      if(newAngle >= 2)
+      if newAngle >= 2 && newAngle < 180
       {
-        renderCamera.updateFieldOfView(newAngle: Double(newAngle) * Double.pi / 180.0)
-        
+        self.mutateCamera(actionName: NSLocalizedString("Change Field of View", comment: ""), refreshCells: [self.cameraOrientationCell]) { _, camera in
+          camera.updateFieldOfView(newAngle: Double(newAngle) * Double.pi / 180.0)
+        }
         self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
       }
-      self.updateOutlineView(identifiers: [self.cameraOrientationCell])
+      else
+      {
+        self.updateOutlineView(identifiers: [self.cameraOrientationCell])
+      }
     }
 
     sender.intValue = 0
   }
 
-  
-  
   @IBAction func changedResetPercentage(_ sender: NSTextField)
   {
+    let newValue: Double = sender.doubleValue
     if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
     {
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.resetPercentage = newValue
-      self.windowController?.document?.updateChangeCount(.changeDone)
+      guard newValue.isFinite && newValue > 0.0 else
+      {
+        sender.doubleValue = renderCamera.resetPercentage
+        return
+      }
+      self.mutateCamera(actionName: NSLocalizedString("Change Reset Percentage", comment: ""), refreshCells: [self.cameraOrientationCell]) { _, camera in
+        camera.resetPercentage = newValue
+      }
     }
   }
   
@@ -1356,285 +1936,159 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   {
     if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
     {
-      if let nf: NumberFormatter = sender.formatter as?  NumberFormatter,
-        let number: NSNumber = nf.number(from: sender.stringValue)
+      if let nf: NumberFormatter = sender.formatter as? NumberFormatter,
+         let number: NSNumber = nf.number(from: sender.stringValue)
       {
-        let EulerAngles: SIMD3<Double> = renderCamera.EulerAngles
         let newValue: Double = number.doubleValue
-        
-        renderCamera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: newValue * Double.pi/180.0, y: EulerAngles.y, z: EulerAngles.z))
-        
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
-        
-        updateCameraViews()
-        self.windowController?.document?.updateChangeCount(.changeDone)
+        self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+          let eulerAngles: SIMD3<Double> = camera.EulerAngles
+          camera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: newValue * Double.pi / 180.0, y: eulerAngles.y, z: eulerAngles.z))
+        }
       }
       else
       {
-        sender.doubleValue = renderCamera.EulerAngles.x
+        sender.doubleValue = renderCamera.EulerAngles.x * 180.0 / Double.pi
       }
     }
   }
   
   @IBAction func changeRotationYawSlider(_ sender: NSSlider)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let EulerAngles: SIMD3<Double> = renderCamera.EulerAngles
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: newValue * Double.pi/180.0, y: EulerAngles.y, z: EulerAngles.z))
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    let newValue: Double = sender.doubleValue
+    self.mutateCameraSlider(actionName: NSLocalizedString("Rotate Camera", comment: "")) { camera in
+      let eulerAngles: SIMD3<Double> = camera.EulerAngles
+      camera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: newValue * Double.pi / 180.0, y: eulerAngles.y, z: eulerAngles.z))
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changedEulerAngleZ(_ sender: NSTextField)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let EulerAngles: SIMD3<Double> = renderCamera.EulerAngles
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: EulerAngles.x, y: EulerAngles.y, z: newValue * Double.pi/180.0))
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    let newValue: Double = sender.doubleValue
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let eulerAngles: SIMD3<Double> = camera.EulerAngles
+      camera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: eulerAngles.x, y: eulerAngles.y, z: newValue * Double.pi / 180.0))
     }
   }
-  
   
   @IBAction func changeRotationPitchSlider(_ sender: NSSlider)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let EulerAngles: SIMD3<Double> = renderCamera.EulerAngles
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: EulerAngles.x, y: EulerAngles.y, z: newValue * Double.pi/180.0))
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    let newValue: Double = sender.doubleValue
+    self.mutateCameraSlider(actionName: NSLocalizedString("Rotate Camera", comment: "")) { camera in
+      let eulerAngles: SIMD3<Double> = camera.EulerAngles
+      camera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: eulerAngles.x, y: eulerAngles.y, z: newValue * Double.pi / 180.0))
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
   
   @IBAction func changedEulerAngleY(_ sender: NSTextField)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let EulerAngles: SIMD3<Double> = renderCamera.EulerAngles
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: EulerAngles.x, y: newValue * Double.pi/180.0, z: EulerAngles.z))
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    let newValue: Double = sender.doubleValue
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let eulerAngles: SIMD3<Double> = camera.EulerAngles
+      camera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: eulerAngles.x, y: newValue * Double.pi / 180.0, z: eulerAngles.z))
     }
   }
   
   @IBAction func changeRotationRollSlider(_ sender: NSSlider)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let EulerAngles: SIMD3<Double> = renderCamera.EulerAngles
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: EulerAngles.x, y: newValue * Double.pi/180.0, z: EulerAngles.z))
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    let newValue: Double = sender.doubleValue
+    self.mutateCameraSlider(actionName: NSLocalizedString("Rotate Camera", comment: "")) { camera in
+      let eulerAngles: SIMD3<Double> = camera.EulerAngles
+      camera.worldRotation = simd_quatd(EulerAngles: SIMD3<Double>(x: eulerAngles.x, y: newValue * Double.pi / 180.0, z: eulerAngles.z))
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func rotateYawPlus(_ sender: NSButton)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let rotation: simd_quatd = renderCamera.worldRotation
-      let dq: simd_quatd = simd_quatd(yaw: renderCamera.rotationDelta)
-      
-      renderCamera.worldRotation = simd_mul(rotation, dq)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let dq: simd_quatd = simd_quatd(yaw: camera.rotationDelta)
+      camera.worldRotation = simd_mul(camera.worldRotation, dq)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func rotateYawMinus(_ sender: NSButton)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let rotation: simd_quatd = renderCamera.worldRotation
-      let dq: simd_quatd = simd_quatd(yaw: -renderCamera.rotationDelta)
-      
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.worldRotation = simd_mul(rotation, dq)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let dq: simd_quatd = simd_quatd(yaw: -camera.rotationDelta)
+      camera.worldRotation = simd_mul(camera.worldRotation, dq)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
-  
   
   @IBAction func rotatePitchPlus(_ sender: NSButton)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let rotation: simd_quatd = renderCamera.worldRotation
-      let dq: simd_quatd = simd_quatd(pitch: renderCamera.rotationDelta)
-      
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.worldRotation = simd_mul(rotation, dq)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let dq: simd_quatd = simd_quatd(pitch: camera.rotationDelta)
+      camera.worldRotation = simd_mul(camera.worldRotation, dq)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func rotatePitchMinus(_ sender: NSButton)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let rotation: simd_quatd = renderCamera.worldRotation
-      let dq: simd_quatd = simd_quatd(pitch: -renderCamera.rotationDelta)
-      
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.worldRotation = simd_mul(rotation, dq)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let dq: simd_quatd = simd_quatd(pitch: -camera.rotationDelta)
+      camera.worldRotation = simd_mul(camera.worldRotation, dq)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
   
   @IBAction func rotateRollPlus(_ sender: NSButton)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let rotation: simd_quatd = renderCamera.worldRotation
-      let dq: simd_quatd = simd_quatd(roll: renderCamera.rotationDelta)
-      
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.worldRotation = simd_mul(rotation, dq)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let dq: simd_quatd = simd_quatd(roll: camera.rotationDelta)
+      camera.worldRotation = simd_mul(camera.worldRotation, dq)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func rotateRollMinus(_ sender: NSButton)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let rotation: simd_quatd = renderCamera.worldRotation
-      let dq: simd_quatd = simd_quatd(roll: -renderCamera.rotationDelta)
-      
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.worldRotation = simd_mul(rotation, dq)
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      updateCameraViews()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    self.mutateCamera(actionName: NSLocalizedString("Rotate Camera", comment: "")) { _, camera in
+      let dq: simd_quatd = simd_quatd(roll: -camera.rotationDelta)
+      camera.worldRotation = simd_mul(camera.worldRotation, dq)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changedRotationAngle(_ sender: NSTextField)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      let newValue: Double = sender.doubleValue
-      
-      renderCamera.rotationDelta = newValue
-      
-      self.updateOutlineView(identifiers: [self.cameraRotationCell])
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
+    let newValue: Double = sender.doubleValue
+    self.mutateCamera(actionName: NSLocalizedString("Change Rotation Angle", comment: ""), refreshCells: [self.cameraRotationCell]) { _, camera in
+      camera.rotationDelta = newValue
     }
   }
   
   // MARK: Selection
   // =====================================================================
   
-  
   @IBAction func changeBloomLevelField(_ sender: NSTextField)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
-    {
-      renderCamera.bloomLevel = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraSelectionCell])
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    let newValue: Double = sender.doubleValue
+    self.mutateCamera(actionName: NSLocalizedString("Change Bloom Level", comment: ""), refreshCells: [self.cameraSelectionCell]) { _, camera in
+      camera.bloomLevel = newValue
     }
   }
   
   @IBAction func changeBloomLevel(_ sender: NSSlider)
   {
-    if let renderCamera: RKCamera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
+    let phase = self.sliderEventPhase()
+    if phase.isStarting
     {
-      renderCamera.bloomLevel  = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraSelectionCell])
-      
-      if let event: NSEvent = NSApplication.shared.currentEvent
-      {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if startingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        if endingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-        }
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
+      self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
     }
+    let newValue: Double = sender.doubleValue
+    self.mutateCameraSlider(actionName: NSLocalizedString("Change Bloom Level", comment: ""), refreshCells: [self.cameraSelectionCell]) { camera in
+      camera.bloomLevel = newValue
+    }
+    if phase.isEnding
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
+    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   // MARK: Global axes
@@ -1642,877 +2096,446 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   
   @IBAction func changeAxesPosition(_ sender: NSPopUpButton)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-       let position: RKGlobalAxes.Position = RKGlobalAxes.Position(rawValue: sender.indexOfSelectedItem)
-    {
-      crystalProject.renderAxes.position = position
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    guard let position: RKGlobalAxes.Position = RKGlobalAxes.Position(rawValue: sender.indexOfSelectedItem) else { return }
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Position", comment: ""), refreshCells: [self.cameraAxesCell]) { axes in
+      axes.position = position
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeAxesStyle(_ sender: NSPopUpButton)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-       let style: RKGlobalAxes.Style = RKGlobalAxes.Style(rawValue: sender.indexOfSelectedItem)
-    {
-      crystalProject.renderAxes.style = style
-      crystalProject.renderAxes.setStyle(style: style)
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    guard let style: RKGlobalAxes.Style = RKGlobalAxes.Style(rawValue: sender.indexOfSelectedItem) else { return }
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Style", comment: ""), refreshCells: [self.cameraAxesCell]) { axes in
+      axes.style = style
+      axes.setStyle(style: style)
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeAxesSize(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.sizeScreenFraction = sender.doubleValue / 100.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let value: Double = sender.doubleValue / 100.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Size", comment: ""), refreshCells: [self.cameraAxesCell]) { axes in
+      axes.sizeScreenFraction = value
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeAxesBorderOffset(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.borderOffsetScreenFraction = sender.doubleValue / 100.0
-    
-      self.updateOutlineView(identifiers: [self.cameraAxesCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let value: Double = sender.doubleValue / 100.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Border Offset", comment: ""), refreshCells: [self.cameraAxesCell]) { axes in
+      axes.borderOffsetScreenFraction = value
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeAxesBackgroundStyle(_ sender: NSPopUpButton)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-       let axesBackgroundStyle = RKGlobalAxes.BackgroundStyle(rawValue: sender.indexOfSelectedItem)
-    {
-      crystals.renderAxes.axesBackgroundStyle = axesBackgroundStyle
-     
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    guard let axesBackgroundStyle = RKGlobalAxes.BackgroundStyle(rawValue: sender.indexOfSelectedItem) else { return }
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Background Style", comment: ""), refreshCells: [self.cameraAxesBackgroundCell]) { axes in
+      axes.axesBackgroundStyle = axesBackgroundStyle
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setAxesBackgroundColor(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.renderAxes.axesBackgroundColor = sender.color
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let color: NSColor = sender.color
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Background Color", comment: ""), refreshCells: [self.cameraAxesBackgroundCell]) { axes in
+      axes.axesBackgroundColor = color
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeBackgroundAdditionalSize(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.axesBackgroundAdditionalSize = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesBackgroundCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Background Size", comment: ""), refreshCells: [self.cameraAxesBackgroundCell]) { axes in
+      axes.axesBackgroundAdditionalSize = value
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperBackgroundAdditionalSize(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.axesBackgroundAdditionalSize += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesBackgroundCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Background Size", comment: ""), refreshCells: [self.cameraAxesBackgroundCell]) { axes in
+      axes.axesBackgroundAdditionalSize += delta
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextScalingAxesX(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textScale.x = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Scale", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textScale.x = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextScalingAxesX(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textScale.x += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Scale", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textScale.x += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextScalingAxesY(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textScale.y = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Scale", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textScale.y = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextScalingAxesY(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textScale.y += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Scale", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textScale.y += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextScalingAxesZ(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textScale.z = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Scale", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textScale.z = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextScalingAxesZ(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textScale.z += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Scale", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textScale.z += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetXAxesX(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementX.x = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementX.x = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetXAxesX(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementX.x += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementX.x += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetXAxesY(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementX.y = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementX.y = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetXAxesY(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementX.y += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementX.y += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetXAxesZ(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementX.z = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementX.z = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetXAxesZ(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementX.z += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementX.z += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetYAxesX(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementY.x = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementY.x = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetYAxesX(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementY.x += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementY.x += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetYAxesY(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementY.y = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementY.y = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetYAxesY(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementY.y += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementY.y += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetYAxesZ(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementY.z = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementY.z = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetYAxesZ(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementY.z += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementY.z += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetZAxesX(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementZ.x = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementZ.x = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetZAxesX(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementZ.x += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementZ.x += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetZAxesY(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementZ.y = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementZ.y = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetZAxesY(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementZ.y += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementZ.y += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeTextOffsetZAxesZ(_ sender: NSTextField)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementZ.z = sender.doubleValue
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let value: Double = sender.doubleValue
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementZ.z = value }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func updateStepperTextOffsetZAxesZ(_ sender: NSStepper)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystalProject.renderAxes.textDisplacementZ.z += sender.doubleValue
-      sender.doubleValue = 0.0
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let delta: Double = sender.doubleValue
+    sender.doubleValue = 0.0
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Offset", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textDisplacementZ.z += delta }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
   
   @IBAction func setAxesTextColorX(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.renderAxes.textColorX = sender.color
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let color: NSColor = sender.color
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Color", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textColorX = color }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setAxesTextColorY(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.renderAxes.textColorY = sender.color
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let color: NSColor = sender.color
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Color", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textColorY = color }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setAxesTextColorZ(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.renderAxes.textColorZ = sender.color
-      
-      self.updateOutlineView(identifiers: [self.cameraAxesTextCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadGlobalAxesSystem()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let color: NSColor = sender.color
+    self.mutateAxes(actionName: NSLocalizedString("Change Axes Text Color", comment: ""), refreshCells: [self.cameraAxesTextCell]) { $0.textColorZ = color }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
   
   // MARK: Global light
   // =====================================================================
-  
-  // The light controls all live in per-light cells whose tags are offset by a hundred times the light
-  // index, so each handler recovers its light from the tag rather than needing its own outlet.
 
   @IBAction func changeDiffuseTextField(_ sender: NSTextField)
   {
-    self.updateLight(forTag: sender.tag) { $0.diffuseIntensity = min(max(sender.doubleValue, 0.0), 1.0) }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Diffuse Intensity", comment: ""), isSlider: false) { $0.diffuseIntensity = min(max(sender.doubleValue, 0.0), 1.0) }
   }
 
   @IBAction func changeDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    self.updateLight(forTag: sender.tag) { $0.diffuseIntensity = sender.doubleValue }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Diffuse Intensity", comment: ""), isSlider: true) { $0.diffuseIntensity = sender.doubleValue }
   }
 
   @IBAction func changeDiffuseColor(_ sender: NSColorWell)
   {
-    self.updateLight(forTag: sender.tag) { $0.diffuse = sender.color }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Diffuse Color", comment: ""), isSlider: false) { $0.diffuse = sender.color }
   }
 
   @IBAction func changeSpecularTextField(_ sender: NSTextField)
   {
-    self.updateLight(forTag: sender.tag) { $0.specularIntensity = min(max(sender.doubleValue, 0.0), 1.0) }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Specular Intensity", comment: ""), isSlider: false) { $0.specularIntensity = min(max(sender.doubleValue, 0.0), 1.0) }
   }
 
   @IBAction func changeSpecularIntensitySlider(_ sender: NSSlider)
   {
-    self.updateLight(forTag: sender.tag) { $0.specularIntensity = sender.doubleValue }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Specular Intensity", comment: ""), isSlider: true) { $0.specularIntensity = sender.doubleValue }
   }
 
   @IBAction func changeSpecularColor(_ sender: NSColorWell)
   {
-    self.updateLight(forTag: sender.tag) { $0.specular = sender.color }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Specular Color", comment: ""), isSlider: false) { $0.specular = sender.color }
   }
 
   @IBAction func changeShininessSlider(_ sender: NSSlider)
   {
-    self.updateLight(forTag: sender.tag) { $0.shininess = sender.doubleValue }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Shininess", comment: ""), isSlider: true) { $0.shininess = sender.doubleValue }
   }
 
   @IBAction func changeShininessTextField(_ sender: NSTextField)
   {
-    self.updateLight(forTag: sender.tag) { $0.shininess = min(max(sender.doubleValue, 0.1), 128.0) }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Shininess", comment: ""), isSlider: false) { $0.shininess = min(max(sender.doubleValue, 0.1), 128.0) }
   }
-  
- 
-  
-    
   
   // MARK: Background actions
   // =====================================================================
   
   @IBAction func setBackground(_ sender: NSButtonCell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
+    let type: RKBackgroundType
+    switch sender.tag
     {
-      switch(sender.tag)
-      {
-      case 1:
-        crystals.renderBackgroundType = .color
-      case 2:
-        crystals.renderBackgroundType = .linearGradient
-      case 3:
-        crystals.renderBackgroundType = .radialGradient
-      case 4:
-        crystals.renderBackgroundType = .image
-      default:
-        fatalError("Unknown background option")
-      }
-      
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    case 1: type = .color
+    case 2: type = .linearGradient
+    case 3: type = .radialGradient
+    case 4: type = .image
+    default:
+      return
     }
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Type", comment: "")) { project in
+      project.renderBackgroundType = type
+    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundColor(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.renderBackgroundColor = sender.color
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let color: NSColor = sender.color
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Color", comment: "")) { project in
+      project.renderBackgroundColor = color
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundLinearGradientFromColor(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.backgroundLinearGradientFromColor = sender.color
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let color: NSColor = sender.color
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Color", comment: "")) { project in
+      project.backgroundLinearGradientFromColor = color
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundLinearGradientToColor(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.backgroundLinearGradientToColor = sender.color
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let color: NSColor = sender.color
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Color", comment: "")) { project in
+      project.backgroundLinearGradientToColor = color
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundLinearGradientAngle(_ sender: NSSlider)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.backgroundLinearGradientAngle = sender.doubleValue
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let angle: Double = sender.doubleValue
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Angle", comment: ""), isSlider: true) { project in
+      project.backgroundLinearGradientAngle = angle
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundLinearGradientAngleText(_ sender: NSTextField)
   {
     if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
-      if (sender.doubleValue >= 0.0 && sender.doubleValue <= 360.0)
+      if sender.doubleValue >= 0.0 && sender.doubleValue <= 360.0
       {
-        crystals.backgroundLinearGradientAngle = max(sender.doubleValue,0.0001)
-        crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-        
-        self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
-        
-        self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
+        let angle: Double = max(sender.doubleValue, 0.0001)
+        self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Angle", comment: "")) { project in
+          project.backgroundLinearGradientAngle = angle
+        }
       }
       else
       {
-        // restore proper textfield-value
         sender.doubleValue = crystals.backgroundLinearGradientAngle
       }
     }
   }
   
-  
-  
   @IBAction func setBackgroundRadialGradientFromColor(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.backgroundRadialGradientFromColor = sender.color
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let color: NSColor = sender.color
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Color", comment: "")) { project in
+      project.backgroundRadialGradientFromColor = color
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundRadialGradientToColor(_ sender: NSColorWell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.backgroundRadialGradientToColor = sender.color
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let color: NSColor = sender.color
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Color", comment: "")) { project in
+      project.backgroundRadialGradientToColor = color
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundRadialGradientRoundness(_ sender: NSSlider)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.backgroundRadialGradientRoundness = sender.doubleValue
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-      
-      self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let roundness: Double = sender.doubleValue
+    self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Roundness", comment: ""), isSlider: true) { project in
+      project.backgroundRadialGradientRoundness = roundness
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setBackgroundRadialGradientRoundnessText(_ sender: NSTextField)
   {
     if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
-      if (sender.doubleValue >= 0.0 && sender.doubleValue < 4.0)
+      if sender.doubleValue >= 0.0 && sender.doubleValue < 4.0
       {
-        crystals.backgroundRadialGradientRoundness = max(sender.doubleValue,0.0001)
-        crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-        
-        self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
-        
-        self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
+        let roundness: Double = max(sender.doubleValue, 0.0001)
+        self.mutateBackground(actionName: NSLocalizedString("Change Background Gradient Roundness", comment: "")) { project in
+          project.backgroundRadialGradientRoundness = roundness
+        }
       }
       else
       {
-        // restore proper textfield-value
         sender.doubleValue = crystals.backgroundRadialGradientRoundness
       }
     }
   }
   
-  
-  
   @IBAction func setBackgroundImage(_ sender: NSButton)
   {
     if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
-      
       let openPanel: NSOpenPanel = NSOpenPanel()
       openPanel.canChooseDirectories = false
       openPanel.allowsMultipleSelection = false
@@ -2520,28 +2543,26 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       openPanel.allowedFileTypes = NSImage.imageTypes
       openPanel.isReleasedWhenClosed = true
       
-      openPanel.begin {(result) -> Void in
-        
+      openPanel.begin { [weak self, weak crystals, weak sender] (result) -> Void in
+        guard let self = self, let crystals = crystals else { return }
         if result == NSApplication.ModalResponse.OK
         {
-          // make imageSource of selected picture
           if let url = openPanel.url,
              let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
              let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil)
           {
-            // set the background of the project
+            let before: BackgroundStateSnapshot = BackgroundStateSnapshot(project: crystals)
             crystals.renderBackgroundImage = image
-            crystals.renderBackgroundCachedImage = image
-            
-            // show the picture in the NSButton
-            sender.image = NSImage(cgImage: image, size: NSSize(width: 128.0, height: 128.0))
-            
-            self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-            self.windowController?.detailTabViewController?.renderViewController?.redraw()
-            
-            self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-            self.windowController?.document?.updateChangeCount(.changeDone)
-            self.proxyProject?.representedObject.isEdited = true
+            crystals.renderBackgroundType = .image
+            let after: BackgroundStateSnapshot = BackgroundStateSnapshot(project: crystals)
+            before.apply(to: crystals)
+            self.applyBackgroundSnapshot(after, to: crystals, actionName: NSLocalizedString("Change Background Image", comment: ""))
+
+            if (self.representedObject as? ProjectStructureNode) === crystals
+            {
+              sender?.image = NSImage(cgImage: image, size: NSSize(width: 128.0, height: 128.0))
+              self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
+            }
           }
           else
           {
@@ -2552,49 +2573,28 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     }
   }
   
-  
   @IBAction func clearBackgroundImage(_ sender: NSButton)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      crystals.renderBackgroundImage = nil
-      crystals.renderBackgroundType = .color
-      crystals.renderBackgroundCachedImage = crystals.drawGradientCGImage()
-        
-      self.updateOutlineView(identifiers: [self.cameraBackgroundCell])
-        
-      self.windowController?.detailTabViewController?.renderViewController?.reloadBackgroundImage()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-        
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    self.mutateBackground(actionName: NSLocalizedString("Clear Background Image", comment: "")) { project in
+      project.renderBackgroundImage = nil
+      project.renderBackgroundType = .color
     }
   }
-  
   
   // MARK: Raytracing actions
   // =====================================================================
 
-  /// Selects how the render view draws. These are application preferences, not project properties,
-  /// so they are not written to the document.
   @IBAction func setInteractiveRayTracing(_ sender: NSButton)
   {
     RKRenderSettings.shared.interactiveRenderMode = (sender.state == NSControl.StateValue.on) ? RKRenderMode.rayTracing : RKRenderMode.rasterization
-
-    // the sample counts follow the checkbox, and the render view redraws on the notification the
-    // setter posts
     self.updateOutlineView(identifiers: [self.cameraRaytracingCell])
-
     self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   @IBAction func setInteractiveSampleCount(_ sender: NSTextField)
   {
     RKRenderSettings.shared.interactiveSampleCount = sender.integerValue
-
-    // reflect the clamped value back
     sender.integerValue = RKRenderSettings.shared.interactiveSampleCount
-
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
     self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
@@ -2602,32 +2602,24 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   @IBAction func setInteractiveRotatingSampleCount(_ sender: NSTextField)
   {
     RKRenderSettings.shared.interactiveRotatingSampleCount = sender.integerValue
-
     sender.integerValue = RKRenderSettings.shared.interactiveRotatingSampleCount
-
     self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   @IBAction func setInteractiveMaximumBounces(_ sender: NSTextField)
   {
     RKRenderSettings.shared.interactiveMaximumBounces = sender.integerValue
-
     sender.integerValue = RKRenderSettings.shared.interactiveMaximumBounces
-
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
     self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
-  /// Whether the render view traces shadows. A machine setting rather than a project one, the scene's
-  /// own Shadows setting being what an export obeys, so nothing here is written to the document.
   @IBAction func setInteractiveShadows(_ sender: NSButton)
   {
     RKRenderSettings.shared.interactiveShadows = (sender.state == NSControl.StateValue.on)
-
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
     self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-
 
   // MARK: Picture actions
   // =====================================================================
@@ -2637,50 +2629,33 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     self.updateOutlineView(identifiers: [self.cameraPictureCell])
   }
   
-  /// Selects how exported pictures and movies are rendered. Unlike the interactive settings, this is
-  /// a property of the project, so that a document keeps the look it was authored with.
   @IBAction func setPictureRayTracing(_ sender: NSButton)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.renderPictureRayTracing = (sender.state == NSControl.StateValue.on)
-
-      // the remaining fields follow the checkbox
-      self.updateOutlineView(identifiers: [self.cameraPictureRayTracingCell])
-
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    let enabled: Bool = (sender.state == NSControl.StateValue.on)
+    self.mutateExportSettings(actionName: NSLocalizedString("Toggle Picture Ray Tracing", comment: ""), refreshCells: [self.cameraPictureRayTracingCell]) { project in
+      project.renderPictureRayTracing = enabled
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   @IBAction func setPictureSampleCount(_ sender: NSTextField)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.renderPictureSampleCount = sender.integerValue
-
-      // reflect the clamped value back
+    let value: Int = sender.integerValue
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Sample Count", comment: ""), refreshCells: [self.cameraPictureRayTracingCell]) { project in
+      project.renderPictureSampleCount = value
       sender.integerValue = project.picturePathTracerSettings.sampleCount
-
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   @IBAction func setPictureMaximumBounces(_ sender: NSTextField)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.renderPictureMaximumBounces = sender.integerValue
-
+    let value: Int = sender.integerValue
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Maximum Bounces", comment: ""), refreshCells: [self.cameraPictureRayTracingCell]) { project in
+      project.renderPictureMaximumBounces = value
       sender.integerValue = project.picturePathTracerSettings.maximumBounces
-
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   // MARK: Light actions
@@ -2688,33 +2663,24 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
 
   @IBAction func setLightStyle(_ sender: NSPopUpButton)
   {
-    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-          let style: RKLightStyle = RKLightStyle.presets.first(where: { $0.displayName == sender.titleOfSelectedItem })
-    else
+    guard let style: RKLightStyle = RKLightStyle.presets.first(where: { $0.displayName == sender.titleOfSelectedItem }) else
     {
-      // the Custom entry stands for the lights that are already there, so choosing it changes nothing
       self.updateOutlineView(identifiers: [self.cameraLightStyleCell])
       return
     }
-
-    project.setLightStyle(style)
-
-    // a style rewrites every light and the occlusion strength, so all of the cells are stale
-    self.updateOutlineView(identifiers: [self.cameraLightStyleCell] + self.cameraLightCells + [self.cameraLightsCell])
-
-    // occlusion strength reaches the rasterizer through the structure uniforms rather than the light ones
-    self.windowController?.detailTabViewController?.renderViewController?.updateLightUniforms()
-    self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-    self.windowController?.detailTabViewController?.renderViewController?.redraw()
-
+    self.mutateLighting(
+      actionName: NSLocalizedString("Change Light Style", comment: ""),
+      refreshCells: [self.cameraLightStyleCell] + self.cameraLightCells + [self.cameraLightsCell],
+      updateLights: true,
+      updateStructures: true) { project in
+        project.setLightStyle(style)
+      }
     self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
   }
 
   @IBAction func toggleLight(_ sender: NSButton)
   {
-    self.updateLight(forTag: sender.tag)
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Toggle Light", comment: ""), isSlider: false)
     {
       $0.isEnabled = (sender.state == NSControl.StateValue.on)
     }
@@ -2722,269 +2688,215 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
 
   @IBAction func setLightType(_ sender: NSPopUpButton)
   {
-    self.updateLight(forTag: sender.tag)
+    guard let type: RKLightType = RKLightType(rawValue: sender.indexOfSelectedItem) else { return }
+    self.updateLight(forTag: sender.tag, actionName: NSLocalizedString("Change Light Type", comment: ""), isSlider: false)
     {
-      if let type: RKLightType = RKLightType(rawValue: sender.indexOfSelectedItem)
-      {
-        $0.type = type
-      }
+      $0.type = type
     }
   }
 
-  private func updateLight(forTag tag: Int, _ change: (inout RKRenderLight) -> ())
+  private func updateLight(forTag tag: Int, actionName: String, isSlider: Bool, _ change: (inout RKRenderLight) -> ())
   {
     let index: Int = tag / 100
+    guard let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
+          index >= 0, index < project.renderLights.count, index < self.cameraLightCells.count else { return }
 
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode, index >= 0, index < project.renderLights.count, index < self.cameraLightCells.count
-    {
-      change(&project.renderLights[index])
-      project.recheckLightStyle()
-
-      // enabling a light changes which of its own controls are usable, so the whole cell is refreshed
-      self.updateOutlineView(identifiers: [self.cameraLightCells[index], self.cameraLightStyleCell])
-
-      self.windowController?.detailTabViewController?.renderViewController?.updateLightUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    self.mutateLighting(
+      actionName: actionName,
+      refreshCells: [self.cameraLightCells[index], self.cameraLightStyleCell],
+      updateLights: true,
+      updateStructures: false,
+      isSlider: isSlider) { project in
+        change(&project.renderLights[index])
+        project.recheckLightStyle()
+      }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   // MARK: Scene ambient actions
   // =====================================================================
 
-  /// Ambient describes the environment, not a lamp, so it is edited once for the scene. Keeping it out of
-  /// the lights means the ambient level no longer rises and falls with how many of them happen to be on,
-  /// and a material lit by ambient alone, as the Fancy representation style is, survives every light being
-  /// switched off.
   @IBAction func changeSceneAmbientIntensityTextField(_ sender: NSTextField)
   {
-    self.applySceneAmbient(intensity: sender.doubleValue, color: nil)
+    self.applySceneAmbient(intensity: sender.doubleValue, color: nil, isSlider: false)
   }
 
   @IBAction func changeSceneAmbientIntensitySlider(_ sender: NSSlider)
   {
-    self.applySceneAmbient(intensity: sender.doubleValue, color: nil)
+    self.applySceneAmbient(intensity: sender.doubleValue, color: nil, isSlider: true)
   }
 
   @IBAction func changeSceneAmbientColor(_ sender: NSColorWell)
   {
-    self.applySceneAmbient(intensity: nil, color: sender.color)
+    self.applySceneAmbient(intensity: nil, color: sender.color, isSlider: false)
   }
 
-  private func applySceneAmbient(intensity: Double?, color: NSColor?)
+  private func applySceneAmbient(intensity: Double?, color: NSColor?, isSlider: Bool)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      if let intensity: Double = intensity
-      {
-        project.renderSceneAmbientIntensity = min(max(intensity, 0.0), 1.0)
+    self.mutateLighting(
+      actionName: NSLocalizedString("Change Scene Ambient Light", comment: ""),
+      refreshCells: [self.cameraLightsCell, self.cameraLightStyleCell],
+      updateLights: true,
+      updateStructures: false,
+      isSlider: isSlider) { project in
+        if let intensity: Double = intensity
+        {
+          project.renderSceneAmbientIntensity = min(max(intensity, 0.0), 1.0)
+        }
+        if let color: NSColor = color
+        {
+          project.renderSceneAmbientColor = color
+        }
+        project.recheckLightStyle()
       }
-      if let color: NSColor = color
-      {
-        project.renderSceneAmbientColor = color
-      }
-      project.recheckLightStyle()
-
-      self.windowController?.detailTabViewController?.renderViewController?.updateLightUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-
-      self.updateOutlineView(identifiers: [self.cameraLightsCell, self.cameraLightStyleCell])
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   // MARK: Ambient occlusion actions
   // =====================================================================
 
-  /// One value, shared by the rasterizer and the path tracer and by both the view and exports, so it
-  /// lives with the lights rather than under either renderer.
   @IBAction func changeAmbientOcclusionStrengthTextField(_ sender: NSTextField)
   {
-    self.applyAmbientOcclusionStrength(sender.doubleValue)
+    self.applyAmbientOcclusionStrength(sender.doubleValue, isSlider: false)
   }
 
   @IBAction func changeAmbientOcclusionStrengthSlider(_ sender: NSSlider)
   {
-    self.applyAmbientOcclusionStrength(sender.doubleValue)
+    self.applyAmbientOcclusionStrength(sender.doubleValue, isSlider: true)
   }
 
-  /// Shadows are a property of the scene rather than of the lighting rig, so unlike the occlusion
-  /// strength beside it this does not make the light style Custom.
   @IBAction func toggleShadows(_ sender: NSButton)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.renderShadows = (sender.state == NSControl.StateValue.on)
-
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let enabled: Bool = (sender.state == NSControl.StateValue.on)
+    self.mutateLighting(
+      actionName: NSLocalizedString("Toggle Shadows", comment: ""),
+      refreshCells: [self.cameraLightsCell],
+      updateLights: false,
+      updateStructures: false) { project in
+        project.renderShadows = enabled
+      }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
-  private func applyAmbientOcclusionStrength(_ strength: Double)
+  private func applyAmbientOcclusionStrength(_ strength: Double, isSlider: Bool)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.renderAmbientOcclusionStrength = min(max(strength, 0.0), 1.0)
-      project.recheckLightStyle()
-
-      // the rasterizer reads this through the structure uniforms, so they have to be rebuilt rather
-      // than just marking the view dirty
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-
-      self.updateOutlineView(identifiers: [self.cameraLightsCell, self.cameraLightStyleCell])
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    self.mutateLighting(
+      actionName: NSLocalizedString("Change Ambient Occlusion Strength", comment: ""),
+      refreshCells: [self.cameraLightsCell, self.cameraLightStyleCell],
+      updateLights: false,
+      updateStructures: true,
+      isSlider: isSlider) { project in
+        project.renderAmbientOcclusionStrength = min(max(strength, 0.0), 1.0)
+        project.recheckLightStyle()
+      }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 
   @IBAction func setPictureEditDimensions(_ sender: NSButtonCell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
+    let dimensions: ProjectStructureNode.Dimensions
+    switch sender.tag
     {
-      switch(sender.tag)
-      {
-      case 1:
-        crystals.imageDimensions = ProjectStructureNode.Dimensions.physical
-      case 2:
-        crystals.imageDimensions = ProjectStructureNode.Dimensions.pixels
-      default:
-        fatalError("Unknown dimension option")
-      }
-      
-      self.updateOutlineView(identifiers: [self.cameraPictureCell])
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    case 1: dimensions = .physical
+    case 2: dimensions = .pixels
+    default: return
     }
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Dimensions Mode", comment: ""), refreshCells: [self.cameraPictureCell, self.cameraPictureDimensionsCell]) { project in
+      project.imageDimensions = dimensions
+    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setPictureUnits(_ sender: NSButtonCell)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
+    let units: ProjectStructureNode.Units
+    switch sender.tag
     {
-      switch(sender.tag)
-      {
-      case 3:
-        crystals.imageUnits = ProjectStructureNode.Units.inch
-      case 4:
-        crystals.imageUnits = ProjectStructureNode.Units.cm
-      default:
-        fatalError("Unknown unit option")
-      }
-      
-      self.updateOutlineView(identifiers: [self.cameraPictureCell])
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    case 3: units = .inch
+    case 4: units = .cm
+    default: return
     }
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Units", comment: ""), refreshCells: [self.cameraPictureCell, self.cameraPictureDimensionsCell]) { project in
+      project.imageUnits = units
+    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setPicturePhysicalSizeX(_ sender: NSTextField)
   {
     if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
-      if (sender.doubleValue >= 0)
+      if sender.doubleValue.isFinite && sender.doubleValue > 0.0
       {
-        switch(crystals.imageUnits)
-        {
-        case .inch:
-          crystals.renderImagePhysicalSizeInInches = sender.doubleValue
-        case .cm:
-          crystals.renderImagePhysicalSizeInInches = sender.doubleValue / 2.54
+        let inputValue: Double = sender.doubleValue
+        self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Physical Size", comment: ""), refreshCells: [self.cameraPictureCell]) { project in
+          switch project.imageUnits
+          {
+          case .inch:
+            project.renderImagePhysicalSizeInInches = inputValue
+          case .cm:
+            project.renderImagePhysicalSizeInInches = inputValue / 2.54
+          }
+          project.renderImageNumberOfPixels = max(1, Int(rint(project.ImageDotsPerInchValue * Double(project.renderImagePhysicalSizeInInches))))
         }
-        crystals.renderImageNumberOfPixels =  Int(rint(crystals.ImageDotsPerInchValue * Double(crystals.renderImagePhysicalSizeInInches)))
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
       }
       else
       {
-        // restore proper textfield-value
-        sender.doubleValue = Double(crystals.renderImagePhysicalSizeInInches)
+        switch crystals.imageUnits
+        {
+        case .inch:
+          sender.doubleValue = Double(crystals.renderImagePhysicalSizeInInches)
+        case .cm:
+          sender.doubleValue = Double(2.54 * crystals.renderImagePhysicalSizeInInches)
+        }
+        self.updateOutlineView(identifiers: [self.cameraPictureCell])
       }
-      
-      self.updateOutlineView(identifiers: [self.cameraPictureCell])
     }
   }
-  
   
   @IBAction func setPictureNumberOfPixelsX(_ sender: NSTextField)
   {
     if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
-      if (sender.doubleValue >= 0)
+      if sender.doubleValue.isFinite && sender.doubleValue >= 1.0
       {
-        crystals.renderImageNumberOfPixels = Int(sender.doubleValue)
-        
-        crystals.renderImagePhysicalSizeInInches =  Double(crystals.renderImageNumberOfPixels)/Double(crystals.ImageDotsPerInchValue)
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
+        let pixels: Int = Int(rint(sender.doubleValue))
+        self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Pixel Width", comment: ""), refreshCells: [self.cameraPictureCell]) { project in
+          project.renderImageNumberOfPixels = pixels
+          project.renderImagePhysicalSizeInInches = Double(project.renderImageNumberOfPixels) / Double(project.ImageDotsPerInchValue)
+        }
       }
       else
       {
-        // restore proper textfield-value
         sender.doubleValue = Double(crystals.renderImageNumberOfPixels)
+        self.updateOutlineView(identifiers: [self.cameraPictureCell])
       }
-      
-      self.updateOutlineView(identifiers: [self.cameraPictureCell])
     }
   }
   
-  
   @IBAction func changeDPI(_ sender: NSPopUpButton)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-       let imageDPI = ProjectStructureNode.DPI(rawValue: sender.indexOfSelectedItem)
-    {
-      crystals.imageDPI = imageDPI
-      
-      switch(crystals.imageDimensions)
+    guard let imageDPI = ProjectStructureNode.DPI(rawValue: sender.indexOfSelectedItem) else { return }
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Picture DPI", comment: ""), refreshCells: [self.cameraPictureCell]) { project in
+      project.imageDPI = imageDPI
+      switch project.imageDimensions
       {
-      case ProjectStructureNode.Dimensions.physical:
-        crystals.renderImageNumberOfPixels =  Int(crystals.ImageDotsPerInchValue * Double(crystals.renderImagePhysicalSizeInInches))
-        
-        
-      case ProjectStructureNode.Dimensions.pixels:
-        crystals.renderImagePhysicalSizeInInches =  Double(crystals.renderImageNumberOfPixels)/Double(crystals.ImageDotsPerInchValue)
+      case .physical:
+        project.renderImageNumberOfPixels = max(1, Int(rint(project.ImageDotsPerInchValue * Double(project.renderImagePhysicalSizeInInches))))
+      case .pixels:
+        project.renderImagePhysicalSizeInInches = Double(project.renderImageNumberOfPixels) / Double(project.ImageDotsPerInchValue)
       }
-      
-      self.updateOutlineView(identifiers: [self.cameraPictureCell])
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func changeOfflineImageQuality(_ sender: NSPopUpButton)
   {
-    if let crystals: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-       let renderImageQuality = RKImageQuality(rawValue: sender.indexOfSelectedItem)
-    {
-      crystals.renderImageQuality = renderImageQuality
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    guard let renderImageQuality = RKImageQuality(rawValue: sender.indexOfSelectedItem) else { return }
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Picture Quality", comment: ""), refreshCells: [self.cameraPictureCell]) { project in
+      project.renderImageQuality = renderImageQuality
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func makePicture(_ sender: NSButtonCell)
@@ -2994,35 +2906,41 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   
   // MARK: Movie actions
   // =====================================================================
+
+  private func startMovieTimer(fps: Int)
+  {
+    self.stopMovieTimer()
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+    let timeInterval: Double = 1.0 / Double(max(1, fps))
+    timer.schedule(wallDeadline: DispatchWallTime.now() + timeInterval, repeating: timeInterval)
+    timer.setEventHandler(handler: { [weak self] in
+      self?.increaseCurrentFrame()
+      self?.updateCameraMovieCell()
+    })
+    self.movieTimer = timer
+    timer.resume()
+  }
+
+  private func stopMovieTimer()
+  {
+    self.movieTimer?.setEventHandler(handler: nil)
+    self.movieTimer?.cancel()
+    self.movieTimer = nil
+  }
   
   @IBAction func setNumberOfFramesPerSeconds(_ sender: NSTextField)
   {
     if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
-      if (sender.integerValue > 0)
+      if sender.integerValue > 0
       {
-        project.numberOfFramesPerSecond = Int(sender.doubleValue)
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        if (self.movieTimer != nil)
-        {
-          self.movieTimer?.cancel()
-          self.movieTimer = DispatchSource.makeTimerSource()
-          let timeInterval: Double = 1.0 / Double(max(1, project.numberOfFramesPerSecond))
-          self.movieTimer?.schedule(wallDeadline: DispatchWallTime.now(), repeating: timeInterval, leeway: .seconds(1))
-            
-          self.movieTimer?.setEventHandler(handler: {
-            self.increaseCurrentFrame()
-            self.updateCameraMovieCell()
-          })
-          self.movieTimer?.resume()
+        let fps: Int = max(1, Int(rint(sender.doubleValue)))
+        self.mutateExportSettings(actionName: NSLocalizedString("Change Frames Per Second", comment: ""), refreshCells: [self.cameraMovieCell]) { node in
+          node.numberOfFramesPerSecond = fps
         }
       }
       else
       {
-        // restore proper textfield-value
         sender.integerValue = project.numberOfFramesPerSecond
       }
     }
@@ -3030,20 +2948,12 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   
   @IBAction func changeMovieType(_ sender: NSPopUpButton)
   {
-    if let crystalProject: ProjectStructureNode = self.representedObject as? ProjectStructureNode,
-       let movieType: ProjectStructureNode.MovieType = ProjectStructureNode.MovieType(rawValue: sender.indexOfSelectedItem)
-    {
-      crystalProject.movieType = movieType
-      
-      self.updateOutlineView(identifiers: [self.cameraMovieCell])
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+    guard let movieType: ProjectStructureNode.MovieType = ProjectStructureNode.MovieType(rawValue: sender.indexOfSelectedItem) else { return }
+    self.mutateExportSettings(actionName: NSLocalizedString("Change Movie Type", comment: ""), refreshCells: [self.cameraMovieCell]) { project in
+      project.movieType = movieType
     }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
-  
-  
   
   @IBAction func makeMovie(_ sender: NSButtonCell)
   {
@@ -3055,96 +2965,61 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     if let projectStructureNode: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
       let newValue: Int = sender.integerValue
-//crystalProject.sceneList.movieIndex = newValue
-      
-      if let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
+      if let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie,
+         newValue >= 0 && newValue < movie.frames.count
       {
-        // perhaps change to increase all frames
-        //crystalProject.sceneList.setFrameIndexForAllMovies(to: newValue)
-        movie.selectedFrame = movie.frames[newValue]
+        let frame: iRASPAObject = movie.frames[newValue]
+        movie.selectedFrame = frame
+        movie.selectedFrames = [frame]
       }
       
       self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      //windowController?.frameListViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
     }
   }
-  
   
   func increaseCurrentFrame()
   {
-    DispatchQueue.main.async(execute: {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
+    DispatchQueue.main.async(execute: { [weak self] in
+      guard let self = self, self.movieTimer != nil,
+            let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode else { return }
       project.sceneList.advanceAllMovieFrames()
-      
-      //self.windowController?.frameListViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
-    }
     })
   }
-  
-  
-  
   
   @objc func updateCameraMovieCell()
   {
     self.updateOutlineView(identifiers: [self.cameraMovieCell])
   }
-
-  
-  
   
   @IBAction func startMovieMove(_ sender: NSButtonCell)
   {
     if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
       self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      
-      if (sender.state == NSControl.StateValue.on)
+      if sender.state == NSControl.StateValue.on
       {
-        self.movieTimer?.cancel()
-        movieTimer = DispatchSource.makeTimerSource()
-        let timeInterval: Double = 1.0 / Double(max(1, project.numberOfFramesPerSecond))
-        movieTimer?.schedule(wallDeadline: DispatchWallTime.now() + timeInterval, repeating: timeInterval)
-        
-        movieTimer?.setEventHandler(handler: {
-          //DispatchQueue.main.async(execute: {
-            self.increaseCurrentFrame()
-            self.updateCameraMovieCell()
-         // })
-        })
-        
-        movieTimer?.resume()
+        self.startMovieTimer(fps: project.numberOfFramesPerSecond)
       }
       else
       {
-        movieTimer?.cancel()
-        movieTimer?.setEventHandler(handler: nil)
-        //DispatchQueue.main.async(execute: {
-          self.movieTimer = nil
-          self.updateCameraMovieCell()
-        //})
+        self.stopMovieTimer()
+        self.updateCameraMovieCell()
       }
     }
   }
-  
-  
   
   @IBAction func setMovieToBeginning(sender: NSButtonCell)
   {
     if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
       project.sceneList.setAllMovieFramesToBeginning()
-      
       updateCameraMovieCell()
-      
-      //windowController?.frameListViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
       self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
     }
   }
@@ -3154,12 +3029,9 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
     {
       project.sceneList.setAllMovieFramesToEnd()
-      
-      //windowController?.frameListViewController?.reloadData()
       updateCameraMovieCell()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
       self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
     }
   }

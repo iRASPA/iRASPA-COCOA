@@ -191,15 +191,22 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
         
         if (project.undoManager.canUndo || project.isEdited)
         {
+          let wasEdited: Bool = project.isEdited
+          project.isEdited = false
           let compressedData: Data = project.projectData()
           project.data = compressedData
         
-          try archive.addEntry(with: "nl.darkwing.iRASPA_Project_" + project.fileNameUUID, type: Entry.EntryType.file, uncompressedSize: UInt32(compressedData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-            return compressedData.subdata(in: position ..< position+size)
-          })
-          
-          // project is 'clean' again
-          project.isEdited = false
+          do
+          {
+            try archive.addEntry(with: "nl.darkwing.iRASPA_Project_" + project.fileNameUUID, type: Entry.EntryType.file, uncompressedSize: UInt32(compressedData.count), compressionMethod: .none, provider: { (position, size) -> Data in
+              return compressedData.subdata(in: position ..< position+size)
+            })
+          }
+          catch
+          {
+            project.isEdited = wasEdited
+            throw error
+          }
         }
         else
         {
@@ -225,6 +232,10 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     else
     {
       LogQueue.shared.error(destination: self.windowControllers.first, message: "Failed to create archive \(url.absoluteString) of type \(typeName)")
+      throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: [
+        NSLocalizedDescriptionKey: NSLocalizedString("Failed to Create Document Archive", comment: ""),
+        NSLocalizedFailureReasonErrorKey: url.lastPathComponent
+      ])
     }
     
   }
@@ -243,7 +254,10 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     let data = try Data(contentsOf: url)
     guard let archive = Archive(data: data, accessMode: .read, preferredEncoding: .utf8) else {
       LogQueue.shared.error(destination: self.windowControllers.first, message: "Unable to open archive, " + url.absoluteString)
-      return
+      throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError, userInfo: [
+        NSLocalizedDescriptionKey: NSLocalizedString("Unable to Open Document Archive", comment: ""),
+        NSLocalizedFailureReasonErrorKey: url.lastPathComponent
+      ])
     }
     
     // create dictionary to create an order of magntitude speed up in reading the entries.
@@ -301,7 +315,10 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     
     guard let projectEntry = dictionary["nl.darkwing.iRASPA_projectData"]?.first else {
       LogQueue.shared.error(destination: self.windowControllers.first, message: "Project data missing")
-      return
+      throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError, userInfo: [
+        NSLocalizedDescriptionKey: NSLocalizedString("Project Data Missing From Archive", comment: ""),
+        NSLocalizedFailureReasonErrorKey: url.lastPathComponent
+      ])
     }
     
     do
@@ -314,8 +331,8 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     }
     catch let error
     {
-      LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing entry \(projectEntry.path) from ZIP archive failed with error, " + error.localizedDescription)
-      return
+      LogQueue.shared.error(destination: self.windowControllers.first, message: "Accessing entry \(projectEntry.path) from ZIP archive failed with error, " + error.localizedDescription)
+      throw error
     }
     
     let projectTreeNodes: [ProjectTreeNode] = self.documentData.projectLocalRootNode.flattenedNodes()
@@ -362,408 +379,131 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     })
   }
   
+  private func finalizeImportedSingleProject(_ proxyProject: ProjectTreeNode, displayName: String)
+  {
+    self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
+    DispatchQueue.main.async {
+      if #available(OSX 11.0, *)
+      {
+        self.fileType = UTType.irspdoc.identifier
+      }
+      else
+      {
+        self.fileType = typeirspdoc as String
+      }
+      self.fileURL = nil // disassociate document from file; makes document "untitled"
+      self.displayName = displayName
+      self.windowControllers.forEach { ($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData() }
+    }
+  }
+
+  private func readSingleStructureFileFormat(url: URL, formatName: String, makeParser: (String, Data) throws -> SKParser) throws
+  {
+    let data: Data = try Data(contentsOf: url)
+    let displayName: String = url.deletingPathExtension().lastPathComponent
+    do
+    {
+      let parser: SKParser = try makeParser(displayName, data)
+      try parser.startParsing()
+      let scene: Scene = Scene(parser: parser.scene)
+      let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
+      let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
+      self.finalizeImportedSingleProject(proxyProject, displayName: displayName)
+    }
+    catch
+    {
+      LogQueue.shared.error(destination: self.windowControllers.first, message: "Accessing \(formatName)-file failed with error, " + error.localizedDescription)
+      throw error
+    }
+  }
+
   func readProjectFileFormat(url: URL) throws
   {
     // read single-project ".iraspa" format
-    if let data: Data = try? Data(contentsOf: url),
-       let compressedData: Data = data.decompress(withAlgorithm: .lzma)
-    {
-      let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](compressedData))
-      do
-      {
-        let projectTreeNode: ProjectTreeNode = try binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false)
-        
-        // make sure to run this on the main thread
-        DispatchQueue.main.async
-          {
-            self.documentData.projectData.insertNode(projectTreeNode, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-            
-            if #available(OSX 11.0, *)
-            {
-              self.fileType = UTType.irspdoc.identifier
-            }
-            else
-            {
-              self.fileType = typeirspdoc as String
-            }
-            self.fileURL = nil    // disassociate document from file; makes document "untitled"
-            self.displayName = projectTreeNode.displayName
-            (self.windowControllers.first as? iRASPAWindowController)?.masterTabViewController?.reloadData()
-        }
-      }
-      catch let error
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing main entry from ZIP archive failed with error, " + error.localizedDescription)
-        return
-      }
-    }
-    else
+    let data: Data = try Data(contentsOf: url)
+    guard let compressedData: Data = data.decompress(withAlgorithm: .lzma) else
     {
       throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError, userInfo: [
         NSLocalizedDescriptionKey: NSLocalizedString("Could Not Read Main Database File", comment: ""),
         NSLocalizedFailureReasonErrorKey: NSLocalizedString("Invalid File Format", comment: "")
-        ])
+      ])
+    }
+    let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](compressedData))
+    do
+    {
+      let projectTreeNode: ProjectTreeNode = try binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false)
+      self.finalizeImportedSingleProject(projectTreeNode, displayName: projectTreeNode.displayName)
+    }
+    catch let error
+    {
+      LogQueue.shared.error(destination: self.windowControllers.first, message: "Accessing main entry from ZIP archive failed with error, " + error.localizedDescription)
+      throw error
     }
   }
   
-  func readCIFFileFormat(url: URL)
+  func readCIFFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        // Match PDB import defaults: asymmetric unit + protein classification when applicable.
-        let cifParser: SKCIFParser = try SKCIFParser(displayName: displayName, data: data, onlyAsymmetricUnit: true, asMolecule: false, asProtein: true)
-        try cifParser.startParsing()
-        let scene: Scene = Scene(parser: cifParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing CIF-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "CIF") { displayName, data in
+      // Match PDB import defaults: asymmetric unit + protein classification when applicable.
+      try SKCIFParser(displayName: displayName, data: data, onlyAsymmetricUnit: true, asMolecule: false, asProtein: true)
     }
   }
   
   func readPDBFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let pdbParser: SKPDBParser = try SKPDBParser(displayName: displayName, data: data, onlyAsymmetricUnitMolecule: true, asMolecule: false, asProtein: true)
-        try pdbParser.startParsing()
-        let scene: Scene = Scene(parser: pdbParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-           self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "PDB") { displayName, data in
+      try SKPDBParser(displayName: displayName, data: data, onlyAsymmetricUnitMolecule: true, asMolecule: false, asProtein: true)
     }
   }
   
   func readXYZFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let xyzParser: SKXYZParser = try SKXYZParser(displayName: displayName, data: data)
-        try xyzParser.startParsing()
-        let scene: Scene = Scene(parser: xyzParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "XYZ") { displayName, data in
+      try SKXYZParser(displayName: displayName, data: data)
     }
   }
   
   func readPOSCARFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let VASPParser: SKVASPPOSCARParser = try SKVASPPOSCARParser(displayName: displayName, data: data)
-        try VASPParser.startParsing()
-        let scene: Scene = Scene(parser: VASPParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "POSCAR") { displayName, data in
+      try SKVASPPOSCARParser(displayName: displayName, data: data)
     }
   }
   
   func readCHGCARFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let VASPCHGCARParser: SKVASPCHGCARParser = try SKVASPCHGCARParser(displayName: displayName, data: data)
-        try VASPCHGCARParser.startParsing()
-        let scene: Scene = Scene(parser: VASPCHGCARParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "CHGCAR") { displayName, data in
+      try SKVASPCHGCARParser(displayName: displayName, data: data)
     }
   }
   
   func readLOCPOTFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let VASPLOCPOTParser: SKVASPLOCPOTParser = try SKVASPLOCPOTParser(displayName: displayName, data: data)
-        try VASPLOCPOTParser.startParsing()
-        let scene: Scene = Scene(parser: VASPLOCPOTParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "LOCPOT") { displayName, data in
+      try SKVASPLOCPOTParser(displayName: displayName, data: data)
     }
   }
   
   func readELFCARFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let VASPELFCARParser: SKVASPELFCARParser = try SKVASPELFCARParser(displayName: displayName, data: data)
-        try VASPELFCARParser.startParsing()
-        let scene: Scene = Scene(parser: VASPELFCARParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "ELFCAR") { displayName, data in
+      try SKVASPELFCARParser(displayName: displayName, data: data)
     }
   }
   
   func readXDATCARFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let VASPParser: SKVASPXDATCARParser = try SKVASPXDATCARParser(displayName: displayName, data: data)
-        try VASPParser.startParsing()
-        let scene: Scene = Scene(parser: VASPParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "XDATCAR") { displayName, data in
+      try SKVASPXDATCARParser(displayName: displayName, data: data)
     }
   }
   
   func readCubeFileFormat(url: URL) throws
   {
-    if let data: Data = try? Data.init(contentsOf: url)
-    {
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-      
-      do
-      {
-        let VASPParser: SKGaussianCubeParser = try SKGaussianCubeParser(displayName: displayName, data: data)
-        try VASPParser.startParsing()
-        let scene: Scene = Scene(parser: VASPParser.scene)
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        
-        DispatchQueue.main.async {
-          self.documentData.projectData.insertNode(proxyProject, inItem: self.documentData.projectLocalRootNode, atIndex: 0)
-          
-          if #available(OSX 11.0, *)
-          {
-            self.fileType = UTType.irspdoc.identifier
-          }
-          else
-          {
-            self.fileType = typeirspdoc as String
-          }
-          self.fileURL = nil                   // disassociate document from file; makes document "untitled"
-          self.displayName = displayName
-          self.windowControllers.forEach{($0 as? iRASPAWindowController)?.masterTabViewController?.reloadData()}
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: self.windowControllers.first, message: "Accesing PDB-file failed with error, " + error.localizedDescription)
-        return
-      }
+    try readSingleStructureFileFormat(url: url, formatName: "Cube") { displayName, data in
+      try SKGaussianCubeParser(displayName: displayName, data: data)
     }
   }
   
@@ -778,7 +518,7 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
       case UTType.iraspa.identifier:
         try readProjectFileFormat(url: url)
       case UTType.cif.identifier:
-        readCIFFileFormat(url: url)
+        try readCIFFileFormat(url: url)
       case UTType.pdb.identifier:
         try readPDBFileFormat(url: url)
       case UTType.xyz.identifier:
@@ -821,7 +561,7 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
       case typeProject:
         try readProjectFileFormat(url: url)
       case typeCIF:
-        readCIFFileFormat(url: url)
+        try readCIFFileFormat(url: url)
       case typePDB:
         try readPDBFileFormat(url: url)
       case typeXYZ:
@@ -855,8 +595,6 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
         }
       }
     }
-    
-    try super.read(from: url, ofType: typeName)
   }
   
   override func read(from fileWrapper: FileWrapper, ofType typeName: String) throws

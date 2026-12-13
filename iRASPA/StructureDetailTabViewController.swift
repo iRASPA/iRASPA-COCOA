@@ -64,6 +64,7 @@ class StructureDetailTabViewController: NSTabViewController, WindowControllerCon
   func reloadData()
   {
     let selectedTabIndex: Int = self.selectedTabViewItemIndex
+    guard self.tabViewItems.indices.contains(selectedTabIndex) else { return }
     if let structurePageController: Reloadable = self.tabViewItems[selectedTabIndex].viewController as? Reloadable
     {
       structurePageController.reloadData()

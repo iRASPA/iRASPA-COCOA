@@ -138,6 +138,20 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   var cameraBoundingBoxMenuItem: NSMenuItem? = nil
   var cameraAxesMenuItem: NSMenuItem? = nil
+
+  deinit
+  {
+    NotificationCenter.default.removeObserver(self)
+    NSObject.cancelPreviousPerformRequests(withTarget: self)
+    timer?.cancel()
+  }
+
+  private var currentRenderViewController: RenderViewController?
+  {
+    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
+    guard selectedTabViewIndex >= 0 && selectedTabViewIndex < self.tabViewItems.count else { return nil }
+    return self.tabViewItems[selectedTabViewIndex].viewController as? RenderViewController
+  }
   
   
   // MARK: View lifecyle
@@ -326,23 +340,21 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
           {
             renderViewController.renderDataSource = project
-            renderViewController.renderCameraSource = project //proxyProject
+            renderViewController.renderCameraSource = project
           }
-        }
-        
-        
-        let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-        let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-        if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
-        {
-          renderViewController.renderDataSource = project
-          renderViewController.renderCameraSource = project //proxyProject
         }
       }
       else
       {
-        renderViewController.renderDataSource = nil
-        renderViewController.renderCameraSource = nil
+        self.renderDataSource = nil
+        for tabViewItem in self.tabViewItems
+        {
+          if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
+          {
+            renderViewController.renderDataSource = nil
+            renderViewController.renderCameraSource = nil
+          }
+        }
         syncTransformationPanelToSelection(animated: false)
       }
     }
@@ -420,13 +432,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   var printView: NSView?
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      return renderController.view
-    }
-    return nil
+    return self.currentRenderViewController?.view
   }
   
   
@@ -435,176 +441,91 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     
   func redraw()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.redraw()
-    }
+    self.currentRenderViewController?.redraw()
   }
   
   @objc func reloadData()
   {
     reloadSequenceStrip()
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadData()
-    }
+    self.currentRenderViewController?.reloadData()
   }
   
   func reloadVisibility()
   {
     reloadSequenceStrip()
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadVisibility()
-    }
+    self.currentRenderViewController?.reloadVisibility()
   }
   
   @objc func reloadLocalAxesSystem()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadLocalAxesSystem()
-    }
+    self.currentRenderViewController?.reloadLocalAxesSystem()
   }
   
   @objc func reloadGlobalAxesSystem()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadGlobalAxesSystem()
-    }
+    self.currentRenderViewController?.reloadGlobalAxesSystem()
   }
   
   func reloadRenderData()
   {
     reloadSequenceStrip()
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadRenderData()
-    }
+    self.currentRenderViewController?.reloadRenderData()
   }
   
   func reloadBoundingBoxData()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadBoundingBoxData()
-    }
+    self.currentRenderViewController?.reloadBoundingBoxData()
   }
 
   func reloadPolyhedraData()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadPolyhedraData()
-    }
+    self.currentRenderViewController?.reloadPolyhedraData()
   }
   
   func reloadRenderDataSelectedAtoms()
   {
     reloadSequenceStrip()
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadRenderDataSelectedAtoms()
-    }
+    self.currentRenderViewController?.reloadRenderDataSelectedAtoms()
   }
   
   func reloadRenderDataSelectedInternalBonds()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadRenderDataSelectedAtoms()
-    }
+    self.currentRenderViewController?.reloadRenderDataSelectedAtoms()
   }
   
   func reloadRenderDataSelectedPrimitives()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadRenderDataSelectedPrimitives()
-    }
+    self.currentRenderViewController?.reloadRenderDataSelectedPrimitives()
   }
   
   func updateLightUniforms()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.updateLightUniforms()
-    }
+    self.currentRenderViewController?.updateLightUniforms()
   }
   
   func updateStructureUniforms()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.updateStructureUniforms()
-    }
+    self.currentRenderViewController?.updateStructureUniforms()
   }
   
   func updateIsosurfaceUniforms()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.updateIsosurfaceUniforms()
-    }
+    self.currentRenderViewController?.updateIsosurfaceUniforms()
   }
   
   func updateBlockingPocketUniforms()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.updateBlockingPocketUniforms()
-    }
+    self.currentRenderViewController?.updateBlockingPocketUniforms()
   }
   
   func updateIsosurface(completionHandler: @escaping () -> ())
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.updateAdsorptionSurface(completionHandler: completionHandler)
-    }
+    self.currentRenderViewController?.updateAdsorptionSurface(completionHandler: completionHandler)
   }
   
   func reloadBackgroundImage()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderController.reloadBackgroundImage()
-    }
+    self.currentRenderViewController?.reloadBackgroundImage()
   }
   
   var renderViewController: RenderViewController
@@ -617,9 +538,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func invalidateIsosurface(cachedIsosurfaces: [RKRenderObject])
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
+    if let renderViewController: RenderViewController = self.currentRenderViewController
     {
       if cachedIsosurfaces.isEmpty
       {
@@ -634,9 +553,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [RKRenderObject])
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
+    if let renderViewController: RenderViewController = self.currentRenderViewController
     {
       if cachedAmbientOcclusionTextures.isEmpty
       {
@@ -651,12 +568,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func updateAmbientOcclusion()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderViewController.updateAmbientOcclusion()
-    }
+    self.currentRenderViewController?.updateAmbientOcclusion()
   }
     
 
@@ -665,22 +577,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func setRenderQualityToMedium()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderViewController.renderQuality = RKRenderQuality.medium
-    }
+    self.currentRenderViewController?.renderQuality = RKRenderQuality.medium
   }
   
   func setRenderQualityToHigh()
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      renderViewController.renderQuality = RKRenderQuality.high
-    }
+    self.currentRenderViewController?.renderQuality = RKRenderQuality.high
   }
   
   
@@ -719,18 +621,20 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       var insertionData: [AtomAndBondsChangeDataStructure] = []
       let pasteboard = NSPasteboard.general
       
-      if let atoms: [SKAtomTreeNode] = pasteboard.readObjects(forClasses: [SKAtomTreeNode.self], options: nil) as? [SKAtomTreeNode]
+      if let atoms: [SKAtomTreeNode] = pasteboard.readObjects(forClasses: [SKAtomTreeNode.self], options: nil) as? [SKAtomTreeNode],
+         !atoms.isEmpty
       {
-        // TODO: paste into structures depending on the selected master-tab
-        // For now: paste into all visible structures
+        // Paste into all visible structures
         let objects: [Object] = project.allObjects.filter{$0.isVisible}
         for object in objects
         {
           if let atomViewer: AtomEditor = object as? AtomEditor
           {
             // create new sets of objects for each structure
-            let objects: [SKAtomTreeNode] = atoms.copy()
-            let asymmetricAtoms: [SKAsymmetricAtom] = objects.map{$0.representedObject}
+            let pastedObjects: [SKAtomTreeNode] = atoms.copy()
+            let asymmetricAtoms: [SKAsymmetricAtom] = pastedObjects.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject }
+            var pastedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = []
+            var pastedBondIndexes: IndexSet = []
             
             if let structure: Structure = object as? Structure
             {
@@ -740,20 +644,32 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                 structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets, for: asymmetricAtoms)
               }
               structure.setRepresentationType(type: structure.atomRepresentationType, for: asymmetricAtoms)
-              
               structure.setRepresentationStyle(style: structure.atomRepresentationStyle, for: asymmetricAtoms)
-            
-              structure.convertToNativePositions(newAtoms: objects)
-              //let bonds: [SKBondNode] = structure.bonds(newAtoms: objects)
+              structure.convertToNativePositions(newAtoms: pastedObjects)
+              for atom in asymmetricAtoms
+              {
+                structure.expandSymmetry(asymmetricAtom: atom)
+              }
+              let newBondNodes: [SKBondNode] = structure.bonds(subset: asymmetricAtoms)
+              if !newBondNodes.isEmpty
+              {
+                let tempBondController: SKBondSetController = SKBondSetController(arrangedObjects: [])
+                tempBondController.bonds = newBondNodes
+                pastedBonds = tempBondController.arrangedObjects
+                let baseCount: Int = structure.bondSetController.arrangedObjects.count
+                pastedBondIndexes = IndexSet(integersIn: baseCount..<(baseCount + pastedBonds.count))
+              }
             }
-            let bonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = []
             
             let insertionIndex: Int = atomViewer.atomTreeController.rootNodes.count
-            let data = AtomAndBondsChangeDataStructure(object: object, atoms: objects, indexPaths: Array(0..<objects.count).map{IndexPath(index: insertionIndex +   $0)}, selectedBonds: bonds, indexSet: IndexSet())
+            let data = AtomAndBondsChangeDataStructure(object: object, atoms: pastedObjects, indexPaths: Array(0..<pastedObjects.count).map{IndexPath(index: insertionIndex + $0)}, selectedBonds: pastedBonds, indexSet: pastedBondIndexes)
             insertionData.append(data)
           }
         }
-        self.insertSelectedObjectsIn(insertedData:insertionData)
+        if !insertionData.isEmpty
+        {
+          self.insertSelectedObjectsIn(insertedData: insertionData)
+        }
       }
     }
   }
@@ -836,7 +752,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           
           if let atomViewer: AtomViewer = object as? AtomViewer
           {
-            self.setCurrentSelection(object: object, atomSelection: Set(atomViewer.atomTreeController.flattenedNodes().filter{$0.representedObject.isVisible}), previousAtomSelection: atomViewer.atomTreeController.selectedTreeNodes, bondSelection:  bondSelection, previousBondSelection: previousBondSelection)
+            let newAtomSelection: Set<SKAtomTreeNode> = Set(atomViewer.atomTreeController.flattenedNodes().filter{$0.representedObject.isVisible})
+            let previousAtomSelection: Set<SKAtomTreeNode> = atomViewer.atomTreeController.selectedTreeNodes
+            if newAtomSelection != previousAtomSelection || bondSelection != previousBondSelection
+            {
+              self.setCurrentSelection(object: object, atomSelection: newAtomSelection, previousAtomSelection: previousAtomSelection, bondSelection: bondSelection, previousBondSelection: previousBondSelection)
+            }
           }
         }
       }
@@ -1036,8 +957,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        let structure: RKRenderObject = crystalProjectData.renderStructures[i]
-        self.setSelectionFor(object: structure as! Object, atomIndexSet: [], bondIndexSet: [], byExtendingSelection: false)
+        if let structure: Object = crystalProjectData.renderStructures[i] as? Object
+        {
+          self.setSelectionFor(object: structure, atomIndexSet: [], bondIndexSet: [], byExtendingSelection: false)
+        }
       }
       self.reloadRenderDataSelectedAtoms()
       
@@ -1092,15 +1015,19 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         selectedBonds = []
       }
       
-      selectedBonds.formUnion(bondIndexSet)
+      if let bondViewer = object as? BondViewer
+      {
+        let bondCount: Int = bondViewer.bondSetController.arrangedObjects.count
+        selectedBonds.formUnion(bondIndexSet.filteredIndexSet { $0 >= 0 && $0 < bondCount })
+      }
       
       let nodes: [SKAtomTreeNode] = atomViewer.atomTreeController.flattenedLeafNodes()
-      for index in atomIndexSet
+      for index in atomIndexSet where index >= 0 && index < nodes.count
       {
         selectedAtomTreeNodes.insert(nodes[index])
       }
       
-      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedAtomTreeNodes.map{$0.representedObject})
+      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedAtomTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
       
       // add also all the bonds that are connected to a selected atom
       if let bondViewer = object as? BondViewer
@@ -1195,7 +1122,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         selectedTreeNodes.insert(segmentNode)
       }
       
-      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedTreeNodes.map{$0.representedObject})
+      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
       if let bondViewer = object as? BondViewer
       {
         selectedBonds = []
@@ -1231,7 +1158,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       
       selectedAtomTreeNodes.formUnion(nodes)
       
-      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedAtomTreeNodes.map{$0.representedObject})
+      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedAtomTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
       if let bondViewer = object as? BondViewer
       {
         for (index, bond) in bondViewer.bondSetController.arrangedObjects.enumerated()
@@ -1272,7 +1199,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       
       selectedAtomTreeNodes.insert(node)
       
-      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedAtomTreeNodes.map{$0.representedObject})
+      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedAtomTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
       if let bondViewer = object as? BondViewer
       {
         for (index, bond) in bondViewer.bondSetController.arrangedObjects.enumerated()
@@ -1315,7 +1242,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         selectedTreeNodes.insert(node)
       }
       
-      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedTreeNodes.map{$0.representedObject})
+      let asymmetricAtoms: Set<SKAsymmetricAtom> = Set(selectedTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
       if let bondViewer = object as? BondViewer
       {
         selectedBonds = []
@@ -1376,10 +1303,17 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           {
             let atomCopy: SKAtomCopy = atoms[atomIndex]
             let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
-            self.setSelectionFor(object: selectedStructure, atomIndexSet: IndexSet(integer: pickedAsymmetricAtom), bondIndexSet: [],  byExtendingSelection: false)
+            if pickedAsymmetricAtom >= 0 && pickedAsymmetricAtom < nodes.count
+            {
+              self.setSelectionFor(object: selectedStructure, atomIndexSet: IndexSet(integer: pickedAsymmetricAtom), bondIndexSet: [],  byExtendingSelection: false)
+            }
           }
         case 2:
-          self.setSelectionFor(object: selectedStructure, atomIndexSet: [], bondIndexSet: IndexSet(integer: pickedObject), byExtendingSelection: false)
+          if let bondViewer = selectedStructure as? BondViewer,
+             pickedObject >= 0 && pickedObject < bondViewer.bondSetController.arrangedObjects.count
+          {
+            self.setSelectionFor(object: selectedStructure, atomIndexSet: [], bondIndexSet: IndexSet(integer: pickedObject), byExtendingSelection: false)
+          }
         case Int(ProteinRibbonSegmentSupport.ribbonPickObjectType):
           if let atomViewer: AtomViewer = selectedStructure as? AtomViewer,
              let treeNode: SKAtomTreeNode = ribbonTreeNode(for: pick, atomViewer: atomViewer)
@@ -1424,9 +1358,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             {
               let atomCopy: SKAtomCopy = atoms[atomIndex]
               let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
-              self.toggleAtomSelectionFor(object: selectedStructure, indexSet: IndexSet(integer: pickedAsymmetricAtom))
-              self.reloadRenderDataSelectedAtoms()
-              NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
+              if pickedAsymmetricAtom >= 0 && pickedAsymmetricAtom < nodes.count
+              {
+                self.toggleAtomSelectionFor(object: selectedStructure, indexSet: IndexSet(integer: pickedAsymmetricAtom))
+                self.reloadRenderDataSelectedAtoms()
+                NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
+              }
             }
           case 2:
             // for a picked bond, 'pickedObject' is the index of the asymmetric bond itself
@@ -1434,7 +1371,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                pickedObject >= 0, pickedObject < bondViewer.bondSetController.arrangedObjects.count
             {
               let asymmetricBond: SKAsymmetricBond = bondViewer.bondSetController.arrangedObjects[pickedObject]
-              let selectedAtoms: Set<SKAsymmetricAtom> = Set(bondViewer.atomTreeController.selectedTreeNodes.map{$0.representedObject})
+              let selectedAtoms: Set<SKAsymmetricAtom> = Set(bondViewer.atomTreeController.selectedTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
               if bondViewer.bondSetController.selectedObjects.contains(pickedObject) &&
                 (selectedAtoms.contains(asymmetricBond.atom1) || selectedAtoms.contains(asymmetricBond.atom2))
               {
@@ -1470,7 +1407,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       var selectedBonds: IndexSet = (object as? BondViewer)?.bondSetController.selectedObjects ?? []
     
       let nodes: [SKAtomTreeNode] = atomViewer.atomTreeController.flattenedLeafNodes()
-      for index in indexSet
+      for index in indexSet where index >= 0 && index < nodes.count
       {
         let treeNode: SKAtomTreeNode = nodes[index]
         if (atomViewer.atomTreeController.selectedTreeNodes.contains(treeNode))
@@ -1508,7 +1445,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       }
       
       // correctBondSelectionDueToAtomSelection
-      let selectedAtoms: Set<SKAsymmetricAtom> = Set(selectedTreeNodes.map{$0.representedObject})
+      let selectedAtoms: Set<SKAsymmetricAtom> = Set(selectedTreeNodes.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
       if let bondViewer: BondViewer = object as? BondViewer
       {
         for (index, bond) in bondViewer.bondSetController.arrangedObjects.enumerated()
@@ -1597,8 +1534,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         data.object.reComputeBoundingBox()
         if let structure: Structure = data.object as? Structure
         {
+          structure.recomputeDensityProperties()
           structure.invalidatePolyhedraCache()
-          structure.proteinRibbonEditor?.rebuildBackbone()
+          structure.rebuildBackbone()
         }
         
         self.invalidateIsosurface(cachedIsosurfaces: [data.object])
@@ -1608,6 +1546,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: data.object)
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: data.object)
       }
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -1663,8 +1602,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             structure.applyRepresentationColorOrder(colorSets: document.colorSets)
             structure.applyRepresentationForceField(forceFieldSets: document.forceFieldSets)
           }
+          structure.recomputeDensityProperties()
           structure.invalidatePolyhedraCache()
-          structure.proteinRibbonEditor?.rebuildBackbone()
+          structure.rebuildBackbone()
         }
         
         self.invalidateIsosurface(cachedIsosurfaces: [data.object])
@@ -1674,6 +1614,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: data.object)
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: data.object)
       }
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -1751,7 +1692,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       self.redraw()
       
       self.proxyProject?.representedObject.isEdited = true
-      document.recordProjectChange(undoManager: project.undoManager)
+      if registerUndo || project.undoManager.isUndoing || project.undoManager.isRedoing
+      {
+        document.recordProjectChange(undoManager: project.undoManager)
+      }
     }
   }
   
@@ -1766,11 +1710,26 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         {
           for structure in movie.allObjects
           {
-            if let structure = structure as? Structure
+            if let structure = structure as? Structure, structure.isVisible
             {
-              if structure.isVisible
+              let invertedAtoms: Set<SKAtomTreeNode> = structure.atomTreeController.invertedSelection
+              let invertedLeafAtoms: Set<SKAsymmetricAtom> = Set(invertedAtoms.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject })
+              var invertedBonds: IndexSet = structure.bondSetController.invertedSelection
+              for (index, bond) in structure.bondSetController.arrangedObjects.enumerated()
               {
-                self.setCurrentSelection(object: structure, atomSelection: structure.atomTreeController.invertedSelection, previousAtomSelection:   structure.atomTreeController.selectedTreeNodes, bondSelection: structure.bondSetController.invertedSelection, previousBondSelection:   structure.bondSetController.selectedObjects)
+                if invertedLeafAtoms.contains(bond.atom1) || invertedLeafAtoms.contains(bond.atom2)
+                {
+                  invertedBonds.insert(index)
+                }
+              }
+              if invertedAtoms != structure.atomTreeController.selectedTreeNodes || invertedBonds != structure.bondSetController.selectedObjects
+              {
+                self.setCurrentSelection(object: structure,
+                                         atomSelection: invertedAtoms,
+                                         previousAtomSelection: structure.atomTreeController.selectedTreeNodes,
+                                         bondSelection: invertedBonds,
+                                         previousBondSelection: structure.bondSetController.selectedObjects,
+                                         actionName: NSLocalizedString("Invert Selection", comment: ""))
               }
             }
           }
@@ -1803,20 +1762,23 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         
         let structures: [RKRenderObject] = project.renderStructures
         
-        if structureIdentifier>=0, structureIdentifier < structures.count,
-           let structure: Object = structures[structureIdentifier] as? Structure
+        if structureIdentifier >= 0, structureIdentifier < structures.count,
+           let structure: Structure = structures[structureIdentifier] as? Structure,
+           pickedObject >= 0
         {
           let replicaPosition: SIMD3<Int32> = structure.cell.replicaFromIndex(pickedObject)
           
-          let numberOfReplicas: Int = (structure as! Structure).numberOfReplicas()
-          let nodes: [SKAtomTreeNode] = (structure as! Structure).atomTreeController.flattenedLeafNodes()
+          let numberOfReplicas: Int = max(structure.numberOfReplicas(), 1)
+          let nodes: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
           
           let atoms: [SKAtomCopy] = nodes.compactMap{$0.representedObject}.flatMap{$0.copies}.filter{$0.type == .copy}
+          let atomIndex: Int = pickedObject / numberOfReplicas
+          guard atomIndex >= 0 && atomIndex < atoms.count else { return }
           
           if project.measurementTreeNodes.count < 4
           {
-            let node: SKAtomCopy = atoms[pickedObject / numberOfReplicas]
-            let atomInfo = (structure, node, replicaPosition)
+            let node: SKAtomCopy = atoms[atomIndex]
+            let atomInfo = (structure as Object, node, replicaPosition)
             project.measurementTreeNodes.append(atomInfo)
           }
           
@@ -1891,6 +1853,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func selectInRectangle(_ rect: NSRect, inViewPort bounds: NSRect, byExtendingSelection extending: Bool)
   {
+    let rect: NSRect = rect.standardized
     if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
        let camera = (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera
     {
@@ -1917,21 +1880,14 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        let structure: RKRenderObject = crystalProjectData.renderStructures[i]
-        if let structure: Structure = structure as? Structure, structure.isVisible
+        let renderObject: RKRenderObject = crystalProjectData.renderStructures[i]
+        if let structure: Structure = renderObject as? Structure, structure.isVisible
         {
           if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
              ribbonSource.drawRibbon,
              structure.proteinRibbon != nil
           {
             let selectedNodes: Set<SKAtomTreeNode> = ribbonDragSelectionNodes(for: structure, filter: closure)
-            if !extending
-            {
-              for otherStructure in crystalProjectData.renderStructures.compactMap({ $0 as? Object }) where otherStructure !== structure
-              {
-                self.setSelectionFor(object: otherStructure, atomIndexSet: [], bondIndexSet: [], byExtendingSelection: false)
-              }
-            }
             self.setRibbonTreeNodesSelection(object: structure, nodes: selectedNodes, byExtendingSelection: extending)
           }
           else
@@ -1941,6 +1897,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             
             self.setSelectionFor(object: structure, atomIndexSet: indexSetAtoms, bondIndexSet: indexSetInternalBonds, byExtendingSelection: extending)
           }
+        }
+        else if !extending, let object: Object = renderObject as? Object
+        {
+          self.setSelectionFor(object: object, atomIndexSet: [], bondIndexSet: [], byExtendingSelection: false)
         }
       }
       self.reloadRenderDataSelectedAtoms()
@@ -1957,7 +1917,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
  
   func cameraDidChange()
   {
-    let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.didChangeNotification), object: self)
+    let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.didChangeNotification), object: windowController)
     NotificationQueue(notificationCenter: NotificationCenter.default).enqueue(notification, postingStyle: NotificationQueue.PostingStyle.whenIdle)
   }
   
@@ -2469,8 +2429,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   private func renderViewControllerForPicking() -> RenderViewController?
   {
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewItemIndex]
-    return tabViewItem.viewController as? RenderViewController
+    return self.currentRenderViewController
   }
   
   /// Convert a window-space click to a pick from the picking texture.
@@ -2486,7 +2445,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func pickPoint(_ pointInTabView: NSPoint) -> [Int32]
   {
-    guard let window = view.window else { return [0, 0, 0, 0] }
+    guard view.window != nil else { return [0, 0, 0, 0] }
     return pickPoint(locationInWindow: view.convert(pointInTabView, to: nil))
   }
    
@@ -2502,7 +2461,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func pickDepth(_ pointInTabView: NSPoint) -> Float?
   {
-    guard let window = view.window else { return nil }
+    guard view.window != nil else { return nil }
     return pickDepth(locationInWindow: view.convert(pointInTabView, to: nil))
   }
   
@@ -2547,7 +2506,6 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         view.shapeLayerNewSelection.removeFromSuperlayer()
         if tracking == .newSelection || startPoint.map({ isClick(notDragFrom: $0, to: point) }) == true
         {
-          clearSelection()
           if let _: RKRenderDataSource = renderDataSource
           {
             setObjectToSelection(pickPointForMouseUp(releasePoint: point))
@@ -2574,18 +2532,23 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           selectInRectangle(NSMakeRect(startPoint.x,startPoint.y,point.x-startPoint.x,point.y-startPoint.y), inViewPort: layer.bounds, byExtendingSelection: true)
         }
       case .translateSelection:      // option-command-click toggles secondary-structure segment; option-command-drag translates
-        if let _: RKRenderDataSource = renderDataSource
+        if let crystalProjectData: RKRenderDataSource = renderDataSource
         {
           let pick: [Int32] = pickPointForMouseUp(releasePoint: point)
           if pick[0] == ProteinRibbonSegmentSupport.ribbonPickObjectType,
              startPoint.map({ isClick(notDragFrom: $0, to: point) }) == true
           {
+            self.clearAllSelectionDisplacements(in: crystalProjectData)
             toggleRibbonSecondaryStructureSegmentSelection(pick)
           }
           else if let startPoint = startPoint,
                   let pickedDepth = pickedDepth
           {
             finalizeShiftSelection(to: SIMD3<Double>(Double(point.x), Double(point.y), 0.0), origin: SIMD3<Double>(Double(startPoint.x), Double(startPoint.y), 0.0), depth: Double(pickedDepth))
+          }
+          else
+          {
+            self.clearAllSelectionDisplacements(in: crystalProjectData)
           }
         }
       case .measurement:      // option-click / option-drag
@@ -2672,6 +2635,18 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   // =====================================================================
   
   
+  private func clearAllSelectionDisplacements(in dataSource: RKRenderDataSource)
+  {
+    for renderObject in dataSource.renderStructures
+    {
+      if let structure: Structure = renderObject as? Structure
+      {
+        structure.clearSelectionDisplacement()
+      }
+    }
+    self.reloadRenderDataSelectedAtoms()
+  }
+
   func shiftSelection(to: SIMD3<Double>, origin: SIMD3<Double>, depth: Double)
    {
      if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
@@ -2680,9 +2655,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
      {
        for i in 0..<crystalProjectData.renderStructures.count
        {
-         if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
+         if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure, structure.isVisible
          {
-           let modelMatrix: double4x4 =  double4x4(transformation: double4x4(simd_quatd: structure.orientation), aroundPoint: structure.cell.boundingBox.center)
+           let modelMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: structure.orientation), aroundPoint: structure.cell.boundingBox.center)
 
            let shift: SIMD3<Double> = camera.myGluUnProject(SIMD3<Double>(x: to.x, y: to.y, z: depth), modelMatrix: modelMatrix,  inViewPort: self.view.bounds) - camera.myGluUnProject(SIMD3<Double>(x: origin.x, y: origin.y, z: depth), modelMatrix: modelMatrix, inViewPort: self.view.bounds)
            
@@ -2709,19 +2684,33 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
         let camera = proxyProject.representedObject.loadedProjectStructureNode?.renderCamera
      {
+       var committedAny: Bool = false
        for i in 0..<crystalProjectData.renderStructures.count
        {
-         if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
+         if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure, structure.isVisible
          {
            let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
-           guard !asymmetricAtoms.isEmpty else { continue }
+           guard !asymmetricAtoms.isEmpty else
+           {
+             structure.clearSelectionDisplacement()
+             continue
+           }
 
            let modelMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: structure.orientation), aroundPoint: structure.cell.boundingBox.center)
            let shift: SIMD3<Double> = camera.myGluUnProject(SIMD3<Double>(x: to.x, y: to.y, z: depth), modelMatrix: modelMatrix, inViewPort: self.view.bounds) - camera.myGluUnProject(SIMD3<Double>(x: origin.x, y: origin.y, z: depth), modelMatrix: modelMatrix, inViewPort: self.view.bounds)
-           guard length_squared(shift) > 0.0 else { continue }
+           guard length_squared(shift) > 0.0 else
+           {
+             structure.clearSelectionDisplacement()
+             continue
+           }
 
            self.setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
+           committedAny = true
          }
+       }
+       if !committedAny
+       {
+         self.clearAllSelectionDisplacements(in: crystalProjectData)
        }
      }
    }
@@ -2755,8 +2744,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       structure.bondSetController.tag()
       
       structure.reComputeBoundingBox()
+      structure.recomputeSelectionBodyFixedBasis(index: -1)
       structure.invalidatePolyhedraCache()
-      structure.proteinRibbonEditor?.rebuildBackbone()
+      structure.rebuildBackbone()
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
       self.invalidateIsosurface(cachedIsosurfaces: [structure])
@@ -2804,7 +2794,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure, structure.isVisible
         {
           let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
           if !asymmetricAtoms.isEmpty
@@ -2879,7 +2869,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure, structure.isVisible
         {
           let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
           if !asymmetricAtoms.isEmpty
@@ -2955,7 +2945,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure, structure.isVisible
         {
           let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
           if !asymmetricAtoms.isEmpty
@@ -3031,7 +3021,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure, structure.isVisible
         {
           let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
           if !asymmetricAtoms.isEmpty
@@ -3078,9 +3068,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   var printingPicture: Data?
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController,
+    if let renderViewController: RenderViewController = self.currentRenderViewController,
        let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode
     {
       let size: NSSize = NSMakeSize(2048.0,CGFloat(rint(2048.0/aspectRatioValue)))
@@ -3094,13 +3082,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func thumbnail(size: NSSize, camera: RKCamera) -> Data?
   {
-    let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
-    let tabViewItem: NSTabViewItem = self.tabViewItems[selectedTabViewIndex]
-    if let renderViewController: RenderViewController = tabViewItem.viewController as? RenderViewController
-    {
-      return renderViewController.makeThumbnail(size: size, camera: camera)
-    }
-    return nil
+    return self.currentRenderViewController?.makeThumbnail(size: size, camera: camera)
   }
     
 
@@ -3119,7 +3101,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       
       savePanel.accessoryView = exportPictureAccessoryViewController.view
     
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           let connection = NSXPCConnection(serviceName: "nl.darkwing.iRASPA.PictureCreationService")
@@ -3160,7 +3143,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       
       savePanel.accessoryView = exportPictureAccessoryViewController.view
     
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           let connection = NSXPCConnection(serviceName: "nl.darkwing.iRASPA.MovieCreationService")
@@ -3180,8 +3164,18 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           {
             service?.makeVideo(project: project, camera: camera, size: size) { movieURL in
               DispatchQueue.main.async(execute: {
-                try? FileManager.default.removeItem(at: url)
-                try! FileManager.default.moveItem(at: movieURL, to: url)
+                do
+                {
+                  if FileManager.default.fileExists(atPath: url.path)
+                  {
+                    try FileManager.default.removeItem(at: url)
+                  }
+                  try FileManager.default.moveItem(at: movieURL, to: url)
+                }
+                catch
+                {
+                  LogQueue.shared.error(destination: self.windowController, message: "Failed to save movie: \(error.localizedDescription)")
+                }
               })
             }
           }
@@ -3211,7 +3205,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
        savePanel.accessoryView = textView
        
        
-       savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+       guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
          if result == NSApplication.ModalResponse.OK
          {
            if let url = savePanel.url
@@ -3292,7 +3287,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
        savePanel.canSelectHiddenExtension = true
        
        
-       savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+       guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
          if result == NSApplication.ModalResponse.OK
          {
            if let url = savePanel.url
@@ -3388,7 +3384,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
        savePanel.canSelectHiddenExtension = true
        
        
-       savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+       guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
          if result == NSApplication.ModalResponse.OK
          {
            if let url = savePanel.url
@@ -3494,7 +3491,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
        accessoryView.addSubview(textView)
        savePanel.accessoryView = textView
        
-       savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+       guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
          if result == NSApplication.ModalResponse.OK
          {
            if let url = savePanel.url
@@ -3604,7 +3602,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
        savePanel.nameFieldStringValue = "\(project.displayName)-poscars"
        savePanel.canSelectHiddenExtension = true
        
-       savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+       guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
          if result == NSApplication.ModalResponse.OK
          {
            if let url = savePanel.url

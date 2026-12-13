@@ -62,6 +62,13 @@ public class MasterTabViewController: NSTabViewController, WindowControllerConsu
     }
   }
   
+  private var selectedTabViewController: NSViewController?
+  {
+    let index: Int = self.selectedTabViewItemIndex
+    guard self.tabViewItems.indices.contains(index) else { return nil }
+    return self.tabViewItems[index].viewController
+  }
+
   /// Gets the current masterViewController as a ProjectController
   ///
   /// Note: tab-index 0 is the "Structure viewer", tab index 1 is the "Directory viewer"
@@ -69,59 +76,57 @@ public class MasterTabViewController: NSTabViewController, WindowControllerConsu
   /// - returns: the current viewController of the selected tab as a ProjectController.
   var masterViewController: (ProjectController & SelectionIndex)?
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      return currentViewController as? (ProjectController & SelectionIndex)
-    }
-    return nil
+    return self.selectedTabViewController as? (ProjectController & SelectionIndex)
   }
   
   func initializeData()
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      (currentViewController as? ProjectController)?.initializeData()
-    }
+    (self.selectedTabViewController as? ProjectController)?.initializeData()
   }
   
   func importFileOpenPanel()
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      (currentViewController as? ProjectController)?.importFileOpenPanel()
-    }
+    (self.selectedTabViewController as? ProjectController)?.importFileOpenPanel()
   }
   
   var projectsView: NSView?
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      return (currentViewController as? ProjectController)?.projectsView
-    }
-    return nil
+    return (self.selectedTabViewController as? ProjectController)?.projectsView
   }
   
   func switchToCurrentProject()
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
-    {
-      (currentViewController as? ProjectController)?.switchToCurrentProject()
-    }
+    (self.selectedTabViewController as? ProjectController)?.switchToCurrentProject()
   }
   
   func reloadData()
   {
-    let index: Int = self.selectedTabViewItemIndex
-    if let currentViewController: NSViewController = self.tabViewItems[index].viewController
+    (self.selectedTabViewController as? Reloadable)?.reloadData()
+  }
+
+  func reloadAllProjectLists(excluding source: ProjectViewController? = nil)
+  {
+    for item in self.tabViewItems
     {
-      if let viewController = currentViewController as? Reloadable
+      if let vc = item.viewController
       {
-        viewController.reloadData()
+        for child in vc.children
+        {
+          if let pvc = child as? ProjectViewController, pvc !== source
+          {
+            pvc.reloadData()
+          }
+          else
+          {
+            for grandchild in child.children
+            {
+              if let pvc = grandchild as? ProjectViewController, pvc !== source
+              {
+                pvc.reloadData()
+              }
+            }
+          }
+        }
       }
     }
   }

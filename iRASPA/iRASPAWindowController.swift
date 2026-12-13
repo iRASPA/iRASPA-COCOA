@@ -47,7 +47,8 @@ extension WindowControllerConsumer
 {
   func propagateWindowController(_ windowController: iRASPAWindowController?, toChildrenOf parent: NSViewController)
   {
-    if let consumer: WindowControllerConsumer = parent as? WindowControllerConsumer
+    if let consumer: WindowControllerConsumer = parent as? WindowControllerConsumer,
+       consumer.windowController !== windowController
     {
       consumer.windowController = windowController
     }
@@ -159,7 +160,7 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager?
   {
     guard let document: iRASPADocument = self.document as? iRASPADocument,
-          window.isKeyWindow else
+          window.isKeyWindow || window.isMainWindow else
     {
       return nil
     }

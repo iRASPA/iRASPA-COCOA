@@ -54,6 +54,45 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
   // =====================================================================
 
   weak var proxyProject: ProjectTreeNode?
+  private weak var observedObject: Object?
+  private var isViewVisible: Bool = false
+
+  override var representedObject: Any?
+  {
+    didSet
+    {
+      let newObject: Object? = (self.representedObject as? iRASPAObject)?.object
+      if self.observedObject !== newObject
+      {
+        self.filterContent = false
+      }
+      if self.isViewVisible
+      {
+        self.updateNotificationObservers()
+      }
+    }
+  }
+
+  deinit
+  {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  private func updateNotificationObservers()
+  {
+    NotificationCenter.default.removeObserver(self)
+    self.observedObject = nil
+
+    guard self.isViewVisible,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object else
+    {
+      return
+    }
+
+    self.observedObject = object
+    NotificationCenter.default.addObserver(self, selector: #selector(StructureAtomDetailViewController.setSelectionFromExternalSource), name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: object)
+    NotificationCenter.default.addObserver(self, selector: #selector(StructureAtomDetailViewController.reloadAllData), name: NSNotification.Name(rawValue: NotificationStrings.AtomsShouldReloadNotification), object: object)
+  }
   
   var observeNotifications: Bool = true
   var filterContent: Bool = false
@@ -138,21 +177,20 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     
     self.setupReplaceAminoAcidMenuIfNeeded()
     
-    NotificationCenter.default.addObserver(self, selector: #selector(StructureAtomDetailViewController.setSelectionFromExternalSource), name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: (self.representedObject as? iRASPAObject)?.object)
-    
-    NotificationCenter.default.addObserver(self, selector: #selector(StructureAtomDetailViewController.reloadAllData), name: NSNotification.Name(rawValue: NotificationStrings.AtomsShouldReloadNotification), object: (self.representedObject as? iRASPAObject)?.object)
+    self.isViewVisible = true
+    self.updateNotificationObservers()
   }
   
   override func viewWillDisappear()
   {
     super.viewWillDisappear()
     
+    self.isViewVisible = false
+    self.observedObject = nil
     self.atomOutlineView?.dataSource = nil
     self.atomOutlineView?.delegate = nil
     
-    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: (self.representedObject as? iRASPAObject)?.object)
-    
-    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.AtomsShouldReloadNotification), object: (self.representedObject as? iRASPAObject)?.object)
+    NotificationCenter.default.removeObserver(self)
   }
   
   
@@ -195,6 +233,10 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
   
   func reloadData(filter updateFilter: Bool)
   {
+    if self.isViewVisible && self.observedObject !== (self.representedObject as? iRASPAObject)?.object
+    {
+      self.updateNotificationObservers()
+    }
     if let atomViewer: AtomViewer = (self.representedObject as? iRASPAObject)?.object as? AtomViewer
     {
       let treeController: SKAtomTreeController = atomViewer.atomTreeController
@@ -282,7 +324,7 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
   {
     if let node: SKAtomTreeNode = (item as? SKAtomTreeNode)
     {
-      return !node.childNodes.isEmpty
+      return filterContent ? !node.filteredAndSortedNodes.isEmpty : !node.childNodes.isEmpty
     }
     return false
   }
@@ -395,21 +437,26 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
           }
         case NSUserInterfaceItemIdentifier(rawValue: "atomUniqueForceFieldIdentifierColumn"):
           view = outlineView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "atomUniqueForceFieldIdentifier"), owner: self) as? NSTableCellView
-          
-          // FIX
-          /*
           view?.textField?.stringValue = node.representedObject.uniqueForceFieldName
-          if let _ : SKForceFieldType = document.forceFieldSets[structure.atomForceFieldIdentifier]?[node.representedObject.uniqueForceFieldName]
+          if let document: iRASPADocument = self.windowController?.currentDocument,
+             let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure
           {
-            view?.textField?.textColor = NSColor.controlTextColor
-            view?.textField?.font = NSFont.systemFont(ofSize: view?.textField?.font?.pointSize ?? 18.0, weight: NSFont.Weight.regular)
+            if document.forceFieldSets[structure.atomForceFieldIdentifier]?[node.representedObject.uniqueForceFieldName] != nil
+            {
+              view?.textField?.textColor = NSColor.controlTextColor
+              view?.textField?.font = NSFont.systemFont(ofSize: view?.textField?.font?.pointSize ?? 13.0, weight: NSFont.Weight.regular)
+            }
+            else
+            {
+              view?.textField?.textColor = NSColor.systemRed
+              view?.textField?.font = NSFont.systemFont(ofSize: view?.textField?.font?.pointSize ?? 13.0, weight: NSFont.Weight.bold)
+            }
           }
           else
           {
-            view?.textField?.textColor = NSColor.red
-            view?.textField?.font = NSFont.systemFont(ofSize: view?.textField?.font?.pointSize ?? 18.0, weight: NSFont.Weight.bold)
+            view?.textField?.textColor = NSColor.controlTextColor
+            view?.textField?.font = NSFont.systemFont(ofSize: view?.textField?.font?.pointSize ?? 13.0, weight: NSFont.Weight.regular)
           }
-          */
           
           view?.textField?.isEditable = node.isEditable && proxyProject.isEnabled && isAtomEditor
           if let _ = (self.representedObject as? iRASPAObject)?.object as? RKRenderPrimitiveSource
@@ -548,8 +595,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   
   @objc func paste(_ sender: AnyObject)
   {
-    let selectedRow: Int = self.atomOutlineView?.selectedRow ?? 0
-    let selectedAtom: SKAtomTreeNode? = self.atomOutlineView?.item(atRow: selectedRow) as? SKAtomTreeNode
+    let selectedRow: Int = self.atomOutlineView?.selectedRow ?? -1
+    let selectedAtom: SKAtomTreeNode? = selectedRow >= 0 ? (self.atomOutlineView?.item(atRow: selectedRow) as? SKAtomTreeNode) : nil
     
     
     if let proxyProject: ProjectTreeNode = self.proxyProject,
@@ -569,17 +616,19 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       }
       
       let pasteboard = NSPasteboard.general
-      if let objects: [SKAtomTreeNode] = pasteboard.readObjects(forClasses: [SKAtomTreeNode.self], options: nil) as? [SKAtomTreeNode]
+      if let objects: [SKAtomTreeNode] = pasteboard.readObjects(forClasses: [SKAtomTreeNode.self], options: nil) as? [SKAtomTreeNode],
+         !objects.isEmpty
       {
-        let asymmetricAtoms: [SKAsymmetricAtom]
-          = objects.map{$0.representedObject}
+        let asymmetricAtoms: [SKAsymmetricAtom] = objects.flatMap { $0.flattenedLeafNodes() }.map { $0.representedObject }
         
         let indexPath: IndexPath = selectedAtom?.indexPath ?? [-1]
-        let insertionIndex = indexPath.last! + 1
+        let insertionIndex: Int = (indexPath.last ?? -1) + 1
         let prefixIndexPath = indexPath.dropLast()
         
         let indexPaths = Array(0..<objects.count).map{prefixIndexPath + IndexPath(index: insertionIndex + $0)}
         
+        var pastedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = []
+        var pastedBondIndexes: IndexSet = []
         if let structure: Structure = object as? Structure
         {
           if let document: iRASPADocument = self.windowController?.currentDocument
@@ -590,9 +639,22 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
           structure.setRepresentationType(type: structure.atomRepresentationType, for: asymmetricAtoms)
           
           structure.convertToNativePositions(newAtoms: objects)
+          for atom in asymmetricAtoms
+          {
+            structure.expandSymmetry(asymmetricAtom: atom)
+          }
+          let newBondNodes: [SKBondNode] = structure.bonds(subset: asymmetricAtoms)
+          if !newBondNodes.isEmpty
+          {
+            let tempBondController: SKBondSetController = SKBondSetController(arrangedObjects: [])
+            tempBondController.bonds = newBondNodes
+            pastedBonds = tempBondController.arrangedObjects
+            let baseCount: Int = structure.bondSetController.arrangedObjects.count
+            pastedBondIndexes = IndexSet(integersIn: baseCount..<(baseCount + pastedBonds.count))
+          }
         }
                 
-        self.insertSelectedAtomsIn(object: object, atoms: objects, at: indexPaths, bonds: [], at: [])
+        self.insertSelectedAtomsIn(object: object, atoms: objects, at: indexPaths, bonds: pastedBonds, at: pastedBondIndexes)
       }
     }
   }
@@ -672,14 +734,13 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
           project.undoManager.setActionName(NSLocalizedString("Add Atom-Group", comment: ""))
         }
         
-        if (clickedRowContextMenu != -1)
+        if clickedRowContextMenu != -1,
+           let node = self.atomOutlineView?.item(atRow: clickedRowContextMenu) as? SKAtomTreeNode,
+           let index: Int = node.indexPath.last
         {
-          selectedNode = self.atomOutlineView?.item(atRow: clickedRowContextMenu) as? SKAtomTreeNode
-          let toItem: SKAtomTreeNode? = selectedNode!.isRootNode() ? nil: selectedNode!.parentNode
-          if let index: Int = selectedNode?.indexPath.last
-          {
-            addNode(atomGroupTreeNode, inItem: toItem, atIndex: index + 1, inStructure: object)
-          }
+          selectedNode = node
+          let toItem: SKAtomTreeNode? = node.isRootNode() ? nil : node.parentNode
+          addNode(atomGroupTreeNode, inItem: toItem, atIndex: index + 1, inStructure: object)
         }
         else
         {
@@ -808,8 +869,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
             structure.setRepresentationStyle(style: structure.atomRepresentationStyle, for: addedAtoms)
           }
         }
+        structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
@@ -818,6 +880,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       document.recordProjectChange(undoManager: project.undoManager)
@@ -904,8 +967,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       project.renderCamera?.boundingBox = project.renderBoundingBox
       if let structure: Structure = object as? Structure
       {
+        structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
@@ -915,6 +979,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -983,7 +1048,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   //           such as the trash (by checking for an operation of NSDragOperationDelete).
   func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation)
   {
-    
+    self.draggedNodes = []
   }
   
   // Optional: Based on the mouse position, the outline view will suggest a proposed drop location. The data source may “retarget” a drop if desired by calling
@@ -1191,7 +1256,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       
       // the order of the atoms of the structure have changed, so remake the textures and reload the render-data
       structure.invalidatePolyhedraCache()
-      structure.proteinRibbonEditor?.rebuildBackbone()
+      structure.rebuildBackbone()
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
       self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
@@ -1262,14 +1327,42 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         self.observeNotifications = false
         defer { self.observeNotifications = observeNotificationsStored }
 
-        info.draggingPasteboard.readObjects(forClasses: [NSString.self], options: nil)
-        
+        if let project = proxyProject.representedObject.loadedProjectStructureNode,
+           !project.undoManager.isUndoing
+        {
+          project.undoManager.setActionName(NSLocalizedString("Drop Atoms", comment: ""))
+        }
+
         info.enumerateDraggingItems(options: [], for: outlineView, classes: [SKAtomTreeNode.self], searchOptions: [:], using: { (draggingItem , idx, stop)  in
           
           if let node: SKAtomTreeNode = (draggingItem as NSDraggingItem).item as? SKAtomTreeNode,
              let outlineView = self.atomOutlineView
           {
-            self.addNode(node, inItem: toItem, atIndex: childIndex, inStructure: structure)
+            let leafAtoms: [SKAsymmetricAtom] = node.flattenedLeafNodes().map { $0.representedObject }
+            if let document: iRASPADocument = self.windowController?.currentDocument
+            {
+              structure.setRepresentationColorScheme(colorSets: document.colorSets, for: leafAtoms)
+              structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets, for: leafAtoms)
+            }
+            structure.setRepresentationType(type: structure.atomRepresentationType, for: leafAtoms)
+            structure.convertToNativePositions(newAtoms: [node])
+            for atom in leafAtoms
+            {
+              structure.expandSymmetry(asymmetricAtom: atom)
+            }
+            var droppedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = []
+            var droppedBondIndexes: IndexSet = []
+            let newBondNodes: [SKBondNode] = structure.bonds(subset: leafAtoms)
+            if !newBondNodes.isEmpty
+            {
+              let tempBondController: SKBondSetController = SKBondSetController(arrangedObjects: [])
+              tempBondController.bonds = newBondNodes
+              droppedBonds = tempBondController.arrangedObjects
+              let baseCount: Int = structure.bondSetController.arrangedObjects.count
+              droppedBondIndexes = IndexSet(integersIn: baseCount..<(baseCount + droppedBonds.count))
+            }
+
+            self.addNode(node, inItem: toItem, atIndex: childIndex, inStructure: structure, bonds: droppedBonds, atBondIndexes: droppedBondIndexes)
             // keep the selected node selected
             let row: Int = outlineView.row(forItem: node)
             if row >= 0
@@ -1366,11 +1459,14 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   
   func outlineViewItemDidExpand(_ notification:Notification)
   {
-    
     if let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let structure: Structure = object as? Structure,
        let treeNode: SKAtomTreeNode = notification.userInfo?["NSObject"] as? SKAtomTreeNode
     {
+      let observeNotificationsStored: Bool = self.observeNotifications
+      self.observeNotifications = false
+      defer { self.observeNotifications = observeNotificationsStored }
+
       self.atomOutlineView?.reloadItem(treeNode)
       self.restoreSelectedItems(treeNode)
       
@@ -1384,7 +1480,6 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
           rowView.needsDisplay = true
         }
       })
-
     }
   }
   
@@ -1504,7 +1599,10 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         
         let previousAtomSelection = (object as? AtomViewer)?.atomTreeController.selectedTreeNodes ?? []
         let previousBondSelection = (object as? BondViewer)?.bondSetController.selectedObjects ?? []
-        setCurrentSelection(object: object, atomSelection: selectedAtomTreeNodes, previousAtomSelection: previousAtomSelection, bondSelection: selectedBonds, previousBondSelection: previousBondSelection)
+        if selectedAtomTreeNodes != previousAtomSelection || selectedBonds != previousBondSelection
+        {
+          setCurrentSelection(object: object, atomSelection: selectedAtomTreeNodes, previousAtomSelection: previousAtomSelection, bondSelection: selectedBonds, previousBondSelection: previousBondSelection)
+        }
         
         // draw implicitely seleceted nodes as 'light blue'
         (object as? AtomViewer)?.atomTreeController.flattenedNodes().forEach({$0.isImplicitelySelected = false})
@@ -1598,8 +1696,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       if let structure: Structure = object as? Structure
       {
+        structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
     
       if isDisplaying
@@ -1637,6 +1736,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.updateNetChargeTextField()
     
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
     }
   }
   
@@ -1699,8 +1799,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       object.reComputeBoundingBox()
       if let structure: Structure = object as? Structure
       {
+        structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       if let bondViewer: BondEditor = object as? BondEditor
@@ -1760,6 +1861,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
     }
   }
 
@@ -1939,7 +2041,10 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
 
       project.isEdited = true
-      document.recordProjectChange(undoManager: project.undoManager)
+      if registerUndo || project.undoManager.isUndoing || project.undoManager.isRedoing
+      {
+        document.recordProjectChange(undoManager: project.undoManager)
+      }
     }
   }
 
@@ -2060,10 +2165,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
       }
       
-      if let ribbonEditor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor
-      {
-        ribbonEditor.rebuildBackbone()
-      }
+      structure.rebuildBackbone()
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
       self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
@@ -2082,6 +2184,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
     }
   }
   
@@ -2107,6 +2210,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     structure.recomputeDensityProperties()
     structure.invalidatePolyhedraCache()
+    project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
     project.isEdited = true
     document.recordProjectChange(undoManager: project.undoManager)
     
@@ -2121,6 +2225,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
     NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
   }
   
   // undo for large-changes: completely replace all atoms and bonds by new ones
@@ -2144,7 +2249,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       crystal.reComputeBoundingBox()
       crystal.recomputeDensityProperties()
       crystal.invalidatePolyhedraCache()
-      crystal.proteinRibbonEditor?.rebuildBackbone()
+      crystal.rebuildBackbone()
     
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
@@ -2308,7 +2413,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
-    if let proxyProject: ProjectTreeNode = self.proxyProject, !proxyProject.isEnabled
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else
     {
       return false
     }
@@ -2362,7 +2467,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     if (menuItem.action == #selector(FlattenHierarchy))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? AtomEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(WrapAtomsToCell))
@@ -2407,11 +2512,6 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       return false
     }
     
-    if (menuItem.action == #selector(RemoveSymmetry))
-    {
-      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
-    }
-    
     if(menuItem.action == #selector(scrollToTop))
     {
       if let numberOfRows = self.atomOutlineView?.numberOfRows
@@ -2440,16 +2540,6 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     }
     
     if(menuItem.action == #selector(scrollToLastSelected))
-    {
-      if let structure: AtomViewer = (self.representedObject as? iRASPAObject)?.object as? AtomViewer
-      {
-        return structure.atomTreeController.selectedTreeNodes.count > 0
-      }
-      return false
-    }
-    
-    
-    if (menuItem.action == #selector(selectionInversion))
     {
       if let structure: AtomViewer = (self.representedObject as? iRASPAObject)?.object as? AtomViewer
       {
@@ -2512,8 +2602,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         structure.bondSetController.selectedObjects.formUnion(indexSet)
         structure.bondSetController.tag()
         structure.reComputeBoundingBox()
+        structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       if liveIndex >= 0 && liveIndex < fromItem.movies.count
@@ -2540,6 +2631,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       
       self.windowController?.detailTabViewController?.renderViewController?.clearMeasurement()
       self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       self.updateNetChargeTextField()
     }
@@ -2556,6 +2648,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       {
         project.undoManager.setActionName(NSLocalizedString(move ? "Move Selection to Movie" : "Copy Selection to Movie", comment: ""))
       }
+
+      // Compute & sort leaf nodes BEFORE removing them from structure.atomTreeController (removal clears indexPath)
+      let orderedLeafNodes: [SKAtomTreeNode] = Array(Set(atoms.flatMap{$0.flattenedLeafNodes()})).sorted(by: { $0.indexPath < $1.indexPath })
       
       if(move)
       {
@@ -2571,16 +2666,16 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         structure.bondSetController.selectedObjects = []
         structure.bondSetController.tag()
         structure.reComputeBoundingBox()
+        structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       // Only populate the new movie's structure on initial creation; on Redo it already holds its atoms/bonds.
       if let newstructure = movie.frames.first?.frames.first?.object as? Structure,
          newstructure.atomTreeController.flattenedLeafNodes().isEmpty
       {
-        let leafNodes: [SKAtomTreeNode] = Array(Set(atoms.flatMap{$0.flattenedLeafNodes()})).sorted(by: { $0.indexPath < $1.indexPath })
-        for (index, atom) in leafNodes.enumerated()
+        for (index, atom) in orderedLeafNodes.enumerated()
         {
           let assymetricAtom: SKAsymmetricAtom = SKAsymmetricAtom(copy: atom.representedObject.copy())
           let treeNode: SKAtomTreeNode = SKAtomTreeNode(name: atom.displayName, representedObject: assymetricAtom)
@@ -2630,6 +2725,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       
       self.windowController?.detailTabViewController?.renderViewController?.clearMeasurement()
       self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       self.updateNetChargeTextField()
     }
@@ -2719,6 +2815,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
 
     self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     self.windowController?.detailTabViewController?.renderViewController?.reloadVisibility()
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
 
     if self.isDisplayingObject(structure)
     {
@@ -2905,7 +3002,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       accessoryView.addSubview(textView)
       savePanel.accessoryView = textView
       
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           if let url = savePanel.url
@@ -2943,7 +3041,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       savePanel.nameFieldStringValue = "\(structure.displayName).cif"
       savePanel.canSelectHiddenExtension = true
       
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           if let url = savePanel.url
@@ -2980,7 +3079,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       savePanel.nameFieldStringValue = "\(structure.displayName).cif"
       savePanel.canSelectHiddenExtension = true
       
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           if let url = savePanel.url
@@ -3028,7 +3128,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       accessoryView.addSubview(textView)
       savePanel.accessoryView = textView
       
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           if let url = savePanel.url
@@ -3086,7 +3187,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       savePanel.canSelectHiddenExtension = true
       
       
-      savePanel.beginSheetModal(for: self.view.window!, completionHandler: { (result) -> Void in
+      guard let window: NSWindow = self.view.window else { return }
+      savePanel.beginSheetModal(for: window, completionHandler: { (result) -> Void in
         if result == NSApplication.ModalResponse.OK
         {
           if let url = savePanel.url
@@ -3160,7 +3262,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         
         // reload all available items and reacquire all views
         self.atomOutlineView?.reloadData()
-        self.convertSelectionToFilteredSelection()
+        self.atomOutlineView?.expandItem(nil, expandChildren: true)
         self.programmaticallySetSelection()
         
         self.windowController?.detailTabViewController?.renderViewController?.reloadData()
@@ -3213,7 +3315,8 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   @IBAction func fixAtom(_ sender: NSSegmentedControl)
   {
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
-       let row: Int = self.atomOutlineView?.row(for: sender.superview!), row >= 0
+       let superView = sender.superview,
+       let row: Int = self.atomOutlineView?.row(for: superView), row >= 0
     {
       self.atomOutlineView?.window?.makeFirstResponder(self.atomOutlineView)
       if let atomNode: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
@@ -3247,6 +3350,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       {
         project.undoManager.setActionName(NSLocalizedString("Change Atom Name", comment: "Change atom name"))
       }
+      atomTreeNode.displayName = newValue
       atomTreeNode.representedObject.displayName = newValue
       
       // reload item in the outlineView
@@ -3280,14 +3384,16 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     let newValue: String = sender.stringValue
     
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
-       let row: Int = self.atomOutlineView?.row(for: sender.superview!), row >= 0,
+       let superView = sender.superview,
+       let row: Int = self.atomOutlineView?.row(for: superView), row >= 0,
        let node: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
     {
+      guard node.representedObject.displayName != newValue else { return }
       setAtomName(node, to: newValue, inObject: (self.representedObject as? iRASPAObject)?.object)
     }
   }
   
-  func setAtomElement(_ atomTreeNode: SKAtomTreeNode, to newElementId: Int, inStructure targetStructure: Structure? = nil)
+  func setAtomElement(_ atomTreeNode: SKAtomTreeNode, to newElementId: Int, inStructure targetStructure: Structure? = nil, restoredBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = nil, restoredBondSelection: IndexSet? = nil)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
@@ -3295,7 +3401,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     {
       let atom = atomTreeNode.representedObject
       let oldId: Int = atom.elementIdentifier
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomElement(atomTreeNode, to: oldId, inStructure: structure)})
+      let savedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = structure.bondSetController.arrangedObjects
+      let savedBondSelection: IndexSet = structure.bondSetController.selectedObjects
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomElement(atomTreeNode, to: oldId, inStructure: structure, restoredBonds: savedBonds, restoredBondSelection: savedBondSelection)})
       if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Change Atom Element", comment: ""))
@@ -3327,10 +3435,20 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       }
       
       // reload: the size and influence of the atom has changed
-      structure.bondSetController.selectedObjects = []
-      structure.reComputeBonds()
+      if let restoredBonds = restoredBonds
+      {
+        structure.bondSetController.arrangedObjects = restoredBonds
+        structure.bondSetController.selectedObjects = (restoredBondSelection ?? []).filteredIndexSet { $0 >= 0 && $0 < restoredBonds.count }
+        structure.bondSetController.tag()
+      }
+      else
+      {
+        structure.bondSetController.selectedObjects = []
+        structure.reComputeBonds()
+      }
       structure.reComputeBoundingBox()
       structure.recomputeDensityProperties()
+      structure.recomputeSelectionBodyFixedBasis(index: -1)
       structure.invalidatePolyhedraCache()
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
@@ -3339,13 +3457,14 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       document.recordProjectChange(undoManager: project.undoManager)
     }
   }
   
-  func setForceFieldType(_ atomTreeNode: SKAtomTreeNode, to newUniqueForceFieldName: String, inStructure targetStructure: Structure? = nil)
+  func setForceFieldType(_ atomTreeNode: SKAtomTreeNode, to newUniqueForceFieldName: String, inStructure targetStructure: Structure? = nil, restoredBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = nil, restoredBondSelection: IndexSet? = nil)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
@@ -3353,7 +3472,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     {
       let atom = atomTreeNode.representedObject
       let oldId: String = atom.uniqueForceFieldName
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setForceFieldType(atomTreeNode, to: oldId, inStructure: structure)})
+      let savedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = structure.bondSetController.arrangedObjects
+      let savedBondSelection: IndexSet = structure.bondSetController.selectedObjects
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setForceFieldType(atomTreeNode, to: oldId, inStructure: structure, restoredBonds: savedBonds, restoredBondSelection: savedBondSelection)})
       if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Change Atom Force Field Type", comment: ""))
@@ -3384,8 +3505,17 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       }
       
       // reload: the size and influence of the atom has changed
-      structure.bondSetController.selectedObjects = []
-      structure.reComputeBonds()
+      if let restoredBonds = restoredBonds
+      {
+        structure.bondSetController.arrangedObjects = restoredBonds
+        structure.bondSetController.selectedObjects = (restoredBondSelection ?? []).filteredIndexSet { $0 >= 0 && $0 < restoredBonds.count }
+        structure.bondSetController.tag()
+      }
+      else
+      {
+        structure.bondSetController.selectedObjects = []
+        structure.reComputeBonds()
+      }
       structure.reComputeBoundingBox()
       structure.invalidatePolyhedraCache()
       project.renderCamera?.boundingBox = project.renderBoundingBox
@@ -3395,6 +3525,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       document.recordProjectChange(undoManager: project.undoManager)
@@ -3406,11 +3537,13 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     let elementName: String = sender.stringValue
     
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
-       let row: Int = self.atomOutlineView?.row(for: sender.superview!), row >= 0,
+       let superView = sender.superview,
+       let row: Int = self.atomOutlineView?.row(for: superView), row >= 0,
        let atomTreeNode: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
     {
       if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: elementName)
       {
+        guard atomTreeNode.representedObject.elementIdentifier != atomicNumber else { return }
         setAtomElement(atomTreeNode, to: atomicNumber, inStructure: (self.representedObject as? iRASPAObject)?.object as? Structure)
       }
       else
@@ -3434,21 +3567,25 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     let uniqueForceFieldName: String = sender.stringValue
     
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
-       let row: Int = self.atomOutlineView?.row(for: sender.superview!), row >= 0,
+       let superView = sender.superview,
+       let row: Int = self.atomOutlineView?.row(for: superView), row >= 0,
        let node: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
     {
+      guard node.representedObject.uniqueForceFieldName != uniqueForceFieldName else { return }
       setForceFieldType(node, to: uniqueForceFieldName, inStructure: (self.representedObject as? iRASPAObject)?.object as? Structure)
     }
   }
   
-  func setAtomOccupancy(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inStructure targetStructure: Structure? = nil)
+  func setAtomOccupancy(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inStructure targetStructure: Structure? = nil, restoredBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = nil, restoredBondSelection: IndexSet? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let structure: Structure = targetStructure ?? ((self.representedObject as? iRASPAObject)?.object as? Structure)
     {
       let atom = atomTreeNode.representedObject
       let oldOccupancy: Double = atom.occupancy
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomOccupancy(atomTreeNode, to: oldOccupancy, inStructure: structure)})
+      let savedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = structure.bondSetController.arrangedObjects
+      let savedBondSelection: IndexSet = structure.bondSetController.selectedObjects
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomOccupancy(atomTreeNode, to: oldOccupancy, inStructure: structure, restoredBonds: savedBonds, restoredBondSelection: savedBondSelection)})
       
       if !project.undoManager.isUndoing
       {
@@ -3471,14 +3608,24 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       structure.invalidatePolyhedraCache()
       project.renderCamera?.boundingBox = project.renderBoundingBox
       
-      structure.bondSetController.selectedObjects = []
-      structure.reComputeBonds()
+      if let restoredBonds = restoredBonds
+      {
+        structure.bondSetController.arrangedObjects = restoredBonds
+        structure.bondSetController.selectedObjects = (restoredBondSelection ?? []).filteredIndexSet { $0 >= 0 && $0 < restoredBonds.count }
+        structure.bondSetController.tag()
+      }
+      else
+      {
+        structure.bondSetController.selectedObjects = []
+        structure.reComputeBonds()
+      }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
       self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -3497,6 +3644,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       // make sure we can convert it to a number
       if let _: NSNumber = fullPrecisionNumberFormatter.number(from: sender.stringValue)
       {
+        guard atom.occupancy != sender.doubleValue else { return }
         // but use the full precision from the textField
         setAtomOccupancy(node, to: sender.doubleValue, inStructure: (self.representedObject as? iRASPAObject)?.object as? Structure)
       }
@@ -3508,7 +3656,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     }
   }
   
-  func setAtomPositionX(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inObject targetObject: Object? = nil)
+  func setAtomPositionX(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inObject targetObject: Object? = nil, restoredBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = nil, restoredBondSelection: IndexSet? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let object: Object = targetObject ?? (self.representedObject as? iRASPAObject)?.object,
@@ -3516,7 +3664,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     {
       let atom = atomTreeNode.representedObject
       let oldPosition: Double = atom.position.x
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomPositionX(atomTreeNode, to: oldPosition, inObject: object)})
+      let savedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = (object as? BondEditor)?.bondSetController.arrangedObjects
+      let savedBondSelection: IndexSet? = (object as? BondEditor)?.bondSetController.selectedObjects
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomPositionX(atomTreeNode, to: oldPosition, inObject: object, restoredBonds: savedBonds, restoredBondSelection: savedBondSelection)})
       
       if !project.undoManager.isUndoing
       {
@@ -3525,6 +3675,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       atom.position.x = newValue
       
       atomViewer.expandSymmetry(asymmetricAtom: atom)
+      atomViewer.recomputeSelectionBodyFixedBasis(index: -1)
       
       // reload item in the outlineView
       if self.isDisplayingObject(object),
@@ -3539,13 +3690,22 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       if let structure: Structure = object as? Structure
       {
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       if let bondViewer: BondEditor = object as? BondEditor
       {
-        bondViewer.bondSetController.selectedObjects = []
-        bondViewer.reComputeBonds()
+        if let restoredBonds = restoredBonds
+        {
+          bondViewer.bondSetController.arrangedObjects = restoredBonds
+          bondViewer.bondSetController.selectedObjects = (restoredBondSelection ?? []).filteredIndexSet { $0 >= 0 && $0 < restoredBonds.count }
+          bondViewer.bondSetController.tag()
+        }
+        else
+        {
+          bondViewer.bondSetController.selectedObjects = []
+          bondViewer.reComputeBonds()
+        }
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
@@ -3553,6 +3713,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -3571,6 +3732,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       // make sure we can convert it to a number
       if let _: NSNumber = fullPrecisionNumberFormatter.number(from: sender.stringValue)
       {
+        guard atom.position.x != sender.doubleValue else { return }
         // but use the full precision from the textField
         setAtomPositionX(node, to: sender.doubleValue, inObject: (self.representedObject as? iRASPAObject)?.object)
       }
@@ -3583,7 +3745,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   }
   
   
-  func setAtomPositionY(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inObject targetObject: Object? = nil)
+  func setAtomPositionY(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inObject targetObject: Object? = nil, restoredBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = nil, restoredBondSelection: IndexSet? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let object: Object = targetObject ?? (self.representedObject as? iRASPAObject)?.object,
@@ -3591,7 +3753,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     {
       let atom = atomTreeNode.representedObject
       let oldPosition: Double = atom.position.y
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomPositionY(atomTreeNode, to: oldPosition, inObject: object)})
+      let savedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = (object as? BondEditor)?.bondSetController.arrangedObjects
+      let savedBondSelection: IndexSet? = (object as? BondEditor)?.bondSetController.selectedObjects
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomPositionY(atomTreeNode, to: oldPosition, inObject: object, restoredBonds: savedBonds, restoredBondSelection: savedBondSelection)})
       
       if !project.undoManager.isUndoing
       {
@@ -3600,6 +3764,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       atom.position.y = newValue
       
       atomViewer.expandSymmetry(asymmetricAtom: atom)
+      atomViewer.recomputeSelectionBodyFixedBasis(index: -1)
       
       // reload item in the outlineView
       if self.isDisplayingObject(object),
@@ -3614,13 +3779,22 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       if let structure: Structure = object as? Structure
       {
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       if let bondViewer: BondEditor = object as? BondEditor
       {
-        bondViewer.bondSetController.selectedObjects = []
-        bondViewer.reComputeBonds()
+        if let restoredBonds = restoredBonds
+        {
+          bondViewer.bondSetController.arrangedObjects = restoredBonds
+          bondViewer.bondSetController.selectedObjects = (restoredBondSelection ?? []).filteredIndexSet { $0 >= 0 && $0 < restoredBonds.count }
+          bondViewer.bondSetController.tag()
+        }
+        else
+        {
+          bondViewer.bondSetController.selectedObjects = []
+          bondViewer.reComputeBonds()
+        }
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
@@ -3628,6 +3802,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -3645,6 +3820,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       // make sure we can convert it to a number
       if let _: NSNumber = fullPrecisionNumberFormatter.number(from: sender.stringValue)
       {
+        guard atom.position.y != sender.doubleValue else { return }
         // but use the full precision from the textField
         setAtomPositionY(node, to: sender.doubleValue, inObject: (self.representedObject as? iRASPAObject)?.object)
       }
@@ -3657,7 +3833,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   }
   
   
-  func setAtomPositionZ(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inObject targetObject: Object? = nil)
+  func setAtomPositionZ(_ atomTreeNode: SKAtomTreeNode, to newValue: Double, inObject targetObject: Object? = nil, restoredBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = nil, restoredBondSelection: IndexSet? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let object: Object = targetObject ?? (self.representedObject as? iRASPAObject)?.object,
@@ -3665,7 +3841,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     {
       let atom = atomTreeNode.representedObject
       let oldPosition: Double = atom.position.z
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomPositionZ(atomTreeNode, to: oldPosition, inObject: object)})
+      let savedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>]? = (object as? BondEditor)?.bondSetController.arrangedObjects
+      let savedBondSelection: IndexSet? = (object as? BondEditor)?.bondSetController.selectedObjects
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomPositionZ(atomTreeNode, to: oldPosition, inObject: object, restoredBonds: savedBonds, restoredBondSelection: savedBondSelection)})
  
       if !project.undoManager.isUndoing
       {
@@ -3674,6 +3852,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       atom.position.z = newValue
      
       atomViewer.expandSymmetry(asymmetricAtom: atom)
+      atomViewer.recomputeSelectionBodyFixedBasis(index: -1)
       
       // reload item in the outlineView
       if self.isDisplayingObject(object),
@@ -3688,13 +3867,22 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       if let structure: Structure = object as? Structure
       {
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
       }
       
       if let bondViewer: BondEditor = object as? BondEditor
       {
-        bondViewer.bondSetController.selectedObjects = []
-        bondViewer.reComputeBonds()
+        if let restoredBonds = restoredBonds
+        {
+          bondViewer.bondSetController.arrangedObjects = restoredBonds
+          bondViewer.bondSetController.selectedObjects = (restoredBondSelection ?? []).filteredIndexSet { $0 >= 0 && $0 < restoredBonds.count }
+          bondViewer.bondSetController.tag()
+        }
+        else
+        {
+          bondViewer.bondSetController.selectedObjects = []
+          bondViewer.reComputeBonds()
+        }
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
@@ -3702,6 +3890,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
       
       project.isEdited = true
       self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
@@ -3719,6 +3908,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       // make sure we can convert it to a number
       if let _: NSNumber = fullPrecisionNumberFormatter.number(from: sender.stringValue)
       {
+        guard atom.position.z != sender.doubleValue else { return }
         // but use the full precision from the textField
         setAtomPositionZ(node, to: sender.doubleValue, inObject: (self.representedObject as? iRASPAObject)?.object)
       }
@@ -3770,7 +3960,15 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
        let row: Int = self.atomOutlineView?.row(for: superView), row >= 0,
        let node: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
     {
-      setAtomCharge(node, to: sender.doubleValue, inObject: (self.representedObject as? iRASPAObject)?.object)
+      if let _: NSNumber = fullPrecisionNumberFormatter.number(from: sender.stringValue)
+      {
+        guard node.representedObject.charge != sender.doubleValue else { return }
+        setAtomCharge(node, to: sender.doubleValue, inObject: (self.representedObject as? iRASPAObject)?.object)
+      }
+      else
+      {
+        sender.doubleValue = node.representedObject.charge
+      }
     }
   }
 }

@@ -82,22 +82,23 @@ class StructureAppearanceDetailViewPageController: NSPageController, WindowContr
       if let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode
       {
         self.representedObject = project
-        self.reloadData()
       }
       else
       {
         self.representedObject = nil
       }
+      (self.selectedViewController as? StructureAppearanceDetailViewController)?.proxyProject = proxyProject
+      self.reloadData()
     }
   }
   
   func setPageControllerObjects(arrangedObjects objects: [Any], selectedArrangedObjects selectedObjects: [Any], selectedIndex index: Int)
   {
-    if let _ = representedObject as? ProjectStructureNode
+    if let _ = representedObject as? ProjectStructureNode, !objects.isEmpty
     {
       self.selectedArrangedObjects = selectedObjects
       self.arrangedObjects = objects
-      self.selectedIndex = index
+      self.selectedIndex = min(max(0, index), objects.count - 1)
     }
     else
     {
@@ -110,21 +111,24 @@ class StructureAppearanceDetailViewPageController: NSPageController, WindowContr
   func setPageControllerSelection(selectedArrangedObjects selectedObjects: [Any], selectedIndex index: Int, isActiveTab: Bool)
   {
     self.selectedArrangedObjects = selectedObjects
-    if index != self.selectedIndex
+    guard !self.arrangedObjects.isEmpty else { return }
+    let clampedIndex: Int = min(max(0, index), self.arrangedObjects.count - 1)
+    if clampedIndex != self.selectedIndex
     {
       if isActiveTab
       {
-        self.transitionToNewIndex(index)
+        self.transitionToNewIndex(clampedIndex)
       }
       else
       {
-        self.selectedIndex = index
+        self.selectedIndex = clampedIndex
       }
     }
     else
     {
       // update current viewController even if index remains the same
-      if let selectedViewController = self.selectedViewController
+      if let selectedViewController = self.selectedViewController,
+         self.arrangedObjects.indices.contains(self.selectedIndex)
       {
         self.pageController(self, prepare: selectedViewController, with: self.arrangedObjects[self.selectedIndex])
       }
@@ -183,11 +187,10 @@ class StructureAppearanceDetailViewPageController: NSPageController, WindowContr
     if let viewController: StructureAppearanceDetailViewController  = viewController as? StructureAppearanceDetailViewController
     {
       viewController.windowController = windowController
-      if swipeStartingPhase
+      if swipeInProgress
       {
         viewController.representedObject = [object].compactMap({($0 as? ObjectViewer)?.allObjects})
         viewController.iRASPAObjects = [object].compactMap({($0 as? ObjectViewer)}).flatMap{$0.allIRASPObjects}
-        swipeStartingPhase = false
       }
       else
       {
@@ -218,6 +221,7 @@ class StructureAppearanceDetailViewPageController: NSPageController, WindowContr
       selectedArrangedObjects = [object]
       windowController?.detailViewControllerSelectionChanged(index: selectedIndex)
     }
+    swipeInProgress = false
   }
   
   func pageControllerDidEndLiveTransition(_ pageController: NSPageController)

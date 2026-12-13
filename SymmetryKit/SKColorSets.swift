@@ -142,7 +142,18 @@ public final class SKColorSets: BinaryDecodable, BinaryEncodable
   {
     lock.lock()
     defer { lock.unlock() }
+    ensurePredefinedSetsLocked()
     self.colorSets.append(set)
+  }
+
+  @discardableResult
+  public func remove(at index: Int) -> SKColorSet?
+  {
+    lock.lock()
+    defer { lock.unlock() }
+    ensurePredefinedSetsLocked()
+    guard index >= 0 && index < self.colorSets.count, self.colorSets[index].editable else { return nil }
+    return self.colorSets.remove(at: index)
   }
   
   public var count: Int

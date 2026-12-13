@@ -237,5 +237,23 @@ extension Structure
         }
       }
     }
+
+    // Propagate computed copy bond orders onto each asymmetric bond's bondType
+    for i in 0..<self.bondSetController.arrangedObjects.count
+    {
+      let orders: [Int] = self.bondSetController.arrangedObjects[i].copies.map { $0.bondOrder }
+      guard let maxOrder: Int = orders.max(), maxOrder > 0 else { continue }
+      switch maxOrder
+      {
+      case 1:
+        self.bondSetController.arrangedObjects[i].bondType = .single
+      case 2:
+        self.bondSetController.arrangedObjects[i].bondType = .double
+      case 3:
+        self.bondSetController.arrangedObjects[i].bondType = .triple
+      default:
+        self.bondSetController.arrangedObjects[i].bondType = .partial_double
+      }
+    }
   }
 }

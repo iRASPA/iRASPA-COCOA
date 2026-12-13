@@ -1525,6 +1525,11 @@ final class SequenceStripPanel: NSVisualEffectView, NSTextFieldDelegate
     }
   }
 
+  var currentSearchQuery: String
+  {
+    return searchField.stringValue
+  }
+
   func clearSearch(collapse: Bool)
   {
     let hadText: Bool = !searchField.stringValue.isEmpty

@@ -165,21 +165,20 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     let storedObserveNotifications: Bool = self.observeNotifications
     self.observeNotifications = false
     
-    if let _: ProjectTreeNode = self.proxyProject
+    if let outlineView = self.movieOutlineView
     {
-      self.movieOutlineView?.reloadItem(nil)
-      NSAnimationContext.beginGrouping()
-      NSAnimationContext.current.duration=0
-      self.movieOutlineView?.expandItem(nil, expandChildren: true)
-      NSAnimationContext.endGrouping()
-      
-      if let outlineView = self.movieOutlineView
+      let allowsEmptySelection = outlineView.allowsEmptySelection
+      outlineView.allowsEmptySelection = true
+      if self.proxyProject != nil
       {
-        let allowsEmptySelection = outlineView.allowsEmptySelection
-        outlineView.allowsEmptySelection = true
-        outlineView.reloadData()
-        outlineView.allowsEmptySelection = allowsEmptySelection
+        outlineView.reloadItem(nil)
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = 0
+        outlineView.expandItem(nil, expandChildren: true)
+        NSAnimationContext.endGrouping()
       }
+      outlineView.reloadData()
+      outlineView.allowsEmptySelection = allowsEmptySelection
     }
     
     reloadSelection()
@@ -676,22 +675,29 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
 
   func removeMovieNode(_ movie: Movie, fromItem: Scene?, atIndex childIndex: Int, newSelectedScene: Scene?, newSelectedMovie: Movie?, newSelection: [Scene: Set<Movie>])
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+       let fromItem: Scene = fromItem
     {
       let currentSelectedScene: Scene? = project.sceneList.selectedScene
       let currentSelectedMovie: Movie? = project.sceneList.selectedScene?.selectedMovie
       let currentSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
       
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.addMovieNode(movie, inItem: fromItem, atIndex: childIndex, newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
+      let liveIndex: Int = fromItem.movies.firstIndex(of: movie) ?? childIndex
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.addMovieNode(movie, inItem: fromItem, atIndex: liveIndex, newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
       project.isEdited = true
       (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
       let previousObserve: Bool = self.observeNotifications
       self.observeNotifications = false
-      if let fromItem = fromItem, childIndex >= 0 && childIndex < fromItem.movies.count
+      if liveIndex >= 0 && liveIndex < fromItem.movies.count
       {
-        fromItem.movies.remove(at: childIndex)
-        self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+        fromItem.movies.remove(at: liveIndex)
+        fromItem.selectedMovies.remove(movie)
+        if fromItem.selectedMovie === movie
+        {
+          fromItem.selectedMovie = nil
+        }
+        self.movieOutlineView?.removeItems(at: IndexSet(integer: liveIndex), inParent: fromItem, withAnimation: .slideLeft)
       }
       self.observeNotifications = previousObserve
       
@@ -707,21 +713,21 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: currentSelectedScene.allRenderFrames)
       }
       
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
     }
   }
   
   func addMovieNode(_ movie: Movie, inItem: Scene?, atIndex childIndex: Int, newSelectedScene: Scene?, newSelectedMovie: Movie?, newSelection: [Scene: Set<Movie>])
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+       let inItem: Scene = inItem
     {
       let currentSelectedScene: Scene? = project.sceneList.selectedScene
       let currentSelectedMovie: Movie? = project.sceneList.selectedScene?.selectedMovie
       let currentSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
       
-      let clampedIndex: Int = min(max(0, childIndex), inItem?.movies.count ?? 0)
+      let clampedIndex: Int = min(max(0, childIndex), inItem.movies.count)
       project.undoManager.registerUndo(withTarget: self, handler: {$0.removeMovieNode(movie, fromItem: inItem, atIndex: clampedIndex, newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
      
       if !project.undoManager.isUndoing
@@ -744,7 +750,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let previousObserve: Bool = self.observeNotifications
       self.observeNotifications = false
-      inItem?.movies.insert(movie, at: clampedIndex)
+      inItem.movies.insert(movie, at: clampedIndex)
       self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: inItem, withAnimation: .slideRight)
       self.observeNotifications = previousObserve
 
@@ -760,8 +766,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: currentSelectedScene.allRenderFrames)
       }
       
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
@@ -833,51 +838,55 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     }
   }
 
-  @IBAction func addCrystal(_ sender: AnyObject)
+  private func resolveMovieInsertionLocation(in project: ProjectStructureNode, newSceneName: String) -> (scene: Scene, index: Int, previousCell: SKCell?, createdNewScene: Bool)
+  {
+    let selectedRow: Int = self.movieOutlineView?.selectedRow ?? -1
+    if selectedRow >= 0
+    {
+      if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
+         let scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
+         let childIndex = self.movieOutlineView?.childIndex(forItem: movie),
+         childIndex >= 0
+      {
+        return (scene, min(childIndex + 1, scene.movies.count), movie.frames.first?.object.cell, false)
+      }
+      else if let scene = self.movieOutlineView?.item(atRow: selectedRow) as? Scene
+      {
+        return (scene, scene.movies.count, scene.movies.last?.frames.first?.object.cell, false)
+      }
+    }
+
+    if let existingScene = project.sceneList.selectedScene ?? project.sceneList.scenes.first
+    {
+      return (existingScene, existingScene.movies.count, existingScene.movies.last?.frames.first?.object.cell, false)
+    }
+
+    let scene: Scene = Scene()
+    scene.displayName = newSceneName
+    self.addSceneNode(scene, atIndex: 0)
+    return (scene, 0, nil, true)
+  }
+
+  private func insertNewMovie(sceneName: String, movieName: String, frameBuilder: (SKCell?) -> iRASPAObject)
   {
     if let proxyProject = self.proxyProject, proxyProject.isEditable,
-       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-       let selectedRow=self.movieOutlineView?.selectedRow
+       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
     {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-    
-      let scene: Scene = Scene()
-      scene.displayName = "New scene"
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-           let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-           let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-        }
-      }
-      
-      let crystal: Structure = Structure.crystal(name: "frame")
-      crystal.reComputeBoundingBox()
-      let frame = iRASPAObject(structure: crystal)
-      let movie: Movie = Movie(name: "New movie", structure: frame)
+      let hadNoMovies: Bool = (self.movieOutlineView?.numberOfRows ?? 0) <= 0 || project.sceneList.selectedScene?.selectedMovie == nil
+      let location = self.resolveMovieInsertionLocation(in: project, newSceneName: sceneName)
+      let frame: iRASPAObject = frameBuilder(location.previousCell)
+      let movie: Movie = Movie(name: movieName, structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
-      
+
       let newSelectedScene: Scene?
       let newSelectedMovie: Movie?
       let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
+      if location.createdNewScene || hadNoMovies
       {
-        newSelectedScene = scene
+        newSelectedScene = location.scene
         newSelectedMovie = movie
-        newSelection = [scene: [movie]]
+        newSelection = [location.scene: [movie]]
       }
       else
       {
@@ -885,620 +894,140 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
         newSelection = project.sceneList.selectedMovies
       }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+
+      self.addMovieNode(movie, inItem: location.scene, atIndex: location.index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+    }
+  }
+
+  @IBAction func addCrystal(_ sender: AnyObject)
+  {
+    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
+    { _ in
+      let crystal: Structure = Structure.crystal(name: "frame")
+      crystal.reComputeBoundingBox()
+      return iRASPAObject(structure: crystal)
     }
   }
 
   @IBAction func addMolecularCrystal(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New scene"
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-        }
-      }
-      
+    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
+    { _ in
       let molecularCrystal: Structure = Structure.molecularCrystal(name: "frame")
       molecularCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: molecularCrystal)
-      let movie: Movie = Movie(name: "New movie", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(structure: molecularCrystal)
     }
   }
 
   @IBAction func addMolecule(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New scene"
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-        }
-      }
-      
+    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
+    { _ in
       let molecule: Structure = Structure.molecule(name: "frame")
       molecule.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: molecule)
-      let movie: Movie = Movie(name: "New movie", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(structure: molecule)
     }
   }
 
-
   @IBAction func addProtein(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New scene"
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-        }
-      }
-      
+    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
+    { _ in
       let protein: Structure = Structure.protein(name: "frame")
       protein.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: protein)
-      let movie: Movie = Movie(name: "New movie", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(structure: protein)
     }
   }
 
   @IBAction func addProteinCrystal(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New scene"
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-        }
-      }
-      
+    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
+    { _ in
       let proteinCrystal: Structure = Structure.proteinCrystal(name: "frame")
       proteinCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(structure: proteinCrystal)
-      let movie: Movie = Movie(name: "New movie", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(structure: proteinCrystal)
     }
   }
   
   @IBAction func addCrystalEllipsoidPrimitive(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New crystal ellipsoid"
+    self.insertNewMovie(sceneName: "New crystal ellipsoid", movieName: "New crystal ellipsoid")
+    { previousCell in
       let ellipsoidPrimitive: Primitive = Primitive(name: "Ellipsoid", shape: .ellipsoid, isPeriodic: true)
-      ellipsoidPrimitive.cell = SKCell()
+      ellipsoidPrimitive.cell = previousCell ?? SKCell()
       ellipsoidPrimitive.reComputeBoundingBox()
-      
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-          if let previousCell = movie.frames.first?.object.cell
-          {
-            ellipsoidPrimitive.cell = previousCell
-          }
-        }
-      }
-      
-      let frame: iRASPAObject = iRASPAObject(primitive: ellipsoidPrimitive)
-      let movie: Movie = Movie(name: "New crystal ellipsoid", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(primitive: ellipsoidPrimitive)
     }
   }
   
   @IBAction func addCrystalPolygonalPrismPrimitive(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New crystal polygonal prism"
+    self.insertNewMovie(sceneName: "New crystal polygonal prism", movieName: "New crystal polygonal prism")
+    { previousCell in
       let polygonalPrimitive: Primitive = Primitive(name: "Polygonal prism", shape: .polygonalPrism, isPeriodic: true)
       polygonalPrimitive.primitiveNumberOfSides = 4
-      polygonalPrimitive.cell = SKCell()
+      polygonalPrimitive.cell = previousCell ?? SKCell()
       polygonalPrimitive.reComputeBoundingBox()
-      
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-          if let previousCell = movie.frames.first?.object.cell
-          {
-            polygonalPrimitive.cell = previousCell
-          }
-        }
-      }
-      
-      let frame: iRASPAObject = iRASPAObject(primitive: polygonalPrimitive)
-      let movie: Movie = Movie(name: "New crystal polygonal prism", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(primitive: polygonalPrimitive)
     }
   }
 
   @IBAction func addCrystalCylinderPrimitive(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-      let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-      let selectedRow=self.movieOutlineView?.selectedRow
-    {
-      var index: Int = selectedRow
-      var toItem: Scene? = nil
-      
-      let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-      
-      let scene: Scene = Scene()
-      scene.displayName = "New crystal cylinder"
+    self.insertNewMovie(sceneName: "New crystal cylinder", movieName: "New crystal cylinder")
+    { previousCell in
       let cylinderPrimitive: Primitive = Primitive(name: "Cylinder", shape: .cylinder, isPeriodic: true)
       cylinderPrimitive.primitiveNumberOfSides = 41
-      cylinderPrimitive.cell = SKCell()
+      cylinderPrimitive.cell = previousCell ?? SKCell()
       cylinderPrimitive.reComputeBoundingBox()
-      
-      if index < 0
-      {
-        index=0
-        self.addSceneNode(scene, atIndex: 0)
-        toItem=scene
-      }
-      else
-      {
-        if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-          let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-          let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-        {
-          toItem = scene
-          index = childIndex + 1
-          if let previousCell = movie.frames.first?.object.cell
-          {
-            cylinderPrimitive.cell = previousCell
-          }
-        }
-      }
-      
-      
-      let frame: iRASPAObject = iRASPAObject(primitive: cylinderPrimitive)
-      let movie: Movie = Movie(name: "New crystal cylinder", structure: frame)
-      movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-      
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if numberOfRows <= 0
-      {
-        newSelectedScene = scene
-        newSelectedMovie = movie
-        newSelection = [scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-      
-      self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      return iRASPAObject(primitive: cylinderPrimitive)
     }
   }
   
   
   @IBAction func addEllipsoidPrimitive(_ sender: NSMenuItem)
   {
-    if let proxyProject = self.proxyProject, proxyProject.isEditable,
-       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-       let selectedRow=self.movieOutlineView?.selectedRow
-     {
-       var index: Int = selectedRow
-       var toItem: Scene? = nil
-       
-       let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-       
-       let scene: Scene = Scene()
-       scene.displayName = "New ellipsoid"
-       let ellipsoidPrimitive: Primitive = Primitive(name: "Ellipsoid", shape: .ellipsoid, isPeriodic: false)
-       ellipsoidPrimitive.reComputeBoundingBox()
-       
-       if index < 0
-       {
-         index=0
-         self.addSceneNode(scene, atIndex: 0)
-         toItem=scene
-       }
-       else
-       {
-         if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-           let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-           let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-         {
-           toItem = scene
-           index = childIndex + 1
-           if let previousCell = movie.frames.first?.object.cell
-           {
-             ellipsoidPrimitive.cell = previousCell
-           }
-         }
-       }
-       
-       let frame: iRASPAObject = iRASPAObject(primitive: ellipsoidPrimitive)
-       let movie: Movie = Movie(name: "New Ellipsoid", structure: frame)
-       movie.selectedFrame = frame
-       movie.selectedFrames.insert(frame)
-       
-       let newSelectedScene: Scene?
-       let newSelectedMovie: Movie?
-       let newSelection: [Scene: Set<Movie>]
-       if numberOfRows <= 0
-       {
-         newSelectedScene = scene
-         newSelectedMovie = movie
-         newSelection = [scene: [movie]]
-       }
-       else
-       {
-         newSelectedScene = project.sceneList.selectedScene
-         newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-         newSelection = project.sceneList.selectedMovies
-       }
-       
-       self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
-     }
-   }
+    self.insertNewMovie(sceneName: "New ellipsoid", movieName: "New Ellipsoid")
+    { previousCell in
+      let ellipsoidPrimitive: Primitive = Primitive(name: "Ellipsoid", shape: .ellipsoid, isPeriodic: false)
+      if let previousCell = previousCell
+      {
+        ellipsoidPrimitive.cell = previousCell
+      }
+      ellipsoidPrimitive.reComputeBoundingBox()
+      return iRASPAObject(primitive: ellipsoidPrimitive)
+    }
+  }
    
-   @IBAction func addPolygonalPrismPrimitive(_ sender: NSMenuItem)
-   {
-     if let proxyProject = self.proxyProject, proxyProject.isEditable,
-       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-       let selectedRow=self.movieOutlineView?.selectedRow
-     {
-       var index: Int = selectedRow
-       var toItem: Scene? = nil
-       
-       let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-       
-       let scene: Scene = Scene()
-       scene.displayName = "New polygonal prism"
-       let polygonalPrimitive: Primitive = Primitive(name: "Polygonal prism", shape: .polygonalPrism, isPeriodic: false)
-       polygonalPrimitive.primitiveNumberOfSides = 4
-       polygonalPrimitive.reComputeBoundingBox()
-       
-       if index < 0
-       {
-         index=0
-         self.addSceneNode(scene, atIndex: 0)
-         toItem=scene
-       }
-       else
-       {
-         if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-           let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-           let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-         {
-           toItem = scene
-           index = childIndex + 1
-           if let previousCell = movie.frames.first?.object.cell
-           {
-             polygonalPrimitive.cell = previousCell
-           }
-         }
-       }
-       
-       let frame: iRASPAObject = iRASPAObject(primitive: polygonalPrimitive)
-       let movie: Movie = Movie(name: "New polygonal prism", structure: frame)
-       movie.selectedFrame = frame
-       movie.selectedFrames.insert(frame)
-       
-       let newSelectedScene: Scene?
-       let newSelectedMovie: Movie?
-       let newSelection: [Scene: Set<Movie>]
-       if numberOfRows <= 0
-       {
-         newSelectedScene = scene
-         newSelectedMovie = movie
-         newSelection = [scene: [movie]]
-       }
-       else
-       {
-         newSelectedScene = project.sceneList.selectedScene
-         newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-         newSelection = project.sceneList.selectedMovies
-       }
-       
-       self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
-     }
-   }
+  @IBAction func addPolygonalPrismPrimitive(_ sender: NSMenuItem)
+  {
+    self.insertNewMovie(sceneName: "New polygonal prism", movieName: "New polygonal prism")
+    { previousCell in
+      let polygonalPrimitive: Primitive = Primitive(name: "Polygonal prism", shape: .polygonalPrism, isPeriodic: false)
+      polygonalPrimitive.primitiveNumberOfSides = 4
+      if let previousCell = previousCell
+      {
+        polygonalPrimitive.cell = previousCell
+      }
+      polygonalPrimitive.reComputeBoundingBox()
+      return iRASPAObject(primitive: polygonalPrimitive)
+    }
+  }
 
-   @IBAction func addCylinderPrimitive(_ sender: NSMenuItem)
-   {
-     if let proxyProject = self.proxyProject, proxyProject.isEditable,
-       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-       let selectedRow=self.movieOutlineView?.selectedRow
-     {
-       var index: Int = selectedRow
-       var toItem: Scene? = nil
-       
-       let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
-       
-       let scene: Scene = Scene()
-       scene.displayName = "New cylinder"
-       let cylinderPrimitive: Primitive = Primitive(name: "Cylinder", shape: .cylinder, isPeriodic: false)
-       cylinderPrimitive.primitiveNumberOfSides = 41
-       cylinderPrimitive.reComputeBoundingBox()
-       
-       if index < 0
-       {
-         index=0
-         self.addSceneNode(scene, atIndex: 0)
-         toItem=scene
-       }
-       else
-       {
-         if let movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
-           let scene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-           let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
-         {
-           toItem = scene
-           index = childIndex + 1
-           if let previousCell = movie.frames.first?.object.cell
-           {
-             cylinderPrimitive.cell = previousCell
-           }
-         }
-       }
-       
-       let frame: iRASPAObject = iRASPAObject(primitive: cylinderPrimitive)
-       let movie: Movie = Movie(name: "New cylinder", structure: frame)
-       movie.selectedFrame = frame
-       movie.selectedFrames.insert(frame)
-       
-       let newSelectedScene: Scene?
-       let newSelectedMovie: Movie?
-       let newSelection: [Scene: Set<Movie>]
-       if numberOfRows <= 0
-       {
-         newSelectedScene = scene
-         newSelectedMovie = movie
-         newSelection = [scene: [movie]]
-       }
-       else
-       {
-         newSelectedScene = project.sceneList.selectedScene
-         newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-         newSelection = project.sceneList.selectedMovies
-       }
-       
-       self.addMovieNode(movie, inItem: toItem, atIndex: index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
-     }
-   }
+  @IBAction func addCylinderPrimitive(_ sender: NSMenuItem)
+  {
+    self.insertNewMovie(sceneName: "New cylinder", movieName: "New cylinder")
+    { previousCell in
+      let cylinderPrimitive: Primitive = Primitive(name: "Cylinder", shape: .cylinder, isPeriodic: false)
+      cylinderPrimitive.primitiveNumberOfSides = 41
+      if let previousCell = previousCell
+      {
+        cylinderPrimitive.cell = previousCell
+      }
+      cylinderPrimitive.reComputeBoundingBox()
+      return iRASPAObject(primitive: cylinderPrimitive)
+    }
+  }
    
   
   
@@ -1660,10 +1189,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
             {
               isSelectedInModel = project.sceneList.scenes[indexPath[0]].selectedMovies.contains(movie)
             }
-            if isSelectedInOutline || isSelectedInModel
-            {
-              view.backgroundStyle = .emphasized
-            }
+            view.backgroundStyle = (isSelectedInOutline || isSelectedInModel) ? .emphasized : .normal
             view.syncSelectionAppearance(for: view.backgroundStyle)
             
             return view
@@ -1851,8 +1377,6 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     {
       case let movie as Movie:
         return movie
-       case let scene as Scene:
-        return scene
       default:
         break
     }
@@ -1884,7 +1408,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   //           such as the trash (by checking for an operation of NSDragOperationDelete).
   func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation)
   {
-    
+    self.draggedNodes = []
   }
   
   // Optional: Based on the mouse position, the outline view will suggest a proposed drop location. The data source may “retarget” a drop if desired by calling
@@ -1943,89 +1467,89 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   func moveMovieNode(_ movie: Movie, toItem: Scene?, childIndex: Int)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-      let indexPath: IndexPath = project.sceneList.indexPath(movie)
+       let toItem: Scene = toItem,
+       let indexPath: IndexPath = project.sceneList.indexPath(movie)
     {
       let observeNotificationsStored: Bool = self.observeNotifications
       self.observeNotifications = false
       
       NSAnimationContext.runAnimationGroup({ context in
-      project.undoManager.beginUndoGrouping()
-      movieOutlineView?.beginUpdates()
-      
-      // keep the selected node selected
-      let selectedObject: Movie? = project.sceneList.selectedScene?.selectedMovie
-      
-      let scene: Scene = project.sceneList.scenes[indexPath[0]]
-      let lastIndex: Int = indexPath[1]
-      let wasSelectedInSourceScene: Bool = scene.selectedMovies.contains(movie)
-      
-      if !project.undoManager.isUndoing
-      {
-        project.undoManager.setActionName(NSLocalizedString("Reorder Movies", comment: ""))
-      }
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.moveMovieNode(movie, toItem: scene, childIndex: lastIndex)})
-      project.isEdited = true
-      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
-      
-      // remove old node and remove it from the selection of the parent scene
-      scene.selectedMovies.remove(movie)
-      scene.movies.remove(at: lastIndex)
-      self.movieOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: scene, withAnimation: [])
-      
-      // insert new node and preserve its selection membership in the destination scene
-      let clampedIndex: Int = min(max(0, childIndex), toItem?.movies.count ?? 0)
-      if wasSelectedInSourceScene
-      {
-        toItem?.selectedMovies.insert(movie)
-      }
-      toItem?.movies.insert(movie, at: clampedIndex)
-      self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: toItem, withAnimation: .effectGap)
-
-      // also remove scene if the removal of the node made it empty
-      for candidateScene in project.sceneList.scenes
-      {
-        if let index: Int = project.sceneList.scenes.firstIndex(of: candidateScene), candidateScene.movies.isEmpty
+        project.undoManager.beginUndoGrouping()
+        movieOutlineView?.beginUpdates()
+        
+        // keep the selected node selected
+        let selectedObject: Movie? = project.sceneList.selectedScene?.selectedMovie
+        
+        let scene: Scene = project.sceneList.scenes[indexPath[0]]
+        let lastIndex: Int = indexPath[1]
+        let wasSelectedInSourceScene: Bool = scene.selectedMovies.contains(movie)
+        
+        if !project.undoManager.isUndoing
         {
-          project.undoManager.registerUndo(withTarget: self, handler: {target in
-            let prevObs: Bool = target.observeNotifications
-            target.observeNotifications = false
-            project.sceneList.scenes.insert(candidateScene, at: min(max(0, index), project.sceneList.scenes.count))
-            target.movieOutlineView?.insertItems(at: IndexSet(integer: min(max(0, index), project.sceneList.scenes.count - 1)), inParent: nil, withAnimation: .slideRight)
-            target.sceneHeaderCollapseDidChange()
-            target.movieOutlineView?.expandItem(candidateScene)
-            target.movieOutlineView?.reloadItem(candidateScene)
-            target.observeNotifications = prevObs
-          })
-          
-          project.sceneList.scenes.remove(at: index)
-          self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
-          self.sceneHeaderCollapseDidChange()
+          project.undoManager.setActionName(NSLocalizedString("Reorder Movies", comment: ""))
         }
-      }
-     
-      // the movie has been moved, so reconstruct 'project.sceneList.selectedScene?.selectedMovie'
-      if let selectedObject = selectedObject,
-         let selectedMovieIndexPath: IndexPath = project.sceneList.indexPath(selectedObject)
-      {
-        project.sceneList.selectedScene?.selectedMovie = nil
-        let targetScene: Scene = project.sceneList.scenes[selectedMovieIndexPath[0]]
-        project.sceneList.selectedScene = targetScene
-        project.sceneList.selectedScene?.selectedMovie = selectedObject
-      }
-      reloadSelection()
-      reloadSiblingFrameList()
-      
-      movieOutlineView?.endUpdates()
-      project.undoManager.endUndoGrouping()
+        project.undoManager.registerUndo(withTarget: self, handler: {$0.moveMovieNode(movie, toItem: scene, childIndex: lastIndex)})
+        project.isEdited = true
+        (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
         
-      if let toItem = toItem
-      {
+        // remove old node and remove it from the selection of the parent scene
+        scene.selectedMovies.remove(movie)
+        scene.movies.remove(at: lastIndex)
+        self.movieOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: scene, withAnimation: [])
+        
+        // insert new node and preserve its selection membership in the destination scene
+        let clampedIndex: Int = min(max(0, childIndex), toItem.movies.count)
+        if wasSelectedInSourceScene
+        {
+          toItem.selectedMovies.insert(movie)
+        }
+        toItem.movies.insert(movie, at: clampedIndex)
+        self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: toItem, withAnimation: .effectGap)
+
+        // also remove scene if the removal of the node made it empty
+        for candidateScene in project.sceneList.scenes
+        {
+          if let index: Int = project.sceneList.scenes.firstIndex(of: candidateScene), candidateScene.movies.isEmpty
+          {
+            project.undoManager.registerUndo(withTarget: self, handler: {target in
+              let prevObs: Bool = target.observeNotifications
+              target.observeNotifications = false
+              let insertIdx: Int = min(max(0, index), project.sceneList.scenes.count)
+              project.sceneList.scenes.insert(candidateScene, at: insertIdx)
+              target.movieOutlineView?.insertItems(at: IndexSet(integer: insertIdx), inParent: nil, withAnimation: .slideRight)
+              target.sceneHeaderCollapseDidChange()
+              target.movieOutlineView?.expandItem(candidateScene)
+              target.movieOutlineView?.reloadItem(candidateScene)
+              target.observeNotifications = prevObs
+            })
+            
+            project.sceneList.scenes.remove(at: index)
+            self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
+            self.sceneHeaderCollapseDidChange()
+          }
+        }
+       
+        // the movie has been moved, so reconstruct 'project.sceneList.selectedScene?.selectedMovie'
+        if let selectedObject = selectedObject,
+           let selectedMovieIndexPath: IndexPath = project.sceneList.indexPath(selectedObject)
+        {
+          project.sceneList.selectedScene?.selectedMovie = nil
+          let targetScene: Scene = project.sceneList.scenes[selectedMovieIndexPath[0]]
+          project.sceneList.selectedScene = targetScene
+          project.sceneList.selectedScene?.selectedMovie = selectedObject
+        }
+        
+        movieOutlineView?.endUpdates()
+        project.undoManager.endUndoGrouping()
+        
+        reloadSelection()
+        reloadSiblingFrameList()
+        
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: toItem.allRenderFrames)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: scene.allRenderFrames)
+        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: scene.allRenderFrames)
         
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
         
       }, completionHandler: {
         // reload after animation to remedy drawing artifacts in the outlineView
@@ -2058,68 +1582,46 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   func internalDrop(info: NSDraggingInfo, item: Any?, childindex index: Int) -> Bool
   {
     var childIndex: Int = index
-    
     var newItem: Scene? = item as? Scene
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+       !self.draggedNodes.isEmpty
     {
-      NSAnimationContext.runAnimationGroup({context in
-        self.movieOutlineView?.beginUpdates()
-        if (newItem == nil)
+      project.undoManager.beginUndoGrouping()
+      if (newItem == nil)
+      {
+        let scene: Scene = Scene()
+        scene.displayName = "New scene"
+        let insertSceneIndex: Int = min(max(0, childIndex), project.sceneList.scenes.count)
+        self.addSceneNode(scene, atIndex: insertSceneIndex)
+        newItem = scene
+        childIndex = 0
+      }
+      
+      // drag/drop occurred within the same outlineView -> reordering
+      for node: Movie in self.draggedNodes
+      {
+        if let indexPath: IndexPath = project.sceneList.indexPath(node)
         {
-          let scene: Scene = Scene()
-          scene.displayName = "New scene"
-          if childIndex == 0
+          let parent: Scene = project.sceneList.scenes[indexPath[0]]
+          if (newItem as AnyObject? === parent as AnyObject?)
           {
-            project.sceneList.scenes.insert(scene, at: childIndex)
-            self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideRight)
-            self.sceneHeaderCollapseDidChange()
-            self.movieOutlineView?.expandItem(scene)
-            self.movieOutlineView?.reloadItem(scene)
-          }
-          else
-          {
-            childIndex = project.sceneList.scenes.count
-            project.sceneList.scenes.insert(scene, at: childIndex)
-            self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideRight)
-            self.sceneHeaderCollapseDidChange()
-            self.movieOutlineView?.expandItem(scene)
-            self.movieOutlineView?.reloadItem(scene)
-          }
-          newItem = scene
-          childIndex = 0
-        }
-        
-        // drag/drop occured within the same outlineView -> reordering
-        for node: Movie in self.draggedNodes
-        {
-          // Moving it from within the same parent! Account for the remove, if it is past the oldIndex
-          
-          if let indexPath: IndexPath = project.sceneList.indexPath(node)
-          {
-            let parent: Scene = project.sceneList.scenes[indexPath[0]]
-            
-            // Moving it from within the same parent -> account for the remove, if it is past the oldIndex
-            if (newItem as AnyObject? === parent as AnyObject?)
+            let oldIndex = indexPath[1]
+            if (childIndex > oldIndex)
             {
-              let oldIndex = indexPath[1]
-              if (childIndex > oldIndex)
-              {
-                childIndex = childIndex - 1 // account for the remove
-              }
+              childIndex = childIndex - 1
             }
-            
-            self.moveMovieNode(node, toItem: newItem, childIndex: childIndex)
-            childIndex = childIndex + 1
           }
+          
+          self.moveMovieNode(node, toItem: newItem, childIndex: childIndex)
+          childIndex = childIndex + 1
         }
-        self.movieOutlineView?.endUpdates()
-      }, completionHandler: {
-        self.setDetailViewController()
-        
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        self.updateDetailViewController()
-      })
+      }
+      project.undoManager.endUndoGrouping()
+      
+      self.setDetailViewController()
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.updateDetailViewController()
       return true
     }
     return false
@@ -2128,62 +1630,47 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   func externalDrop(info: NSDraggingInfo, outlineView: NSOutlineView, item: Any?, childindex index: Int) -> Bool
   {
     var childIndex: Int = index
-    
     var newItem: Scene? = item as? Scene
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEditable,
+       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
     {
       let newSelectedScene: Scene? = project.sceneList.selectedScene
       let newSelectedMovie: Movie? = project.sceneList.selectedScene?.selectedMovie
       let newSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
-     
       
       if (newItem == nil)
       {
         let scene: Scene = Scene()
         scene.displayName = "New scene"
-        if childIndex == 0
-        {
-          self.addSceneNode(scene, atIndex: childIndex)
-        }
-        else
-        {
-          childIndex = project.sceneList.scenes.count
-          self.addSceneNode(scene, atIndex: childIndex)
-        }
+        let insertSceneIndex: Int = min(max(0, childIndex), project.sceneList.scenes.count)
+        self.addSceneNode(scene, atIndex: insertSceneIndex)
         newItem = scene
         childIndex = 0
       }
       
       var insertionIndex: Int = 0
       
-      // First place holders are inserted
-      // Note that undo works for these inserted objects, so only the content should be modified, but the objects themselves should never be replaced.
-      
-      self.movieOutlineView?.beginUpdates()
-      info.enumerateDraggingItems(options: .concurrent, for: outlineView, classes: [Movie.self], searchOptions: [:], using: { (draggingItem , idx, stop)  in
-        if let movie  = draggingItem.item as? Movie
+      // Serial enumeration on main thread (AppKit and UndoManager are main-thread only)
+      info.enumerateDraggingItems(options: [], for: outlineView, classes: [Movie.self], searchOptions: [:], using: { (draggingItem , idx, stop)  in
+        if let movie = draggingItem.item as? Movie
         {
           self.addMovieNode(movie, inItem: newItem, atIndex: childIndex, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
           childIndex += 1
           insertionIndex += 1
         
-          // set the draggingframe for all pasteboard-items
           if let height: CGFloat = self.movieOutlineView?.rowHeight,
-             let row: Int = self.movieOutlineView?.row(forItem: movie), row>=0,
+             let row: Int = self.movieOutlineView?.row(forItem: movie), row >= 0,
              let frame: NSRect = self.movieOutlineView?.frameOfCell(atColumn: 0, row: row),
              frame.width > 0, height > 0
           {
-            // frameOfCell(atColumn:row:) not working in NSOutlineview 'Sourcelist'-style
             draggingItem.draggingFrame = NSMakeRect(frame.origin.x, frame.origin.y + height * CGFloat(insertionIndex - 1), frame.width, height)
           }
         }
       })
-      self.movieOutlineView?.endUpdates()
       
       self.setDetailViewController()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
       return true
     }
@@ -2259,21 +1746,45 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   @IBAction func cancelImport(sender: NSButton)
   {
     if let superview = sender.superview,
-      let row: Int = self.movieOutlineView?.row(for: superview), row >= 0
+       let row: Int = self.movieOutlineView?.row(for: superview), row >= 0,
+       let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
     {
-      if let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
+      let fromScene: Scene? = self.movieOutlineView?.parent(forItem: movie) as? Scene
+      let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie) ?? -1
+      movie.importOperation?.cancel()
+      
+      if let fromScene = fromScene
       {
-        movie.importOperation?.cancel()
-        
-        self.movieOutlineView?.beginUpdates()
-
-        if let fromScene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-           let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie)
+        fromScene.movies.removeObject(movie)
+        fromScene.selectedMovies.remove(movie)
+        if fromScene.selectedMovie === movie
         {
-          fromScene.movies.removeObject(movie)
-          self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromScene, withAnimation: .slideLeft)
+          fromScene.selectedMovie = fromScene.selectedMovies.first ?? fromScene.movies.first
         }
-        self.movieOutlineView?.endUpdates()
+        if childIndex >= 0
+        {
+          self.movieOutlineView?.beginUpdates()
+          self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromScene, withAnimation: .slideLeft)
+          self.movieOutlineView?.endUpdates()
+        }
+        if let project = self.proxyProject?.representedObject.loadedProjectStructureNode,
+           fromScene.movies.isEmpty,
+           let sceneIndex = project.sceneList.scenes.firstIndex(of: fromScene)
+        {
+          project.sceneList.scenes.remove(at: sceneIndex)
+          if project.sceneList.selectedScene === fromScene
+          {
+            project.sceneList.selectedScene = project.sceneList.scenes.first
+          }
+          self.reloadData()
+        }
+        else
+        {
+          self.reloadSelection()
+          self.reloadSiblingFrameList()
+          self.setDetailViewController()
+        }
+        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       }
     }
   }
@@ -2296,28 +1807,28 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
          let selectedMovie: Movie = selectedScene.selectedMovie,
          let selectionIndex = movies.firstIndex(of: selectedMovie)
       {
-        windowController?.setPageControllerObjects(arrangedObjects: arrangedObjects,  selectedArrangedObjects:selectedArrangedObjects, selectedIndex: selectionIndex)
+        windowController?.setPageControllerObjects(arrangedObjects: arrangedObjects, selectedArrangedObjects: selectedArrangedObjects, selectedIndex: selectionIndex)
       }
       else
       {
-        windowController?.setPageControllerObjects(arrangedObjects: [[]],  selectedArrangedObjects:[[]], selectedIndex: 0)
+        windowController?.setPageControllerObjects(arrangedObjects: [[]], selectedArrangedObjects: [[]], selectedIndex: 0)
       }
     
-      if let selectedScene: Scene = project.sceneList.selectedScene,
-         let sceneIndex: Int = project.sceneList.scenes.firstIndex(of: selectedScene),
-         let selectedMovie: Movie = selectedScene.selectedMovie,
-         let movieIndex = selectedScene.movies.firstIndex(of: selectedMovie)
+      let frames: [iRASPAObject] = movies.compactMap{$0.selectedFrame}
+      if let selectedFrame: iRASPAObject = project.sceneList.selectedScene?.selectedMovie?.selectedFrame,
+         let frameSelectionIndex: Int = frames.firstIndex(of: selectedFrame)
       {
-        let frames: [iRASPAObject] = movies.compactMap{$0.selectedFrame}
-        let arrangedObjects: [Any] = frames.isEmpty ? [[]] : frames
-               
-        let selectionIndex: Int = project.sceneList.rowForSectionTuple(sceneIndex, movieIndex: movieIndex)
-        windowController?.setPageControllerFrameObject(arrangedObjects: arrangedObjects, selectedIndex: selectionIndex)
+        windowController?.setPageControllerFrameObject(arrangedObjects: frames, selectedIndex: frameSelectionIndex)
       }
       else
       {
         windowController?.setPageControllerFrameObject(arrangedObjects: [[]], selectedIndex: 0)
       }
+    }
+    else
+    {
+      windowController?.setPageControllerObjects(arrangedObjects: [[]], selectedArrangedObjects: [[]], selectedIndex: 0)
+      windowController?.setPageControllerFrameObject(arrangedObjects: [[]], selectedIndex: 0)
     }
   }
   
@@ -2338,15 +1849,11 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         windowController?.setPageControllerSelection(selectedArrangedObjects: selectedArrangedObjects, selectedIndex: selectionIndex)
       }
       
-      
-      if let selectedScene: Scene = project.sceneList.selectedScene,
-         let sceneIndex: Int = project.sceneList.scenes.firstIndex(of: selectedScene),
-         let selectedMovie: Movie = selectedScene.selectedMovie,
-         let movieIndex = selectedScene.movies.firstIndex(of: selectedMovie)
+      let frames: [iRASPAObject] = movies.compactMap{$0.selectedFrame}
+      if let selectedFrame: iRASPAObject = project.sceneList.selectedScene?.selectedMovie?.selectedFrame,
+         let frameSelectionIndex: Int = frames.firstIndex(of: selectedFrame)
       {
-        let selectionIndex: Int = project.sceneList.rowForSectionTuple(sceneIndex, movieIndex: movieIndex)
-       
-        windowController?.setPageControllerFrameSelection(selectedIndex: selectionIndex)
+        windowController?.setPageControllerFrameSelection(selectedIndex: frameSelectionIndex)
       }
     }
   }
@@ -2361,12 +1868,12 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       let movies: [Movie] = project.sceneList.scenes.flatMap{$0.movies}
+      guard movies.indices.contains(index) else { return }
       let movie: Movie = movies[index]
       if let indexPath: IndexPath = project.sceneList.indexPath(movie)
       {
-        // clear old selection
-        project.sceneList.selectedScene?.selectedMovie = nil
-        project.sceneList.selectedScene?.selectedMovies = []
+        // clear old selection across all scenes
+        project.sceneList.scenes.forEach { $0.selectedMovie = nil; $0.selectedMovies = [] }
         
         // set new selection
         let selectedScene: Scene = project.sceneList.scenes[indexPath[0]]
@@ -2414,6 +1921,10 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
         
         self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: selectedMovie.infoPanelIcon, message: selectedMovie.infoPanelString))
+      }
+      else
+      {
+        self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: self.proxyProject?.infoPanelIcon, message: self.proxyProject?.representedObject.infoPanelString ?? ""))
       }
       
       syncStructureRowViewHighlights()
@@ -2514,7 +2025,13 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      if (self.observeNotifications)
+      if allowedSelection.count == 0,
+         !project.sceneList.scenes.flatMap({ $0.movies }).isEmpty
+      {
+        return nonEmptyMovieSelection(from: allowedSelection as IndexSet, in: outlineView, project: project)
+      }
+
+      if self.observeNotifications && !project.undoManager.isUndoing && !project.undoManager.isRedoing
       {
         for scene in project.sceneList.scenes
         {
@@ -2533,7 +2050,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         let oldSelectedRow = outlineView.row(forItem: project.sceneList.selectedScene?.selectedMovie)
         if proposedSelectionIndexes.count == 1 || (oldSelectedRow >= 0 && !proposedSelectionIndexes.contains(oldSelectedRow))
         {
-          let row = proposedSelectionIndexes.count == 1 ? proposedSelectionIndexes.first! : outlineView.selectedRow
+          let row = proposedSelectionIndexes.count == 1 ? (proposedSelectionIndexes.first ?? -1) : outlineView.selectedRow
           if row >= 0,
              let movie = outlineView.item(atRow: row) as? Movie,
              let scene = outlineView.parent(forItem: movie) as? Scene,
@@ -2544,12 +2061,6 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
             scene.selectedMovies.insert(movie)
           }
         }
-      }
-      
-      if allowedSelection.count == 0,
-         !project.sceneList.scenes.flatMap({ $0.movies }).isEmpty
-      {
-        return nonEmptyMovieSelection(from: allowedSelection as IndexSet, in: outlineView, project: project)
       }
       
       return allowedSelection as IndexSet
@@ -2623,26 +2134,50 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   // =====================================================================
   
   
+  func setMovieVisibility(_ movie: Movie, to isVisible: Bool, inScene scene: Scene?)
+  {
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    {
+      let oldValue: Bool = movie.isVisible
+      guard oldValue != isVisible else { return }
+      project.undoManager.registerUndo(withTarget: self, handler: { $0.setMovieVisibility(movie, to: oldValue, inScene: scene) })
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Movie Visibility", comment: ""))
+      }
+      movie.isVisible = isVisible
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
+      
+      if let row: Int = self.movieOutlineView?.row(forItem: movie), row >= 0
+      {
+        self.movieOutlineView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+      }
+      if let scene = scene
+      {
+        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: scene.allRenderFrames)
+      }
+      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+  }
+
   @IBAction func toggleMovieVisibility(_ sender: NSButton)
   {
-    if let proxyProject = self.proxyProject
+    if let proxyProject = self.proxyProject, proxyProject.isEditable,
+       let superview = sender.superview,
+       let row: Int = self.movieOutlineView?.row(for: superview), row >= 0,
+       let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
     {
-      if let superview = sender.superview,
-         let row: Int = self.movieOutlineView?.row(for: superview), row >= 0,
-         let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
-      {
-        movie.isVisible = (sender.state == NSControl.StateValue.on)
-        proxyProject.representedObject.isEdited = true
-        (self.windowController?.document as? NSDocument)?.updateChangeCount(.changeDone)
-        
-        if let scene: Scene = movieOutlineView?.parent(forItem: movie) as? Scene
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: scene.allRenderFrames)
-        }
-        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      }
+      let scene: Scene? = movieOutlineView?.parent(forItem: movie) as? Scene
+      self.setMovieVisibility(movie, to: sender.state == NSControl.StateValue.on, inScene: scene)
+    }
+    else if let superview = sender.superview,
+            let row: Int = self.movieOutlineView?.row(for: superview), row >= 0,
+            let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
+    {
+      sender.state = movie.isVisible ? .on : .off
     }
   }
 
@@ -2741,38 +2276,66 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   
   @objc func paste(_ sender: AnyObject)
   {
-    let index: Int = self.movieOutlineView?.selectedRow ?? 0
-    
     let pasteboard = NSPasteboard.general
-    if let proxyProject: ProjectTreeNode = self.proxyProject,
-       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
-       let movie: Movie = self.movieOutlineView?.item(atRow: index) as? Movie,
-       let childIndex: Int = self.movieOutlineView?.childIndex(forItem: movie),
-       let newItem: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene,
-       let pasteboardItems: [Any]  = pasteboard.readObjects(forClasses: [Movie.self], options: nil)
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEditable,
+          let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
+          let pasteboardItems: [Any] = pasteboard.readObjects(forClasses: [Movie.self], options: nil),
+          !pasteboardItems.isEmpty else { return }
+
+    let moviesToPaste: [Movie] = pasteboardItems.compactMap { $0 as? Movie }
+    guard !moviesToPaste.isEmpty else { return }
+
+    let selectedRow: Int = self.movieOutlineView?.selectedRow ?? -1
+    var targetScene: Scene?
+    var insertionIndex: Int = 0
+    if selectedRow >= 0,
+       let movie: Movie = self.movieOutlineView?.item(atRow: selectedRow) as? Movie,
+       let parentScene: Scene = self.movieOutlineView?.parent(forItem: movie) as? Scene
     {
-      let newSelectedScene: Scene? = project.sceneList.selectedScene
-      let newSelectedMovie: Movie? = project.sceneList.selectedScene?.selectedMovie
-      let newSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
-      
-      var insertionIndex = childIndex + 1
-      
-      self.movieOutlineView?.beginUpdates()
-      for pasteboardItem in pasteboardItems
-      {
-        if let movie  = pasteboardItem as? Movie
-        {
-          self.addMovieNode(movie, inItem: newItem, atIndex: insertionIndex, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
-          insertionIndex += 1
-        }
-      }
-      self.movieOutlineView?.endUpdates()
-      
-      self.setDetailViewController()
-            
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      targetScene = parentScene
+      insertionIndex = (parentScene.movies.firstIndex(of: movie) ?? 0) + 1
     }
+    else if selectedRow >= 0, let scene: Scene = self.movieOutlineView?.item(atRow: selectedRow) as? Scene
+    {
+      targetScene = scene
+      insertionIndex = 0
+    }
+    else if let existingScene: Scene = project.sceneList.selectedScene ?? project.sceneList.scenes.first
+    {
+      targetScene = existingScene
+      insertionIndex = existingScene.movies.count
+    }
+
+    project.undoManager.beginUndoGrouping()
+    let createdNewScene: Bool = (targetScene == nil)
+    if targetScene == nil
+    {
+      let newScene: Scene = Scene()
+      newScene.displayName = "New scene"
+      self.addSceneNode(newScene, atIndex: 0)
+      targetScene = newScene
+      insertionIndex = 0
+    }
+    guard let resolvedScene: Scene = targetScene else
+    {
+      project.undoManager.endUndoGrouping()
+      return
+    }
+
+    let newSelectedScene: Scene? = createdNewScene ? resolvedScene : project.sceneList.selectedScene
+    let newSelectedMovie: Movie? = createdNewScene ? moviesToPaste.first : project.sceneList.selectedScene?.selectedMovie
+    let newSelection: [Scene: Set<Movie>] = createdNewScene ? [resolvedScene: Set(moviesToPaste)] : project.sceneList.selectedMovies
+
+    for movie in moviesToPaste
+    {
+      self.addMovieNode(movie, inItem: resolvedScene, atIndex: insertionIndex, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      insertionIndex += 1
+    }
+    project.undoManager.endUndoGrouping()
+    
+    self.setDetailViewController()
+    project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
   }
 
   @objc func cut(_ sender: AnyObject)

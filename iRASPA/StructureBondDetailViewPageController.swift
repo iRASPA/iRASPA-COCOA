@@ -121,10 +121,10 @@ class StructureBondDetailViewPageController: NSPageController, WindowControllerC
   
   func setPageControllerFrameObject(arrangedObjects objects: [Any], selectedIndex index: Int)
   {
-    if let _ = representedObject as? ProjectStructureNode
+    if let _ = representedObject as? ProjectStructureNode, !objects.isEmpty
     {
       self.arrangedObjects = objects
-      self.selectedIndex = index
+      self.selectedIndex = min(max(0, index), objects.count - 1)
     }
     else
     {
@@ -135,21 +135,24 @@ class StructureBondDetailViewPageController: NSPageController, WindowControllerC
   
   func setPageControllerFrameSelection(selectedIndex index: Int, isActiveTab: Bool)
   {
-    if index != self.selectedIndex
+    guard !self.arrangedObjects.isEmpty else { return }
+    let clampedIndex: Int = min(max(0, index), self.arrangedObjects.count - 1)
+    if clampedIndex != self.selectedIndex
     {
       if isActiveTab
       {
-        self.transitionToNewIndex(index)
+        self.transitionToNewIndex(clampedIndex)
       }
       else
       {
-        self.selectedIndex = index
+        self.selectedIndex = clampedIndex
       }
     }
     else
     {
       // update current viewController even if index remains the same
-      if let selectedViewController = self.selectedViewController
+      if let selectedViewController = self.selectedViewController,
+         self.arrangedObjects.indices.contains(self.selectedIndex)
       {
         self.pageController(self, prepare: selectedViewController, with: self.arrangedObjects[self.selectedIndex])
       }

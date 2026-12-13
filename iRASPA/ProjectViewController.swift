@@ -166,6 +166,11 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     NotificationCenter.default.addObserver(self, selector: #selector(ProjectViewController.handleCloudReloadData(_:)), name: NSNotification.Name(rawValue: NotificationStrings.iCloudReloadDataNotification), object: nil)
   }
   
+  deinit
+  {
+    NotificationCenter.default.removeObserver(self)
+  }
+
   func initializeData()
   {
     // load the document library-data
@@ -195,18 +200,19 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   
   @objc func InsertCloudNode(_ notification: Notification)
   {
-    if let node: ProjectTreeNode = notification.userInfo?["node"] as? ProjectTreeNode,
-      let parent: ProjectTreeNode = notification.userInfo?["parent"] as? ProjectTreeNode
+    guard let parent: ProjectTreeNode = notification.userInfo?["parent"] as? ProjectTreeNode else { return }
+    if let document: iRASPADocument = windowController?.document as? iRASPADocument,
+       parent.isDescendantOfNode(document.documentData.cloudRootNode)
     {
-      
-      let index: Int = parent.childNodes.binarySearch{ $0.displayName.lowercased() < node.displayName.lowercased() }
-      Cloud.shared.projectData.insertNode(node, inItem: parent, atIndex: index)
-      
-      if (!filterContent)
+      if !filterContent, let index: Int = notification.userInfo?["index"] as? Int
       {
         self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: parent, withAnimation: .slideRight)
       }
-      
+      else
+      {
+        document.documentData.projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
+      }
     }
   }
   
@@ -402,19 +408,26 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       if let projectTreeNode: ProjectTreeNode = self.projectOutlineView?.item(atRow: row) as? ProjectTreeNode
       {
         let treeController: ProjectTreeController = document.documentData.projectData
+        let fromItem: Any? = self.projectOutlineView?.parent(forItem: projectTreeNode)
+        let childIndex: Int = self.projectOutlineView?.childIndex(forItem: projectTreeNode) ?? -1
       
         projectTreeNode.importOperation?.cancel()
-        
-        
-        self.projectOutlineView?.beginUpdates()
         treeController.removeNode(projectTreeNode)
-          
-        let fromItem: Any? = self.projectOutlineView?.parent(forItem: projectTreeNode)
-        if let childIndex: Int = self.projectOutlineView?.childIndex(forItem: projectTreeNode)
+        
+        if filterContent
         {
-          self.projectOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+          treeController.updateFilteredNodes()
+          self.projectOutlineView?.reloadData()
+          self.projectOutlineView?.expandItem(nil, expandChildren: true)
+          self.reloadSelection()
         }
-        self.projectOutlineView?.endUpdates()
+        else if childIndex >= 0
+        {
+          self.projectOutlineView?.beginUpdates()
+          self.projectOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+          self.projectOutlineView?.endUpdates()
+        }
+        self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
       }
     }
   }
@@ -579,32 +592,29 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       if (importType == .asSeperateProjects)
       {
         // import as separate projects: loop over urls
-        self.projectOutlineView?.beginUpdates()
+        if !filterContent
+        {
+          self.projectOutlineView?.beginUpdates()
+        }
         for url: URL in URLs
         {
-          // create a holder that can be already be inserted into the 'projectViewController'
-          // there is no project attached yet, set it as lazy&loading
           let displayName = url.deletingPathExtension().lastPathComponent
           let iraspaproject: iRASPAProject = iRASPAProject(projectType: .material, fileName: UUID().uuidString, nodeType: .leaf, storageType: .local, lazyStatus: .loading)
           iraspaproject.displayName = displayName
           iraspaproject.isEdited = true
           let node: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iraspaproject)
-          
           let projectData: ProjectTreeController = document.documentData.projectData
-          projectData.insertNode(node, inItem: toItem, atIndex: index)
           
-          if (!filterContent)
-          {
-            self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: toItem, withAnimation: .slideRight)
-          }
-          
-          // send as a single operation to the 'window-controller-queue'
           do
           {
             let operation = try ImportProjectOperation(projectTreeNode: node, outlineView: self.projectOutlineView, treeController: projectData, colorSets: document.colorSets, forceFieldSets: document.forceFieldSets, urls: [url], onlyAsymmetricUnit: onlyAsymmetricUnit, asMolecule: asMolecule, separatePolymerChains: separatePolymerChains, asMovie: false)
             node.importOperation = operation
+            projectData.insertNode(node, inItem: toItem, atIndex: index)
+            if !filterContent
+            {
+              self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: toItem, withAnimation: .slideRight)
+            }
             windowController?.projectConcurrentQueue.addOperation(operation)
-          
             index = index + 1
           }
           catch let error
@@ -612,30 +622,28 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
             LogQueue.shared.warning(destination: windowController, message: "\(error.localizedDescription)")
           }
         }
-        self.projectOutlineView?.endUpdates()
+        if !filterContent
+        {
+          self.projectOutlineView?.endUpdates()
+        }
       }
       else
       {
-        // create a holder that can be already be inserted into the 'projectViewController'
-        // there is no project attached yet, set it as lazy&loading
         let displayName = URLs[0].deletingPathExtension().lastPathComponent
         let iraspaproject: iRASPAProject = iRASPAProject.init(projectType: .material, fileName: UUID().uuidString, nodeType: .leaf, storageType: .local, lazyStatus: .loading)
         iraspaproject.isEdited = true
         let node: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iraspaproject)
-        
         let projectData: ProjectTreeController = document.documentData.projectData
-        projectData.insertNode(node, inItem: toItem, atIndex: index)
-        
-        if (!filterContent)
-        {
-          self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: toItem, withAnimation: .slideRight)
-        }
 
-        // send as a single operation to the 'window-controller-queue'
         do
         {
           let operation = try ImportProjectOperation(projectTreeNode: node, outlineView: self.projectOutlineView, treeController: projectData, colorSets: document.colorSets, forceFieldSets: document.forceFieldSets, urls: URLs, onlyAsymmetricUnit: onlyAsymmetricUnit, asMolecule: asMolecule, separatePolymerChains: separatePolymerChains, asMovie: importType == SKParser.ImportType.asMovieFrames)
           node.importOperation = operation
+          projectData.insertNode(node, inItem: toItem, atIndex: index)
+          if !filterContent
+          {
+            self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: toItem, withAnimation: .slideRight)
+          }
           windowController?.projectConcurrentQueue.addOperation(operation)
         }
         catch let error
@@ -647,7 +655,11 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       if (filterContent)
       {
         treeController.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
+        self.projectOutlineView?.expandItem(nil, expandChildren: true)
+        self.reloadSelection()
       }
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
       
       self.windowController?.document?.updateChangeCount(.changeDone)
       
@@ -935,6 +947,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       {
         projectData.updateFilteredNodes()
         self.projectOutlineView?.reloadData()
+        self.projectOutlineView?.expandItem(nil, expandChildren: true)
       }
       else
       {
@@ -946,6 +959,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         self.reloadSelection()
       }
       self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
     }
   }
   
@@ -954,28 +968,36 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     let index: Int = parent.childNodes.binarySearch{ $0.displayName.lowercased() < node.displayName.lowercased() }
     node.owner = CKCurrentUserDefaultName
     node.isEditable = false
-    Cloud.shared.projectData.insertNode(node, inItem: parent, atIndex: index)
-    
-    let operation = SaveProjectToCloudOperation(proxyProjects: [node], parentNode: parent)
-    Cloud.shared.cloudQueue.addOperation(operation)
-    
-    if (!filterContent)
-    {
-      self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: parent, withAnimation: .slideRight)
-    }
+    self.addCloudNode(node, inItem: parent, atIndex: index)
   }
   
   func addCloudNode(_ treeNode: ProjectTreeNode, inItem: ProjectTreeNode?, atIndex: Int)
   {
-    Cloud.shared.projectData.insertNode(treeNode, inItem: inItem, atIndex: atIndex)
+    let siblingCount: Int = inItem?.childNodes.count ?? Cloud.shared.projectData.rootNodes.count
+    let clampedIndex: Int = min(max(0, atIndex), siblingCount)
+    if let undoManager = (windowController?.document as? iRASPADocument)?.undoManager
+    {
+      undoManager.registerUndo(withTarget: self, handler: {$0.removeCloudNode(treeNode, fromItem: inItem, atIndex: clampedIndex)})
+      if !undoManager.isUndoing
+      {
+        undoManager.setActionName(NSLocalizedString("Add Projects", comment: ""))
+      }
+    }
+    Cloud.shared.projectData.insertNode(treeNode, inItem: inItem, atIndex: clampedIndex)
     
     let operation = SaveProjectToCloudOperation(proxyProjects: [treeNode], parentNode: inItem)
     Cloud.shared.cloudQueue.addOperation(operation)
       
-    if (!filterContent)
+    if !filterContent
     {
-      self.projectOutlineView?.insertItems(at: IndexSet(integer: atIndex), inParent: inItem, withAnimation: .slideRight)
+      self.projectOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: inItem, withAnimation: .slideRight)
     }
+    else
+    {
+      Cloud.shared.projectData.updateFilteredNodes()
+      self.projectOutlineView?.reloadData()
+    }
+    self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
   }
 
   func removeNode(_ node: ProjectTreeNode, fromItem: ProjectTreeNode?, atIndex: Int, animationOptions: NSTableView.AnimationOptions = [.slideLeft, .effectFade])
@@ -1003,8 +1025,6 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       node.unwrapLazyLocalPresentedObjectIfNeeded()
       
-      let filteredIndex: Int? = actualParent?.filteredAndSortedNodes.firstIndex(of: node)
-      
       let previousObserve: Bool = self.observeNotifications
       self.observeNotifications = false
       defer { self.observeNotifications = previousObserve }
@@ -1018,11 +1038,9 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       if filterContent
       {
-        if let index: Int = filteredIndex
-        {
-          self.projectOutlineView?.removeItems(at: IndexSet(integer: index), inParent: actualParent, withAnimation: animationOptions)
-          projectData.updateFilteredNodes()
-        }
+        projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
+        self.projectOutlineView?.expandItem(nil, expandChildren: true)
       }
       else
       {
@@ -1035,6 +1053,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         self.switchToCurrentProject()
       }
       self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
     }
   }
   
@@ -1042,26 +1061,29 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   {
     if let document: iRASPADocument = windowController?.document as? iRASPADocument
     {
+      let actualParent: ProjectTreeNode? = node.parentNode
+      let lastIndex: Int = node.indexPath.last ?? atIndex
       if let undoManager = document.undoManager
       {
-        let lastIndex: Int = node.indexPath.last ?? 0
-        undoManager.registerUndo(withTarget: self, handler: {$0.addCloudNode(node, inItem: fromItem, atIndex: lastIndex)})
-        if(!undoManager.isUndoing)
+        undoManager.registerUndo(withTarget: self, handler: {$0.addCloudNode(node, inItem: actualParent, atIndex: lastIndex)})
+        if !undoManager.isUndoing
         {
           undoManager.setActionName(NSLocalizedString("Remove Projects", comment: ""))
         }
       }
       
-      
-      let fromItem: Any? = node.parentNode
-      
       Cloud.shared.projectData.removeNode(node)
       
-      
-      if (!filterContent)
+      if !filterContent
       {
-        self.projectOutlineView?.removeItems(at: IndexSet(integer: atIndex), inParent: fromItem, withAnimation: .slideLeft)
+        self.projectOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: actualParent, withAnimation: .slideLeft)
       }
+      else
+      {
+        Cloud.shared.projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
+      }
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
     }
   }
   
@@ -1089,7 +1111,6 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         undoManager.registerUndo(withTarget: self, handler: {$0.moveNode(node, toItem: fromItem, childIndex: lastIndex)})
       }
       
-      let index: Int? = fromItem?.filteredAndSortedNodes.firstIndex(of: node)
       let projectData: ProjectTreeController = document.documentData.projectData
       
       let previousObserve: Bool = self.observeNotifications
@@ -1099,15 +1120,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       // remove old node
       projectData.removeNodeAtArrangedObjectIndexPath(nodeIndexPath)
       
-      if filterContent
-      {
-        if let index: Int = index
-        {
-          self.projectOutlineView?.removeItems(at: IndexSet(integer: index), inParent: fromItem, withAnimation: [])
-          fromItem?.updateFilteredChildrenRecursively(projectData.filterPredicate)
-        }
-      }
-      else
+      if !filterContent
       {
         self.projectOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: fromItem, withAnimation: [])
       }
@@ -1122,6 +1135,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       {
         projectData.updateFilteredNodes()
         self.projectOutlineView?.reloadData()
+        self.projectOutlineView?.expandItem(nil, expandChildren: true)
       }
       else
       {
@@ -1130,6 +1144,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       self.reloadSelection()
       self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
     }
   }
 
@@ -1138,12 +1153,15 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     if let document: iRASPADocument = windowController?.document as? iRASPADocument
     {
       let nodeIndexPath: IndexPath = node.indexPath
+      let lastIndex: Int = nodeIndexPath.last ?? 0
       let fromItem: ProjectTreeNode? = node.parentNode
       
       if let undoManager = document.undoManager
       {
-        let lastIndex: Int = nodeIndexPath.last ?? 0
-        undoManager.setActionName(NSLocalizedString("Reorder Projects", comment: ""))
+        if !undoManager.isUndoing
+        {
+          undoManager.setActionName(NSLocalizedString("Reorder Projects", comment: ""))
+        }
         undoManager.registerUndo(withTarget: self, handler: {$0.moveCloudNode(node, toItem: fromItem, childIndex: lastIndex)})
       }
       
@@ -1152,16 +1170,24 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       if (!filterContent)
       {
-        self.projectOutlineView?.removeItems(at: IndexSet(integer: nodeIndexPath.last ?? 0), inParent: fromItem, withAnimation: NSTableView.AnimationOptions())
+        self.projectOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: fromItem, withAnimation: NSTableView.AnimationOptions())
       }
       
       // insert new node
-      Cloud.shared.projectData.insertNode(node, inItem: toItem, atIndex: childIndex)
+      let targetChildrenCount: Int = toItem?.childNodes.count ?? Cloud.shared.projectData.rootNodes.count
+      let clampedIndex: Int = min(max(0, childIndex), targetChildrenCount)
+      Cloud.shared.projectData.insertNode(node, inItem: toItem, atIndex: clampedIndex)
       
       if (!filterContent)
       {
-        self.projectOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: toItem, withAnimation: .effectGap)
+        self.projectOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: toItem, withAnimation: .effectGap)
       }
+      else
+      {
+        Cloud.shared.projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
+      }
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
     }
   }
 
@@ -1188,7 +1214,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       {
         selection.insert(item)
       }
-      return Array(selection)
+      return projectTreeController.findLocalRootsOfSelectedSubTrees(selection: selection)
     }
     return []
   }
@@ -2634,16 +2660,22 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       node.isDropEnabled = true
       node.matchesFilter = true
       
-      NSAnimationContext.beginGrouping()
-      self.projectOutlineView?.beginUpdates()
-      
-      NSAnimationContext.current.completionHandler = { () -> Void in
-        self.reloadData()
+      if !filterContent
+      {
+        NSAnimationContext.beginGrouping()
+        self.projectOutlineView?.beginUpdates()
+        NSAnimationContext.current.completionHandler = { () -> Void in
+          self.reloadData()
+        }
+        self.addNode(node, inItem: toItem, atIndex: index, reloadSelection: false)
+        self.projectOutlineView?.endUpdates()
+        NSAnimationContext.endGrouping()
+        self.reloadSelection()
       }
-      self.addNode(node, inItem: toItem, atIndex: index)
-      
-      self.projectOutlineView?.endUpdates()
-      NSAnimationContext.endGrouping()
+      else
+      {
+        self.addNode(node, inItem: toItem, atIndex: index)
+      }
     }
   }
   
@@ -2656,13 +2688,13 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       if index < 0
       {
-        index=0
+        index = 0
         toItem = document.documentData.projectLocalRootNode
       }
       else
       {
         if let node: ProjectTreeNode = self.projectOutlineView?.item(atRow: index) as? ProjectTreeNode,
-           node.isDescendantOfNode(document.documentData.projectRootNode)
+           node.isDescendantOfNode(document.documentData.projectLocalRootNode)
         {
           if node.representedObject.isProjectGroup
           {
@@ -2690,17 +2722,22 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       node.isDropEnabled = false
       node.matchesFilter = true
       
-      NSAnimationContext.beginGrouping()
-      self.projectOutlineView?.beginUpdates()
-      
-      NSAnimationContext.current.completionHandler = { () -> Void in
-        self.reloadData()
+      if !filterContent
+      {
+        NSAnimationContext.beginGrouping()
+        self.projectOutlineView?.beginUpdates()
+        NSAnimationContext.current.completionHandler = { () -> Void in
+          self.reloadData()
+        }
+        self.addNode(node, inItem: toItem, atIndex: index, reloadSelection: false)
+        self.projectOutlineView?.endUpdates()
+        NSAnimationContext.endGrouping()
+        self.reloadSelection()
       }
-      
-      self.addNode(node, inItem: toItem, atIndex: index)
-      
-      self.projectOutlineView?.endUpdates()
-      NSAnimationContext.endGrouping()
+      else
+      {
+        self.addNode(node, inItem: toItem, atIndex: index)
+      }
     }
   }
   
@@ -2714,13 +2751,13 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       if index < 0
       {
-        toItem = document.documentData.projectRootNode
-        index=0
+        toItem = document.documentData.projectLocalRootNode
+        index = 0
       }
       else
       {
         if let node: ProjectTreeNode = self.projectOutlineView?.item(atRow: index) as? ProjectTreeNode,
-           node.isDescendantOfNode(document.documentData.projectRootNode)
+           node.isDescendantOfNode(document.documentData.projectLocalRootNode)
         {
           if node.representedObject.isProjectGroup
           {
@@ -2735,7 +2772,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         }
         else
         {
-          toItem = document.documentData.projectRootNode
+          toItem = document.documentData.projectLocalRootNode
           index = 0
         }
       }
@@ -2747,17 +2784,22 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       let node: ProjectTreeNode = ProjectTreeNode(displayName: "VASP project", representedObject: iRASPAProject(project: project, projectType: .VASP))
       node.matchesFilter = true
       
-      NSAnimationContext.beginGrouping()
-      self.projectOutlineView?.beginUpdates()
-      
-      NSAnimationContext.current.completionHandler = { () -> Void in
-        self.reloadData()
+      if !filterContent
+      {
+        NSAnimationContext.beginGrouping()
+        self.projectOutlineView?.beginUpdates()
+        NSAnimationContext.current.completionHandler = { () -> Void in
+          self.reloadData()
+        }
+        self.addNode(node, inItem: toItem, atIndex: index, reloadSelection: false)
+        self.projectOutlineView?.endUpdates()
+        NSAnimationContext.endGrouping()
+        self.reloadSelection()
       }
-      
-      self.addNode(node, inItem: toItem, atIndex: index)
-      
-      self.projectOutlineView?.endUpdates()
-      NSAnimationContext.endGrouping()
+      else
+      {
+        self.addNode(node, inItem: toItem, atIndex: index)
+      }
     }
   }
 
@@ -2770,13 +2812,13 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       
       if index < 0
       {
-        toItem = document.documentData.projectRootNode
-        index=0
+        toItem = document.documentData.projectLocalRootNode
+        index = 0
       }
       else
       {
         if let node: ProjectTreeNode = self.projectOutlineView?.item(atRow: index) as? ProjectTreeNode,
-           node.isDescendantOfNode(document.documentData.projectRootNode)
+           node.isDescendantOfNode(document.documentData.projectLocalRootNode)
         {
           if node.representedObject.isProjectGroup
           {
@@ -2791,7 +2833,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         }
         else
         {
-          toItem = document.documentData.projectRootNode
+          toItem = document.documentData.projectLocalRootNode
           index = 0
         }
       }
@@ -2803,17 +2845,22 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       node.isDropEnabled = false
       node.matchesFilter = true
       
-      NSAnimationContext.beginGrouping()
-      self.projectOutlineView?.beginUpdates()
-      
-      NSAnimationContext.current.completionHandler = { () -> Void in
-        self.reloadData()
+      if !filterContent
+      {
+        NSAnimationContext.beginGrouping()
+        self.projectOutlineView?.beginUpdates()
+        NSAnimationContext.current.completionHandler = { () -> Void in
+          self.reloadData()
+        }
+        self.addNode(node, inItem: toItem, atIndex: index, reloadSelection: false)
+        self.projectOutlineView?.endUpdates()
+        NSAnimationContext.endGrouping()
+        self.reloadSelection()
       }
-      
-      self.addNode(node, inItem: toItem, atIndex: index)
-      
-      self.projectOutlineView?.endUpdates()
-      NSAnimationContext.endGrouping()
+      else
+      {
+        self.addNode(node, inItem: toItem, atIndex: index)
+      }
     }
   }
 
@@ -3291,10 +3338,14 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     else
     {
       // propagate proxyProject
-      self.windowController?.propagate(nil, toChildrenOf: self.windowController!.contentViewController!)
+      if let contentVC = self.windowController?.contentViewController
+      {
+        self.windowController?.propagate(nil, toChildrenOf: contentVC)
+      }
       
       // update the render-view
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: nil, message: ""))
       
       self.setDetailViewController()
     }
@@ -3408,7 +3459,11 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
             }
           }
           
-          self.setCurrentSelection(treeController: projectTreeController, newValue: (projectSelectedTreeNode,projectSelectedTreeNodes), oldValue: (projectTreeController.selectedTreeNode, projectTreeController.selectedTreeNodes))
+          if projectSelectedTreeNode !== projectTreeController.selectedTreeNode ||
+             projectSelectedTreeNodes != projectTreeController.selectedTreeNodes
+          {
+            self.setCurrentSelection(treeController: projectTreeController, newValue: (projectSelectedTreeNode,projectSelectedTreeNodes), oldValue: (projectTreeController.selectedTreeNode, projectTreeController.selectedTreeNodes))
+          }
         }
       }
     }
@@ -3425,11 +3480,12 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
          let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
       {
         let movies: [Movie] = project.sceneList.scenes.flatMap{$0.movies}
+        guard movies.indices.contains(selectedIndex) else { return }
         let movie: Movie = movies[selectedIndex]
         if let indexPath: IndexPath = project.sceneList.indexPath(movie)
         {
           // clear old selection
-          project.sceneList.selectedScene?.selectedMovie = nil
+          project.sceneList.scenes.forEach { $0.selectedMovie = nil; $0.selectedMovies = [] }
         
           // set new selection
           let selectedScene: Scene = project.sceneList.scenes[indexPath[0]]
@@ -3453,19 +3509,26 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     
     if let treeController: ProjectTreeController = (windowController?.document as? iRASPADocument)?.documentData.projectData
     {
-      let selectedNodes:[ProjectTreeNode] = treeController.selectedNodes
+      let selectedNodes: [ProjectTreeNode] = treeController.selectedNodes
+      let previousPrimary: ProjectTreeNode? = treeController.selectedTreeNode
       
       treeController.setSelectedNodes([])
       
       self.projectOutlineView?.selectRowIndexes(IndexSet(), byExtendingSelection: false)
       
+      var visibleSelected: [ProjectTreeNode] = []
       for node in selectedNodes
       {
         if let row: Int = self.projectOutlineView?.row(forItem: node), row >= 0
         {
           treeController.addSelectionNode(node)
+          visibleSelected.append(node)
           self.projectOutlineView?.selectRowIndexes(NSIndexSet(index: row) as IndexSet, byExtendingSelection: true)
         }
+      }
+      if let prev = previousPrimary, !visibleSelected.contains(where: { $0 === prev })
+      {
+        treeController.selectedTreeNode = visibleSelected.first
       }
     }
     
@@ -3475,8 +3538,12 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   
   func deleteSelection()
   {
-    NSAnimationContext.beginGrouping()
-    self.projectOutlineView?.beginUpdates()
+    let useBatchUpdates: Bool = !filterContent
+    if useBatchUpdates
+    {
+      NSAnimationContext.beginGrouping()
+      self.projectOutlineView?.beginUpdates()
+    }
     
     if let indexes: IndexSet = self.projectOutlineView?.selectedRowIndexes, (indexes.count > 0)
     {
@@ -3489,23 +3556,23 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         // save-off the current selection for undo/redo
         self.setCurrentSelection(treeController: treeController, newValue: (nil,[]), oldValue: (treeController.selectedTreeNode, treeController.selectedTreeNodes))
         
-        // enumerate reverse; start with last index (because then all other indices are still valid after remove)
-        (indexes as NSIndexSet).enumerate(options: .reverse, using: { (index, stop) -> Void in
-          if let node: ProjectTreeNode = self.projectOutlineView?.item(atRow: index) as? ProjectTreeNode
-          {
-            if node.isDescendantOfNode(document.documentData.projectRootNode),node.isEditable
-            {
-              self.removeNode(node, fromItem: node.parentNode, atIndex: node.indexPath.last ?? 0)
-            }
-          }
-        })
+        // Deduplicate & sort descending by indexPath so child nodes are removed before parents
+        let nodesToRemove: [ProjectTreeNode] = Array(Set(deletableProjects.filter { $0.isDescendantOfNode(document.documentData.projectRootNode) })).sorted { $0.indexPath > $1.indexPath }
+        for node in nodesToRemove
+        {
+          self.removeNode(node, fromItem: node.parentNode, atIndex: node.indexPath.last ?? 0)
+        }
         
         document.undoManager?.endUndoGrouping()
       }
     }
     
-    self.projectOutlineView?.endUpdates()
-    NSAnimationContext.endGrouping()
+    if useBatchUpdates
+    {
+      self.projectOutlineView?.endUpdates()
+      NSAnimationContext.endGrouping()
+    }
+    self.reloadSelection()
   }
 
   
@@ -3522,16 +3589,15 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       // restore no filtering
       if let document: iRASPADocument = windowController?.document as? iRASPADocument
       {
+        let savedObserveNotifications = observeNotifications
+        self.observeNotifications = false
+
         document.documentData.projectData.filterPredicate = {_ in return true}
         document.documentData.projectData.updateFilteredNodes()
         
-        filterContent = false
-        
-        let savedObserveNotifications = observeNotifications
-        self.observeNotifications = false
-      
-        // reload all available items and reacquire all views
+        // reload before toggling filterContent so expand/collapse/scroll act on full unfiltered rows
         self.projectOutlineView?.reloadItem(nil, reloadChildren: true)
+        filterContent = false
         self.reloadSelection()
       
         self.observeNotifications = savedObserveNotifications
@@ -3544,6 +3610,9 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       // filter
       if let document: iRASPADocument = windowController?.document as? iRASPADocument
       {
+        let savedObserveNotifications = observeNotifications
+        self.observeNotifications = false
+
         document.documentData.projectData.filterPredicate = {[weak document]
           projectTreeNode in
           
@@ -3554,17 +3623,16 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
             return true
           }
           
-          let nodeString =  projectTreeNode.displayName 
+          let nodeString = projectTreeNode.displayName 
           return nodeString.range(of: searchString, options: [.caseInsensitive,.regularExpression]) != nil
         }
-        filterContent = true
         
         document.documentData.projectData.updateFilteredNodes()
+        filterContent = true
         
-        let savedObserveNotifications = observeNotifications
-        self.observeNotifications = false
-        // reload all available items and reacquire all views
+        // reload all available items, expand all filtered branches, then sync selection
         self.projectOutlineView?.reloadData()
+        self.projectOutlineView?.expandItem(nil, expandChildren: true)
         self.convertSelectionToFilteredSelection()
         self.reloadSelection()
 
@@ -3630,6 +3698,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: projectTreeNode.infoPanelIcon, message: projectTreeNode.infoPanelString))
       }
       self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
+      self.windowController?.masterTabViewController?.reloadAllProjectLists(excluding: self)
     }
   }
   
@@ -3696,7 +3765,8 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       // copy&paste in via the general pasteboard
       let pasteboard = NSPasteboard.general
       
-      let treeNodesToBeCopied: [ProjectTreeNode] = Array(treeController.selectedTreeNodes).sorted { a, b in
+      let localRoots: [ProjectTreeNode] = treeController.findLocalRootsOfSelectedSubTrees(selection: treeController.selectedTreeNodes)
+      let treeNodesToBeCopied: [ProjectTreeNode] = localRoots.sorted { a, b in
         return a.indexPath < b.indexPath
       }
       
@@ -3712,21 +3782,25 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       let pasteboard = NSPasteboard.general
       
       if let pasteboardItems: [Any] = pasteboard.readObjects(forClasses: [ProjectTreeNode.self], options: nil),
-         let selectedRow: Int = self.projectOutlineView?.selectedRow,
+         !pasteboardItems.isEmpty,
+         let selectedRow: Int = self.projectOutlineView?.selectedRow, selectedRow >= 0,
          let selectedProject: ProjectTreeNode = self.projectOutlineView?.item(atRow: selectedRow) as? ProjectTreeNode,
          let isExpandable: Bool = self.projectOutlineView?.isExpandable(selectedProject),
          let parentProject: ProjectTreeNode = self.projectOutlineView?.parent(forItem: selectedProject) as? ProjectTreeNode,
-         let childIndex: Int = self.projectOutlineView?.childIndex(forItem: selectedProject),
          selectedProject.isDescendantOfNode(document.documentData.projectLocalRootNode)
       {
         let toItem: ProjectTreeNode = isExpandable ? selectedProject : parentProject
-        var insertionIndex: Int = isExpandable ? 0 : childIndex + 1
+        var insertionIndex: Int = isExpandable ? 0 : ((selectedProject.indexPath.last ?? 0) + 1)
         
-        self.projectOutlineView?.beginUpdates()
+        let useBatchUpdates: Bool = !filterContent
+        if useBatchUpdates
+        {
+          self.projectOutlineView?.beginUpdates()
+        }
         
         for pasteboardItem in pasteboardItems
         {
-          if let projectTreeNode =  pasteboardItem as? ProjectTreeNode
+          if let projectTreeNode = pasteboardItem as? ProjectTreeNode
           {
             // give the projects new uuid's, unless they are cloud-stored projects
             projectTreeNode.flattenedNodes().forEach { (node) in
@@ -3737,7 +3811,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
               }
             }
             
-            self.addNode(projectTreeNode, inItem: toItem, atIndex: insertionIndex, animationOptions:  [.effectGap], reloadSelection: false)
+            self.addNode(projectTreeNode, inItem: toItem, atIndex: insertionIndex, animationOptions: [.effectGap], reloadSelection: false)
             insertionIndex += 1
           }
           else
@@ -3747,7 +3821,15 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         }
         document.documentData.projectData.updateFilteredNodes()
         document.documentData.projectData.updateImplicitlySelected()
-        self.projectOutlineView?.endUpdates()
+        if useBatchUpdates
+        {
+          self.projectOutlineView?.endUpdates()
+        }
+        else
+        {
+          self.projectOutlineView?.reloadData()
+          self.projectOutlineView?.expandItem(nil, expandChildren: true)
+        }
         self.reloadSelection()
       }
     }

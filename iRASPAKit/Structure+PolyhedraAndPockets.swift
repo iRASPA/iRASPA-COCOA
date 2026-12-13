@@ -199,13 +199,22 @@ extension Structure
     self.polyhedraVertices = []
     self.polyhedraIndices = []
     self.polyhedraDrawRanges = []
+    self.polyhedraSavedColors = nil
+    self.polyhedraSavedVisibleIndices = nil
     self.polyhedraCacheVersion &+= 1
   }
 
   /// Invalidates cached polyhedra geometry without changing the user's `drawPolyhedra` toggle,
-  /// so the next reload rebuilds meshes against updated coordinates/symmetry/topology.
+  /// preserving custom per-type colors and visibility toggles so the next reload rebuilds faithfully.
   public func invalidatePolyhedraCache()
   {
+    if !self.polyhedraDrawRanges.isEmpty
+    {
+      self.polyhedraSavedColors = self.polyhedraDrawRanges.map {
+        NSColor(calibratedRed: CGFloat($0.color.x), green: CGFloat($0.color.y), blue: CGFloat($0.color.z), alpha: 1.0)
+      }
+      self.polyhedraSavedVisibleIndices = Set(self.polyhedraDrawRanges.indices.filter { self.polyhedraDrawRanges[$0].isVisible })
+    }
     self.polyhedraVertices = []
     self.polyhedraIndices = []
     self.polyhedraDrawRanges = []

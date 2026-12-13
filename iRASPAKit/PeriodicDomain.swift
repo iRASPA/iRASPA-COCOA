@@ -144,18 +144,17 @@ public final class PeriodicDomain
     {
     case .fractional:
       let images: [SIMD3<Double>] = spaceGroup.listOfSymmetricPositions(asymmetricAtom.position)
-      if asymmetricAtom.copies.isEmpty
+      if asymmetricAtom.copies.count != images.count
       {
-        for image in images
-        {
+        asymmetricAtom.copies = images.map { image in
           let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: fract(image))
           newAtom.type = .copy
-          asymmetricAtom.copies.append(newAtom)
+          return newAtom
         }
       }
       else
       {
-        for (i, image) in images.enumerated() where i < asymmetricAtom.copies.count
+        for (i, image) in images.enumerated()
         {
           asymmetricAtom.copies[i].type = .copy
           asymmetricAtom.copies[i].position = fract(image)
@@ -166,19 +165,18 @@ public final class PeriodicDomain
       let inverseCell: double3x3 = cell.inverseUnitCell
       let fractionalPosition: SIMD3<Double> = fract(inverseCell * asymmetricAtom.position)
       let images: [SIMD3<Double>] = spaceGroup.listOfSymmetricPositions(fractionalPosition)
-      if asymmetricAtom.copies.isEmpty
+      if asymmetricAtom.copies.count != images.count
       {
-        for image in images
-        {
+        asymmetricAtom.copies = images.map { image in
           let cartesianPosition: SIMD3<Double> = unitCell * fract(image)
           let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: cartesianPosition)
           newAtom.type = .copy
-          asymmetricAtom.copies.append(newAtom)
+          return newAtom
         }
       }
       else
       {
-        for (i, image) in images.enumerated() where i < asymmetricAtom.copies.count
+        for (i, image) in images.enumerated()
         {
           asymmetricAtom.copies[i].type = .copy
           asymmetricAtom.copies[i].position = unitCell * fract(image)
@@ -261,7 +259,10 @@ public final class PeriodicDomain
     }
     let atomTreeController: SKAtomTreeController = SKAtomTreeController(nodes: atomNodes)
     atomTreeController.selectedTreeNodes = []
-    let atomBonds: SKBondSetController = SKBondSetController(arrangedObjects: cloned.bondSetController.bonds)
+    atomTreeController.tag()
+    let atomBonds: SKBondSetController = cloned.bondSetController
+    atomBonds.selectedObjects = []
+    atomBonds.tag()
     return (cell: cloned.cell, spaceGroup: self.spaceGroup, atoms: atomTreeController, bonds: atomBonds)
   }
   
@@ -272,12 +273,11 @@ public final class PeriodicDomain
     atomsWithRemovedSymmetry.selectedTreeNodes = []
     
     let bonds: [SKBondNode] = cloned.bondSetController.bonds
-    let atomBonds: SKBondSetController = SKBondSetController(arrangedObjects: bonds)
     
     let atomNodes: [SKAtomTreeNode] = atomsWithRemovedSymmetry.flattenedLeafNodes()
     for atomNode in atomNodes
     {
-      atomNode.isGroup = true
+      atomNode.groupKind = .custom
       let atom: SKAsymmetricAtom = atomNode.representedObject
       
       let copies: [SKAtomCopy] = atom.copies.filter{$0.type == .copy}
@@ -304,6 +304,9 @@ public final class PeriodicDomain
       atom.symmetryType = .container
     }
     
+    // Build SKBondSetController AFTER reassigning copy.asymmetricParentAtom to the new leaf atoms
+    let atomBonds: SKBondSetController = SKBondSetController(arrangedObjects: bonds)
+    atomBonds.selectedObjects = []
     atomsWithRemovedSymmetry.tag()
     atomBonds.tag()
     
@@ -318,13 +321,14 @@ public final class PeriodicDomain
       }
     }
     
-    return (cell: structure.cell, spaceGroup: SKSpacegroup(HallNumber: 1), atoms: atomsWithRemovedSymmetry, bonds: atomBonds)
+    return (cell: cloned.cell, spaceGroup: SKSpacegroup(HallNumber: 1), atoms: atomsWithRemovedSymmetry, bonds: atomBonds)
   }
   
   public func wrapAtomsToCell(of structure: Structure) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
   {
     let cloned: Structure = Structure(clone: structure)
     cloned.atomTreeController.selectedTreeNodes = []
+    cloned.bondSetController.selectedObjects = []
     
     let asymmetricAtoms: [SKAsymmetricAtom] = cloned.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
     switch coordinateRepresentation
@@ -363,6 +367,7 @@ public final class PeriodicDomain
   {
     let cloned: Structure = Structure(clone: structure)
     cloned.atomTreeController.selectedTreeNodes = []
+    cloned.bondSetController.selectedObjects = []
     cloned.spaceGroupHallNumber = number
     return (cell: cloned.cell, spaceGroup: cloned.periodicDomain?.spaceGroup ?? SKSpacegroup(HallNumber: number), atoms: cloned.atomTreeController, bonds: cloned.bondSetController)
   }

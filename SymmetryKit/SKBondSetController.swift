@@ -128,6 +128,10 @@ public class SKBondSetController: NSObject, BinaryDecodable, BinaryEncodable
           self.arrangedObjects[index].copies.append(bond)
         }
       }
+
+      // Clamp selection indices so they can never point past the new arrangedObjects count
+      let newCount: Int = self.arrangedObjects.count
+      self.selectedObjects = self.selectedObjects.filteredIndexSet { $0 < newCount }
     }
   }
   
@@ -283,6 +287,8 @@ public class SKBondSetController: NSObject, BinaryDecodable, BinaryEncodable
       restoredAsymmetricBonds.append(restoredBond)
     }
     self.arrangedObjects = restoredAsymmetricBonds
+    let restoredCount: Int = self.arrangedObjects.count
+    self.selectedObjects = self.selectedObjects.filteredIndexSet { $0 < restoredCount }
     
     let atomList: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}
     let copyCount: Int = atomList.count

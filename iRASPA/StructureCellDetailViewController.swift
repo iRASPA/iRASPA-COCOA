@@ -51,6 +51,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   var heights: [String: CGFloat] = [:]
   private var rowHeightCacheWidth: CGFloat = 0
+  private var orientationDragUndoStart: [(object: Object, orientation: simd_quatd)]? = nil
   
   var cellAngleFormatter: AngleNumberFormatter = AngleNumberFormatter()
   
@@ -58,6 +59,11 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   // =====================================================================
   
   weak var proxyProject: ProjectTreeNode?
+
+  deinit
+  {
+    NotificationCenter.default.removeObserver(self)
+  }
     
   
   let boxMaterialInfoCell: OutlineViewItem = OutlineViewItem("BoxMaterialInfoCell")
@@ -202,8 +208,9 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   func outlineViewItemDidExpand(_ notification:Notification)
   {
-    let dictionary: AnyObject  = notification.userInfo?["NSObject"] as AnyObject
-    if let index: Int = self.cellOutlineView?.childIndex(forItem: dictionary)
+    let dictionary: AnyObject = notification.userInfo?["NSObject"] as AnyObject
+    if let index: Int = self.cellOutlineView?.childIndex(forItem: dictionary),
+       index >= 0 && index < self.expandedItems.count
     {
       self.expandedItems[index] = true
     }
@@ -212,8 +219,9 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   func outlineViewItemDidCollapse(_ notification:Notification)
   {
-    let dictionary: AnyObject  = notification.userInfo?["NSObject"] as AnyObject
-    if let index: Int = self.cellOutlineView?.childIndex(forItem: dictionary)
+    let dictionary: AnyObject = notification.userInfo?["NSObject"] as AnyObject
+    if let index: Int = self.cellOutlineView?.childIndex(forItem: dictionary),
+       index >= 0 && index < self.expandedItems.count
     {
       self.expandedItems[index] = false
     }
@@ -882,15 +890,24 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         }
       }
     case "BoxOrientationCell":
-      if let renderRotationDelta: Double = self.renderRotationDelta
+      if let textFieldRotationAngle: NSTextField = view.viewWithTag(1) as? NSTextField,
+        let textFieldYawPlusX: NSButton = view.viewWithTag(2) as? NSButton,
+        let textFieldYawPlusY: NSButton = view.viewWithTag(3) as? NSButton,
+        let textFieldYawPlusZ: NSButton = view.viewWithTag(4) as? NSButton,
+        let textFieldYawMinusX: NSButton = view.viewWithTag(5) as? NSButton,
+        let textFieldYawMinusY: NSButton = view.viewWithTag(6) as? NSButton,
+        let textFieldYawMinusZ: NSButton = view.viewWithTag(7) as? NSButton
       {
-        if let textFieldRotationAngle: NSTextField = view.viewWithTag(1) as? NSTextField,
-          let textFieldYawPlusX: NSButton = view.viewWithTag(2) as? NSButton,
-          let textFieldYawPlusY: NSButton = view.viewWithTag(3) as? NSButton,
-          let textFieldYawPlusZ: NSButton = view.viewWithTag(4) as? NSButton,
-          let textFieldYawMinusX: NSButton = view.viewWithTag(5) as? NSButton,
-          let textFieldYawMinusY: NSButton = view.viewWithTag(6) as? NSButton,
-          let textFieldYawMinusZ: NSButton = view.viewWithTag(7) as? NSButton
+        textFieldRotationAngle.isEditable = false
+        textFieldRotationAngle.stringValue = ""
+        textFieldYawPlusX.isEnabled = false
+        textFieldYawPlusY.isEnabled = false
+        textFieldYawPlusZ.isEnabled = false
+        textFieldYawMinusX.isEnabled = false
+        textFieldYawMinusY.isEnabled = false
+        textFieldYawMinusZ.isEnabled = false
+
+        if !iRASPAObjects.isEmpty, let renderRotationDelta: Double = self.renderRotationDelta
         {
           textFieldRotationAngle.isEditable = enabled
           textFieldYawPlusX.isEnabled = enabled
@@ -1083,7 +1100,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let textFieldCenterShiftX: NSTextField = view.viewWithTag(4) as? NSTextField
       {
         textFieldCenterShiftX.isEditable = false
-        textFieldCenterShiftX.stringValue = "test"
+        textFieldCenterShiftX.stringValue = ""
         if !iRASPAObjects.isEmpty
         {
           textFieldCenterShiftX.isEditable = enabled
@@ -1100,7 +1117,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let textFieldCenterShiftY: NSTextField = view.viewWithTag(5) as? NSTextField
       {
         textFieldCenterShiftY.isEditable = false
-        textFieldCenterShiftY.stringValue = "test"
+        textFieldCenterShiftY.stringValue = ""
         if !iRASPAObjects.isEmpty
         {
           textFieldCenterShiftY.isEditable = enabled
@@ -1117,7 +1134,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let textFieldCenterShiftZ: NSTextField = view.viewWithTag(6) as? NSTextField
       {
         textFieldCenterShiftZ.isEditable = false
-        textFieldCenterShiftZ.stringValue = "test"
+        textFieldCenterShiftZ.stringValue = ""
         if !iRASPAObjects.isEmpty
         {
           textFieldCenterShiftZ.isEditable = enabled
@@ -1185,8 +1202,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         
         popUpbuttonForceField.isEditable = false
         popUpbuttonForceField.toolTip = "Force field used to compute helium void fraction, surface areas, and adsorption energy surfaces"
-        if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
+        if !iRASPAObjects.filter({$0.object is AtomStructureEditor}).isEmpty
         {
           popUpbuttonForceField.isEditable = enabled
           
@@ -1301,6 +1317,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let popUpbuttonProbeParticle: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
         popUpbuttonProbeParticle.isEditable = false
+        popUpbuttonProbeParticle.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
         if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           popUpbuttonProbeParticle.isEditable = enabled
@@ -1308,6 +1325,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
              let index = Structure.ProbeMolecule.selectableCases.firstIndex(of: probeMolecule)
           {
             popUpbuttonProbeParticle.selectItem(at: index)
+          }
+          else
+          {
+            popUpbuttonProbeParticle.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
       }
@@ -1742,6 +1763,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         spaceGroupNumberPopUpButton.selectItem(at: 1)
         
         let qualifiers: [String] = SKSpacegroup.spacegroupQualifiers(number: 1)
+        spaceGroupQualifierPopUpButton.removeAllItems()
         spaceGroupQualifierPopUpButton.addItems(withTitles: qualifiers)
         let ext: Int = SKSpacegroup.SpaceGroupQualifierForHallNumber(1)
         spaceGroupQualifierPopUpButton.selectItem(at: ext)
@@ -1946,6 +1968,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       {
         popUpbuttonBlockingPocketProbe.isEditable = false
         popUpbuttonBlockingPocketProbe.isEnabled = false
+        popUpbuttonBlockingPocketProbe.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
         if !iRASPAObjects.filter({$0.object is Structure}).isEmpty
         {
           popUpbuttonBlockingPocketProbe.isEnabled = enabled
@@ -1954,6 +1977,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
              let index = Structure.ProbeMolecule.selectableCases.firstIndex(of: probeMolecule)
           {
             popUpbuttonBlockingPocketProbe.selectItem(at: index)
+          }
+          else
+          {
+            popUpbuttonBlockingPocketProbe.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
       }
@@ -2228,391 +2255,359 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   // MARK: Cell changes
   // =====================================================================
 
-  private func finishUnitCellGeometryChange(projectTreeNode: ProjectTreeNode)
+  private static func isValidCellLength(_ value: Double) -> Bool
   {
-    self.reComputeBoundingBox()
-    self.renderRecomputeDensityProperties()
-    let renderFrames: [RKRenderObject] = self.iRASPAObjects.flatMap{$0.allRenderFrames}
-    renderFrames.compactMap{$0 as? Structure}.forEach{$0.invalidatePolyhedraCache()}
+    return value.isFinite && value > 1e-4
+  }
 
-    self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell, self.structuralPropertiesCell])
+  private static func isValidCellAngles(alphaDeg: Double, betaDeg: Double, gammaDeg: Double) -> Bool
+  {
+    guard alphaDeg.isFinite, betaDeg.isFinite, gammaDeg.isFinite else { return false }
+    guard alphaDeg > 1.0 && alphaDeg < 179.0,
+          betaDeg > 1.0 && betaDeg < 179.0,
+          gammaDeg > 1.0 && gammaDeg < 179.0 else { return false }
+    return (alphaDeg + betaDeg + gammaDeg < 359.0) &&
+           (alphaDeg + betaDeg > gammaDeg + 1.0) &&
+           (alphaDeg + gammaDeg > betaDeg + 1.0) &&
+           (betaDeg + gammaDeg > alphaDeg + 1.0)
+  }
 
-    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: renderFrames)
-    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderFrames)
-    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-    if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
+  private func applyCellGeometrySnapshots(_ snapshots: [(object: Object, cell: SKCell)], actionName: String, recomputeBonds: Bool, refreshIdentifiers: [OutlineViewItem])
+  {
+    guard !snapshots.isEmpty,
+          let projectTreeNode: ProjectTreeNode = self.proxyProject,
+          let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode else { return }
+
+    let oldSnapshots: [(object: Object, cell: SKCell)] = snapshots.map { ($0.object, $0.object.cell) }
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applyCellGeometrySnapshots(oldSnapshots, actionName: actionName, recomputeBonds: recomputeBonds, refreshIdentifiers: refreshIdentifiers)
+    })
+    if !project.undoManager.isUndoing
     {
-      projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
+      project.undoManager.setActionName(actionName)
     }
+
+    var affectedObjects: [Object] = []
+    for entry in snapshots
+    {
+      entry.object.cell = entry.cell
+      entry.object.reComputeBoundingBox()
+      if let structure: Structure = entry.object as? Structure
+      {
+        if recomputeBonds
+        {
+          if !structure.isFractional && structure.periodicDomain != nil
+          {
+            structure.expandSymmetry()
+          }
+          structure.reComputeBonds()
+          structure.recomputeDensityProperties()
+          structure.rebuildBackbone()
+        }
+        structure.invalidatePolyhedraCache()
+      }
+      affectedObjects.append(entry.object)
+    }
+
+    project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+    project.checkValidatyOfMeasurementPoints()
+
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: affectedObjects)
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: affectedObjects)
+    self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
 
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
+    if recomputeBonds
+    {
+      for object in affectedObjects
+      {
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      }
+    }
+
+    self.updateOutlineView(identifiers: refreshIdentifiers)
+
+    projectTreeNode.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  private func editUnitCellGeometry(actionName: String, mutate: (inout SKCell) -> Bool)
+  {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
+
+    var snapshots: [(object: Object, cell: SKCell)] = []
+    for iRASPAObject in self.iRASPAObjects
+    {
+      var cell: SKCell = iRASPAObject.object.cell
+      guard mutate(&cell) else
+      {
+        self.updateOutlineView(identifiers: [self.boxUnitCellPropertiesCell])
+        return
+      }
+      snapshots.append((iRASPAObject.object, cell))
+    }
+
+    self.applyCellGeometrySnapshots(
+      snapshots,
+      actionName: actionName,
+      recomputeBonds: true,
+      refreshIdentifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell, self.structuralPropertiesCell]
+    )
   }
   
   @IBAction func changedCellLengthA(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
+    guard Self.isValidCellLength(newValue) else
     {
-      self.renderUnitCellLengthA = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
+      self.updateOutlineView(identifiers: [self.boxUnitCellPropertiesCell])
+      return
+    }
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Length A", comment: "")) { cell in
+      cell.a = newValue
+      return true
     }
   }
   
   @IBAction func updateStepperCellLengthA(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderUnitCellLengthA: Double = self.renderUnitCellLengthA
-    {
-      let newValue: Double = renderUnitCellLengthA + deltaValue
-      self.renderUnitCellLengthA = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
-    }
-    
     sender.doubleValue = 0
+    guard let current: Double = self.renderUnitCellLengthA else { return }
+    let newValue: Double = current + deltaValue
+    guard Self.isValidCellLength(newValue) else { return }
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Length A", comment: "")) { cell in
+      cell.a = newValue
+      return true
+    }
   }
   
   @IBAction func changedCellLengthB(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
+    guard Self.isValidCellLength(newValue) else
     {
-      self.renderUnitCellLengthB = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
+      self.updateOutlineView(identifiers: [self.boxUnitCellPropertiesCell])
+      return
+    }
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Length B", comment: "")) { cell in
+      cell.b = newValue
+      return true
     }
   }
   
   @IBAction func updateStepperCellLengthB(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderUnitCellLengthB: Double = self.renderUnitCellLengthB
-    {
-      let newValue: Double = renderUnitCellLengthB + deltaValue
-      self.renderUnitCellLengthB = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
-    }
-    
     sender.doubleValue = 0
+    guard let current: Double = self.renderUnitCellLengthB else { return }
+    let newValue: Double = current + deltaValue
+    guard Self.isValidCellLength(newValue) else { return }
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Length B", comment: "")) { cell in
+      cell.b = newValue
+      return true
+    }
   }
   
   
   @IBAction func changedCellLengthC(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
+    guard Self.isValidCellLength(newValue) else
     {
-      self.renderUnitCellLengthC = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
+      self.updateOutlineView(identifiers: [self.boxUnitCellPropertiesCell])
+      return
+    }
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Length C", comment: "")) { cell in
+      cell.c = newValue
+      return true
     }
   }
   
   @IBAction func updateStepperCellLengthC(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderUnitCellLengthC: Double = self.renderUnitCellLengthC
-    {
-      let newValue: Double = renderUnitCellLengthC + deltaValue
-      self.renderUnitCellLengthC = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
-    }
-    
     sender.doubleValue = 0
+    guard let current: Double = self.renderUnitCellLengthC else { return }
+    let newValue: Double = current + deltaValue
+    guard Self.isValidCellLength(newValue) else { return }
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Length C", comment: "")) { cell in
+      cell.c = newValue
+      return true
+    }
   }
   
   @IBAction func changedCellAngleAlpha(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      self.renderUnitCellAlphaAngle = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Angle Alpha", comment: "")) { cell in
+      let betaDeg: Double = cell.beta * 180.0 / Double.pi
+      let gammaDeg: Double = cell.gamma * 180.0 / Double.pi
+      guard Self.isValidCellAngles(alphaDeg: newValue, betaDeg: betaDeg, gammaDeg: gammaDeg) else { return false }
+      cell.alpha = newValue * (Double.pi / 180.0)
+      return true
     }
   }
   
   @IBAction func updateStepperCellAngleAlpha(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderUnitCellAlphaAngle: Double = self.renderUnitCellAlphaAngle
-    {
-      let newValue: Double = renderUnitCellAlphaAngle + deltaValue
-      self.renderUnitCellAlphaAngle = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
-    }
-    
     sender.doubleValue = 0
+    guard let current: Double = self.renderUnitCellAlphaAngle else { return }
+    let newValue: Double = current + deltaValue
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Angle Alpha", comment: "")) { cell in
+      let betaDeg: Double = cell.beta * 180.0 / Double.pi
+      let gammaDeg: Double = cell.gamma * 180.0 / Double.pi
+      guard Self.isValidCellAngles(alphaDeg: newValue, betaDeg: betaDeg, gammaDeg: gammaDeg) else { return false }
+      cell.alpha = newValue * (Double.pi / 180.0)
+      return true
+    }
   }
   
   @IBAction func changedCellAngleBeta(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      self.renderUnitCellBetaAngle = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Angle Beta", comment: "")) { cell in
+      let alphaDeg: Double = cell.alpha * 180.0 / Double.pi
+      let gammaDeg: Double = cell.gamma * 180.0 / Double.pi
+      guard Self.isValidCellAngles(alphaDeg: alphaDeg, betaDeg: newValue, gammaDeg: gammaDeg) else { return false }
+      cell.beta = newValue * (Double.pi / 180.0)
+      return true
     }
   }
   
   @IBAction func updateStepperCellAngleBeta(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderUnitCellBetaAngle: Double = self.renderUnitCellBetaAngle
-    {
-      let newValue: Double = renderUnitCellBetaAngle + deltaValue
-      self.renderUnitCellBetaAngle = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
-    }
-    
     sender.doubleValue = 0
+    guard let current: Double = self.renderUnitCellBetaAngle else { return }
+    let newValue: Double = current + deltaValue
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Angle Beta", comment: "")) { cell in
+      let alphaDeg: Double = cell.alpha * 180.0 / Double.pi
+      let gammaDeg: Double = cell.gamma * 180.0 / Double.pi
+      guard Self.isValidCellAngles(alphaDeg: alphaDeg, betaDeg: newValue, gammaDeg: gammaDeg) else { return false }
+      cell.beta = newValue * (Double.pi / 180.0)
+      return true
+    }
   }
   
   
   @IBAction func changedCellAngleGamma(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      self.renderUnitCellGammaAngle = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Angle Gamma", comment: "")) { cell in
+      let alphaDeg: Double = cell.alpha * 180.0 / Double.pi
+      let betaDeg: Double = cell.beta * 180.0 / Double.pi
+      guard Self.isValidCellAngles(alphaDeg: alphaDeg, betaDeg: betaDeg, gammaDeg: newValue) else { return false }
+      cell.gamma = newValue * (Double.pi / 180.0)
+      return true
     }
   }
   
   @IBAction func updateStepperCellAngleGamma(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderUnitCellGammaAngle: Double = self.renderUnitCellGammaAngle
-    {
-      let newValue: Double = renderUnitCellGammaAngle + deltaValue
-      self.renderUnitCellGammaAngle = newValue
-      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
-    }
-    
     sender.doubleValue = 0
+    guard let current: Double = self.renderUnitCellGammaAngle else { return }
+    let newValue: Double = current + deltaValue
+    self.editUnitCellGeometry(actionName: NSLocalizedString("Change Cell Angle Gamma", comment: "")) { cell in
+      let alphaDeg: Double = cell.alpha * 180.0 / Double.pi
+      let betaDeg: Double = cell.beta * 180.0 / Double.pi
+      guard Self.isValidCellAngles(alphaDeg: alphaDeg, betaDeg: betaDeg, gammaDeg: newValue) else { return false }
+      cell.gamma = newValue * (Double.pi / 180.0)
+      return true
+    }
   }
   
   // MARK: Replica changes
   // =====================================================================
+
+  private func editCellReplicas(actionName: String, makeFirstResponder: Bool = false, mutate: (inout SKCell) -> Bool)
+  {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
+
+    var snapshots: [(object: Object, cell: SKCell)] = []
+    for iRASPAObject in self.iRASPAObjects
+    {
+      var cell: SKCell = iRASPAObject.object.cell
+      guard mutate(&cell) else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
+        return
+      }
+      snapshots.append((iRASPAObject.object, cell))
+    }
+
+    self.applyCellGeometrySnapshots(
+      snapshots,
+      actionName: actionName,
+      recomputeBonds: false,
+      refreshIdentifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell]
+    )
+    if makeFirstResponder
+    {
+      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
+    }
+  }
   
   @IBAction func changedCellMinimumReplicaX(_ sender: NSTextField)
   {
     let newValue: Int32 = Int32(sender.doubleValue)
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderMaximumReplicaX: Int32 = self.renderMaximumReplicaX
-    {
-      if (newValue <= renderMaximumReplicaX)
-      {
-        self.renderMinimumReplicaX = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      }
-      else
-      {
-        self.updateOutlineView(identifiers: [self.boxReplicasCell])
-      }
+    self.editCellReplicas(actionName: NSLocalizedString("Change Minimum Replica X", comment: "")) { cell in
+      guard newValue <= cell.maximumReplica.x else { return false }
+      cell.minimumReplica.x = newValue
+      return true
     }
   }
   
   @IBAction func changedCellMinimumReplicaY(_ sender: NSTextField)
   {
     let newValue: Int32 = Int32(sender.doubleValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMaximumReplicaY: Int32 = self.renderMaximumReplicaY
-    {
-      if (newValue <= renderMaximumReplicaY)
-      {
-        self.renderMinimumReplicaY = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      }
-      else
-      {
-        self.updateOutlineView(identifiers: [self.boxReplicasCell])
-      }
+    self.editCellReplicas(actionName: NSLocalizedString("Change Minimum Replica Y", comment: "")) { cell in
+      guard newValue <= cell.maximumReplica.y else { return false }
+      cell.minimumReplica.y = newValue
+      return true
     }
   }
   
   @IBAction func changedCellMinimumReplicaZ(_ sender: NSTextField)
   {
     let newValue: Int32 = Int32(sender.doubleValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-      let renderMaximumReplicaZ: Int32 = self.renderMaximumReplicaZ
-    {
-      if (newValue <= renderMaximumReplicaZ)
-      {
-        self.renderMinimumReplicaZ = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      }
-      else
-      {
-        self.updateOutlineView(identifiers: [self.boxReplicasCell])
-      }
+    self.editCellReplicas(actionName: NSLocalizedString("Change Minimum Replica Z", comment: "")) { cell in
+      guard newValue <= cell.maximumReplica.z else { return false }
+      cell.minimumReplica.z = newValue
+      return true
     }
   }
   
   @IBAction func changedCellMaximumReplicaX(_ sender: NSTextField)
   {
     let newValue: Int32 = Int32(sender.doubleValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-      let renderMinimumReplicaX: Int32 = self.renderMinimumReplicaX
-    {
-      if (newValue >= renderMinimumReplicaX)
-      {
-        self.renderMaximumReplicaX = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      }
-      else
-      {
-        self.updateOutlineView(identifiers: [self.boxReplicasCell])
-      }
+    self.editCellReplicas(actionName: NSLocalizedString("Change Maximum Replica X", comment: "")) { cell in
+      guard newValue >= cell.minimumReplica.x else { return false }
+      cell.maximumReplica.x = newValue
+      return true
     }
   }
   
   @IBAction func changedCellMaximumReplicaY(_ sender: NSTextField)
   {
     let newValue: Int32 = Int32(sender.doubleValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaY: Int32 = self.renderMinimumReplicaY
-    {
-      if (newValue >= renderMinimumReplicaY)
-      {
-        self.renderMaximumReplicaY = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      }
-      else
-      {
-        self.updateOutlineView(identifiers: [self.boxReplicasCell])
-      }
+    self.editCellReplicas(actionName: NSLocalizedString("Change Maximum Replica Y", comment: "")) { cell in
+      guard newValue >= cell.minimumReplica.y else { return false }
+      cell.maximumReplica.y = newValue
+      return true
     }
   }
   
   @IBAction func changedCellMaximumReplicaZ(_ sender: NSTextField)
   {
     let newValue: Int32 = Int32(sender.doubleValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaZ: Int32 = self.renderMinimumReplicaZ
-    {
-      if (newValue >= renderMinimumReplicaZ)
-      {
-        self.renderMaximumReplicaZ = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      }
-      else
-      {
-        self.updateOutlineView(identifiers: [self.boxReplicasCell])
-      }
+    self.editCellReplicas(actionName: NSLocalizedString("Change Maximum Replica Z", comment: "")) { cell in
+      guard newValue >= cell.minimumReplica.z else { return false }
+      cell.maximumReplica.z = newValue
+      return true
     }
   }
   
@@ -2621,450 +2616,247 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   @IBAction func updateStepperCellMinimumReplicaX(_ sender: NSStepper)
   {
     let deltaValue: Int32 = Int32(sender.intValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaX: Int32 = self.renderMinimumReplicaX,
-       let renderMaximumReplicaX: Int32 = self.renderMaximumReplicaX
-    {
-      
-      let newValue: Int32 = renderMinimumReplicaX + deltaValue
-      
-      if (newValue <= renderMaximumReplicaX)
-      {
-        self.renderMinimumReplicaX = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-      
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell])
-      }
-    }
-    
     sender.intValue = 0
+    guard let current: Int32 = self.renderMinimumReplicaX else { return }
+    let newValue: Int32 = current + deltaValue
+    self.editCellReplicas(actionName: NSLocalizedString("Change Minimum Replica X", comment: ""), makeFirstResponder: true) { cell in
+      guard newValue <= cell.maximumReplica.x else { return false }
+      cell.minimumReplica.x = newValue
+      return true
+    }
   }
   
   @IBAction func updateStepperCellMinimumReplicaY(_ sender: NSStepper)
   {
     let deltaValue: Int32 = Int32(sender.intValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaY: Int32 = self.renderMinimumReplicaY,
-       let renderMaximumReplicaY: Int32 = self.renderMaximumReplicaY
-    {
-      let newValue: Int32 = renderMinimumReplicaY + deltaValue
-      
-      if (newValue <= renderMaximumReplicaY)
-      {
-        self.renderMinimumReplicaY = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell])
-      }
-    }
-    
     sender.intValue = 0
+    guard let current: Int32 = self.renderMinimumReplicaY else { return }
+    let newValue: Int32 = current + deltaValue
+    self.editCellReplicas(actionName: NSLocalizedString("Change Minimum Replica Y", comment: ""), makeFirstResponder: true) { cell in
+      guard newValue <= cell.maximumReplica.y else { return false }
+      cell.minimumReplica.y = newValue
+      return true
+    }
   }
   
   
   @IBAction func updateStepperCellMinimumReplicaZ(_ sender: NSStepper)
   {
     let deltaValue: Int32 = Int32(sender.intValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaZ: Int32 = self.renderMinimumReplicaZ,
-       let renderMaximumReplicaZ: Int32 = self.renderMaximumReplicaZ
-    {
-      let newValue: Int32 = renderMinimumReplicaZ + deltaValue
-      
-      if (newValue <= renderMaximumReplicaZ)
-      {
-        self.renderMinimumReplicaZ = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell])
-      }
-    }
-    
     sender.intValue = 0
+    guard let current: Int32 = self.renderMinimumReplicaZ else { return }
+    let newValue: Int32 = current + deltaValue
+    self.editCellReplicas(actionName: NSLocalizedString("Change Minimum Replica Z", comment: ""), makeFirstResponder: true) { cell in
+      guard newValue <= cell.maximumReplica.z else { return false }
+      cell.minimumReplica.z = newValue
+      return true
+    }
   }
   
   
   @IBAction func updateStepperCellMaximumReplicaX(_ sender: NSStepper)
   {
     let deltaValue: Int32 = Int32(sender.intValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaX: Int32 = self.renderMinimumReplicaX,
-       let renderMaximumReplicaX: Int32 = self.renderMaximumReplicaX
-    {
-      let newValue: Int32 = renderMaximumReplicaX + deltaValue
-      
-      if (newValue >= renderMinimumReplicaX)
-      {
-        self.renderMaximumReplicaX = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell])
-      }
-    }
-    
     sender.intValue = 0
+    guard let current: Int32 = self.renderMaximumReplicaX else { return }
+    let newValue: Int32 = current + deltaValue
+    self.editCellReplicas(actionName: NSLocalizedString("Change Maximum Replica X", comment: ""), makeFirstResponder: true) { cell in
+      guard newValue >= cell.minimumReplica.x else { return false }
+      cell.maximumReplica.x = newValue
+      return true
+    }
   }
   
   @IBAction func updateStepperCellMaximumReplicaY(_ sender: NSStepper)
   {
     let deltaValue: Int32 = Int32(sender.intValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaY: Int32 = self.renderMinimumReplicaY,
-       let renderMaximumReplicaY: Int32 = self.renderMaximumReplicaY
-    {
-      let newValue: Int32 = renderMaximumReplicaY + deltaValue
-      
-      if (newValue >= renderMinimumReplicaY)
-      {
-        self.renderMaximumReplicaY = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell])
-      }
-    }
-    
     sender.intValue = 0
+    guard let current: Int32 = self.renderMaximumReplicaY else { return }
+    let newValue: Int32 = current + deltaValue
+    self.editCellReplicas(actionName: NSLocalizedString("Change Maximum Replica Y", comment: ""), makeFirstResponder: true) { cell in
+      guard newValue >= cell.minimumReplica.y else { return false }
+      cell.maximumReplica.y = newValue
+      return true
+    }
   }
   
   @IBAction func updateStepperCellMaximumReplicaZ(_ sender: NSStepper)
   {
     let deltaValue: Int32 = Int32(sender.intValue)
-    
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let renderMinimumReplicaZ: Int32 = self.renderMinimumReplicaZ,
-       let renderMaximumReplicaZ: Int32 = self.renderMaximumReplicaZ
-    {
-      let newValue: Int32 = renderMaximumReplicaZ + deltaValue
-      
-      if (newValue >= renderMinimumReplicaZ)
-      {
-        self.renderMaximumReplicaZ = newValue
-        
-        if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-        {
-          self.reComputeBoundingBox()
-          project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          project.checkValidatyOfMeasurementPoints()
-        }
-        
-        //self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
-        self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        self.proxyProject?.representedObject.isEdited = true
-        
-        self.updateOutlineView(identifiers: [self.boxReplicasCell, self.boxBoundingBoxInfoCell])
-      }
-    }
-    
     sender.intValue = 0
+    guard let current: Int32 = self.renderMaximumReplicaZ else { return }
+    let newValue: Int32 = current + deltaValue
+    self.editCellReplicas(actionName: NSLocalizedString("Change Maximum Replica Z", comment: ""), makeFirstResponder: true) { cell in
+      guard newValue >= cell.minimumReplica.z else { return false }
+      cell.maximumReplica.z = newValue
+      return true
+    }
   }
   
   
   
   // MARK: Origin
   // =====================================================================
+
+  private func applyOriginSnapshots(_ snapshots: [(object: Object, origin: SIMD3<Double>)], actionName: String)
+  {
+    guard !snapshots.isEmpty,
+          let projectTreeNode: ProjectTreeNode = self.proxyProject,
+          let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode else { return }
+
+    let oldSnapshots: [(object: Object, origin: SIMD3<Double>)] = snapshots.map { ($0.object, $0.object.origin) }
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applyOriginSnapshots(oldSnapshots, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    for entry in snapshots
+    {
+      entry.object.origin = entry.origin
+      entry.object.reComputeBoundingBox()
+    }
+
+    project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+    self.updateOutlineView(identifiers: [self.boxOriginCell, self.boxBoundingBoxInfoCell])
+
+    if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
+    }
+
+    self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+    projectTreeNode.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
   
   @IBAction func changedOriginX(_ sender: NSTextField)
   {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-    {
-      self.renderOriginX = newValue
-      
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
-      self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let snapshots = self.iRASPAObjects.map { ($0.object, SIMD3<Double>(newValue, $0.object.origin.y, $0.object.origin.z)) }
+    self.applyOriginSnapshots(snapshots, actionName: NSLocalizedString("Change Origin X", comment: ""))
   }
   
   @IBAction func changedOriginY(_ sender: NSTextField)
   {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-    {
-      self.renderOriginY = newValue
-      
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
-      self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let snapshots = self.iRASPAObjects.map { ($0.object, SIMD3<Double>($0.object.origin.x, newValue, $0.object.origin.z)) }
+    self.applyOriginSnapshots(snapshots, actionName: NSLocalizedString("Change Origin Y", comment: ""))
   }
   
   @IBAction func changedOriginZ(_ sender: NSTextField)
   {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-    {
-      self.renderOriginZ = newValue
-      
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
-      self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    let snapshots = self.iRASPAObjects.map { ($0.object, SIMD3<Double>($0.object.origin.x, $0.object.origin.y, newValue)) }
+    self.applyOriginSnapshots(snapshots, actionName: NSLocalizedString("Change Origin Z", comment: ""))
   }
   
   // MARK: Content shift
   // =====================================================================
 
-  private func finishContentTransformChange()
+  private func editContentTransform(actionName: String, makeFirstResponder: Bool = false, mutate: (inout SKCell) -> Void)
   {
-    let renderFrames: [RKRenderObject] = self.iRASPAObjects.flatMap{$0.allRenderFrames}
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
+    var snapshots: [(object: Object, cell: SKCell)] = []
+    for iRASPAObject in self.iRASPAObjects
     {
-      self.reComputeBoundingBox()
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      project.checkValidatyOfMeasurementPoints()
+      var cell: SKCell = iRASPAObject.object.cell
+      mutate(&cell)
+      snapshots.append((iRASPAObject.object, cell))
     }
-    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: renderFrames)
-    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderFrames)
-    self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-    self.windowController?.detailTabViewController?.renderViewController?.redraw()
-
-    self.windowController?.document?.updateChangeCount(.changeDone)
-    self.proxyProject?.representedObject.isEdited = true
-
-    self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
+    self.applyCellGeometrySnapshots(
+      snapshots,
+      actionName: actionName,
+      recomputeBonds: false,
+      refreshIdentifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell]
+    )
+    if makeFirstResponder
+    {
+      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
+    }
   }
   
   @IBAction func changedContentShiftX(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      self.renderContentShiftX = newValue
-      self.finishContentTransformChange()
-    }
+    self.editContentTransform(actionName: NSLocalizedString("Change Content Shift X", comment: "")) { $0.contentShift.x = newValue }
   }
   
   @IBAction func updateStepperCellContentShiftX(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderContentShiftX: Double = self.renderContentShiftX
-    {
-      let newValue: Double = renderContentShiftX + deltaValue * 0.01
-      self.renderContentShiftX = newValue
-      self.finishContentTransformChange()
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-    }
-    
     sender.doubleValue = 0.0
+    guard let current: Double = self.renderContentShiftX else { return }
+    let newValue: Double = current + deltaValue * 0.01
+    self.editContentTransform(actionName: NSLocalizedString("Change Content Shift X", comment: ""), makeFirstResponder: true) { $0.contentShift.x = newValue }
   }
   
   @IBAction func changedContentShiftY(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      self.renderContentShiftY = newValue
-      self.finishContentTransformChange()
-    }
+    self.editContentTransform(actionName: NSLocalizedString("Change Content Shift Y", comment: "")) { $0.contentShift.y = newValue }
   }
   
   @IBAction func updateStepperCellContentShiftY(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderContentShiftY: Double = self.renderContentShiftY
-    {
-      let newValue: Double = renderContentShiftY + deltaValue * 0.01
-      self.renderContentShiftY = newValue
-      self.finishContentTransformChange()
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-    }
-    
     sender.doubleValue = 0.0
+    guard let current: Double = self.renderContentShiftY else { return }
+    let newValue: Double = current + deltaValue * 0.01
+    self.editContentTransform(actionName: NSLocalizedString("Change Content Shift Y", comment: ""), makeFirstResponder: true) { $0.contentShift.y = newValue }
   }
   
   @IBAction func changedContentShiftZ(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      self.renderContentShiftZ = newValue
-      self.finishContentTransformChange()
-    }
+    self.editContentTransform(actionName: NSLocalizedString("Change Content Shift Z", comment: "")) { $0.contentShift.z = newValue }
   }
   
   @IBAction func updateStepperCellContentShiftZ(_ sender: NSStepper)
   {
     let deltaValue: Double = sender.doubleValue
-    
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let renderContentShiftZ: Double = self.renderContentShiftZ
-    {
-      let newValue: Double = renderContentShiftZ + deltaValue * 0.01
-      self.renderContentShiftZ = newValue
-      self.finishContentTransformChange()
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-    }
-    
     sender.doubleValue = 0.0
+    guard let current: Double = self.renderContentShiftZ else { return }
+    let newValue: Double = current + deltaValue * 0.01
+    self.editContentTransform(actionName: NSLocalizedString("Change Content Shift Z", comment: ""), makeFirstResponder: true) { $0.contentShift.z = newValue }
   }
   
   @IBAction func toggleFlipContentX(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      sender.allowsMixedState = false
-      self.renderContentFlipX = (sender.state == NSControl.StateValue.on)
-      self.finishContentTransformChange()
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-    }
+    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
+    sender.allowsMixedState = false
+    let newValue: Bool = (sender.state == NSControl.StateValue.on)
+    self.editContentTransform(actionName: NSLocalizedString("Flip Content X", comment: ""), makeFirstResponder: true) { $0.contentFlip.x = newValue }
   }
   
   @IBAction func toggleFlipContentY(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      sender.allowsMixedState = false
-      self.renderContentFlipY = (sender.state == NSControl.StateValue.on)
-      self.finishContentTransformChange()
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-    }
+    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
+    sender.allowsMixedState = false
+    let newValue: Bool = (sender.state == NSControl.StateValue.on)
+    self.editContentTransform(actionName: NSLocalizedString("Flip Content Y", comment: ""), makeFirstResponder: true) { $0.contentFlip.y = newValue }
   }
   
   
   @IBAction func toggleFlipContentZ(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
-    {
-      sender.allowsMixedState = false
-      self.renderContentFlipZ = (sender.state == NSControl.StateValue.on)
-      self.finishContentTransformChange()
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-    }
+    guard let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled else { return }
+    sender.allowsMixedState = false
+    let newValue: Bool = (sender.state == NSControl.StateValue.on)
+    self.editContentTransform(actionName: NSLocalizedString("Flip Content Z", comment: ""), makeFirstResponder: true) { $0.contentFlip.z = newValue }
   }
   
   
   // undo for large-changes: completely replace all atoms and bonds by new ones
-  func applyCellContentShift(object: Object, cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
+  func applyCellContentShift(object: Object, cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController, minimumGridEnergyValue: Float? = nil, heliumVoidFraction: Double? = nil)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
@@ -3078,7 +2870,11 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       }
       let oldAtoms: SKAtomTreeController = atomViewer.atomTreeController
       let oldBonds: SKBondSetController = (object as? BondEditor)?.bondSetController ?? SKBondSetController()
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.applyCellContentShift(object: object, cell: oldCell, spaceGroup: oldSpaceGroup, atoms: oldAtoms, bonds: oldBonds)})
+      let oldMinimumGridEnergyValue: Float? = (object as? Structure)?.minimumGridEnergyValue
+      let oldHeliumVoidFraction: Double? = (object as? Structure)?.structureHeliumVoidFraction
+      project.undoManager.registerUndo(withTarget: self, handler: {
+        $0.applyCellContentShift(object: object, cell: oldCell, spaceGroup: oldSpaceGroup, atoms: oldAtoms, bonds: oldBonds, minimumGridEnergyValue: oldMinimumGridEnergyValue, heliumVoidFraction: oldHeliumVoidFraction)
+      })
       if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Apply Content Shift", comment: ""))
@@ -3097,9 +2893,17 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       
       if let structure: Structure = object as? Structure
       {
+        if let minimumGridEnergyValue = minimumGridEnergyValue
+        {
+          structure.minimumGridEnergyValue = minimumGridEnergyValue
+        }
+        if let heliumVoidFraction = heliumVoidFraction
+        {
+          structure.structureHeliumVoidFraction = heliumVoidFraction
+        }
         structure.recomputeDensityProperties()
         structure.invalidatePolyhedraCache()
-        structure.proteinRibbonEditor?.rebuildBackbone()
+        structure.rebuildBackbone()
         if !project.undoManager.isUndoing && !project.undoManager.isRedoing
         {
           structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
@@ -3113,7 +2917,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.cellOutlineView?.reloadData()
+      self.reloadData()
       
       project.isEdited = true
       document.recordProjectChange(undoManager: project.undoManager)
@@ -3138,20 +2942,37 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         project.measurementTreeNodes = []
       }
       
+      var shiftedEntries: [(structure: Structure, state: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController))] = []
       for structure in structures
       {
-        if let state: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController) = structure.applyCellContentShift()
+        if let state = structure.applyCellContentShift()
         {
-          self.applyCellContentShift(object: structure, cell: state.cell, spaceGroup: state.spaceGroup, atoms: state.atoms, bonds: state.bonds)
+          shiftedEntries.append((structure, state))
         }
       }
-      
-      let results: [(minimumEnergyValue: Double, voidFraction: Double)] = SKVoidFraction.compute(structures: structures.map(SKFrameworkSnapshot.applyingBlockingPockets))
-      
-      for (i, result) in results.enumerated()
+
+      for entry in shiftedEntries
       {
-        structures[i].minimumGridEnergyValue = Float(result.minimumEnergyValue)
-        structures[i].structureHeliumVoidFraction = result.voidFraction
+        var newMinEnergy: Float? = nil
+        var newVoidFraction: Double? = nil
+        if entry.structure.volumetricDataViewer != nil
+        {
+          let tempSnapshot = SKFrameworkSnapshot(
+            cell: entry.state.cell,
+            positions: entry.state.atoms.flattenedLeafNodes().flatMap { $0.representedObject.copies }.filter { $0.type == .copy }.map { $0.position },
+            potentialParameters: entry.structure.potentialParameters,
+            probeParameters: SIMD2<Double>(10.9, 2.64),
+            blockingPockets: entry.structure.blockingPockets,
+            mass: entry.structure.structureMass,
+            elementIdentifiers: entry.state.atoms.flattenedLeafNodes().flatMap { $0.representedObject.copies }.filter { $0.type == .copy }.map { $0.asymmetricParentAtom.elementIdentifier }
+          )
+          if let result = SKVoidFraction.compute(structures: [tempSnapshot]).first
+          {
+            newMinEnergy = Float(result.minimumEnergyValue)
+            newVoidFraction = result.voidFraction
+          }
+        }
+        self.applyCellContentShift(object: entry.structure, cell: entry.state.cell, spaceGroup: entry.state.spaceGroup, atoms: entry.state.atoms, bonds: entry.state.bonds, minimumGridEnergyValue: newMinEnergy, heliumVoidFraction: newVoidFraction)
       }
       
       self.updateOutlineView(identifiers: [self.transformContentCell, self.structuralPropertiesCell])
@@ -3161,405 +2982,227 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   // MARK: Rotation
   // =====================================================================
-  
-  @IBAction func changedEulerAngleX(_ sender: NSTextField)
+
+  private func applyOrientationSnapshots(_ snapshots: [(object: Object, orientation: simd_quatd)], actionName: String)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderOrientation: simd_quatd = self.renderOrientation
+    guard !snapshots.isEmpty,
+          let projectTreeNode: ProjectTreeNode = self.proxyProject,
+          let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode else { return }
+
+    let oldSnapshots: [(object: Object, orientation: simd_quatd)] = snapshots.map { ($0.object, $0.object.orientation) }
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applyOrientationSnapshots(oldSnapshots, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
     {
-      var angles: SIMD3<Double> = renderOrientation.EulerAngles
-      angles.x = sender.doubleValue * Double.pi/180.0
-      self.renderOrientation = simd_quatd(EulerAngles: angles)
-      
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
+      project.undoManager.setActionName(actionName)
+    }
+
+    for entry in snapshots
+    {
+      entry.object.orientation = entry.orientation
+    }
+
+    project.renderCamera?.boundingBox = project.renderBoundingBox
+    if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
+    }
+
+    self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+    projectTreeNode.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
+  }
+
+  private func handleOrientationSlider(_ sender: NSSlider, axis: Int, actionName: String)
+  {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
+          let renderOrientation = self.renderOrientation else { return }
+
+    let eventType: NSEvent.EventType? = NSApplication.shared.currentEvent?.type
+    let startingDrag: Bool = eventType == .leftMouseDown
+    let endingDrag: Bool = (eventType != .leftMouseDown && eventType != .leftMouseDragged)
+
+    if startingDrag || self.orientationDragUndoStart == nil
+    {
+      self.orientationDragUndoStart = self.iRASPAObjects.map { ($0.object, $0.object.orientation) }
+    }
+
+    var angles: SIMD3<Double> = renderOrientation.EulerAngles
+    let newAngleRad: Double = sender.doubleValue * Double.pi / 180.0
+    switch axis
+    {
+    case 0: angles.x = newAngleRad
+    case 1: angles.y = newAngleRad
+    default: angles.z = newAngleRad
+    }
+    let newQuat: simd_quatd = simd_quatd(EulerAngles: angles)
+    self.renderOrientation = newQuat
+    project.renderCamera?.boundingBox = project.renderBoundingBox
+
+    self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
+
+    if startingDrag
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
+      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+    else if endingDrag
+    {
+      let startSnapshots = self.orientationDragUndoStart ?? self.iRASPAObjects.map { ($0.object, $0.object.orientation) }
+      self.orientationDragUndoStart = nil
+
+      project.undoManager.registerUndo(withTarget: self, handler: {
+        $0.applyOrientationSnapshots(startSnapshots, actionName: actionName)
+      })
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(actionName)
+      }
+
       if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
       {
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
       }
-    
+      self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
       self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
+
+      projectTreeNode.representedObject.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
     }
+    else
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
+      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
+  }
+  
+  @IBAction func changedEulerAngleX(_ sender: NSTextField)
+  {
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    var angles: SIMD3<Double> = renderOrientation.EulerAngles
+    angles.x = sender.doubleValue * Double.pi / 180.0
+    let newOrientation: simd_quatd = simd_quatd(EulerAngles: angles)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Change Orientation", comment: ""))
   }
   
   @IBAction func changedEulerAngleY(_ sender: NSTextField)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      var angles: SIMD3<Double> = renderOrientation.EulerAngles
-      angles.y = sender.doubleValue * Double.pi/180.0
-      self.renderOrientation = simd_quatd(EulerAngles: angles)
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-   
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    var angles: SIMD3<Double> = renderOrientation.EulerAngles
+    angles.y = sender.doubleValue * Double.pi / 180.0
+    let newOrientation: simd_quatd = simd_quatd(EulerAngles: angles)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Change Orientation", comment: ""))
   }
   
   @IBAction func changedEulerAngleZ(_ sender: NSTextField)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      var angles: SIMD3<Double> = renderOrientation.EulerAngles
-      angles.z = sender.doubleValue * Double.pi/180.0
-      self.renderOrientation = simd_quatd(EulerAngles: angles)
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-    
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    var angles: SIMD3<Double> = renderOrientation.EulerAngles
+    angles.z = sender.doubleValue * Double.pi / 180.0
+    let newOrientation: simd_quatd = simd_quatd(EulerAngles: angles)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Change Orientation", comment: ""))
   }
   
   @IBAction func rotateYawPlus(_ sender: NSButton)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderRotationDelta = self.renderRotationDelta,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      let dq: simd_quatd = simd_quatd(yaw: renderRotationDelta)
-      
-      self.renderOrientation = renderOrientation * dq
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderRotationDelta = self.renderRotationDelta,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    let newOrientation: simd_quatd = renderOrientation * simd_quatd(yaw: renderRotationDelta)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Rotate Structure", comment: ""))
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
   }
   
   
   @IBAction func rotateYawMinus(_ sender: NSButton)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderRotationDelta = self.renderRotationDelta,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      let dq: simd_quatd = simd_quatd(yaw: -renderRotationDelta)
-      
-      self.renderOrientation = renderOrientation * dq
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-     
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
-    
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderRotationDelta = self.renderRotationDelta,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    let newOrientation: simd_quatd = renderOrientation * simd_quatd(yaw: -renderRotationDelta)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Rotate Structure", comment: ""))
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
   }
   
   @IBAction func rotatePitchPlus(_ sender: NSButton)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderRotationDelta = self.renderRotationDelta,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      let dq: simd_quatd = simd_quatd(pitch: renderRotationDelta)
-      
-      self.renderOrientation = renderOrientation * dq
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-  
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderRotationDelta = self.renderRotationDelta,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    let newOrientation: simd_quatd = renderOrientation * simd_quatd(pitch: renderRotationDelta)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Rotate Structure", comment: ""))
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
   }
   
   
   @IBAction func rotatePitchMinus(_ sender: NSButton)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderRotationDelta = self.renderRotationDelta,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      let dq: simd_quatd = simd_quatd(pitch: -renderRotationDelta)
-      
-      self.renderOrientation = renderOrientation * dq
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
- 
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderRotationDelta = self.renderRotationDelta,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    let newOrientation: simd_quatd = renderOrientation * simd_quatd(pitch: -renderRotationDelta)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Rotate Structure", comment: ""))
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
   }
   
   @IBAction func rotateRollPlus(_ sender: NSButton)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderRotationDelta = self.renderRotationDelta,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      let dq: simd_quatd = simd_quatd(roll: renderRotationDelta)
-      
-      self.renderOrientation = renderOrientation * dq
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-   
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderRotationDelta = self.renderRotationDelta,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    let newOrientation: simd_quatd = renderOrientation * simd_quatd(roll: renderRotationDelta)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Rotate Structure", comment: ""))
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
   }
   
   
   @IBAction func rotateRollMinus(_ sender: NSButton)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderRotationDelta = self.renderRotationDelta,
-       let renderOrientation: simd_quatd = self.renderOrientation
-    {
-      let dq: simd_quatd = simd_quatd(roll: -renderRotationDelta)
-      
-      self.renderOrientation = renderOrientation * dq
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
- 
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-    }
+    guard let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+          let renderRotationDelta = self.renderRotationDelta,
+          let renderOrientation: simd_quatd = self.renderOrientation else { return }
+    let newOrientation: simd_quatd = renderOrientation * simd_quatd(roll: -renderRotationDelta)
+    let snapshots = self.iRASPAObjects.map { ($0.object, newOrientation) }
+    self.applyOrientationSnapshots(snapshots, actionName: NSLocalizedString("Rotate Structure", comment: ""))
+    self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
   }
   
   @IBAction func changeRotationYawSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderOrientation = self.renderOrientation
-    {
-      var angles: SIMD3<Double> = renderOrientation.EulerAngles
-      angles.x = sender.doubleValue * Double.pi/180.0
-      self.renderOrientation = simd_quatd(EulerAngles: angles)
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-      
-      if let event: NSEvent = NSApplication.shared.currentEvent
-      {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if startingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        else if endingDrag
-        {
-          if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-          {
-            self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-          }
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-          
-          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        }
-        else
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
-        }
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    self.handleOrientationSlider(sender, axis: 0, actionName: NSLocalizedString("Rotate Structure", comment: ""))
   }
   
   @IBAction func changeRotationPitchSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderOrientation = self.renderOrientation
-    {
-      var angles: SIMD3<Double> = renderOrientation.EulerAngles
-      angles.z = sender.doubleValue * Double.pi/180.0
-      self.renderOrientation = simd_quatd(EulerAngles: angles)
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-      
-      if let event: NSEvent = NSApplication.shared.currentEvent
-      {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if startingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        else if endingDrag
-        {
-          if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-          {
-            self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-          }
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        }
-        else
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
-        }
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    self.handleOrientationSlider(sender, axis: 2, actionName: NSLocalizedString("Rotate Structure", comment: ""))
   }
   
   @IBAction func changeRotationRollSlider(_ sender: NSSlider)
   {
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode,
-       let renderOrientation = self.renderOrientation
-    {
-      var angles: SIMD3<Double> = renderOrientation.EulerAngles
-      angles.y = sender.doubleValue * Double.pi/180.0
-      self.renderOrientation = simd_quatd(EulerAngles: angles)
-      project.renderCamera?.boundingBox = project.renderBoundingBox
-      
-      self.updateOutlineView(identifiers: [self.boxOrientationCell, self.boxBoundingBoxInfoCell])
-      
-      if let event: NSEvent = NSApplication.shared.currentEvent
-      {
-        let startingDrag: Bool = event.type == NSEvent.EventType.leftMouseDown
-        let endingDrag: Bool = event.type == NSEvent.EventType.leftMouseUp
-        
-        if startingDrag
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToMedium()
-        }
-        else if endingDrag
-        {
-          if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure})
-          {
-            self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-          }
-          self.windowController?.detailTabViewController?.renderViewController?.setRenderQualityToHigh()
-          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        }
-        else
-        {
-          self.windowController?.detailTabViewController?.renderViewController?.reloadBoundingBoxData()
-        }
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-    }
+    self.handleOrientationSlider(sender, axis: 1, actionName: NSLocalizedString("Rotate Structure", comment: ""))
   }
   
   @IBAction func changedRotationAngle(_ sender: NSTextField)
@@ -3623,17 +3266,31 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     guard let document: iRASPADocument = self.windowController?.currentDocument ?? (self.windowController?.document as? iRASPADocument) else { return }
     
-    self.iRASPAObjects.forEach{($0.object as? AtomStructureEditor)?.setRepresentationForceField(forceField: name, forceFieldSets: document.forceFieldSets)}
-    self.iRASPAObjects.forEach{($0.object as? AtomStructureEditor)?.recheckRepresentationStyle()}
+    for iRASPAObject in self.iRASPAObjects
+    {
+      if let editor = iRASPAObject.object as? AtomStructureEditor
+      {
+        editor.setRepresentationForceField(forceField: name, forceFieldSets: document.forceFieldSets)
+        editor.recheckRepresentationStyle()
+      }
+      if let structure = iRASPAObject.object as? Structure
+      {
+        structure.reComputeBonds()
+        structure.reComputeBoundingBox()
+        structure.invalidatePolyhedraCache()
+      }
+    }
     
-    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [])
-    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
+    let renderFrames: [RKRenderObject] = self.iRASPAObjects.flatMap { $0.allRenderFrames }
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: renderFrames)
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderFrames)
     self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: {})
     self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
     for iRASPAObject in self.iRASPAObjects
     {
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: iRASPAObject.object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: iRASPAObject.object)
     }
   }
   
@@ -3706,7 +3363,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   private func frameworkSnapshots(applyingBlockingPockets: Bool = false, probeParameters: ((Structure) -> SIMD2<Double>)? = nil) -> [(Structure, SKFrameworkSnapshot)]
   {
-    let structures: [Structure] = self.iRASPAObjects.compactMap({$0.object as? Structure})
+    let structures: [Structure] = self.iRASPAObjects.compactMap { ($0.object as? Structure).flatMap { $0.volumetricStructuralPropertyEditor != nil ? $0 : nil } }
     return structures.map { structure in
       let probe = probeParameters?(structure) ?? SIMD2<Double>(structure.frameworkProbeEpsilon, structure.frameworkProbeSigma)
       let snapshot = SKFrameworkSnapshot(cell: structure.cell,
@@ -3946,7 +3603,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   @IBAction func setNumberOfChannelSystems(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEditable
+    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
     {
       self.renderStructureNumberOfChannelSystems = sender.integerValue
       
@@ -4135,7 +3792,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let oldBlockingPockets: [[SIMD4<Double>]] = structures.map({$0.blockingPockets})
       project.undoManager.registerUndo(withTarget: self, handler: {$0.setBlockingPockets(structures: structures, blockingPockets: oldBlockingPockets)})
-      project.undoManager.setActionName(NSLocalizedString("Change Blocking Pockets", comment: ""))
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Blocking Pockets", comment: ""))
+      }
       
       for (index, structure) in structures.enumerated()
       {
@@ -4148,8 +3808,8 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: {})
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
       projectTreeNode.representedObject.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
       
       self.updateOutlineView(identifiers: [self.blockingPocketsCell])
     }
@@ -4191,7 +3851,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   @IBAction func changeBlockingPocketProbeMolecule(_ sender: NSPopUpButton)
   {
     self.view.window?.makeFirstResponder(self.cellOutlineView)
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        sender.indexOfSelectedItem >= 0,
        sender.indexOfSelectedItem < Structure.ProbeMolecule.selectableCases.count
     {
@@ -4341,7 +4001,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       structure.reComputeBoundingBox()
       structure.recomputeDensityProperties()
       structure.invalidatePolyhedraCache()
-      structure.proteinRibbonEditor?.rebuildBackbone()
+      structure.rebuildBackbone()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
@@ -4357,7 +4017,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.cellOutlineView?.reloadData()
+      self.reloadData()
       
       project.isEdited = true
       document.recordProjectChange(undoManager: project.undoManager)
@@ -4673,7 +4333,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.cell.unitCell[1].z = newValue ?? 20.0}
+      self.iRASPAObjects.forEach{
+        $0.object.cell.unitCell[1].z = newValue ?? 0.0
+        $0.object.reComputeBoundingBox()
+      }
     }
   }
   
@@ -4849,10 +4512,16 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let origin: [simd_quatd] = self.iRASPAObjects.compactMap{$0.object.orientation}
-      let q: simd_quatd = origin.reduce(simd_quatd()){return simd_add($0, $1)}
-      let averaged_vector: simd_quatd = simd_quatd(ix: q.vector.x / Double(origin.count), iy: q.vector.y / Double(origin.count), iz: q.vector.z / Double(origin.count), r: q.vector.w / Double(origin.count))
-      return origin.isEmpty ? nil : averaged_vector
+      let orientations: [simd_quatd] = self.iRASPAObjects.compactMap { $0.object.orientation }
+      guard let first: simd_quatd = orientations.first else { return nil }
+      var acc: SIMD4<Double> = first.vector
+      for q in orientations.dropFirst()
+      {
+        let v: SIMD4<Double> = simd_dot(acc, q.vector) < 0 ? -q.vector : q.vector
+        acc += v
+      }
+      let len: Double = simd_length(acc)
+      return len > 1e-12 ? simd_quatd(vector: acc / len) : simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 1.0)
     }
     set(newValue)
     {

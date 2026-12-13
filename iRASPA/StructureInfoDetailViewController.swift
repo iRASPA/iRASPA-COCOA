@@ -82,12 +82,13 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
   }
   
   var expandedItems: [Bool] = [false,false, false,false,false,false,false,false]
+  private var pendingTextViewUndoSnapshots: [ObjectIdentifier: [(editor: InfoEditor, value: String)]] = [:]
   
   func storeExpandedItems()
   {
     if let outlineView = self.infoOutlineView
     {
-      for i in 0..<outlineView.items.count
+      for i in 0..<min(outlineView.items.count, self.expandedItems.count)
       {
         self.expandedItems[i] = outlineView.isItemExpanded(outlineView.items[i])
       }
@@ -106,7 +107,7 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
       
       if let outlineView = self.infoOutlineView
       {
-        for i in 0..<outlineView.items.count
+        for i in 0..<min(outlineView.items.count, self.expandedItems.count)
         {
           if (self.expandedItems[i])
           {
@@ -394,7 +395,7 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
           }
           else
           {
-            countries.stringValue = NSLocalizedString("Multiple Values", comment: "")
+            countries.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
         else
@@ -449,19 +450,18 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
       if let popupButtonCreationTemperatureScale: iRASPAPopUpButton = view.viewWithTag(3) as? iRASPAPopUpButton
       {
         popupButtonCreationTemperatureScale.isEditable = false
-        popupButtonCreationTemperatureScale.stringValue = ""
+        popupButtonCreationTemperatureScale.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
         if !iRASPAObjects.filter({$0.object is InfoEditor}).isEmpty
         {
           popupButtonCreationTemperatureScale.isEditable = enabled
           
           if let rawValue: Int = self.structureCreationTemperatureScale?.rawValue
           {
-            popupButtonCreationTemperatureScale.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
             popupButtonCreationTemperatureScale.selectItem(at: rawValue)
           }
           else
           {
-            popupButtonCreationTemperatureScale.stringValue = NSLocalizedString("Multiple Values", comment: "")
+            popupButtonCreationTemperatureScale.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
       }
@@ -486,18 +486,18 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
       if let popupButtonCreationPressureScale: iRASPAPopUpButton = view.viewWithTag(5) as? iRASPAPopUpButton
       {
         popupButtonCreationPressureScale.isEditable = false
+        popupButtonCreationPressureScale.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
         if !iRASPAObjects.filter({$0.object is InfoEditor}).isEmpty
         {
           popupButtonCreationPressureScale.isEditable = enabled
           
           if let rawValue: Int = self.structureCreationPressureScale?.rawValue
           {
-            popupButtonCreationPressureScale.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
             popupButtonCreationPressureScale.selectItem(at: rawValue)
           }
           else
           {
-            popupButtonCreationPressureScale.stringValue = NSLocalizedString("Multiple Values", comment: "")
+            popupButtonCreationPressureScale.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
       }
@@ -531,18 +531,18 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
             if let popUpCreationUnitCellRelaxationMethod: iRASPAPopUpButton = view.viewWithTag(10) as? iRASPAPopUpButton
             {
               popUpCreationUnitCellRelaxationMethod.isEditable = false
+              popUpCreationUnitCellRelaxationMethod.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
               if !iRASPAObjects.filter({$0.object is InfoEditor}).isEmpty
               {
                 popUpCreationUnitCellRelaxationMethod.isEditable = enabled
                 
                 if let index: Int = self.structureCreationUnitCellRelaxationMethod?.rawValue
                 {
-                  popUpCreationUnitCellRelaxationMethod.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
                   popUpCreationUnitCellRelaxationMethod.selectItem(at: index)
                 }
                 else
                 {
-                  popUpCreationUnitCellRelaxationMethod.stringValue = NSLocalizedString("Multiple Values", comment: "")
+                  popUpCreationUnitCellRelaxationMethod.setTitle(NSLocalizedString("Multiple Values", comment: ""))
                 }
               }
             }
@@ -571,36 +571,36 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
             if let textFieldCreationIonsRelaxationAlgorithm: iRASPAPopUpButton = view.viewWithTag(12) as? iRASPAPopUpButton
             {
               textFieldCreationIonsRelaxationAlgorithm.isEditable = false
+              textFieldCreationIonsRelaxationAlgorithm.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
               if !iRASPAObjects.filter({$0.object is InfoEditor}).isEmpty
               {
                 textFieldCreationIonsRelaxationAlgorithm.isEditable = enabled
                 
                 if let index: Int = self.structureCreationAtomicPositionsIonsRelaxationAlgorithm?.rawValue
                 {
-                  textFieldCreationIonsRelaxationAlgorithm.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
                   textFieldCreationIonsRelaxationAlgorithm.selectItem(at: index)
                 }
                 else
                 {
-                  textFieldCreationIonsRelaxationAlgorithm.stringValue = NSLocalizedString("Multiple Values", comment: "")
+                  textFieldCreationIonsRelaxationAlgorithm.setTitle(NSLocalizedString("Multiple Values", comment: ""))
                 }
               }
             }
             if let textFieldCreationIonsRelaxationCheck: iRASPAPopUpButton = view.viewWithTag(13) as? iRASPAPopUpButton
             {
               textFieldCreationIonsRelaxationCheck.isEditable = false
+              textFieldCreationIonsRelaxationCheck.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
               if !iRASPAObjects.filter({$0.object is InfoEditor}).isEmpty
               {
                 textFieldCreationIonsRelaxationCheck.isEditable = enabled
                 
                 if let index: Int = self.structureCreationAtomicPositionsIonsRelaxationCheck?.rawValue
                 {
-                  textFieldCreationIonsRelaxationCheck.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
                   textFieldCreationIonsRelaxationCheck.selectItem(at: index)
                 }
                 else
                 {
-                  textFieldCreationIonsRelaxationCheck.stringValue = NSLocalizedString("Multiple Values", comment: "")
+                  textFieldCreationIonsRelaxationCheck.setTitle(NSLocalizedString("Multiple Values", comment: ""))
                 }
               }
             }
@@ -967,11 +967,11 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
                 
                 if let value: String = self.structureExperimentalMeasurementRefinementDetails
                 {
-                  textViewRefinementDetails.textStorage?.setAttributedString(NSAttributedString(string: value))
+                  textViewRefinementDetails.textStorage?.setAttributedString(NSAttributedString(string: value, attributes: [.foregroundColor : NSColor.textColor]))
                 }
                 else
                 {
-                  textViewRefinementDetails.textStorage?.setAttributedString(NSAttributedString(string: NSLocalizedString("Multiple Values", comment: "")))
+                  textViewRefinementDetails.textStorage?.setAttributedString(NSAttributedString(string: NSLocalizedString("Multiple Values", comment: ""), attributes: [.foregroundColor : NSColor.textColor]))
                 }
               }
 
@@ -1118,11 +1118,11 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
           
           if let value: String = self.structureCitationArticleTitle
           {
-            textViewCitationArticleTitle.textStorage?.setAttributedString(NSAttributedString(string: value,  attributes: [.foregroundColor : NSColor.textColor]))
+            textViewCitationArticleTitle.textStorage?.setAttributedString(NSAttributedString(string: value, attributes: [.foregroundColor : NSColor.textColor]))
           }
           else
           {
-            textViewCitationArticleTitle.textStorage?.setAttributedString(NSAttributedString(string: NSLocalizedString("Multiple Values", comment: "")))
+            textViewCitationArticleTitle.textStorage?.setAttributedString(NSAttributedString(string: NSLocalizedString("Multiple Values", comment: ""), attributes: [.foregroundColor : NSColor.textColor]))
           }
         }
         
@@ -1131,6 +1131,7 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
       if let textFieldCitationJournalTitle: iRASPAComboBox = view.viewWithTag(1) as? iRASPAComboBox
       {
         textFieldCitationJournalTitle.isEditable = false
+        textFieldCitationJournalTitle.stringValue = ""
         if !iRASPAObjects.filter({$0.object is InfoEditor}).isEmpty
         {
           textFieldCitationJournalTitle.isEditable = enabled
@@ -1161,11 +1162,11 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
           
           if let value: String = self.structureCitationAuthors
           {
-            textViewCitationArticleAuthors.textStorage?.setAttributedString(NSAttributedString(string: value,  attributes: [.foregroundColor : NSColor.textColor]))
+            textViewCitationArticleAuthors.textStorage?.setAttributedString(NSAttributedString(string: value, attributes: [.foregroundColor : NSColor.textColor]))
           }
           else
           {
-            textViewCitationArticleAuthors.textStorage?.setAttributedString(NSAttributedString(string: NSLocalizedString("Multiple Values", comment: "")))
+            textViewCitationArticleAuthors.textStorage?.setAttributedString(NSAttributedString(string: NSLocalizedString("Multiple Values", comment: ""), attributes: [.foregroundColor : NSColor.textColor]))
           }
         }
         
@@ -1273,8 +1274,9 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
   
   func outlineViewItemDidExpand(_ notification:Notification)
   {
-    let dictionary: AnyObject  = notification.userInfo?["NSObject"] as AnyObject
-    if let index: Int = self.infoOutlineView?.childIndex(forItem: dictionary)
+    let dictionary: AnyObject = notification.userInfo?["NSObject"] as AnyObject
+    if let index: Int = self.infoOutlineView?.childIndex(forItem: dictionary),
+       index >= 0 && index < self.expandedItems.count
     {
       self.expandedItems[index] = true
     }
@@ -1283,8 +1285,9 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
   
   func outlineViewItemDidCollapse(_ notification:Notification)
   {
-    let dictionary: AnyObject  = notification.userInfo?["NSObject"] as AnyObject
-    if let index: Int = self.infoOutlineView?.childIndex(forItem: dictionary)
+    let dictionary: AnyObject = notification.userInfo?["NSObject"] as AnyObject
+    if let index: Int = self.infoOutlineView?.childIndex(forItem: dictionary),
+       index >= 0 && index < self.expandedItems.count
     {
       self.expandedItems[index] = false
     }
@@ -1306,210 +1309,153 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
       }
     })
   }
+
+  // MARK: Undo helpers
+  // =====================================================================
+
+  private func isMultipleValuesSelected(_ popUpButton: NSPopUpButton) -> Bool
+  {
+    return popUpButton.titleOfSelectedItem == NSLocalizedString("Multiple Values", comment: "")
+  }
+
+  private func applyInfoSnapshots<T: Equatable>(
+    _ snapshots: [(editor: InfoEditor, value: T)],
+    actionName: String,
+    refreshIdentifiers: [OutlineViewItem],
+    getter: @escaping (InfoEditor) -> T,
+    setter: @escaping (InfoEditor, T) -> Void)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject,
+          let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode else { return }
+
+    let undoSnapshots: [(editor: InfoEditor, value: T)] = snapshots.map { ($0.editor, getter($0.editor)) }
+    let hasChange: Bool = zip(snapshots, undoSnapshots).contains { $0.0.value != $0.1.value }
+    guard hasChange || project.undoManager.isUndoing || project.undoManager.isRedoing else { return }
+
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyInfoSnapshots(undoSnapshots, actionName: actionName, refreshIdentifiers: refreshIdentifiers, getter: getter, setter: setter)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    for entry in snapshots
+    {
+      setter(entry.editor, entry.value)
+    }
+
+    proxyProject.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    if !refreshIdentifiers.isEmpty
+    {
+      self.updateOutlineView(identifiers: refreshIdentifiers)
+    }
+  }
+
+  private func applyInfoChange<T: Equatable>(
+    _ newValue: T,
+    actionName: String,
+    refreshIdentifiers: [OutlineViewItem],
+    getter: @escaping (InfoEditor) -> T,
+    setter: @escaping (InfoEditor, T) -> Void)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    let editors: [InfoEditor] = self.iRASPAObjects.compactMap { $0.object as? InfoEditor }
+    guard !editors.isEmpty else { return }
+    let snapshots: [(editor: InfoEditor, value: T)] = editors.map { ($0, newValue) }
+    self.applyInfoSnapshots(snapshots, actionName: actionName, refreshIdentifiers: refreshIdentifiers, getter: getter, setter: setter)
+  }
   
   // MARK: Editing routines for creator
   // =====================================================================
 
   @IBAction func changedAuthorFirstName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorFirstName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Author First Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorFirstName }, setter: { $0.authorFirstName = $1 })
   }
   
   @IBAction func changedAuthorMiddleName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorMiddleName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Author Middle Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorMiddleName }, setter: { $0.authorMiddleName = $1 })
   }
   
   @IBAction func changedAuthorLastName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorLastName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Author Last Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorLastName }, setter: { $0.authorLastName = $1 })
   }
   
   @IBAction func changedAuthorOrchidID(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorOrchidID = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Author ORCID", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorOrchidID }, setter: { $0.authorOrchidID = $1 })
   }
   
   @IBAction func changedAuthorResearcherID(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorResearcherID = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Researcher ID", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorResearcherID }, setter: { $0.authorResearcherID = $1 })
   }
   
   @IBAction func changedAuthorAffilitionUniversityName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorAffiliationUniversityName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change University Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorAffiliationUniversityName }, setter: { $0.authorAffiliationUniversityName = $1 })
   }
   
   @IBAction func changedAuthorAffilitionFacultyName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorAffiliationFacultyName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Faculty Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorAffiliationFacultyName }, setter: { $0.authorAffiliationFacultyName = $1 })
   }
   
   @IBAction func changedAuthorAffilitionInstituteName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorAffiliationInstituteName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Institute Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorAffiliationInstituteName }, setter: { $0.authorAffiliationInstituteName = $1 })
   }
   
   @IBAction func changedAuthorAffilitionCityName(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.structureAuthorAffiliationCityName = sender.stringValue
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change City Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorAffiliationCityName }, setter: { $0.authorAffiliationCityName = $1 })
   }
   
   @IBAction func changedAuthorAffilitionCountryName(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      if let countryName: String = sender.titleOfSelectedItem
-      {
-        self.windowController?.document?.updateChangeCount(.changeDone)
-        ProjectTreeNode.representedObject.isEdited = true
-        self.structureAuthorAffiliationCountryName = countryName
-        
-        self.updateOutlineView(identifiers: [self.creatorCell])
-      }
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender), let countryName: String = sender.titleOfSelectedItem else { return }
+    self.applyInfoChange(countryName, actionName: NSLocalizedString("Change Country Name", comment: ""), refreshIdentifiers: [self.creatorCell], getter: { $0.authorAffiliationCountryName }, setter: { $0.authorAffiliationCountryName = $1 })
   }
 
   @IBAction func changeCreationDate(_ sender: NSDatePicker)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationDate = sender.dateValue
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.dateValue, actionName: NSLocalizedString("Change Creation Date", comment: ""), refreshIdentifiers: [self.creationCell], getter: { $0.creationDate }, setter: { $0.creationDate = $1 })
   }
   
   @IBAction func changeCreationTemperature(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationTemperature = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Creation Temperature", comment: ""), refreshIdentifiers: [self.creationCell], getter: { $0.creationTemperature }, setter: { $0.creationTemperature = $1 })
   }
   
   @IBAction func changeCreationTemperatureScale(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationTemperatureScale =  Structure.TemperatureScale(rawValue: sender.indexOfSelectedItem)
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender),
+          let scale: Structure.TemperatureScale = Structure.TemperatureScale(rawValue: sender.indexOfSelectedItem) else { return }
+    self.applyInfoChange(scale, actionName: NSLocalizedString("Change Temperature Scale", comment: ""), refreshIdentifiers: [self.creationCell], getter: { $0.creationTemperatureScale }, setter: { $0.creationTemperatureScale = $1 })
   }
   
   @IBAction func changeCreationPressure(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationPressure = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Creation Pressure", comment: ""), refreshIdentifiers: [self.creationCell], getter: { $0.creationPressure }, setter: { $0.creationPressure = $1 })
   }
   
   @IBAction func changeCreationPressureScale(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationPressureScale =  Structure.PressureScale(rawValue: sender.indexOfSelectedItem)
-      
-      self.updateOutlineView(identifiers: [self.creatorCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender),
+          let scale: Structure.PressureScale = Structure.PressureScale(rawValue: sender.indexOfSelectedItem) else { return }
+    self.applyInfoChange(scale, actionName: NSLocalizedString("Change Pressure Scale", comment: ""), refreshIdentifiers: [self.creationCell], getter: { $0.creationPressureScale }, setter: { $0.creationPressureScale = $1 })
   }
   
   
@@ -1519,355 +1465,235 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
   
   @IBAction func changeCreationMethod(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationMethod = Structure.CreationMethod(rawValue: sender.indexOfSelectedItem)
-      
-      self.updateOutlineView(identifiers: [self.creationCell, self.creationMethods])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender),
+          let method: Structure.CreationMethod = Structure.CreationMethod(rawValue: sender.indexOfSelectedItem) else { return }
+    self.applyInfoChange(method, actionName: NSLocalizedString("Change Creation Method", comment: ""), refreshIdentifiers: [self.creationCell, self.creationMethods], getter: { $0.creationMethod }, setter: { $0.creationMethod = $1 })
   }
   
   @IBAction func changeCreationUnitCellRelaxationMethod(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationUnitCellRelaxationMethod = Structure.UnitCellRelaxationMethod(rawValue: sender.indexOfSelectedItem)
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender),
+          let method: Structure.UnitCellRelaxationMethod = Structure.UnitCellRelaxationMethod(rawValue: sender.indexOfSelectedItem) else { return }
+    self.applyInfoChange(method, actionName: NSLocalizedString("Change Unit Cell Relaxation Method", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationUnitCellRelaxationMethod }, setter: { $0.creationUnitCellRelaxationMethod = $1 })
   }
   
   @IBAction func changeCreationSoftwarePackageAtomicPositions(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicPositionsSoftwarePackage = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Positions Software Package", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicPositionsSoftwarePackage }, setter: { $0.creationAtomicPositionsSoftwarePackage = $1 })
   }
   
   @IBAction func changeCreationIonsRelaxationAlgorithm(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicPositionsIonsRelaxationAlgorithm = Structure.IonsRelaxationAlgorithm(rawValue: sender.indexOfSelectedItem)
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender),
+          let algorithm: Structure.IonsRelaxationAlgorithm = Structure.IonsRelaxationAlgorithm(rawValue: sender.indexOfSelectedItem) else { return }
+    self.applyInfoChange(algorithm, actionName: NSLocalizedString("Change Ions Relaxation Algorithm", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicPositionsIonsRelaxationAlgorithm }, setter: { $0.creationAtomicPositionsIonsRelaxationAlgorithm = $1 })
   }
   
   @IBAction func changeCreationIonsRelaxationCheck(_ sender: NSPopUpButton)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicPositionsIonsRelaxationCheck = Structure.IonsRelaxationCheck(rawValue: sender.indexOfSelectedItem)
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    guard !self.isMultipleValuesSelected(sender),
+          let check: Structure.IonsRelaxationCheck = Structure.IonsRelaxationCheck(rawValue: sender.indexOfSelectedItem) else { return }
+    self.applyInfoChange(check, actionName: NSLocalizedString("Change Ions Relaxation Check", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicPositionsIonsRelaxationCheck }, setter: { $0.creationAtomicPositionsIonsRelaxationCheck = $1 })
   }
   
   @IBAction func changeCreationAtomicPositionsForcefield(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicPositionsForcefield = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Positions Force Field", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicPositionsForcefield }, setter: { $0.creationAtomicPositionsForcefield = $1 })
   }
   
   @IBAction func changeCreationAtomicPositionsForcefieldDetails(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicPositionsForcefieldDetails = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Positions Force Field Details", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicPositionsForcefieldDetails }, setter: { $0.creationAtomicPositionsForcefieldDetails = $1 })
   }
   
   
   @IBAction func changeCreationAtomicChargesSoftwarePackage(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicChargesSoftwarePackage = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Charges Software Package", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicChargesSoftwarePackage }, setter: { $0.creationAtomicChargesSoftwarePackage = $1 })
   }
   
   @IBAction func changeCreationAtomicChargesAlgorithms(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicChargesAlgorithms = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Charges Algorithms", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicChargesAlgorithms }, setter: { $0.creationAtomicChargesAlgorithms = $1 })
   }
   
   @IBAction func changeCreationAtomicChargesForcefield(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicChargesForcefield = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Charges Force Field", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicChargesForcefield }, setter: { $0.creationAtomicChargesForcefield = $1 })
   }
   
   @IBAction func changeCreationAtomicChargesForcefieldDetail(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCreationAtomicChargesForcefieldDetails = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Atomic Charges Force Field Details", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.creationAtomicChargesForcefieldDetails }, setter: { $0.creationAtomicChargesForcefieldDetails = $1 })
   }
   
   
   @IBAction func changeMeasurementRadiation(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementRadiation = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement Radiation", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementRadiation }, setter: { $0.experimentalMeasurementRadiation = $1 })
   }
   
   @IBAction func changeMeasurementWaveLength(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementWaveLength = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement Wavelength", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementWaveLength }, setter: { $0.experimentalMeasurementWaveLength = $1 })
   }
   
   @IBAction func changeMeasurementThetaMin(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementThetaMin = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement Theta Min", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementThetaMin }, setter: { $0.experimentalMeasurementThetaMin = $1 })
   }
   
   @IBAction func changeMeasurementThetaMax(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementThetaMax = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement Theta Max", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementThetaMax }, setter: { $0.experimentalMeasurementThetaMax = $1 })
   }
   
   @IBAction func changeMeasurementIndexLimitsHmin(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementIndexLimitsHmin = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement H Min", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementIndexLimitsHmin }, setter: { $0.experimentalMeasurementIndexLimitsHmin = $1 })
   }
   
   @IBAction func changeMeasurementIndexLimitsHmax(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementIndexLimitsHmax = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement H Max", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementIndexLimitsHmax }, setter: { $0.experimentalMeasurementIndexLimitsHmax = $1 })
   }
   
   @IBAction func changeMeasurementIndexLimitsKmin(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementIndexLimitsKmin = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement K Min", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementIndexLimitsKmin }, setter: { $0.experimentalMeasurementIndexLimitsKmin = $1 })
   }
   
   @IBAction func changeMeasurementIndexLimitsKmax(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementIndexLimitsKmax = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement K Max", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementIndexLimitsKmax }, setter: { $0.experimentalMeasurementIndexLimitsKmax = $1 })
   }
   
   @IBAction func changeMeasurementIndexLimitsLmin(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementIndexLimitsLmin = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement L Min", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementIndexLimitsLmin }, setter: { $0.experimentalMeasurementIndexLimitsLmin = $1 })
   }
   
   @IBAction func changeMeasurementIndexLimitsLmax(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementIndexLimitsLmax = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement L Max", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementIndexLimitsLmax }, setter: { $0.experimentalMeasurementIndexLimitsLmax = $1 })
   }
   
   @IBAction func changeMeasurementNumberOfSymmetryIndependentReflections(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementNumberOfSymmetryIndependentReflections = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Symmetry-Independent Reflections", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementNumberOfSymmetryIndependentReflections }, setter: { $0.experimentalMeasurementNumberOfSymmetryIndependentReflections = $1 })
   }
   
   @IBAction func changeMeasurementSoftware(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Measurement Software", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementSoftware }, setter: { $0.experimentalMeasurementSoftware = $1 })
+  }
+
+  private func textViewFieldAccessor(for identifier: String) -> (actionName: String, cell: OutlineViewItem, getter: (InfoEditor) -> String, setter: (InfoEditor, String) -> Void)?
+  {
+    switch identifier
     {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementSoftware = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
+    case "ExperimentalRefinementDetails":
+      return (NSLocalizedString("Change Refinement Details", comment: ""), self.creationMethods, { $0.experimentalMeasurementRefinementDetails }, { $0.experimentalMeasurementRefinementDetails = $1 })
+    case "citationArticleAuthors":
+      return (NSLocalizedString("Change Citation Authors", comment: ""), self.publicationCell, { $0.citationAuthors }, { $0.citationAuthors = $1 })
+    case "citationArticleTitle":
+      return (NSLocalizedString("Change Citation Article Title", comment: ""), self.publicationCell, { $0.citationArticleTitle }, { $0.citationArticleTitle = $1 })
+    default:
+      return nil
     }
   }
 
+  func textDidBeginEditing(_ notification: Notification)
+  {
+    guard let textView = notification.object as? NSTextView,
+          let identifier: String = textView.identifier?.rawValue,
+          let accessor = self.textViewFieldAccessor(for: identifier) else { return }
+    let editors: [InfoEditor] = self.iRASPAObjects.compactMap { $0.object as? InfoEditor }
+    self.pendingTextViewUndoSnapshots[ObjectIdentifier(textView)] = editors.map { ($0, accessor.getter($0)) }
+  }
   
   func textDidChange(_ notification: Notification)
   {
     guard let textView = notification.object as? NSTextView else { return }
     
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-       let identifier: String = textView.identifier?.rawValue
+    if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+       let identifier: String = textView.identifier?.rawValue,
+       let accessor = self.textViewFieldAccessor(for: identifier)
     {
-      let textString: String = textView.string
-      
-      switch(identifier)
+      let key: ObjectIdentifier = ObjectIdentifier(textView)
+      if self.pendingTextViewUndoSnapshots[key] == nil
       {
-      case "ExperimentalRefinementDetails":
-        self.structureExperimentalMeasurementRefinementDetails = textString
-      case "citationArticleAuthors":
-        self.structureCitationAuthors = textString
-      case "citationArticleTitle":
-        self.structureCitationArticleTitle = textString
-      default:
-        break
+        let editors: [InfoEditor] = self.iRASPAObjects.compactMap { $0.object as? InfoEditor }
+        self.pendingTextViewUndoSnapshots[key] = editors.map { ($0, accessor.getter($0)) }
       }
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
+      let textString: String = textView.string
+      for editor in self.iRASPAObjects.compactMap({ $0.object as? InfoEditor })
+      {
+        accessor.setter(editor, textString)
+      }
+      proxyProject.representedObject.isEdited = true
     }
+  }
+
+  func textDidEndEditing(_ notification: Notification)
+  {
+    guard let textView = notification.object as? NSTextView,
+          let identifier: String = textView.identifier?.rawValue,
+          let accessor = self.textViewFieldAccessor(for: identifier),
+          let oldSnapshots = self.pendingTextViewUndoSnapshots.removeValue(forKey: ObjectIdentifier(textView)),
+          let proxyProject: ProjectTreeNode = self.proxyProject,
+          let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode else { return }
+
+    let currentSnapshots: [(editor: InfoEditor, value: String)] = oldSnapshots.map { ($0.editor, accessor.getter($0.editor)) }
+    let changed: Bool = zip(oldSnapshots, currentSnapshots).contains { $0.0.value != $0.1.value }
+    guard changed else { return }
+
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyInfoSnapshots(oldSnapshots, actionName: accessor.actionName, refreshIdentifiers: [accessor.cell], getter: accessor.getter, setter: accessor.setter)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(accessor.actionName)
+    }
+    proxyProject.representedObject.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
   }
   
   @IBAction func changeMeasurementGoodnessOfFit(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementGoodnessOfFit = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Goodness of Fit", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementGoodnessOfFit }, setter: { $0.experimentalMeasurementGoodnessOfFit = $1 })
   }
   
   @IBAction func changeMeasurementRFactorGt(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementRFactorGt = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change R-Factor (gt)", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementRFactorGt }, setter: { $0.experimentalMeasurementRFactorGt = $1 })
   }
   
   @IBAction func changeMeasurementRFactorAll(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureExperimentalMeasurementRFactorAll = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.creationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change R-Factor (all)", comment: ""), refreshIdentifiers: [self.creationMethods], getter: { $0.experimentalMeasurementRFactorAll }, setter: { $0.experimentalMeasurementRFactorAll = $1 })
   }
   
   // MARK: Editing routines for ChemicalCell
@@ -1876,38 +1702,17 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
 
   @IBAction func changeChemicalFormulaMoiety(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureChemicalFormulaMoiety = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.chemicalCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Chemical Formula (Moiety)", comment: ""), refreshIdentifiers: [self.chemicalCell], getter: { $0.chemicalFormulaMoiety }, setter: { $0.chemicalFormulaMoiety = $1 })
   }
   
   @IBAction func changeChemicalFormulaSum(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureChemicalFormulaSum = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.chemicalCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Chemical Formula (Sum)", comment: ""), refreshIdentifiers: [self.chemicalCell], getter: { $0.chemicalFormulaSum }, setter: { $0.chemicalFormulaSum = $1 })
   }
 
   @IBAction func changeChemicalNameSystematic(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureChemicalNameSystematic = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.chemicalCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Systematic Chemical Name", comment: ""), refreshIdentifiers: [self.chemicalCell], getter: { $0.chemicalNameSystematic }, setter: { $0.chemicalNameSystematic = $1 })
   }
   
   
@@ -1916,77 +1721,35 @@ class StructureInfoDetailViewController: NSViewController, NSOutlineViewDelegate
 
   @IBAction func changeCitationJournalTitle(_ sender: NSComboBox)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-      !sender.stringValue.isEmpty
-    {
-      self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCitationJournalTitle = sender.stringValue
-     
-      self.updateOutlineView(identifiers: [self.publicationCell])
-    }
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else { return }
+    self.windowController?.window?.makeFirstResponder(self.infoOutlineView)
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Journal Title", comment: ""), refreshIdentifiers: [self.publicationCell], getter: { $0.citationJournalTitle }, setter: { $0.citationJournalTitle = $1 })
   }
   
   @IBAction func changeCitationJournalVolume(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCitationJournalVolume = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.publicationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Journal Volume", comment: ""), refreshIdentifiers: [self.publicationCell], getter: { $0.citationJournalVolume }, setter: { $0.citationJournalVolume = $1 })
   }
   
   @IBAction func changeCitationJournalNumber(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCitationJournalNumber = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.publicationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Journal Number", comment: ""), refreshIdentifiers: [self.publicationCell], getter: { $0.citationJournalNumber }, setter: { $0.citationJournalNumber = $1 })
   }
   
   @IBAction func changeCitationPublicationDate(_ sender: NSDatePicker)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCitationPublicationDate = sender.dateValue
-      
-      self.updateOutlineView(identifiers: [self.publicationCell])
-    }
+    self.applyInfoChange(sender.dateValue, actionName: NSLocalizedString("Change Publication Date", comment: ""), refreshIdentifiers: [self.publicationCell], getter: { $0.citationPublicationDate }, setter: { $0.citationPublicationDate = $1 })
   }
 
   
   @IBAction func changeCitationDOI(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCitationDOI = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.publicationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Citation DOI", comment: ""), refreshIdentifiers: [self.publicationCell], getter: { $0.citationDOI }, setter: { $0.citationDOI = $1 })
   }
   
   @IBAction func changeCitationDatebaseCodes(_ sender: NSTextField)
   {
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
-    {
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      ProjectTreeNode.representedObject.isEdited = true
-      self.structureCitationDatebaseCodes = sender.stringValue
-      
-      self.updateOutlineView(identifiers: [self.publicationCell])
-    }
+    self.applyInfoChange(sender.stringValue, actionName: NSLocalizedString("Change Database Codes", comment: ""), refreshIdentifiers: [self.publicationCell], getter: { $0.citationDatebaseCodes }, setter: { $0.citationDatebaseCodes = $1 })
   }
 
   

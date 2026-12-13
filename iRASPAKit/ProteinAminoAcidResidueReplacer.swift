@@ -202,12 +202,15 @@ public enum ProteinAminoAcidResidueReplacer
     var removedAtoms: [SKAsymmetricAtom] = []
     
     let parentNode: SKAtomTreeNode?
+    var removedNodes: Set<SKAtomTreeNode> = []
     if let residueNode: SKAtomTreeNode = residueNode
     {
       parentNode = residueNode
       for child in residueNode.childNodes
       {
-        removedAtoms += child.flattenedNodes().map{$0.representedObject}
+        let descendants: [SKAtomTreeNode] = child.flattenedNodes()
+        removedNodes.formUnion(descendants)
+        removedAtoms += descendants.map{$0.representedObject}
         structure.atomTreeController.removeNode(child)
       }
       for (index, atomNode) in newAtomNodes.enumerated()
@@ -222,7 +225,9 @@ public enum ProteinAminoAcidResidueReplacer
       let insertionIndex: Int = atomNodes.first?.indexPath.last ?? 0
       for atomNode in atomNodes.sorted(by: {$0.indexPath > $1.indexPath})
       {
-        removedAtoms += atomNode.flattenedNodes().map{$0.representedObject}
+        let descendants: [SKAtomTreeNode] = atomNode.flattenedNodes()
+        removedNodes.formUnion(descendants)
+        removedAtoms += descendants.map{$0.representedObject}
         structure.atomTreeController.removeNode(atomNode)
       }
       for (offset, atomNode) in newAtomNodes.enumerated()
@@ -230,19 +235,22 @@ public enum ProteinAminoAcidResidueReplacer
         structure.atomTreeController.insertNode(atomNode, inItem: parentNode, atIndex: insertionIndex + offset)
       }
     }
+
+    structure.atomTreeController.selectedTreeNodes.subtract(removedNodes)
+    if let selectedNode = structure.atomTreeController.selectedTreeNode, removedNodes.contains(selectedNode)
+    {
+      structure.atomTreeController.selectedTreeNode = residueNode ?? newAtomNodes.first
+    }
     
     let replacedAtoms: [SKAsymmetricAtom] = newAtomNodes.map{$0.representedObject}
     let newBonds: [SKBondNode] = structure.bonds(subset: replacedAtoms)
+    bondEditor.bondSetController.selectedObjects = []
     bondEditor.bondSetController.replaceBonds(atoms: removedAtoms + replacedAtoms, bonds: newBonds)
     
     structure.atomTreeController.tag()
     bondEditor.bondSetController.tag()
     structure.reComputeBoundingBox()
-    
-    if let ribbonEditor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor
-    {
-      ribbonEditor.rebuildBackbone()
-    }
+    structure.rebuildBackbone()
     
     structure.applyRepresentationStyle()
     structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: colorSets)

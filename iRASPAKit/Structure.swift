@@ -565,6 +565,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   public var polyhedraIndices: [UInt32] = []
   public var polyhedraDrawRanges: [RKPolyhedronDrawRange] = []
   public var polyhedraCacheVersion: UInt64 = 0
+  public var polyhedraSavedColors: [NSColor]? = nil
+  public var polyhedraSavedVisibleIndices: Set<Int>? = nil
   internal var polyhedraBuiltFlip: Bool3 = Bool3(false, false, false)
   internal var polyhedraBuiltShift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
 
@@ -1163,28 +1165,42 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   public func convertToNativePositions(newAtoms: [SKAtomTreeNode])
   {
     let isFractional: Bool = periodicDomain?.isFractional == true
-    for node in newAtoms
+    for root in newAtoms
     {
-      if isFractional
+      for node in root.flattenedNodes()
       {
-        node.representedObject.position = fract(self.cell.convertToFractional(node.representedObject.position))
+        if isFractional
+        {
+          node.representedObject.position = fract(self.cell.convertToFractional(node.representedObject.position))
+        }
+        if !node.isGroup
+        {
+          expandSymmetry(asymmetricAtom: node.representedObject)
+        }
       }
-      expandSymmetry(asymmetricAtom: node.representedObject)
     }
   }
   
+  private func deepCopyAtomTreeNode(_ node: SKAtomTreeNode, convertToCartesian: Bool) -> SKAtomTreeNode
+  {
+    let copiedNode: SKAtomTreeNode = SKAtomTreeNode(copy: node)
+    copiedNode.groupKind = node.groupKind
+    if convertToCartesian
+    {
+      copiedNode.representedObject.position = self.cell.convertToCartesian(copiedNode.representedObject.position)
+    }
+    for child in node.childNodes
+    {
+      let copiedChild: SKAtomTreeNode = deepCopyAtomTreeNode(child, convertToCartesian: convertToCartesian)
+      copiedChild.append(inParent: copiedNode)
+    }
+    return copiedNode
+  }
+
   public func readySelectedAtomsForCopyAndPaste() -> [SKAtomTreeNode]
   {
-    if periodicDomain?.isFractional == true
-    {
-      let selectedNodes: [SKAtomTreeNode] = self.atomTreeController.selectedNodes.copy()
-      selectedNodes.forEach {
-        let pos: SIMD3<Double> = $0.representedObject.position
-        $0.representedObject.position = self.cell.convertToCartesian(pos)
-      }
-      return selectedNodes
-    }
-    return self.atomTreeController.selectedNodes
+    let isFractional: Bool = periodicDomain?.isFractional == true
+    return self.atomTreeController.selectedNodes.map { deepCopyAtomTreeNode($0, convertToCartesian: isFractional) }
   }
   
   public func bonds(newAtoms: [SKAtomTreeNode]) -> [SKBondNode]
@@ -1444,7 +1460,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       periodic.expandSymmetry(asymmetricAtom: asymmetricAtom, cell: self.cell)
       return
     }
-    if asymmetricAtom.copies.isEmpty
+    if asymmetricAtom.copies.count != 1
     {
       let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: asymmetricAtom.position)
       newAtom.type = .copy
@@ -1493,7 +1509,18 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     for node in self.atomTreeController.selectedTreeNodes
     {
-      node.representedObject.displacement = shift
+      for leaf in node.flattenedLeafNodes()
+      {
+        leaf.representedObject.displacement = shift
+      }
+    }
+  }
+
+  public func clearSelectionDisplacement()
+  {
+    for node in self.atomTreeController.flattenedNodes()
+    {
+      node.representedObject.displacement = SIMD3<Double>(0.0, 0.0, 0.0)
     }
   }
   

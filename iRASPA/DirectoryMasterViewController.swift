@@ -33,7 +33,7 @@
 import Cocoa
 import iRASPAKit
 
-class DirectoryMasterViewController: NSViewController, WindowControllerConsumer, ProjectController
+class DirectoryMasterViewController: NSViewController, WindowControllerConsumer, Reloadable, SelectionIndex, ProjectController
 {
   @IBOutlet weak var segmentedControl: NSSegmentedControl?
   
@@ -41,7 +41,10 @@ class DirectoryMasterViewController: NSViewController, WindowControllerConsumer,
   {
     didSet
     {
-      
+      for child in self.children
+      {
+        self.propagateWindowController(windowController, toChildrenOf: child)
+      }
     }
   }
   
@@ -53,17 +56,20 @@ class DirectoryMasterViewController: NSViewController, WindowControllerConsumer,
     self.view.autoresizingMask = [.height, .width, .maxXMargin]
     
     // propagate windowController after loaded lazily
-    self.propagateWindowController(windowController, toChildrenOf: self)
+    for child in self.children
+    {
+      self.propagateWindowController(windowController, toChildrenOf: child)
+    }
   }
   
   func initializeData()
   {
-    
+    self.projectViewController?.initializeData()
   }
   
   var projectViewController: ProjectViewController?
   {
-    return  self.children.first as? ProjectViewController
+    return self.children.first as? ProjectViewController
   }
   
   func initializeDocumentData(documentData: DocumentData)
@@ -72,32 +78,23 @@ class DirectoryMasterViewController: NSViewController, WindowControllerConsumer,
   
   func switchToCurrentProject()
   {
-    func importFileOpenPanel()
-    {
-      if let projectViewController: ProjectViewController = self.children.first as? ProjectViewController
-      {
-        projectViewController.switchToCurrentProject()
-      }
-    }
+    self.projectViewController?.switchToCurrentProject()
   }
   
   func reloadData()
   {
+    self.projectViewController?.reloadData()
   }
   
   func importFileOpenPanel()
   {
-    if let projectViewController: ProjectViewController = self.children.first as? ProjectViewController
-    {
-      projectViewController.importFileOpenPanel()
-    }
+    self.projectViewController?.importFileOpenPanel()
   }
   
   var projectsView: NSView?
   {
-    return nil
+    return self.projectViewController?.view
   }
-  
   
   func setSelectionIndex(index: Int)
   {
