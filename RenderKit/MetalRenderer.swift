@@ -121,26 +121,9 @@ public class MetalRenderer
   var externalBondSelectionGlowShader: MetalExternalBondSelectionGlowShader = MetalExternalBondSelectionGlowShader()
   var externalBondSelectionStripedShader: MetalExternalBondSelectionStripedShader = MetalExternalBondSelectionStripedShader()
   
-  var ellipsoidPrimitiveSelectionStripedShader: MetalEllipsoidPrimitiveSelectionStripedShader = MetalEllipsoidPrimitiveSelectionStripedShader()
-  var crystalEllipsoidPrimitiveSelectionStripedShader: MetalCrystalEllipsoidPrimitiveSelectionStripedShader = MetalCrystalEllipsoidPrimitiveSelectionStripedShader()
-  var cylinderPrimitiveSelectionStripedShader: MetalCylinderPrimitiveSelectionStripedShader = MetalCylinderPrimitiveSelectionStripedShader()
-  var crystalCylinderPrimitiveSelectionStripedShader: MetalCrystalCylinderPrimitiveSelectionStripedShader = MetalCrystalCylinderPrimitiveSelectionStripedShader()
-  var polygonalPrismPrimitiveSelectionStripedShader: MetalPolygonalPrismPrimitiveSelectionStripedShader = MetalPolygonalPrismPrimitiveSelectionStripedShader()
-  var crystalPolygonalPrismPrimitiveSelectionStripedShader: MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader = MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader()
-  
-  var ellipsoidPrimitiveSelectionWorleyNoise3DShader: MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader = MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader()
-  var crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader: MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader = MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader()
-  var cylinderPrimitiveSelectionWorleyNoise3DShader: MetalCylinderPrimitiveSelectionWorleyNoise3DShader = MetalCylinderPrimitiveSelectionWorleyNoise3DShader()
-  var crystalCylinderPrimitiveSelectionWorleyNoise3DShader: MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader = MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader()
-  var polygonalPrismPrimitiveSelectionWorleyNoise3DShader: MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader = MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader()
-  var crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader: MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader = MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader()
-  
-  var ellipsoidPrimitiveSelectionGlowShader: MetalEllipsoidPrimitiveSelectionGlowShader = MetalEllipsoidPrimitiveSelectionGlowShader()
-  var crystalEllipsoidPrimitiveSelectionGlowShader: MetalCrystalEllipsoidPrimitiveSelectionGlowShader = MetalCrystalEllipsoidPrimitiveSelectionGlowShader()
-  var cylinderPrimitiveSelectionGlowShader: MetalCylinderPrimitiveSelectionGlowShader = MetalCylinderPrimitiveSelectionGlowShader()
-  var crystalCylinderPrimitiveSelectionGlowShader: MetalCrystalCylinderPrimitiveSelectionGlowShader = MetalCrystalCylinderPrimitiveSelectionGlowShader()
-  var polygonalPrismPrimitiveSelectionGlowShader: MetalPolygonalPrismPrimitiveSelectionGlowShader = MetalPolygonalPrismPrimitiveSelectionGlowShader()
-  var crystalPolygonalPrismPrimitiveSelectionGlowShader: MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader = MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader()
+  var primitiveSelectionStripedShader: MetalPrimitiveSelectionShader = MetalPrimitiveSelectionShader(selectionStyle: .striped)
+  var primitiveSelectionWorleyNoise3DShader: MetalPrimitiveSelectionShader = MetalPrimitiveSelectionShader(selectionStyle: .WorleyNoise3D)
+  var primitiveSelectionGlowShader: MetalPrimitiveSelectionShader = MetalPrimitiveSelectionShader(selectionStyle: .glow)
   
   
   var blurHorizontalShader: MetalBlurHorizontalShader =  MetalBlurHorizontalShader()
@@ -151,12 +134,7 @@ public class MetalRenderer
   var blurHorizontalPictureShader: MetalBlurHorizontalPictureShader =  MetalBlurHorizontalPictureShader()
   var blurVerticalPictureShader: MetalBlurVerticalPictureShader =  MetalBlurVerticalPictureShader()
   
-  var metalCrystalEllipsoidShader: MetalCrystalEllipsoidShader =  MetalCrystalEllipsoidShader()
-  var metalCrystalCylinderShader: MetalCrystalCylinderShader =  MetalCrystalCylinderShader()
-  var metalCrystalPolygonalPrismShader: MetalCrystalPolygonalPrismShader = MetalCrystalPolygonalPrismShader()
-  var metalEllipsoidShader: MetalEllipsoidShader =  MetalEllipsoidShader()
-  var metalCylinderShader: MetalCylinderShader =  MetalCylinderShader()
-  var metalPolygonalPrismShader: MetalPolygonalPrismShader = MetalPolygonalPrismShader()
+  var metalPrimitiveShader: MetalPrimitiveShader = MetalPrimitiveShader()
   
   var frameUniformBuffer: MTLBuffer! = nil
   var structureUniformBuffers: MTLBuffer! = nil
@@ -323,58 +301,15 @@ public class MetalRenderer
     externalBondSelectionStripedShader.renderDataSource = renderDataSource
     externalBondSelectionStripedShader.renderStructures = renderStructures
     
-    metalCrystalEllipsoidShader.renderDataSource  = renderDataSource
-    metalCrystalEllipsoidShader.renderStructures = renderStructures
-    metalCrystalCylinderShader.renderDataSource  = renderDataSource
-    metalCrystalCylinderShader.renderStructures = renderStructures
-    metalCrystalPolygonalPrismShader.renderDataSource  = renderDataSource
-    metalCrystalPolygonalPrismShader.renderStructures = renderStructures
+    metalPrimitiveShader.renderDataSource = renderDataSource
+    metalPrimitiveShader.renderStructures = renderStructures
     
-    metalEllipsoidShader.renderDataSource  = renderDataSource
-    metalEllipsoidShader.renderStructures = renderStructures
-    metalCylinderShader.renderDataSource  = renderDataSource
-    metalCylinderShader.renderStructures = renderStructures
-    metalPolygonalPrismShader.renderDataSource  = renderDataSource
-    metalPolygonalPrismShader.renderStructures = renderStructures
-    
-    ellipsoidPrimitiveSelectionStripedShader.renderDataSource = renderDataSource
-    ellipsoidPrimitiveSelectionStripedShader.renderStructures = renderStructures
-    crystalEllipsoidPrimitiveSelectionStripedShader.renderDataSource = renderDataSource
-    crystalEllipsoidPrimitiveSelectionStripedShader.renderStructures = renderStructures
-    cylinderPrimitiveSelectionStripedShader.renderDataSource = renderDataSource
-    cylinderPrimitiveSelectionStripedShader.renderStructures = renderStructures
-    crystalCylinderPrimitiveSelectionStripedShader.renderDataSource = renderDataSource
-    crystalCylinderPrimitiveSelectionStripedShader.renderStructures = renderStructures
-    polygonalPrismPrimitiveSelectionStripedShader.renderDataSource = renderDataSource
-    polygonalPrismPrimitiveSelectionStripedShader.renderStructures = renderStructures
-    crystalPolygonalPrismPrimitiveSelectionStripedShader.renderDataSource = renderDataSource
-    crystalPolygonalPrismPrimitiveSelectionStripedShader.renderStructures = renderStructures
-    
-    ellipsoidPrimitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
-    ellipsoidPrimitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
-    crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
-    crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
-    cylinderPrimitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
-    cylinderPrimitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
-    crystalCylinderPrimitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
-    crystalCylinderPrimitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
-    polygonalPrismPrimitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
-    polygonalPrismPrimitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
-    crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
-    crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
-    
-    ellipsoidPrimitiveSelectionGlowShader.renderDataSource = renderDataSource
-    ellipsoidPrimitiveSelectionGlowShader.renderStructures = renderStructures
-    crystalEllipsoidPrimitiveSelectionGlowShader.renderDataSource = renderDataSource
-    crystalEllipsoidPrimitiveSelectionGlowShader.renderStructures = renderStructures
-    cylinderPrimitiveSelectionGlowShader.renderDataSource = renderDataSource
-    cylinderPrimitiveSelectionGlowShader.renderStructures = renderStructures
-    crystalCylinderPrimitiveSelectionGlowShader.renderDataSource = renderDataSource
-    crystalCylinderPrimitiveSelectionGlowShader.renderStructures = renderStructures
-    polygonalPrismPrimitiveSelectionGlowShader.renderDataSource = renderDataSource
-    polygonalPrismPrimitiveSelectionGlowShader.renderStructures = renderStructures
-    crystalPolygonalPrismPrimitiveSelectionGlowShader.renderDataSource = renderDataSource
-    crystalPolygonalPrismPrimitiveSelectionGlowShader.renderStructures = renderStructures
+    primitiveSelectionStripedShader.renderDataSource = renderDataSource
+    primitiveSelectionStripedShader.renderStructures = renderStructures
+    primitiveSelectionWorleyNoise3DShader.renderDataSource = renderDataSource
+    primitiveSelectionWorleyNoise3DShader.renderStructures = renderStructures
+    primitiveSelectionGlowShader.renderDataSource = renderDataSource
+    primitiveSelectionGlowShader.renderStructures = renderStructures
   }
   
   
@@ -506,26 +441,9 @@ public class MetalRenderer
   
   public func reloadRenderDataSelectedPrimitives(device: MTLDevice)
   {
-    ellipsoidPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    cylinderPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    crystalCylinderPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    polygonalPrismPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    crystalPolygonalPrismPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    
-    ellipsoidPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    cylinderPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    crystalCylinderPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    polygonalPrismPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    
-    ellipsoidPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    cylinderPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    crystalCylinderPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    polygonalPrismPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    crystalPolygonalPrismPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
+    primitiveSelectionStripedShader.buildInstanceBuffers(device: device)
+    primitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
+    primitiveSelectionGlowShader.buildInstanceBuffers(device: device)
   }
   
   public func reloadRenderMeasurePointsData(device: MTLDevice)
@@ -638,33 +556,11 @@ public class MetalRenderer
     blurVerticalPictureShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     
     
-    metalCrystalEllipsoidShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    metalCrystalCylinderShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    metalCrystalPolygonalPrismShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    metalEllipsoidShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    metalCylinderShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    metalPolygonalPrismShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
+    metalPrimitiveShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     
-    ellipsoidPrimitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalEllipsoidPrimitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    cylinderPrimitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalCylinderPrimitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    polygonalPrismPrimitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalPolygonalPrismPrimitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    
-    ellipsoidPrimitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    cylinderPrimitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalCylinderPrimitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    polygonalPrismPrimitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    
-    ellipsoidPrimitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalEllipsoidPrimitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    cylinderPrimitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalCylinderPrimitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    polygonalPrismPrimitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
-    crystalPolygonalPrismPrimitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
+    primitiveSelectionStripedShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
+    primitiveSelectionWorleyNoise3DShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
+    primitiveSelectionGlowShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
   }
 
   
@@ -749,22 +645,7 @@ public class MetalRenderer
     blurHorizontalPictureShader.buildVertexBuffers(device: device)
     blurVerticalPictureShader.buildVertexBuffers(device: device)
     
-    metalCrystalEllipsoidShader.buildVertexBuffers(device: device)
-    metalCrystalCylinderShader.buildVertexBuffers(device: device)
-    metalCrystalPolygonalPrismShader.buildVertexBuffers(device: device)
-    metalEllipsoidShader.buildVertexBuffers(device: device)
-    metalCylinderShader.buildVertexBuffers(device: device)
-    metalPolygonalPrismShader.buildVertexBuffers(device: device)
-    
-    // FIX
-    ellipsoidPrimitiveSelectionStripedShader.buildVertexBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionStripedShader.buildVertexBuffers(device: device)
-    
-    ellipsoidPrimitiveSelectionWorleyNoise3DShader.buildVertexBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.buildVertexBuffers(device: device)
-    
-    ellipsoidPrimitiveSelectionGlowShader.buildVertexBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionGlowShader.buildVertexBuffers(device: device)
+    metalPrimitiveShader.buildVertexBuffers(device: device)
   }
   
   public func rebuildSelectionInstanceBuffers(device: MTLDevice)
@@ -773,26 +654,9 @@ public class MetalRenderer
     internalBondSelectionShader.buildInstanceBuffers(device: device)
     externalBondSelectionShader.buildInstanceBuffers(device: device)
     
-    ellipsoidPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    cylinderPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    crystalCylinderPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    polygonalPrismPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    crystalPolygonalPrismPrimitiveSelectionStripedShader.buildInstanceBuffers(device: device)
-    
-    ellipsoidPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    cylinderPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    crystalCylinderPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    polygonalPrismPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
-    
-    ellipsoidPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    crystalEllipsoidPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    cylinderPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    crystalCylinderPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    polygonalPrismPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
-    crystalPolygonalPrismPrimitiveSelectionGlowShader.buildInstanceBuffers(device: device)
+    primitiveSelectionStripedShader.buildInstanceBuffers(device: device)
+    primitiveSelectionWorleyNoise3DShader.buildInstanceBuffers(device: device)
+    primitiveSelectionGlowShader.buildInstanceBuffers(device: device)
   }
   
   // MARK: Uniforms
@@ -1005,12 +869,7 @@ public class MetalRenderer
     commandEncoder.setStencilReferenceValue(0)
     }
    
-    self.metalCrystalEllipsoidShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-    self.metalCrystalCylinderShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-    self.metalCrystalPolygonalPrismShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-    self.metalEllipsoidShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-    self.metalCylinderShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-    self.metalPolygonalPrismShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
+    self.metalPrimitiveShader.renderOpaqueWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
     
     if !suppressMolecularGeometry
     {
@@ -1149,31 +1008,14 @@ public class MetalRenderer
       
       self.polyhedraShader.renderWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers)
       
-      self.metalCrystalEllipsoidShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-      self.metalCrystalCylinderShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-      self.metalCrystalPolygonalPrismShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-      self.metalEllipsoidShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-      self.metalCylinderShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
-      self.metalPolygonalPrismShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
+      self.metalPrimitiveShader.renderTransparentWithEncoder(commandEncoder, sceneIndex: item.sceneIndex, movieIndex: item.movieIndex, structureIndex: item.structureIndex, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, ambientOcclusionTextures: ambientOcclusionShader.textures, size: size)
     }
       
     if let _: RKCamera = camera
     {
-      self.ellipsoidPrimitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.crystalEllipsoidPrimitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.cylinderPrimitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCylinderShader: metalCylinderShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.crystalCylinderPrimitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCrystalCylinderShader: metalCrystalCylinderShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.polygonalPrismPrimitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalPolygonalPrismShader: metalPolygonalPrismShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.crystalPolygonalPrismPrimitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCrystalPolygonalPrismShader: metalCrystalPolygonalPrismShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-         
-      self.ellipsoidPrimitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.crystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.cylinderPrimitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCylinderShader: metalCylinderShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.crystalCylinderPrimitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCrystalCylinderShader: metalCrystalCylinderShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.polygonalPrismPrimitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalPolygonalPrismShader: metalPolygonalPrismShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      self.crystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCrystalPolygonalPrismShader: metalCrystalPolygonalPrismShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
+      self.primitiveSelectionStripedShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, primitiveShader: metalPrimitiveShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
+      self.primitiveSelectionWorleyNoise3DShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, primitiveShader: metalPrimitiveShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
       
-   
       self.globalAxesSystemShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, lightUniformBuffers: lightUniformBuffers, globalAxesUniformBuffers: globalAxesUniformBuffers, fontTexture: textShader.fontTextures["Helvetica"], size: size)
     }
     
@@ -1188,12 +1030,7 @@ public class MetalRenderer
                                                   atomOrthographicImposterShader: atomOrthographicImposterShader,
                                                   internalBondShader: internalBondShader,
                                                   externalBondShader: externalBondShader,
-                                                  crystalEllipsoidPrimitiveShader: metalCrystalEllipsoidShader,
-                                                  ellipsoidPrimitiveShader: metalEllipsoidShader,
-                                                  crystalCylinderPrimitiveShader: metalCrystalCylinderShader,
-                                                  cylinderPrimitiveShader: metalCylinderShader,
-                                                  crystalPolygonalPrismPrimitiveShader: metalCrystalPolygonalPrismShader,
-                                                  polygonalPrismPrimitiveShader: metalPolygonalPrismShader,
+                                                  primitiveShader: metalPrimitiveShader,
                                                   ribbonShader: ribbonShader,
                                                   frameUniformBuffer: frameUniformBuffer,
                                                   structureUniformBuffers: structureUniformBuffers,
@@ -1250,14 +1087,7 @@ public class MetalRenderer
       externalBondSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, instanceRenderer: externalBondSelectionShader, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
       
       
-      ellipsoidPrimitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      crystalEllipsoidPrimitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      
-      cylinderPrimitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCylinderShader: metalCylinderShader, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      crystalCylinderPrimitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCrystalCylinderShader: metalCrystalCylinderShader, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      
-      polygonalPrismPrimitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalPolygonalPrismShader: metalPolygonalPrismShader, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
-      crystalPolygonalPrismPrimitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, metalCrystalPolygonalPrismShader: metalCrystalPolygonalPrismShader, frameUniformBuffer: frameUniformBuffer,  structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
+      primitiveSelectionGlowShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, primitiveShader: metalPrimitiveShader, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
       
       ribbonSelectionShader.renderGlowWithEncoder(commandEncoder,
                                                   ribbonShader: ribbonShader,

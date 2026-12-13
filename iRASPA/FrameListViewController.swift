@@ -980,7 +980,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.framesTableView?.beginUpdates()
       let crystal: Structure = Structure.crystal(name: "New crystal")
       crystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(crystal: crystal)
+      let frame: iRASPAObject = iRASPAObject(structure: crystal)
       self.addFrame(frame, atIndex: insertionIndex)
       self.framesTableView?.endUpdates()
     }
@@ -1001,7 +1001,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.framesTableView?.beginUpdates()
       let molecularCrystal: Structure = Structure.molecularCrystal(name: "New molecular crystal")
       molecularCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(molecularCrystal: molecularCrystal)
+      let frame: iRASPAObject = iRASPAObject(structure: molecularCrystal)
       self.addFrame(frame, atIndex: insertionIndex)
       self.framesTableView?.endUpdates()
     }
@@ -1022,7 +1022,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.framesTableView?.beginUpdates()
       let molecule: Structure = Structure.molecule(name: "New molecule")
       molecule.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(molecule: molecule)
+      let frame: iRASPAObject = iRASPAObject(structure: molecule)
       self.addFrame(frame, atIndex: insertionIndex)
       self.framesTableView?.endUpdates()
     }
@@ -1043,7 +1043,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.framesTableView?.beginUpdates()
       let protein: Structure = Structure.protein(name: "New protein")
       protein.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(protein: protein)
+      let frame: iRASPAObject = iRASPAObject(structure: protein)
       self.addFrame(frame, atIndex: insertionIndex)
       self.framesTableView?.endUpdates()
     }
@@ -1064,7 +1064,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.framesTableView?.beginUpdates()
       let proteinCrystal: Structure = Structure.proteinCrystal(name: "New protein crystal")
       proteinCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(proteinCrystal: proteinCrystal)
+      let frame: iRASPAObject = iRASPAObject(structure: proteinCrystal)
       self.addFrame(frame, atIndex: insertionIndex)
       self.framesTableView?.endUpdates()
     }

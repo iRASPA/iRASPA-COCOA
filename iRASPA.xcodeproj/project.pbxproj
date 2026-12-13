@@ -78,6 +78,9 @@
 		93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */; };
 		93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */; };
 		93C0D0011F00005C00CMP007 /* VolumetricGridComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */; };
+		93C0D0011F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */; };
+		93C0D0011F00005C00CMP011 /* Structure+Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */; };
+		93C0D0011F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */; };
 		930DD64B1E26BA5D00B8FE9B /* Structure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6441E26BA5D00B8FE9B /* Structure.swift */; };
 		930DD6581E26BAAD00B8FE9B /* ProjectGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */; };
 		930DD65B1E26BAAD00B8FE9B /* ProjectNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */; };
@@ -111,25 +114,7 @@
 		930DD7241E2808B700B8FE9B /* AtomSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7191E2808B700B8FE9B /* AtomSearchField.swift */; };
 		930DD7251E2808B700B8FE9B /* AtomTableRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */; };
 		930DD7591E280A3C00B8FE9B /* BondCylinderShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7581E280A3C00B8FE9B /* BondCylinderShader.metal */; };
-		931000602483DC9C009CD836 /* MetalEllipsoidPrimitiveSelectionStripedShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310005F2483DC9C009CD836 /* MetalEllipsoidPrimitiveSelectionStripedShader.swift */; };
 		931000642483E91E009CD836 /* PolygonalPrismSelectionShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 931000632483E91E009CD836 /* PolygonalPrismSelectionShader.metal */; };
-		9310006624840B8B009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionStripedShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310006524840B8B009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionStripedShader.swift */; };
-		9310006824841BD5009CD836 /* MetalCylinderPrimitiveSelectionStripedShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310006724841BD5009CD836 /* MetalCylinderPrimitiveSelectionStripedShader.swift */; };
-		9310006A24841BED009CD836 /* MetalCrystalCylinderPrimitiveSelectionStripedShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310006924841BED009CD836 /* MetalCrystalCylinderPrimitiveSelectionStripedShader.swift */; };
-		9310006C2484294B009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310006B2484294B009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader.swift */; };
-		9310006E24842979009CD836 /* MetalPolygonalPrismPrimitiveSelectionStripedShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310006D24842979009CD836 /* MetalPolygonalPrismPrimitiveSelectionStripedShader.swift */; };
-		931000702484EA14009CD836 /* MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310006F2484EA14009CD836 /* MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift */; };
-		931000722484EABB009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000712484EABB009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift */; };
-		931000742484EACB009CD836 /* MetalCylinderPrimitiveSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000732484EACB009CD836 /* MetalCylinderPrimitiveSelectionWorleyNoise3DShader.swift */; };
-		931000762484EAE1009CD836 /* MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000752484EAE1009CD836 /* MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader.swift */; };
-		931000782484EAEE009CD836 /* MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000772484EAEE009CD836 /* MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift */; };
-		9310007A2484EAFD009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000792484EAFD009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift */; };
-		9310007C24850635009CD836 /* MetalEllipsoidPrimitiveSelectionGlowShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310007B24850635009CD836 /* MetalEllipsoidPrimitiveSelectionGlowShader.swift */; };
-		9310007E2485065F009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionGlowShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310007D2485065F009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionGlowShader.swift */; };
-		9310008024850670009CD836 /* MetalCylinderPrimitiveSelectionGlowShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310007F24850670009CD836 /* MetalCylinderPrimitiveSelectionGlowShader.swift */; };
-		931000822485067E009CD836 /* MetalCrystalCylinderPrimitiveSelectionGlowShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000812485067E009CD836 /* MetalCrystalCylinderPrimitiveSelectionGlowShader.swift */; };
-		931000842485068D009CD836 /* MetalPolygonalPrismPrimitiveSelectionGlowShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931000832485068D009CD836 /* MetalPolygonalPrismPrimitiveSelectionGlowShader.swift */; };
-		9310008624850699009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310008524850699009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader.swift */; };
 		9311CDEB2566EA630080AFA4 /* python3.9 in Resources */ = {isa = PBXBuildFile; fileRef = 9311CDDB2566EA620080AFA4 /* python3.9 */; };
 		9314E33F1E34A78E00680364 /* ObjectViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9314E33E1E34A78E00680364 /* ObjectViewer.swift */; };
 		93159FDE1F54235200D8700E /* SKXYZParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93159FDD1F54235200D8700E /* SKXYZParser.swift */; };
@@ -138,7 +123,6 @@
 		932137D41F2B533800DAEBDF /* Errors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 932137D31F2B533800DAEBDF /* Errors.swift */; };
 		93260AE41E2A46350066EC08 /* iRASPADocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93260AE31E2A46350066EC08 /* iRASPADocument.swift */; };
 		93260AEC1E2A63D70066EC08 /* iRASPAWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93260AEB1E2A63D70066EC08 /* iRASPAWindowController.swift */; };
-		93274E7D2205A0F5004031BA /* MetalPolygonalPrismShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93274E7C2205A0F5004031BA /* MetalPolygonalPrismShader.swift */; };
 		93274E812205A813004031BA /* PolygonalPrismShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93274E802205A813004031BA /* PolygonalPrismShader.metal */; };
 		93281D9B2FEF08370008F9A1 /* SKElementAminoAcidAtomTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93281D9A2FEF08220008F9A1 /* SKElementAminoAcidAtomTypes.swift */; };
 		93281D9D2FEF084A0008F9A1 /* SKElementResidueDefinitions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93281D9C2FEF08460008F9A1 /* SKElementResidueDefinitions.swift */; };
@@ -401,9 +385,6 @@
 		9397C622203B4F6800FE4A9C /* ImportAccessoryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9397C621203B4F6800FE4A9C /* ImportAccessoryViewController.swift */; };
 		93986CCD2616FF8E00D10B7D /* OutlineViewItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93986CCC2616FF8E00D10B7D /* OutlineViewItem.swift */; };
 		93986CE31E9F6FE10045C07C /* StructureInfoDetailViewPageController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93986CE21E9F6FE10045C07C /* StructureInfoDetailViewPageController.swift */; };
-		9399E6332459DA3700036EBF /* MetalCrystalPolygonalPrismShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9399E6322459DA3700036EBF /* MetalCrystalPolygonalPrismShader.swift */; };
-		9399E6352459DADC00036EBF /* MetalCrystalEllipsoidShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9399E6342459DADB00036EBF /* MetalCrystalEllipsoidShader.swift */; };
-		9399E6372459DB5000036EBF /* MetalCrystalCylinderShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9399E6362459DB5000036EBF /* MetalCrystalCylinderShader.swift */; };
 		939B205D1EF2C8370061DE8D /* simd_quatd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 939B205C1EF2C8370061DE8D /* simd_quatd.swift */; };
 		939B205F1EF2CE670061DE8D /* double4x4.swift in Sources */ = {isa = PBXBuildFile; fileRef = 939B205E1EF2CE670061DE8D /* double4x4.swift */; };
 		939B20611EF2CE750061DE8D /* double3x3.swift in Sources */ = {isa = PBXBuildFile; fileRef = 939B20601EF2CE750061DE8D /* double3x3.swift */; };
@@ -815,7 +796,8 @@
 		93E67A8A2785A356007550D3 /* PictureCreationServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E67A772785A2A0007550D3 /* PictureCreationServiceProtocol.swift */; };
 		93E67A8B2785A356007550D3 /* PictureCreationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E67A782785A2A0007550D3 /* PictureCreationService.swift */; };
 		93E7594B21DBC056009B9C5C /* iRASPADocumentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E7594A21DBC056009B9C5C /* iRASPADocumentController.swift */; };
-		93E92DEF21F5BC6300A0DBE6 /* MetalEllipsoidShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E92DEE21F5BC6300A0DBE6 /* MetalEllipsoidShader.swift */; };
+		93C0D0011F00005C00CMP008 /* MetalPrimitiveShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */; };
+		93C0D0011F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */; };
 		93E92DF321F6359600A0DBE6 /* MetalBondCylinderGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E92DF221F6359600A0DBE6 /* MetalBondCylinderGeometry.swift */; };
 		93EA0C361E69EA810051E911 /* AtomGroupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EA0C351E69EA810051E911 /* AtomGroupView.swift */; };
 		93EA79EB242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EA79EA242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift */; };
@@ -827,7 +809,6 @@
 		93EAABAF1EDACDEE00FE61D8 /* SKPDBParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EAABAE1EDACDEE00FE61D8 /* SKPDBParser.swift */; };
 		93EACCBA2204AE0C00AB8026 /* MetalNSidedPrismGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EACCB92204AE0C00AB8026 /* MetalNSidedPrismGeometry.swift */; };
 		93EACCBC2204AE2A00AB8026 /* MetalCappedNSidedPrismGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EACCBB2204AE2A00AB8026 /* MetalCappedNSidedPrismGeometry.swift */; };
-		93EACCBE2206022B00AB8026 /* MetalCylinderShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EACCBD2206022B00AB8026 /* MetalCylinderShader.swift */; };
 		93EDCDCB2ED5EA1600C7EE43 /* libpython3.10.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 9338251725716A6600BD7AC6 /* libpython3.10.a */; };
 		93EDCDCC2ED5EA6B00C7EE43 /* libbz2.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 93CDAA8425680A10004D900E /* libbz2.a */; };
 		93EDCDCD2ED5EA6B00C7EE43 /* libffi.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 9303760125723891000F641D /* libffi.a */; };
@@ -1461,6 +1442,27 @@
 			remoteGlobalIDString = 938388201E26A4FB00112FBA;
 			remoteInfo = MathKit;
 		};
+		93C0D0041F00005C00CMP013 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 938388001E26A4A800112FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93F697B32181D9C1003273A8;
+			remoteInfo = ZIPFoundation;
+		};
+		93C0D0041F00005C00CMP014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 938388001E26A4A800112FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93F697B32181D9C1003273A8;
+			remoteInfo = ZIPFoundation;
+		};
+		93C0D0041F00005C00CMP015 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 938388001E26A4A800112FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93F697B32181D9C1003273A8;
+			remoteInfo = ZIPFoundation;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1677,6 +1679,9 @@
 		93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyStructureArchiveAdapter.swift; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposedStructureArchive.swift; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumetricGridComponent.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsorptionSurfaceAppearance.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Appearance.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+PolyhedraAndPockets.swift"; sourceTree = "<group>"; };
 		930DD6441E26BA5D00B8FE9B /* Structure.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Structure.swift; sourceTree = "<group>"; };
 		930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectGroup.swift; sourceTree = "<group>"; };
 		930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectNode.swift; sourceTree = "<group>"; };
@@ -1710,25 +1715,7 @@
 		930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomTableRowView.swift; sourceTree = "<group>"; };
 		930DD7581E280A3C00B8FE9B /* BondCylinderShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = BondCylinderShader.metal; sourceTree = "<group>"; };
 		930DD75C1E280F1300B8FE9B /* iRASPAHelp.help */ = {isa = PBXFileReference; lastKnownFileType = folder; path = iRASPAHelp.help; sourceTree = "<group>"; };
-		9310005F2483DC9C009CD836 /* MetalEllipsoidPrimitiveSelectionStripedShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalEllipsoidPrimitiveSelectionStripedShader.swift; sourceTree = "<group>"; };
 		931000632483E91E009CD836 /* PolygonalPrismSelectionShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = PolygonalPrismSelectionShader.metal; sourceTree = "<group>"; };
-		9310006524840B8B009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionStripedShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalEllipsoidPrimitiveSelectionStripedShader.swift; sourceTree = "<group>"; };
-		9310006724841BD5009CD836 /* MetalCylinderPrimitiveSelectionStripedShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCylinderPrimitiveSelectionStripedShader.swift; sourceTree = "<group>"; };
-		9310006924841BED009CD836 /* MetalCrystalCylinderPrimitiveSelectionStripedShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalCylinderPrimitiveSelectionStripedShader.swift; sourceTree = "<group>"; };
-		9310006B2484294B009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader.swift; sourceTree = "<group>"; };
-		9310006D24842979009CD836 /* MetalPolygonalPrismPrimitiveSelectionStripedShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolygonalPrismPrimitiveSelectionStripedShader.swift; sourceTree = "<group>"; };
-		9310006F2484EA14009CD836 /* MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
-		931000712484EABB009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
-		931000732484EACB009CD836 /* MetalCylinderPrimitiveSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCylinderPrimitiveSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
-		931000752484EAE1009CD836 /* MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
-		931000772484EAEE009CD836 /* MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
-		931000792484EAFD009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
-		9310007B24850635009CD836 /* MetalEllipsoidPrimitiveSelectionGlowShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalEllipsoidPrimitiveSelectionGlowShader.swift; sourceTree = "<group>"; };
-		9310007D2485065F009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionGlowShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalEllipsoidPrimitiveSelectionGlowShader.swift; sourceTree = "<group>"; };
-		9310007F24850670009CD836 /* MetalCylinderPrimitiveSelectionGlowShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCylinderPrimitiveSelectionGlowShader.swift; sourceTree = "<group>"; };
-		931000812485067E009CD836 /* MetalCrystalCylinderPrimitiveSelectionGlowShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalCylinderPrimitiveSelectionGlowShader.swift; sourceTree = "<group>"; };
-		931000832485068D009CD836 /* MetalPolygonalPrismPrimitiveSelectionGlowShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolygonalPrismPrimitiveSelectionGlowShader.swift; sourceTree = "<group>"; };
-		9310008524850699009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader.swift; sourceTree = "<group>"; };
 		9311CDDB2566EA620080AFA4 /* python3.9 */ = {isa = PBXFileReference; lastKnownFileType = folder; path = python3.9; sourceTree = "<group>"; };
 		9311CE0B2566F62C0080AFA4 /* libc.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libc.tbd; path = usr/lib/libc.tbd; sourceTree = SDKROOT; };
 		9311CE0D2566F6C70080AFA4 /* libdl.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libdl.tbd; path = usr/lib/libdl.tbd; sourceTree = SDKROOT; };
@@ -1785,7 +1772,6 @@
 		9321597C264690C60004F241 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AboutWindow.strings; sourceTree = "<group>"; };
 		93260AE31E2A46350066EC08 /* iRASPADocument.swift */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.swift; path = iRASPADocument.swift; sourceTree = "<group>"; tabWidth = 2; };
 		93260AEB1E2A63D70066EC08 /* iRASPAWindowController.swift */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.swift; path = iRASPAWindowController.swift; sourceTree = "<group>"; tabWidth = 2; };
-		93274E7C2205A0F5004031BA /* MetalPolygonalPrismShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolygonalPrismShader.swift; sourceTree = "<group>"; };
 		93274E802205A813004031BA /* PolygonalPrismShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = PolygonalPrismShader.metal; sourceTree = "<group>"; };
 		93281D9A2FEF08220008F9A1 /* SKElementAminoAcidAtomTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKElementAminoAcidAtomTypes.swift; sourceTree = "<group>"; };
 		93281D9C2FEF08460008F9A1 /* SKElementResidueDefinitions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKElementResidueDefinitions.swift; sourceTree = "<group>"; };
@@ -2124,9 +2110,6 @@
 		9397C621203B4F6800FE4A9C /* ImportAccessoryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportAccessoryViewController.swift; sourceTree = "<group>"; };
 		93986CCC2616FF8E00D10B7D /* OutlineViewItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlineViewItem.swift; sourceTree = "<group>"; };
 		93986CE21E9F6FE10045C07C /* StructureInfoDetailViewPageController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StructureInfoDetailViewPageController.swift; sourceTree = "<group>"; };
-		9399E6322459DA3700036EBF /* MetalCrystalPolygonalPrismShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalPolygonalPrismShader.swift; sourceTree = "<group>"; };
-		9399E6342459DADB00036EBF /* MetalCrystalEllipsoidShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalEllipsoidShader.swift; sourceTree = "<group>"; };
-		9399E6362459DB5000036EBF /* MetalCrystalCylinderShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCrystalCylinderShader.swift; sourceTree = "<group>"; };
 		939B205C1EF2C8370061DE8D /* simd_quatd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = simd_quatd.swift; sourceTree = "<group>"; };
 		939B205E1EF2CE670061DE8D /* double4x4.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = double4x4.swift; sourceTree = "<group>"; };
 		939B20601EF2CE750061DE8D /* double3x3.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = double3x3.swift; sourceTree = "<group>"; };
@@ -2640,7 +2623,8 @@
 		93E67A7B2785A2A0007550D3 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		93E67A7D2785A2A0007550D3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		93E7594A21DBC056009B9C5C /* iRASPADocumentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iRASPADocumentController.swift; sourceTree = "<group>"; };
-		93E92DEE21F5BC6300A0DBE6 /* MetalEllipsoidShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalEllipsoidShader.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPrimitiveShader.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPrimitiveSelectionShader.swift; sourceTree = "<group>"; };
 		93E92DF221F6359600A0DBE6 /* MetalBondCylinderGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalBondCylinderGeometry.swift; sourceTree = "<group>"; };
 		93EA0C351E69EA810051E911 /* AtomGroupView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomGroupView.swift; sourceTree = "<group>"; };
 		93EA79EA242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalInternalBondSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
@@ -2652,7 +2636,6 @@
 		93EAABAE1EDACDEE00FE61D8 /* SKPDBParser.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SKPDBParser.swift; sourceTree = "<group>"; };
 		93EACCB92204AE0C00AB8026 /* MetalNSidedPrismGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalNSidedPrismGeometry.swift; sourceTree = "<group>"; };
 		93EACCBB2204AE2A00AB8026 /* MetalCappedNSidedPrismGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCappedNSidedPrismGeometry.swift; sourceTree = "<group>"; };
-		93EACCBD2206022B00AB8026 /* MetalCylinderShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalCylinderShader.swift; sourceTree = "<group>"; };
 		93EE6F451F122F1400986876 /* ProjectSlideBorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectSlideBorderView.swift; sourceTree = "<group>"; };
 		93EF65401F21DBC60062816E /* CloudCoREMOFDDECDatabase_v1.0.data */ = {isa = PBXFileReference; lastKnownFileType = file; path = CloudCoREMOFDDECDatabase_v1.0.data; sourceTree = "<group>"; };
 		93F12B592034816F00FFABC3 /* SpaceGroupEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupEditor.swift; sourceTree = "<group>"; };
@@ -3235,6 +3218,9 @@
 				93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */,
 				93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */,
 				93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */,
+				93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */,
+				93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */,
+				93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */,
 				93C0CA011F00000100BACK01 /* ProteinBackbone.swift */,
 				93C0CA031F00000200BACK01 /* ProteinBSpline.swift */,
 				93C0CA051F00000300BACK01 /* ProteinRibbonMesh.swift */,
@@ -4037,32 +4023,10 @@
 				932B989E2425335300033AA7 /* MetalExternalBondSelectionWorleyNoise3DShader.swift */,
 				932B98A02425336900033AA7 /* MetalExternalBondSelectionGlowShader.swift */,
 				932B98A22425338300033AA7 /* MetalExternalBondSelectionStripedShader.swift */,
-				9310005F2483DC9C009CD836 /* MetalEllipsoidPrimitiveSelectionStripedShader.swift */,
-				9310006524840B8B009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionStripedShader.swift */,
-				9310006724841BD5009CD836 /* MetalCylinderPrimitiveSelectionStripedShader.swift */,
-				9310006924841BED009CD836 /* MetalCrystalCylinderPrimitiveSelectionStripedShader.swift */,
-				9310006D24842979009CD836 /* MetalPolygonalPrismPrimitiveSelectionStripedShader.swift */,
-				9310006B2484294B009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader.swift */,
-				9310006F2484EA14009CD836 /* MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift */,
-				931000712484EABB009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift */,
-				931000732484EACB009CD836 /* MetalCylinderPrimitiveSelectionWorleyNoise3DShader.swift */,
-				931000752484EAE1009CD836 /* MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader.swift */,
-				931000772484EAEE009CD836 /* MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift */,
-				931000792484EAFD009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift */,
-				9310007B24850635009CD836 /* MetalEllipsoidPrimitiveSelectionGlowShader.swift */,
-				9310007D2485065F009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionGlowShader.swift */,
-				9310007F24850670009CD836 /* MetalCylinderPrimitiveSelectionGlowShader.swift */,
-				931000812485067E009CD836 /* MetalCrystalCylinderPrimitiveSelectionGlowShader.swift */,
-				931000832485068D009CD836 /* MetalPolygonalPrismPrimitiveSelectionGlowShader.swift */,
-				9310008524850699009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader.swift */,
 				93793AFE21C80B45004CAD9C /* MetalAmbientOcclusionShader.swift */,
 				93793B1C21C94C3F004CAD9C /* MetalQuadShader.swift */,
-				93274E7C2205A0F5004031BA /* MetalPolygonalPrismShader.swift */,
-				9399E6322459DA3700036EBF /* MetalCrystalPolygonalPrismShader.swift */,
-				93E92DEE21F5BC6300A0DBE6 /* MetalEllipsoidShader.swift */,
-				9399E6342459DADB00036EBF /* MetalCrystalEllipsoidShader.swift */,
-				93EACCBD2206022B00AB8026 /* MetalCylinderShader.swift */,
-				9399E6362459DB5000036EBF /* MetalCrystalCylinderShader.swift */,
+				93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */,
+				93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */,
 			);
 			path = RenderObjects;
 			sourceTree = "<group>";
@@ -4735,6 +4699,7 @@
 				93B0207C1EE9554200297170 /* PBXTargetDependency */,
 				93B0207A1EE9553F00297170 /* PBXTargetDependency */,
 				93B020781EE9553B00297170 /* PBXTargetDependency */,
+				93C0D0031F00005C00CMP013 /* PBXTargetDependency */,
 			);
 			name = iRASPAKit;
 			productName = iRASPAKit;
@@ -5004,6 +4969,7 @@
 			);
 			dependencies = (
 				93E67A8D2785ACFA007550D3 /* PBXTargetDependency */,
+				93C0D0031F00005C00CMP015 /* PBXTargetDependency */,
 			);
 			name = MovieCreationService;
 			productName = MovieCreationService;
@@ -5022,6 +4988,7 @@
 			);
 			dependencies = (
 				93E67A8F2785AD01007550D3 /* PBXTargetDependency */,
+				93C0D0031F00005C00CMP014 /* PBXTargetDependency */,
 			);
 			name = PictureCreationService;
 			productName = PictureCreationService;
@@ -5679,15 +5646,10 @@
 				936AF6EB26BED7F300E91649 /* MetalArrowGeometry.swift in Sources */,
 				93793B3F21D9459D004CAD9C /* RKLightUniforms.swift in Sources */,
 				93584CDB2001200B005F01A7 /* Noise4D.metal in Sources */,
-				9310007A2484EAFD009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift in Sources */,
-				9310006624840B8B009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionStripedShader.swift in Sources */,
 				934A853B200A063700737BEB /* RKFontAtlas.swift in Sources */,
 				93793AFF21C80B45004CAD9C /* MetalAmbientOcclusionShader.swift in Sources */,
 				93274E812205A813004031BA /* PolygonalPrismShader.metal in Sources */,
 				93793B1721C8EB1E004CAD9C /* MetalAtomSelectionGlowPerspectiveImposterShader.swift in Sources */,
-				9310007C24850635009CD836 /* MetalEllipsoidPrimitiveSelectionGlowShader.swift in Sources */,
-				931000782484EAEE009CD836 /* MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader.swift in Sources */,
-				93EACCBE2206022B00AB8026 /* MetalCylinderShader.swift in Sources */,
 				930DD5E41E26B62E00B8FE9B /* AmbientOcclusionShader.metal in Sources */,
 				930DD5E91E26B62E00B8FE9B /* IsosurfaceShader.metal in Sources */,
 				93C0CA081F00000400RIBN01 /* RibbonShader.metal in Sources */,
@@ -5708,12 +5670,10 @@
 				93F7511E26C9246E005796C4 /* GlobalAxesTextShader.metal in Sources */,
 				93793B1521C8EB05004CAD9C /* MetalAtomSelectionGlowOrthographicImposterShader.swift in Sources */,
 				934A853F200A56E600737BEB /* TextShader.metal in Sources */,
-				9310008624850699009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionGlowShader.swift in Sources */,
 				932B98A12425336900033AA7 /* MetalExternalBondSelectionGlowShader.swift in Sources */,
 				93793B3D21D9457A004CAD9C /* RKLight.swift in Sources */,
 				93EACCBA2204AE0C00AB8026 /* MetalNSidedPrismGeometry.swift in Sources */,
 				930C1FA72201E576006AEF30 /* MetalCubeGeometry.swift in Sources */,
-				9310006A24841BED009CD836 /* MetalCrystalCylinderPrimitiveSelectionStripedShader.swift in Sources */,
 				93793AE321C7998C004CAD9C /* MetalAtomShader.swift in Sources */,
 				93EA79ED242375100027D14B /* MetalInternalBondSelectionShader.swift in Sources */,
 				93793AE521C799B7004CAD9C /* MetalAtomOrthographicImposterShader.swift in Sources */,
@@ -5724,30 +5684,23 @@
 				93793AE721C799D1004CAD9C /* MetalAtomPerspectiveImposterShader.swift in Sources */,
 				93F7511626C3D458005796C4 /* RKGlobalAxes.swift in Sources */,
 				93793B1B21C94644004CAD9C /* MetalBlurVerticalShader.swift in Sources */,
-				931000722484EABB009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift in Sources */,
 				93584CD320011F64005F01A7 /* ClassicNoise2D.metal in Sources */,
 				93793B0121C814CB004CAD9C /* MetalAtomSelectionGlowShader.swift in Sources */,
 				930DD5E51E26B62E00B8FE9B /* AtomSphereShader.metal in Sources */,
 				930DD5421E26B38D00B8FE9B /* RenderKitProtocols.swift in Sources */,
 				93793AF321C7CB76004CAD9C /* MetalBoundingBoxCylinderShader.swift in Sources */,
 				930DD5F81E26B65C00B8FE9B /* MetalView.swift in Sources */,
-				9310007E2485065F009CD836 /* MetalCrystalEllipsoidPrimitiveSelectionGlowShader.swift in Sources */,
 				930DD5411E26B38D00B8FE9B /* RKCamera.swift in Sources */,
-				9399E6372459DB5000036EBF /* MetalCrystalCylinderShader.swift in Sources */,
 				936AF6ED26BFBFF200E91649 /* MetalLocalAxesSystemShader.swift in Sources */,
 				9316B18622004B1A00B59F97 /* MetalCappedCylinderGeometry.swift in Sources */,
-				931000842485068D009CD836 /* MetalPolygonalPrismPrimitiveSelectionGlowShader.swift in Sources */,
 				93EACCBC2204AE2A00AB8026 /* MetalCappedNSidedPrismGeometry.swift in Sources */,
-				9310006C2484294B009CD836 /* MetalCrystalPolygonalPrismPrimitiveSelectionStripedShader.swift in Sources */,
-				931000762484EAE1009CD836 /* MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader.swift in Sources */,
 				93793B1F21CA4F7D004CAD9C /* BackgroundShader.metal in Sources */,
-				9399E6332459DA3700036EBF /* MetalCrystalPolygonalPrismShader.swift in Sources */,
-				9310006E24842979009CD836 /* MetalPolygonalPrismPrimitiveSelectionStripedShader.swift in Sources */,
 				936AF6F126BFDAC200E91649 /* MetalNSphereGeometry.swift in Sources */,
 				930DD5441E26B38D00B8FE9B /* RKMovieCreator.swift in Sources */,
 				9362837F26EF6614005BF5C3 /* RKLocalAxes.swift in Sources */,
 				93518DDD26FC7094009A7B8D /* MetalVolumeRenderedSurfaceShader.swift in Sources */,
-				93E92DEF21F5BC6300A0DBE6 /* MetalEllipsoidShader.swift in Sources */,
+				93C0D0011F00005C00CMP008 /* MetalPrimitiveShader.swift in Sources */,
+				93C0D0011F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift in Sources */,
 				936AF6E126BE9AFE00E91649 /* MetalArrowYGeometry.swift in Sources */,
 				93793B3B21D94551004CAD9C /* RKIsosurfaceUniforms.swift in Sources */,
 				93AA0003000000000000B006 /* RKBlockingPocketUniforms.swift in Sources */,
@@ -5759,7 +5712,6 @@
 				93C0CB051F00001000A001 /* RKRibbonMesh.swift in Sources */,
 				930DD7591E280A3C00B8FE9B /* BondCylinderShader.metal in Sources */,
 				936AF6E726BED5E800E91649 /* MetalArrowXGeometry.swift in Sources */,
-				931000742484EACB009CD836 /* MetalCylinderPrimitiveSelectionWorleyNoise3DShader.swift in Sources */,
 				93EA79EB242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift in Sources */,
 				93793AED21C7C04C004CAD9C /* MetalUnitCellCylinderShader.swift in Sources */,
 				93E92DF321F6359600A0DBE6 /* MetalBondCylinderGeometry.swift in Sources */,
@@ -5773,12 +5725,10 @@
 				936AF6EF26BFC21E00E91649 /* LocalAxesSystemShader.metal in Sources */,
 				936AF6E926BED72900E91649 /* RKPrimitiveVertex.swift in Sources */,
 				939208822002190B009F0E16 /* AtomMeasurementShader.metal in Sources */,
-				931000702484EA14009CD836 /* MetalEllipsoidPrimitiveSelectionWorleyNoise3DShader.swift in Sources */,
 				93EA79EF2423751F0027D14B /* MetalExternalBondSelectionShader.swift in Sources */,
 				93793B0F21C815BF004CAD9C /* MetalBlurHorizontalShader.swift in Sources */,
 				930DD5F61E26B65C00B8FE9B /* MetalRenderer.swift in Sources */,
 				A10METAL00000000000004 /* RKMetal.swift in Sources */,
-				931000602483DC9C009CD836 /* MetalEllipsoidPrimitiveSelectionStripedShader.swift in Sources */,
 				93793B3721D944FF004CAD9C /* RKStructureUniforms.swift in Sources */,
 				93C0CB071F00001000A002 /* RibbonAOLayout.swift in Sources */,
 				93C0CB091F00001000A003 /* RibbonAOTexturePostProcess.swift in Sources */,
@@ -5790,7 +5740,6 @@
 				93793B2521CA85DB004CAD9C /* MetalBlurVerticalPictureShader.swift in Sources */,
 				930DD5EA1E26B62E00B8FE9B /* PickingShader.metal in Sources */,
 				937807DB21C5945100EC4466 /* RKTrackBall.swift in Sources */,
-				9399E6352459DADC00036EBF /* MetalCrystalEllipsoidShader.swift in Sources */,
 				930DD5F71E26B65C00B8FE9B /* MetalSphereGeometry.swift in Sources */,
 				93793B1121C833ED004CAD9C /* MetalMeasurementOrthographicImposterShader.swift in Sources */,
 				93793AF521C7D04A004CAD9C /* MetalEnergyIsosurfaceShader.swift in Sources */,
@@ -5798,8 +5747,6 @@
 				93AA0001000000000000B002 /* MetalPathTracerShader.swift in Sources */,
 				93C0CA121F00001700RIBN01 /* MetalRibbonSelectionShader.swift in Sources */,
 				93F7511A26C91379005796C4 /* GlobalAxesBackgroundShader.metal in Sources */,
-				9310006824841BD5009CD836 /* MetalCylinderPrimitiveSelectionStripedShader.swift in Sources */,
-				931000822485067E009CD836 /* MetalCrystalCylinderPrimitiveSelectionGlowShader.swift in Sources */,
 				930DD5F51E26B65C00B8FE9B /* MetalQuadGeometry.swift in Sources */,
 				93793B1321C83406004CAD9C /* MetalMeasurementPerspectiveImposterShader.swift in Sources */,
 				93584CC81FFFC4C7005F01A7 /* CellularNoise.metal in Sources */,
@@ -5818,12 +5765,10 @@
 				93793B3121D94494004CAD9C /* RKInPerInstanceAttributesAtoms.swift in Sources */,
 				93AA0004000000000000G006 /* RKGeometricSurfacePatchInstance.swift in Sources */,
 				93793B3321D944B2004CAD9C /* RKInPerInstanceAttributesBonds.swift in Sources */,
-				9310008024850670009CD836 /* MetalCylinderPrimitiveSelectionGlowShader.swift in Sources */,
 				93793B2D21D94421004CAD9C /* RKBondVertex.swift in Sources */,
 				930DD5EB1E26B62E00B8FE9B /* QuadShader.metal in Sources */,
 				93369A672714217E00FDF3BB /* MetalUnitCubeGeometry.swift in Sources */,
 				93793B0B21C8156B004CAD9C /* MetalAtomSelectionStripesOrthographicImposterShader.swift in Sources */,
-				93274E7D2205A0F5004031BA /* MetalPolygonalPrismShader.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5857,6 +5802,9 @@
 				93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */,
 				93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */,
 				93C0D0011F00005C00CMP007 /* VolumetricGridComponent.swift in Sources */,
+				93C0D0011F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift in Sources */,
+				93C0D0011F00005C00CMP011 /* Structure+Appearance.swift in Sources */,
+				93C0D0011F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift in Sources */,
 				93D70EFA274CD40900FBD919 /* AtomStructureEditor.swift in Sources */,
 				930DD65F1E26BAD400B8FE9B /* ProjectVaspNode.swift in Sources */,
 				93D70EFE274CF1D600FBD919 /* BondStructureEditor.swift in Sources */,
@@ -6639,6 +6587,21 @@
 			isa = PBXTargetDependency;
 			target = 938388201E26A4FB00112FBA /* MathKit */;
 			targetProxy = A10SYMMATH0000000000001 /* PBXContainerItemProxy */;
+		};
+		93C0D0031F00005C00CMP013 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
+			targetProxy = 93C0D0041F00005C00CMP013 /* PBXContainerItemProxy */;
+		};
+		93C0D0031F00005C00CMP014 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
+			targetProxy = 93C0D0041F00005C00CMP014 /* PBXContainerItemProxy */;
+		};
+		93C0D0031F00005C00CMP015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
+			targetProxy = 93C0D0041F00005C00CMP015 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 

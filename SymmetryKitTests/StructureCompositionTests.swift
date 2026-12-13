@@ -109,15 +109,12 @@ final class StructureCompositionTests: XCTestCase
     
     // Primitive capability views gate strictly on (primitiveShape, isPeriodicPrimitive)
     let ellipsoid: Primitive = Primitive(name: "E", shape: .ellipsoid, isPeriodic: false)
-    XCTAssertNotNil(ellipsoid.rkEllipsoidObjectsSource)
-    XCTAssertNil(ellipsoid.rkCylinderObjectsSource)
-    XCTAssertNil(ellipsoid.rkCrystalEllipsoidObjectsSource)
+    XCTAssertEqual(ellipsoid.rkPrimitiveObjectsSource?.rkPrimitiveShape, .ellipsoid)
     XCTAssertNil(ellipsoid.unitCellEditor)
     XCTAssertNil(ellipsoid.rkUnitCellSource)
     
     let cryCyl: Primitive = Primitive(name: "CC", shape: .cylinder, isPeriodic: true)
-    XCTAssertNotNil(cryCyl.rkCrystalCylinderObjectsSource)
-    XCTAssertNil(cryCyl.rkCylinderObjectsSource)
+    XCTAssertEqual(cryCyl.rkPrimitiveObjectsSource?.rkPrimitiveShape, .cylinder)
     XCTAssertNotNil(cryCyl.unitCellEditor)
     XCTAssertNotNil(cryCyl.rkUnitCellSource)
     
@@ -241,7 +238,7 @@ final class StructureCompositionTests: XCTestCase
   {
     let ellipsoid: Primitive = Primitive(name: "Ell", shape: .ellipsoid, isPeriodic: false)
     XCTAssertEqual(ellipsoid.materialType, .ellipsoidPrimitive)
-    XCTAssertEqual(ellipsoid.renderEllipsoidObjects.count, 1)
+    XCTAssertEqual(ellipsoid.renderPrimitiveObjects.count, 1)
     XCTAssertEqual(ellipsoid.primitiveShape, .ellipsoid)
     XCTAssertFalse(ellipsoid.isPeriodicPrimitive)
     XCTAssertGreaterThan(ellipsoid.boundingBox.widths.x, 0.0)
@@ -250,7 +247,7 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertEqual(crystalCyl.materialType, .crystalCylinderPrimitive)
     crystalCyl.cell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: Double.pi / 2.0, beta: Double.pi / 2.0, gamma: Double.pi / 2.0)
     crystalCyl.cell.maximumReplica = SIMD3<Int32>(1, 1, 0) // 2x2x1 = 4 replicas
-    XCTAssertEqual(crystalCyl.renderCrystalCylinderObjects.count, 4)
+    XCTAssertEqual(crystalCyl.renderPrimitiveObjects.count, 4)
     XCTAssertEqual(crystalCyl.primitiveShape, .cylinder)
     XCTAssertTrue(crystalCyl.isPeriodicPrimitive)
     XCTAssertEqual(crystalCyl.renderUnitCellSpheres.count, 3 * 3 * 2)
@@ -284,13 +281,13 @@ final class StructureCompositionTests: XCTestCase
     dnaCrystal.nucleicAcidRingMode = .off
     
     let samples: [iRASPAObject] = [
-      iRASPAObject(crystal: crystal),
-      iRASPAObject(molecularCrystal: mc),
-      iRASPAObject(molecule: mol),
-      iRASPAObject(protein: protein),
-      iRASPAObject(proteinCrystal: proteinCrystal),
-      iRASPAObject(dna: dna),
-      iRASPAObject(dnaCrystal: dnaCrystal)
+      iRASPAObject(structure: crystal),
+      iRASPAObject(structure: mc),
+      iRASPAObject(structure: mol),
+      iRASPAObject(structure: protein),
+      iRASPAObject(structure: proteinCrystal),
+      iRASPAObject(structure: dna),
+      iRASPAObject(structure: dnaCrystal)
     ]
     
     for original in samples
@@ -358,12 +355,12 @@ final class StructureCompositionTests: XCTestCase
   func testDefaultComposedArchiveRoundTripAllPrimitives() throws
   {
     let primitives: [iRASPAObject] = [
-      iRASPAObject(ellipsoidPrimitive: Primitive(name: "E", shape: .ellipsoid, isPeriodic: false)),
-      iRASPAObject(cylinderPrimitive: Primitive(name: "C", shape: .cylinder, isPeriodic: false)),
-      iRASPAObject(polygonalPrismPrimitive: Primitive(name: "P", shape: .polygonalPrism, isPeriodic: false)),
-      iRASPAObject(crystalEllipsoidPrimitive: Primitive(name: "CE", shape: .ellipsoid, isPeriodic: true)),
-      iRASPAObject(crystalCylinderPrimitive: Primitive(name: "CC", shape: .cylinder, isPeriodic: true)),
-      iRASPAObject(crystalPolygonalPrismPrimitive: Primitive(name: "CP", shape: .polygonalPrism, isPeriodic: true))
+      iRASPAObject(primitive: Primitive(name: "E", shape: .ellipsoid, isPeriodic: false)),
+      iRASPAObject(primitive: Primitive(name: "C", shape: .cylinder, isPeriodic: false)),
+      iRASPAObject(primitive: Primitive(name: "P", shape: .polygonalPrism, isPeriodic: false)),
+      iRASPAObject(primitive: Primitive(name: "CE", shape: .ellipsoid, isPeriodic: true)),
+      iRASPAObject(primitive: Primitive(name: "CC", shape: .cylinder, isPeriodic: true)),
+      iRASPAObject(primitive: Primitive(name: "CP", shape: .polygonalPrism, isPeriodic: true))
     ]
     
     for original in primitives
@@ -451,8 +448,7 @@ final class StructureCompositionTests: XCTestCase
       XCTAssertEqual(migrated?.origin.x ?? 0.0, 1.5, accuracy: 1e-9)
       XCTAssertEqual(migrated?.primitiveShape, .ellipsoid)
       XCTAssertEqual(migrated?.isPeriodicPrimitive, false)
-      XCTAssertNotNil(migrated?.rkEllipsoidObjectsSource)
-      XCTAssertNil(migrated?.rkCrystalEllipsoidObjectsSource)
+      XCTAssertEqual(migrated?.rkPrimitiveObjectsSource?.rkPrimitiveShape, .ellipsoid)
     }
     
     // Legacy Primitive v2 blob: kind(.crystalCylinderPrimitive) + version(2) + magic(0x6f6b6190) + Primitive
@@ -473,7 +469,7 @@ final class StructureCompositionTests: XCTestCase
       XCTAssertEqual(cyl?.primitiveOpacity ?? 0.0, 0.55, accuracy: 1e-9)
       XCTAssertEqual(cyl?.primitiveShape, .cylinder)
       XCTAssertEqual(cyl?.isPeriodicPrimitive, true)
-      XCTAssertNotNil(cyl?.rkCrystalCylinderObjectsSource)
+      XCTAssertEqual(cyl?.rkPrimitiveObjectsSource?.rkPrimitiveShape, .cylinder)
     }
   }
   
@@ -641,10 +637,10 @@ final class StructureCompositionTests: XCTestCase
     let cube: Structure = Structure.gaussianCubeVolumetric(name: "CUBE_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0)
     
     let originals: [iRASPAObject] = [
-      iRASPAObject(RASPADensityVolume: raspa),
-      iRASPAObject(VTKDensityVolume: vtk),
-      iRASPAObject(VASPDensityVolume: vasp),
-      iRASPAObject(GaussianCubeVolume: cube)
+      iRASPAObject(volumetricData: raspa),
+      iRASPAObject(volumetricData: vtk),
+      iRASPAObject(structure: vasp),
+      iRASPAObject(structure: cube)
     ]
     
     for original in originals

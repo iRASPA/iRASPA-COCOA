@@ -467,7 +467,10 @@ public final class VolumetricGridComponent
 
 /// `VolumetricGridComponent` directly conforms to `VolumetricDataViewer` for structure-owned
 /// volumetric datasets (VASP CHGCAR/LOCPOT/ELFCAR and Gaussian Cube).
-extension VolumetricGridComponent: StructureAdsorptionSurfaceBacked, VolumetricDataViewer
+extension VolumetricGridComponent: AdsorptionSurfaceAppearanceBacked, VolumetricDataViewer
 {
-  internal var ownerStructure: Structure? { return owner }
+  public var adsorptionSurfaceAppearance: AdsorptionSurfaceAppearance
+  {
+    return owner?.adsorptionSurfaceAppearance ?? AdsorptionSurfaceAppearance(defaultTransferFunction: .CoolWarmDiverging)
+  }
 }

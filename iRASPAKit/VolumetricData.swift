@@ -42,7 +42,7 @@ import simd
 import MathKit
 
 
-public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDataSource, RKRenderUnitCellSource, UnitCellEditor, Cloning
+public class VolumetricData: Object, AdsorptionSurfaceAppearanceBacked, VolumetricDataViewer, RKRenderVolumetricDataSource, RKRenderUnitCellSource, UnitCellEditor, Cloning
 {
   private static var classVersionNumber: Int = 3
   
@@ -61,6 +61,9 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDat
   
   /// Composed scalar-field grid state and texture/gradient builders.
   public var volumetricGrid: VolumetricGridComponent = VolumetricGridComponent()
+  
+  /// Shared adsorption-surface & volume-rendering appearance settings.
+  public var adsorptionSurfaceAppearance: AdsorptionSurfaceAppearance = AdsorptionSurfaceAppearance(defaultTransferFunction: .CoolWarmDiverging)
   
   public var dimensions: SIMD3<Int32>
   {
@@ -93,50 +96,6 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDat
     set { volumetricGrid.variance = newValue }
   }
   
-  public var drawAdsorptionSurface: Bool = false
-  
-  public var adsorptionSurfaceRenderingMethod: RKEnergySurfaceType = RKEnergySurfaceType.isoSurface
-  public var adsorptionVolumeTransferFunction: RKPredefinedVolumeRenderingTransferFunction = RKPredefinedVolumeRenderingTransferFunction.CoolWarmDiverging
-  public var adsorptionVolumeStepLength: Double = 0.0005
-  
-  public var adsorptionSurfaceOpacity: Double = 1.0
-  public var adsorptionTransparencyThreshold: Double = 0.0
-  public var adsorptionSurfaceIsoValue: Double = 0.0
-  public var encompassingPowerOfTwoCubicGridSize: Int = 7
-  
-  public var adsorptionSurfaceProbeMolecule: Structure.ProbeMolecule = .helium
-  public var adsorptionSurfaceProbeEpsilon: Double = 10.9
-  public var adsorptionSurfaceProbeSigma: Double = 2.64
-  public var adsorptionSurfaceProbeParameters: SIMD2<Double>
-  {
-    return SIMD2<Double>(adsorptionSurfaceProbeEpsilon, adsorptionSurfaceProbeSigma)
-  }
-  public var adsorptionSurfaceNumberOfTriangles: Int = 0
-  
-  public var adsorptionSurfaceHue: Double = 1.0
-  public var adsorptionSurfaceSaturation: Double = 1.0
-  public var adsorptionSurfaceValue: Double = 1.0
-  
-  public var adsorptionSurfaceFrontSideHDR: Bool = true
-  public var adsorptionSurfaceFrontSideHDRExposure: Double = 2.0
-  public var adsorptionSurfaceFrontSideAmbientColor: NSColor = NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
-  public var adsorptionSurfaceFrontSideDiffuseColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var adsorptionSurfaceFrontSideSpecularColor: NSColor = NSColor(red: 0.92, green: 0.92, blue: 0.92, alpha: 1.0)
-  public var adsorptionSurfaceFrontSideDiffuseIntensity: Double = 1.0
-  public var adsorptionSurfaceFrontSideAmbientIntensity: Double = 0.0
-  public var adsorptionSurfaceFrontSideSpecularIntensity: Double = 0.5
-  public var adsorptionSurfaceFrontSideShininess: Double = 4.0
-  
-  public var adsorptionSurfaceBackSideHDR: Bool = true
-  public var adsorptionSurfaceBackSideHDRExposure: Double = 2.0
-  public var adsorptionSurfaceBackSideAmbientColor: NSColor = NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
-  public var adsorptionSurfaceBackSideDiffuseColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var adsorptionSurfaceBackSideSpecularColor: NSColor = NSColor(red: 0.92, green: 0.92, blue: 0.92, alpha: 1.0)
-  public var adsorptionSurfaceBackSideDiffuseIntensity: Double = 1.0
-  public var adsorptionSurfaceBackSideAmbientIntensity: Double = 0.0
-  public var adsorptionSurfaceBackSideSpecularIntensity: Double = 0.5
-  public var adsorptionSurfaceBackSideShininess: Double = 4.0
-  
   public override init()
   {
     super.init()
@@ -163,16 +122,14 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDat
   {
     super.init(copy: gridVolume)
     self.volumetricGrid = gridVolume.volumetricGrid.copy()
-    copyVolumetricAppearance(from: gridVolume)
-    self.adsorptionSurfaceNumberOfTriangles = gridVolume.adsorptionSurfaceNumberOfTriangles
+    self.adsorptionSurfaceAppearance = gridVolume.adsorptionSurfaceAppearance.copy()
   }
   
   public required init(clone gridVolume: VolumetricData)
   {
     super.init(clone: gridVolume)
     self.volumetricGrid = gridVolume.volumetricGrid.copy()
-    copyVolumetricAppearance(from: gridVolume)
-    self.adsorptionSurfaceNumberOfTriangles = gridVolume.adsorptionSurfaceNumberOfTriangles
+    self.adsorptionSurfaceAppearance = gridVolume.adsorptionSurfaceAppearance.copy()
   }
   
   public required init(from object: Object)
@@ -181,7 +138,7 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDat
     if let isosurfaceViewer: VolumetricDataViewer = object.volumetricDataViewer
     {
       self.volumetricGrid = VolumetricGridComponent(copying: isosurfaceViewer)
-      copyVolumetricAppearance(from: isosurfaceViewer)
+      self.adsorptionSurfaceAppearance.copySettings(from: isosurfaceViewer)
     }
   }
   
@@ -189,47 +146,6 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDat
   {
     self.init(from: object)
     self.volumetricGrid.sourceKind = sourceKind
-  }
-  
-  private func copyVolumetricAppearance(from viewer: VolumetricDataViewer)
-  {
-    self.drawAdsorptionSurface = viewer.drawAdsorptionSurface
-    self.encompassingPowerOfTwoCubicGridSize = viewer.encompassingPowerOfTwoCubicGridSize
-    
-    self.adsorptionSurfaceOpacity = viewer.adsorptionSurfaceOpacity
-    self.adsorptionTransparencyThreshold = viewer.adsorptionTransparencyThreshold
-    self.adsorptionSurfaceIsoValue = viewer.adsorptionSurfaceIsoValue
-    self.adsorptionSurfaceProbeMolecule = viewer.adsorptionSurfaceProbeMolecule
-    self.adsorptionSurfaceProbeEpsilon = viewer.adsorptionSurfaceProbeEpsilon
-    self.adsorptionSurfaceProbeSigma = viewer.adsorptionSurfaceProbeSigma
-    
-    self.adsorptionSurfaceRenderingMethod = viewer.adsorptionSurfaceRenderingMethod
-    self.adsorptionVolumeTransferFunction = viewer.adsorptionVolumeTransferFunction
-    self.adsorptionVolumeStepLength = viewer.adsorptionVolumeStepLength
-    
-    self.adsorptionSurfaceHue = viewer.adsorptionSurfaceHue
-    self.adsorptionSurfaceSaturation = viewer.adsorptionSurfaceSaturation
-    self.adsorptionSurfaceValue = viewer.adsorptionSurfaceValue
-    
-    self.adsorptionSurfaceFrontSideHDR = viewer.adsorptionSurfaceFrontSideHDR
-    self.adsorptionSurfaceFrontSideHDRExposure = viewer.adsorptionSurfaceFrontSideHDRExposure
-    self.adsorptionSurfaceFrontSideAmbientIntensity = viewer.adsorptionSurfaceFrontSideAmbientIntensity
-    self.adsorptionSurfaceFrontSideDiffuseIntensity = viewer.adsorptionSurfaceFrontSideDiffuseIntensity
-    self.adsorptionSurfaceFrontSideSpecularIntensity = viewer.adsorptionSurfaceFrontSideSpecularIntensity
-    self.adsorptionSurfaceFrontSideShininess = viewer.adsorptionSurfaceFrontSideShininess
-    self.adsorptionSurfaceFrontSideAmbientColor = viewer.adsorptionSurfaceFrontSideAmbientColor
-    self.adsorptionSurfaceFrontSideDiffuseColor = viewer.adsorptionSurfaceFrontSideDiffuseColor
-    self.adsorptionSurfaceFrontSideSpecularColor = viewer.adsorptionSurfaceFrontSideSpecularColor
-    
-    self.adsorptionSurfaceBackSideHDR = viewer.adsorptionSurfaceBackSideHDR
-    self.adsorptionSurfaceBackSideHDRExposure = viewer.adsorptionSurfaceBackSideHDRExposure
-    self.adsorptionSurfaceBackSideAmbientIntensity = viewer.adsorptionSurfaceBackSideAmbientIntensity
-    self.adsorptionSurfaceBackSideDiffuseIntensity = viewer.adsorptionSurfaceBackSideDiffuseIntensity
-    self.adsorptionSurfaceBackSideSpecularIntensity = viewer.adsorptionSurfaceBackSideSpecularIntensity
-    self.adsorptionSurfaceBackSideShininess = viewer.adsorptionSurfaceBackSideShininess
-    self.adsorptionSurfaceBackSideAmbientColor = viewer.adsorptionSurfaceBackSideAmbientColor
-    self.adsorptionSurfaceBackSideDiffuseColor = viewer.adsorptionSurfaceBackSideDiffuseColor
-    self.adsorptionSurfaceBackSideSpecularColor = viewer.adsorptionSurfaceBackSideSpecularColor
   }
   
   public var isImmutable: Bool
@@ -345,61 +261,63 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDat
     var average: Double = 0.0
     var variance: Double = 0.0
     
+    let appearance: AdsorptionSurfaceAppearance = AdsorptionSurfaceAppearance(defaultTransferFunction: .CoolWarmDiverging)
     if readVersionNumber >= 2 // introduced in version 2
     {
       average = try decoder.decode(Double.self)
       variance = try decoder.decode(Double.self)
       
-      self.drawAdsorptionSurface = try decoder.decode(Bool.self)
+      appearance.drawAdsorptionSurface = try decoder.decode(Bool.self)
       
-      self.adsorptionSurfaceOpacity = try decoder.decode(Double.self)
-      self.adsorptionTransparencyThreshold = try decoder.decode(Double.self)
-      self.adsorptionSurfaceIsoValue = try decoder.decode(Double.self)
-      self.encompassingPowerOfTwoCubicGridSize = try decoder.decode(Int.self)
+      appearance.adsorptionSurfaceOpacity = try decoder.decode(Double.self)
+      appearance.adsorptionTransparencyThreshold = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceIsoValue = try decoder.decode(Double.self)
+      appearance.encompassingPowerOfTwoCubicGridSize = try decoder.decode(Int.self)
       
       guard let probeMolecule = Structure.ProbeMolecule(rawValue: try decoder.decode(Int.self)) else { throw BinaryCodableError.invalidArchiveData }
-      self.adsorptionSurfaceProbeMolecule = probeMolecule
+      appearance.adsorptionSurfaceProbeMolecule = probeMolecule
       guard let adsorptionSurfaceRenderingMethod = RKEnergySurfaceType(rawValue: try decoder.decode(Int.self)) else { throw BinaryCodableError.invalidArchiveData }
-      self.adsorptionSurfaceRenderingMethod = adsorptionSurfaceRenderingMethod
+      appearance.adsorptionSurfaceRenderingMethod = adsorptionSurfaceRenderingMethod
       guard let adsorptionVolumeTransferFunction = RKPredefinedVolumeRenderingTransferFunction(rawValue: try decoder.decode(Int.self)) else { throw BinaryCodableError.invalidArchiveData }
-      self.adsorptionVolumeTransferFunction = adsorptionVolumeTransferFunction
-      self.adsorptionVolumeStepLength = try decoder.decode(Double.self)
+      appearance.adsorptionVolumeTransferFunction = adsorptionVolumeTransferFunction
+      appearance.adsorptionVolumeStepLength = try decoder.decode(Double.self)
       
-      self.adsorptionSurfaceHue = try decoder.decode(Double.self)
-      self.adsorptionSurfaceSaturation = try decoder.decode(Double.self)
-      self.adsorptionSurfaceValue = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceHue = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceSaturation = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceValue = try decoder.decode(Double.self)
       
-      self.adsorptionSurfaceFrontSideHDR = try decoder.decode(Bool.self)
-      self.adsorptionSurfaceFrontSideHDRExposure = try decoder.decode(Double.self)
-      self.adsorptionSurfaceFrontSideAmbientColor = try decoder.decode(NSColor.self)
-      self.adsorptionSurfaceFrontSideDiffuseColor = try decoder.decode(NSColor.self)
-      self.adsorptionSurfaceFrontSideSpecularColor = try decoder.decode(NSColor.self)
-      self.adsorptionSurfaceFrontSideAmbientIntensity = try decoder.decode(Double.self)
-      self.adsorptionSurfaceFrontSideDiffuseIntensity = try decoder.decode(Double.self)
-      self.adsorptionSurfaceFrontSideSpecularIntensity = try decoder.decode(Double.self)
-      self.adsorptionSurfaceFrontSideShininess = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceFrontSideHDR = try decoder.decode(Bool.self)
+      appearance.adsorptionSurfaceFrontSideHDRExposure = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceFrontSideAmbientColor = try decoder.decode(NSColor.self)
+      appearance.adsorptionSurfaceFrontSideDiffuseColor = try decoder.decode(NSColor.self)
+      appearance.adsorptionSurfaceFrontSideSpecularColor = try decoder.decode(NSColor.self)
+      appearance.adsorptionSurfaceFrontSideAmbientIntensity = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceFrontSideDiffuseIntensity = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceFrontSideSpecularIntensity = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceFrontSideShininess = try decoder.decode(Double.self)
       
-      self.adsorptionSurfaceBackSideHDR = try decoder.decode(Bool.self)
-      self.adsorptionSurfaceBackSideHDRExposure = try decoder.decode(Double.self)
-      self.adsorptionSurfaceBackSideAmbientColor = try decoder.decode(NSColor.self)
-      self.adsorptionSurfaceBackSideDiffuseColor = try decoder.decode(NSColor.self)
-      self.adsorptionSurfaceBackSideSpecularColor = try decoder.decode(NSColor.self)
-      self.adsorptionSurfaceBackSideAmbientIntensity = try decoder.decode(Double.self)
-      self.adsorptionSurfaceBackSideDiffuseIntensity = try decoder.decode(Double.self)
-      self.adsorptionSurfaceBackSideSpecularIntensity = try decoder.decode(Double.self)
-      self.adsorptionSurfaceBackSideShininess = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceBackSideHDR = try decoder.decode(Bool.self)
+      appearance.adsorptionSurfaceBackSideHDRExposure = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceBackSideAmbientColor = try decoder.decode(NSColor.self)
+      appearance.adsorptionSurfaceBackSideDiffuseColor = try decoder.decode(NSColor.self)
+      appearance.adsorptionSurfaceBackSideSpecularColor = try decoder.decode(NSColor.self)
+      appearance.adsorptionSurfaceBackSideAmbientIntensity = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceBackSideDiffuseIntensity = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceBackSideSpecularIntensity = try decoder.decode(Double.self)
+      appearance.adsorptionSurfaceBackSideShininess = try decoder.decode(Double.self)
       
       if readVersionNumber >= 3 // introduced in version 3
       {
-        self.adsorptionSurfaceProbeEpsilon = try decoder.decode(Double.self)
-        self.adsorptionSurfaceProbeSigma = try decoder.decode(Double.self)
+        appearance.adsorptionSurfaceProbeEpsilon = try decoder.decode(Double.self)
+        appearance.adsorptionSurfaceProbeSigma = try decoder.decode(Double.self)
       }
-      else if let parameters = adsorptionSurfaceProbeMolecule.namedParameters
+      else if let parameters = appearance.adsorptionSurfaceProbeMolecule.namedParameters
       {
-        self.adsorptionSurfaceProbeEpsilon = parameters.x
-        self.adsorptionSurfaceProbeSigma = parameters.y
+        appearance.adsorptionSurfaceProbeEpsilon = parameters.x
+        appearance.adsorptionSurfaceProbeSigma = parameters.y
       }
     }
+    self.adsorptionSurfaceAppearance = appearance
     
     self.volumetricGrid = VolumetricGridComponent(dimensions: dimensions,
                                                   spacing: spacing,

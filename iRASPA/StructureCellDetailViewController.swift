@@ -2140,37 +2140,37 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
           case .none,.unknown, .structure:
             return
           case .crystal:
-            to.append(iRASPAObject(crystal: Structure.crystal(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.crystal(from: cellViewer.frames[i].object)))
           case .molecularCrystal:
-            to.append(iRASPAObject(molecularCrystal: Structure.molecularCrystal(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.molecularCrystal(from: cellViewer.frames[i].object)))
           case .molecule:
-            to.append(iRASPAObject(molecule: Structure.molecule(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.molecule(from: cellViewer.frames[i].object)))
           case .protein:
-            to.append(iRASPAObject(protein: Structure.protein(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.protein(from: cellViewer.frames[i].object)))
           case .proteinCrystal:
-            to.append(iRASPAObject(proteinCrystal: Structure.proteinCrystal(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.proteinCrystal(from: cellViewer.frames[i].object)))
           case .proteinCrystalSolvent,.crystalSolvent,.molecularCrystalSolvent:
             return
           case .crystalEllipsoidPrimitive:
-            to.append(iRASPAObject(crystalEllipsoidPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: true)))
+            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: true)))
           case .crystalCylinderPrimitive:
-            to.append(iRASPAObject(crystalCylinderPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: true)))
+            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: true)))
           case .crystalPolygonalPrismPrimitive:
-            to.append(iRASPAObject(crystalPolygonalPrismPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: true)))
+            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: true)))
           case .ellipsoidPrimitive:
-            to.append(iRASPAObject(ellipsoidPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: false)))
+            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: false)))
           case .cylinderPrimitive:
-            to.append(iRASPAObject(cylinderPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: false)))
+            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: false)))
           case .polygonalPrismPrimitive:
-            to.append(iRASPAObject(polygonalPrismPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: false)))
+            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: false)))
           case .RASPADensityVolume:
-            to.append(iRASPAObject(RASPADensityVolume: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .RASPAVolumetricData)))
+            to.append(iRASPAObject(volumetricData: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .RASPAVolumetricData)))
           case .VTKDensityVolume:
-            to.append(iRASPAObject(VTKDensityVolume: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .VTKVolumetricData)))
+            to.append(iRASPAObject(volumetricData: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .VTKVolumetricData)))
           case .VASPDensityVolume:
-            to.append(iRASPAObject(VASPDensityVolume: Structure.vaspVolumetric(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.vaspVolumetric(from: cellViewer.frames[i].object)))
           case .GaussianCubeVolume:
-            to.append(iRASPAObject(GaussianCubeVolume: Structure.gaussianCubeVolumetric(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(structure: Structure.gaussianCubeVolumetric(from: cellViewer.frames[i].object)))
           default:
             break
           }

@@ -55,12 +55,7 @@ public protocol RKRenderObject: AnyObject
   var rkUnitCellSource: RKRenderUnitCellSource? { get }
   var rkRibbonSource: RKRenderRibbonSource? { get }
   var rkVolumetricDataSource: RKRenderVolumetricDataSource? { get }
-  var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource? { get }
-  var rkCylinderObjectsSource: RKRenderCylinderObjectsSource? { get }
-  var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource? { get }
-  var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource? { get }
-  var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource? { get }
-  var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource? { get }
+  var rkPrimitiveObjectsSource: RKRenderPrimitiveObjectsSource? { get }
 }
 
 public extension RKRenderObject
@@ -68,12 +63,7 @@ public extension RKRenderObject
   var rkUnitCellSource: RKRenderUnitCellSource? { return self as? RKRenderUnitCellSource }
   var rkRibbonSource: RKRenderRibbonSource? { return self as? RKRenderRibbonSource }
   var rkVolumetricDataSource: RKRenderVolumetricDataSource? { return self as? RKRenderVolumetricDataSource }
-  var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource? { return self as? RKRenderEllipsoidObjectsSource }
-  var rkCylinderObjectsSource: RKRenderCylinderObjectsSource? { return self as? RKRenderCylinderObjectsSource }
-  var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource? { return self as? RKRenderPolygonalPrismObjectsSource }
-  var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource? { return self as? RKRenderCrystalEllipsoidObjectsSource }
-  var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource? { return self as? RKRenderCrystalCylinderObjectsSource }
-  var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource? { return self as? RKRenderCrystalPolygonalPrismObjectsSource }
+  var rkPrimitiveObjectsSource: RKRenderPrimitiveObjectsSource? { return self as? RKRenderPrimitiveObjectsSource }
 }
 
 public protocol RKRenderLocalAxesSource
@@ -473,42 +463,21 @@ public protocol RKRenderPrimitiveSource
   var primitiveBackSideShininess: Double {get}
 }
 
-public protocol RKRenderCrystalEllipsoidObjectsSource: RKRenderPrimitiveSource
+/// Geometric primitive shape family rendered by `MetalPrimitiveShader`.
+public enum RKPrimitiveShape: Int, CaseIterable, Hashable, Sendable
 {
-  var renderCrystalEllipsoidObjects: [RKInPerInstanceAttributesAtoms] {get}
-  var renderSelectedCrystalEllipsoidObjects: [RKInPerInstanceAttributesAtoms] {get}
+  case ellipsoid = 0
+  case cylinder = 1
+  case polygonalPrism = 2
 }
 
-public protocol RKRenderEllipsoidObjectsSource: RKRenderPrimitiveSource
+/// Unified render source for all periodic and non-periodic geometric primitives
+/// (ellipsoids, cylinders, polygonal prisms).
+public protocol RKRenderPrimitiveObjectsSource: RKRenderPrimitiveSource
 {
-  var renderEllipsoidObjects: [RKInPerInstanceAttributesAtoms] {get}
-  var renderSelectedEllipsoidObjects: [RKInPerInstanceAttributesAtoms] {get}
-}
-
-
-
-public protocol RKRenderCrystalCylinderObjectsSource: RKRenderPrimitiveSource
-{
-  var renderCrystalCylinderObjects: [RKInPerInstanceAttributesAtoms] {get}
-  var renderSelectedCrystalCylinderObjects: [RKInPerInstanceAttributesAtoms] {get}
-}
-
-public protocol RKRenderCylinderObjectsSource: RKRenderPrimitiveSource
-{
-  var renderCylinderObjects: [RKInPerInstanceAttributesAtoms] {get}
-  var renderSelectedCylinderObjects: [RKInPerInstanceAttributesAtoms] {get}
-}
-
-public protocol RKRenderCrystalPolygonalPrismObjectsSource: RKRenderPrimitiveSource
-{
-  var renderCrystalPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] {get}
-  var renderSelectedCrystalPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] {get}
-}
-
-public protocol RKRenderPolygonalPrismObjectsSource: RKRenderPrimitiveSource
-{
-  var renderPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] {get}
-  var renderSelectedPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] {get}
+  var rkPrimitiveShape: RKPrimitiveShape { get }
+  var renderPrimitiveObjects: [RKInPerInstanceAttributesAtoms] { get }
+  var renderSelectedPrimitiveObjects: [RKInPerInstanceAttributesAtoms] { get }
 }
 
 public protocol RKRenderCameraSource: AnyObject

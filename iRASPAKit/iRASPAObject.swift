@@ -68,130 +68,26 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
     return [self.object]
   }
   
-  public init(structure: Structure)
+  public init(object: Object)
   {
-    self.type = .structure
-    self.object = structure
+    self.type = object.materialType.structureKind
+    self.object = object
     super.init()
   }
   
-  public init(crystal: Structure)
+  public convenience init(structure: Structure)
   {
-    self.type = .crystal
-    self.object = crystal
-    super.init()
+    self.init(object: structure)
   }
   
-  public init(molecularCrystal: Structure)
+  public convenience init(primitive: Primitive)
   {
-    self.type = .molecularCrystal
-    self.object = molecularCrystal
-    super.init()
+    self.init(object: primitive)
   }
   
-  public init(proteinCrystal: Structure)
+  public convenience init(volumetricData: VolumetricData)
   {
-    self.type = .proteinCrystal
-    self.object = proteinCrystal
-    super.init()
-  }
-  
-  public init(molecule: Structure)
-  {
-    self.type = .molecule
-    self.object = molecule
-    super.init()
-  }
-  
-  public init(protein: Structure)
-  {
-    self.type = .protein
-    self.object = protein
-    super.init()
-  }
-
-  public init(dna: Structure)
-  {
-    self.type = .dna
-    self.object = dna
-    super.init()
-  }
-
-  public init(dnaCrystal: Structure)
-  {
-    self.type = .dnaCrystal
-    self.object = dnaCrystal
-    super.init()
-  }
-  
-  public init(crystalEllipsoidPrimitive: Primitive)
-  {
-    self.type = .crystalEllipsoidPrimitive
-    self.object = crystalEllipsoidPrimitive
-    super.init()
-  }
-   
-  public init(crystalPolygonalPrismPrimitive: Primitive)
-  {
-    self.type = .crystalPolygonalPrismPrimitive
-    self.object = crystalPolygonalPrismPrimitive
-    super.init()
-  }
-   
-  public init(crystalCylinderPrimitive: Primitive)
-  {
-    self.type = .crystalCylinderPrimitive
-    self.object = crystalCylinderPrimitive
-    super.init()
-  }
-
-  public init(ellipsoidPrimitive: Primitive)
-  {
-    self.type = .ellipsoidPrimitive
-    self.object = ellipsoidPrimitive
-    super.init()
-  }
-  
-  public init(polygonalPrismPrimitive: Primitive)
-  {
-    self.type = .polygonalPrismPrimitive
-    self.object = polygonalPrismPrimitive
-    super.init()
-  }
-  
-  public init(cylinderPrimitive: Primitive)
-  {
-    self.type = .cylinderPrimitive
-    self.object = cylinderPrimitive
-    super.init()
-  }
-  
-  public init(RASPADensityVolume: VolumetricData)
-  {
-    self.type = .RASPADensityVolume
-    self.object = RASPADensityVolume
-    super.init()
-  }
-  
-  public init(VTKDensityVolume: VolumetricData)
-  {
-    self.type = .VTKDensityVolume
-    self.object = VTKDensityVolume
-    super.init()
-  }
-  
-  public init(VASPDensityVolume: Structure)
-  {
-    self.type = .VASPDensityVolume
-    self.object = VASPDensityVolume
-    super.init()
-  }
-  
-  public init(GaussianCubeVolume: Structure)
-  {
-    self.type = .GaussianCubeVolume
-    self.object = GaussianCubeVolume
-    super.init()
+    self.init(object: volumetricData)
   }
   
   public init(frame: iRASPAObject)

@@ -144,7 +144,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           let molecule: Structure = Structure.molecule(name: displayName)
           molecule.cell = cell
           molecule.drawUnitCell = false
-          iRASPAstructure = iRASPAObject(molecule: molecule)
+          iRASPAstructure = iRASPAObject(structure: molecule)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -158,7 +158,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           let protein: Structure = Structure.protein(name: displayName)
           protein.cell = cell
           protein.drawUnitCell = false
-          iRASPAstructure = iRASPAObject(protein: protein)
+          iRASPAstructure = iRASPAObject(structure: protein)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -172,7 +172,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           let dna: Structure = Structure.dna(name: displayName)
           dna.cell = cell
           dna.drawUnitCell = false
-          iRASPAstructure = iRASPAObject(dna: dna)
+          iRASPAstructure = iRASPAObject(structure: dna)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -187,7 +187,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           crystal.cell = cell
           crystal.drawUnitCell = true
           crystal.spaceGroup = spaceGroup
-          iRASPAstructure = iRASPAObject(crystal: crystal)
+          iRASPAstructure = iRASPAObject(structure: crystal)
           for i in 0..<atoms.count
           {
             if !atoms[i].fractional
@@ -202,7 +202,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           molecularCrystal.cell = cell
           molecularCrystal.spaceGroup = spaceGroup
           molecularCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(molecularCrystal: molecularCrystal)
+          iRASPAstructure = iRASPAObject(structure: molecularCrystal)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -217,7 +217,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           proteinCrystal.cell = cell
           proteinCrystal.spaceGroup = spaceGroup
           proteinCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(proteinCrystal: proteinCrystal)
+          iRASPAstructure = iRASPAObject(structure: proteinCrystal)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -232,7 +232,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           dnaCrystal.cell = cell
           dnaCrystal.spaceGroup = spaceGroup
           dnaCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(dnaCrystal: dnaCrystal)
+          iRASPAstructure = iRASPAObject(structure: dnaCrystal)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -248,7 +248,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           proteinCrystal.cell = cell
           proteinCrystal.spaceGroup = spaceGroup
           proteinCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(proteinCrystal: proteinCrystal)
+          iRASPAstructure = iRASPAObject(structure: proteinCrystal)
           for i in 0..<atoms.count
           {
             if atoms[i].fractional
@@ -264,13 +264,13 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
         case .RASPADensityVolume:
           let RASPADensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .RASPAVolumetricData)
-          iRASPAstructure = iRASPAObject(RASPADensityVolume: RASPADensityVolume)
+          iRASPAstructure = iRASPAObject(volumetricData: RASPADensityVolume)
         case .VTKDensityVolume:
           let VTKDensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .VTKVolumetricData)
-          iRASPAstructure = iRASPAObject(VTKDensityVolume: VTKDensityVolume)
+          iRASPAstructure = iRASPAObject(volumetricData: VTKDensityVolume)
         case .VASPDensityVolume:
           let VASPDensityVolume: Structure = Structure.vaspVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance, VASPType: frame.VASPType)
-          iRASPAstructure = iRASPAObject(VASPDensityVolume: VASPDensityVolume)
+          iRASPAstructure = iRASPAObject(structure: VASPDensityVolume)
           VASPDensityVolume.drawUnitCell = true
           for i in 0..<atoms.count
           {
@@ -283,7 +283,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           }
         case .GaussianCubeVolume:
           let GaussianCubeVolume: Structure = Structure.gaussianCubeVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance)
-          iRASPAstructure = iRASPAObject(GaussianCubeVolume: GaussianCubeVolume)
+          iRASPAstructure = iRASPAObject(structure: GaussianCubeVolume)
           GaussianCubeVolume.drawUnitCell = true
           for i in 0..<atoms.count
           {

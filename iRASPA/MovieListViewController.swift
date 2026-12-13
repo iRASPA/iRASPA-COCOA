@@ -782,7 +782,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let crystal: Structure = Structure.crystal(name: "frame")
       crystal.reComputeBoundingBox()
-      let frame = iRASPAObject(crystal: crystal)
+      let frame = iRASPAObject(structure: crystal)
       let movie: Movie = Movie(name: "New movie", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -839,7 +839,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let molecularCrystal: Structure = Structure.molecularCrystal(name: "frame")
       molecularCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(molecularCrystal: molecularCrystal)
+      let frame: iRASPAObject = iRASPAObject(structure: molecularCrystal)
       let movie: Movie = Movie(name: "New movie", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -896,7 +896,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let molecule: Structure = Structure.molecule(name: "frame")
       molecule.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(molecule: molecule)
+      let frame: iRASPAObject = iRASPAObject(structure: molecule)
       let movie: Movie = Movie(name: "New movie", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -954,7 +954,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let protein: Structure = Structure.protein(name: "frame")
       protein.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(protein: protein)
+      let frame: iRASPAObject = iRASPAObject(structure: protein)
       let movie: Movie = Movie(name: "New movie", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -1011,7 +1011,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let proteinCrystal: Structure = Structure.proteinCrystal(name: "frame")
       proteinCrystal.reComputeBoundingBox()
-      let frame: iRASPAObject = iRASPAObject(proteinCrystal: proteinCrystal)
+      let frame: iRASPAObject = iRASPAObject(structure: proteinCrystal)
       let movie: Movie = Movie(name: "New movie", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -1074,7 +1074,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let frame: iRASPAObject = iRASPAObject(crystalEllipsoidPrimitive: ellipsoidPrimitive)
+      let frame: iRASPAObject = iRASPAObject(primitive: ellipsoidPrimitive)
       let movie: Movie = Movie(name: "New crystal ellipsoid", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -1138,7 +1138,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let frame: iRASPAObject = iRASPAObject(crystalPolygonalPrismPrimitive: polygonalPrimitive)
+      let frame: iRASPAObject = iRASPAObject(primitive: polygonalPrimitive)
       let movie: Movie = Movie(name: "New crystal polygonal prism", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -1203,7 +1203,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       }
       
       
-      let frame: iRASPAObject = iRASPAObject(crystalCylinderPrimitive: cylinderPrimitive)
+      let frame: iRASPAObject = iRASPAObject(primitive: cylinderPrimitive)
       let movie: Movie = Movie(name: "New crystal cylinder", structure: frame)
       movie.selectedFrame = frame
       movie.selectedFrames.insert(frame)
@@ -1266,7 +1266,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
          }
        }
        
-       let frame: iRASPAObject = iRASPAObject(ellipsoidPrimitive: ellipsoidPrimitive)
+       let frame: iRASPAObject = iRASPAObject(primitive: ellipsoidPrimitive)
        let movie: Movie = Movie(name: "New Ellipsoid", structure: frame)
        movie.selectedFrame = frame
        movie.selectedFrames.insert(frame)
@@ -1329,7 +1329,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
          }
        }
        
-       let frame: iRASPAObject = iRASPAObject(polygonalPrismPrimitive: polygonalPrimitive)
+       let frame: iRASPAObject = iRASPAObject(primitive: polygonalPrimitive)
        let movie: Movie = Movie(name: "New polygonal prism", structure: frame)
        movie.selectedFrame = frame
        movie.selectedFrames.insert(frame)
@@ -1392,7 +1392,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
          }
        }
        
-       let frame: iRASPAObject = iRASPAObject(cylinderPrimitive: cylinderPrimitive)
+       let frame: iRASPAObject = iRASPAObject(primitive: cylinderPrimitive)
        let movie: Movie = Movie(name: "New cylinder", structure: frame)
        movie.selectedFrame = frame
        movie.selectedFrames.insert(frame)

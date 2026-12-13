@@ -72,6 +72,11 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
     case GaussianCubeVolumetricData = 20
     case dna = 21
     case dnaCrystal = 22
+    
+    public var structureKind: SKStructure.Kind
+    {
+      return SKStructure.Kind(rawValue: self.rawValue) ?? .unknown
+    }
   }
   
   public var allObjects: [Object]
@@ -113,12 +118,7 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
   public var rkUnitCellSource: RKRenderUnitCellSource? { return nil }
   public var rkRibbonSource: RKRenderRibbonSource? { return nil }
   public var rkVolumetricDataSource: RKRenderVolumetricDataSource? { return nil }
-  public var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource? { return nil }
-  public var rkCylinderObjectsSource: RKRenderCylinderObjectsSource? { return nil }
-  public var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource? { return nil }
-  public var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource? { return nil }
-  public var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource? { return nil }
-  public var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource? { return nil }
+  public var rkPrimitiveObjectsSource: RKRenderPrimitiveObjectsSource? { return nil }
   
   public init(copy object: Object)
   {
