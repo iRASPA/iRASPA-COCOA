@@ -78,6 +78,7 @@
 		93C0D0011F00005C00CMP004 /* PrimitiveRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */; };
 		93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */; };
 		93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */; };
+		93C0D0011F00005C00CMP007 /* VolumetricGridComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */; };
 		930DD6471E26BA5D00B8FE9B /* MolecularCrystal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6401E26BA5D00B8FE9B /* MolecularCrystal.swift */; };
 		930DD6481E26BA5D00B8FE9B /* Molecule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6411E26BA5D00B8FE9B /* Molecule.swift */; };
 		930DD6491E26BA5D00B8FE9B /* Protein.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6421E26BA5D00B8FE9B /* Protein.swift */; };
@@ -1693,6 +1694,7 @@
 		93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimitiveRenderBuilder.swift; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyStructureArchiveAdapter.swift; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposedStructureArchive.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumetricGridComponent.swift; sourceTree = "<group>"; };
 		930DD6401E26BA5D00B8FE9B /* MolecularCrystal.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MolecularCrystal.swift; sourceTree = "<group>"; };
 		930DD6411E26BA5D00B8FE9B /* Molecule.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Molecule.swift; sourceTree = "<group>"; };
 		930DD6421E26BA5D00B8FE9B /* Protein.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Protein.swift; sourceTree = "<group>"; };
@@ -3267,6 +3269,7 @@
 				93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */,
 				93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */,
 				93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */,
+				93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */,
 				930DD6401E26BA5D00B8FE9B /* MolecularCrystal.swift */,
 				930DD6431E26BA5D00B8FE9B /* ProteinCrystal.swift */,
 				930DD6411E26BA5D00B8FE9B /* Molecule.swift */,
@@ -5907,6 +5910,7 @@
 				93C0D0011F00005C00CMP004 /* PrimitiveRenderBuilder.swift in Sources */,
 				93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */,
 				93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */,
+				93C0D0011F00005C00CMP007 /* VolumetricGridComponent.swift in Sources */,
 				93D70EFA274CD40900FBD919 /* AtomStructureEditor.swift in Sources */,
 				930DD65F1E26BAD400B8FE9B /* ProjectVaspNode.swift in Sources */,
 				93D70EFE274CF1D600FBD919 /* BondStructureEditor.swift in Sources */,

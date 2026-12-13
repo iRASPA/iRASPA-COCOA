@@ -66,6 +66,7 @@ public enum ComposedStructureArchive
     public static let periodicDomain: ComponentFlags = ComponentFlags(rawValue: 1 << 0)
     public static let proteinRibbon: ComponentFlags = ComponentFlags(rawValue: 1 << 1)
     public static let dnaRibbon: ComponentFlags = ComponentFlags(rawValue: 1 << 2)
+    public static let volumetricGrid: ComponentFlags = ComponentFlags(rawValue: 1 << 3)
   }
   
   // MARK: - Encoding
@@ -87,6 +88,11 @@ public enum ComposedStructureArchive
       encoder.encode(PayloadCategory.primitive.rawValue)
       encodePrimitivePayload(primitive, to: encoder)
     }
+    else if let volumetric: VolumetricData = object as? VolumetricData
+    {
+      encoder.encode(PayloadCategory.volumetric.rawValue)
+      volumetric.encodeBaseVolumetricData(to: encoder)
+    }
     else
     {
       encoder.encode(PayloadCategory.volumetric.rawValue)
@@ -106,6 +112,7 @@ public enum ComposedStructureArchive
     if structure.periodicDomain != nil { flags.insert(.periodicDomain) }
     if structure.proteinRibbon != nil { flags.insert(.proteinRibbon) }
     if structure.dnaRibbon != nil { flags.insert(.dnaRibbon) }
+    if structure.volumetricGrid != nil { flags.insert(.volumetricGrid) }
     encoder.encode(flags.rawValue)
     
     if let periodic: PeriodicDomain = structure.periodicDomain
@@ -124,6 +131,11 @@ public enum ComposedStructureArchive
     if let dnaRibbon: DNARibbonComponent = structure.dnaRibbon
     {
       dnaRibbon.encode(to: encoder)
+    }
+    
+    if let volumetricGrid: VolumetricGridComponent = structure.volumetricGrid
+    {
+      volumetricGrid.encode(to: encoder)
     }
     
     structure.encodeBaseStructure(to: encoder)
@@ -208,12 +220,19 @@ public enum ComposedStructureArchive
       dnaRibbon = try DNARibbonComponent.decode(from: decoder)
     }
     
+    var volumetricGrid: VolumetricGridComponent? = nil
+    if flags.contains(.volumetricGrid)
+    {
+      volumetricGrid = try VolumetricGridComponent.decode(from: decoder)
+    }
+    
     let base: Structure = try Structure(fromBinary: decoder)
     return instantiateStructureFacade(for: kind,
                                       fromBase: base,
                                       periodicDomain: periodicDomain,
                                       proteinRibbon: proteinRibbon,
-                                      dnaRibbon: dnaRibbon)
+                                      dnaRibbon: dnaRibbon,
+                                      volumetricGrid: volumetricGrid)
   }
   
   private static func decodePrimitivePayload(kind: SKStructure.Kind, from decoder: BinaryDecoder) throws -> Primitive
@@ -228,19 +247,8 @@ public enum ComposedStructureArchive
   
   private static func decodeVolumetricPayload(kind: SKStructure.Kind, from decoder: BinaryDecoder) throws -> Object
   {
-    switch kind
-    {
-    case .RASPADensityVolume:
-      return try decoder.decode(RASPAVolumetricData.self)
-    case .VTKDensityVolume:
-      return try decoder.decode(VTKVolumetricData.self)
-    case .VASPDensityVolume:
-      return try decoder.decode(VASPVolumetricData.self)
-    case .GaussianCubeVolume:
-      return try decoder.decode(GaussianCubeVolumetricData.self)
-    default:
-      throw BinaryDecodableError.invalidArchiveVersion
-    }
+    let base: VolumetricData = try VolumetricData(fromBinary: decoder)
+    return instantiateVolumetricFacade(for: kind, fromBase: base)
   }
   
   // MARK: - Facade Instantiation Helpers
@@ -249,11 +257,13 @@ public enum ComposedStructureArchive
                                                   fromBase base: Structure,
                                                   periodicDomain: PeriodicDomain?,
                                                   proteinRibbon: ProteinRibbonComponent?,
-                                                  dnaRibbon: DNARibbonComponent?) -> Structure
+                                                  dnaRibbon: DNARibbonComponent?,
+                                                  volumetricGrid: VolumetricGridComponent? = nil) -> Structure
   {
     base.periodicDomain = periodicDomain
     base.proteinRibbon = proteinRibbon
     base.dnaRibbon = dnaRibbon
+    base.volumetricGrid = volumetricGrid
     
     switch kind
     {
@@ -271,6 +281,23 @@ public enum ComposedStructureArchive
       return DNA(composedBase: base)
     case .dnaCrystal:
       return DNACrystal(composedBase: base)
+    case .VASPDensityVolume:
+      return VASPVolumetricData(composedBase: base)
+    case .GaussianCubeVolume:
+      return GaussianCubeVolumetricData(composedBase: base)
+    default:
+      return base
+    }
+  }
+  
+  internal static func instantiateVolumetricFacade(for kind: SKStructure.Kind, fromBase base: VolumetricData) -> VolumetricData
+  {
+    switch kind
+    {
+    case .RASPADensityVolume:
+      return RASPAVolumetricData(composedBase: base)
+    case .VTKDensityVolume:
+      return VTKVolumetricData(composedBase: base)
     default:
       return base
     }

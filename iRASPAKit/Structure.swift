@@ -67,6 +67,9 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   /// Energy / adsorption volumetric grid state used by periodic structures conforming to `RKRenderVolumetricDataSource`.
   public var energyGrid: EnergyGridComponent = EnergyGridComponent()
   
+  /// Static volumetric scalar-field grid attached to atomic+volumetric structures (`VASPVolumetricData`, `GaussianCubeVolumetricData`).
+  public var volumetricGrid: VolumetricGridComponent? = nil
+  
   /// Controls whether atom radii/diffuse tint scale with site occupancy (enabled for `MolecularCrystal`).
   public var scaleAtomsByOccupancy: Bool { return false }
   
@@ -924,6 +927,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.proteinRibbon = copy.proteinRibbon?.copy()
     self.dnaRibbon = copy.dnaRibbon?.copy()
     self.energyGrid = copy.energyGrid.copy()
+    self.volumetricGrid = copy.volumetricGrid?.copy()
     
     self.selectionCOMTranslation = copy.selectionCOMTranslation
     self.selectionRotationIndex = copy.selectionRotationIndex
@@ -1498,6 +1502,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.proteinRibbon = clone.proteinRibbon?.copy()
     self.dnaRibbon = clone.dnaRibbon?.copy()
     self.energyGrid = clone.energyGrid.copy()
+    self.volumetricGrid = clone.volumetricGrid?.copy()
     
     self.selectionCOMTranslation = clone.selectionCOMTranslation
     self.selectionRotationIndex = clone.selectionRotationIndex

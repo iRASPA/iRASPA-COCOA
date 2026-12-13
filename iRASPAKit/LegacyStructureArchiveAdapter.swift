@@ -36,6 +36,7 @@ import AppKit
 import UIKit
 #endif
 import Foundation
+import simd
 import BinaryCodable
 import RenderKit
 import SymmetryKit
@@ -66,6 +67,11 @@ public enum LegacyStructureArchiveAdapter
     static let ellipsoidPrimitive: Int = 0x6f6b6192
     static let cylinderPrimitive: Int = 0x6f6b6193
     static let polygonalPrismPrimitive: Int = 0x6f6b6194
+    
+    static let raspaVolumetricData: Int = 0x6f6b6196
+    static let vtkVolumetricData: Int = 0x6f6b6197
+    static let vaspVolumetricData: Int = 0x6f6b6198
+    static let gaussianCubeVolumetricData: Int = 0x6f6b6199
   }
   
   private enum LegacyVersion
@@ -78,6 +84,7 @@ public enum LegacyStructureArchiveAdapter
     static let dna: Int = 3
     static let dnaCrystal: Int = 3
     static let primitive: Int = 2
+    static let volumetricSubclass: Int = 1
   }
   
   /// Single entry point called by `iRASPAObject.init(fromBinary:)` when a legacy `.irspdoc`
@@ -141,16 +148,24 @@ public enum LegacyStructureArchiveAdapter
       return try decodeLegacyPrimitive(kind: .polygonalPrismPrimitive, shape: .polygonalPrism, isPeriodic: false, expectedMagic: MagicNumber.polygonalPrismPrimitive, from: decoder)
       
     case .RASPADensityVolume:
-      return try decoder.decode(RASPAVolumetricData.self)
+      return try decodeLegacyVolumetricData(kind: .RASPADensityVolume,
+                                            expectedMagic: MagicNumber.raspaVolumetricData,
+                                            from: decoder)
       
     case .VTKDensityVolume:
-      return try decoder.decode(VTKVolumetricData.self)
+      return try decodeLegacyVolumetricData(kind: .VTKDensityVolume,
+                                            expectedMagic: MagicNumber.vtkVolumetricData,
+                                            from: decoder)
       
     case .VASPDensityVolume:
-      return try decoder.decode(VASPVolumetricData.self)
+      return try decodeLegacyVolumetricStructure(kind: .VASPDensityVolume,
+                                                 expectedMagic: MagicNumber.vaspVolumetricData,
+                                                 from: decoder)
       
     case .GaussianCubeVolume:
-      return try decoder.decode(GaussianCubeVolumetricData.self)
+      return try decodeLegacyVolumetricStructure(kind: .GaussianCubeVolume,
+                                                 expectedMagic: MagicNumber.gaussianCubeVolumetricData,
+                                                 from: decoder)
       
     default:
       throw BinaryDecodableError.invalidArchiveVersion
@@ -532,5 +547,67 @@ public enum LegacyStructureArchiveAdapter
     primitive.primitiveBackSideAmbientIntensity = structure.primitiveBackSideAmbientIntensity
     primitive.primitiveBackSideSpecularIntensity = structure.primitiveBackSideSpecularIntensity
     primitive.primitiveBackSideShininess = structure.primitiveBackSideShininess
+  }
+  
+  // MARK: - Legacy Volumetric Decoders
+  
+  private static func decodeLegacyVolumetricData(kind: SKStructure.Kind,
+                                                 expectedMagic: Int,
+                                                 from decoder: BinaryDecoder) throws -> VolumetricData
+  {
+    let readVersionNumber: Int = try decoder.decode(Int.self)
+    guard readVersionNumber <= LegacyVersion.volumetricSubclass else
+    {
+      throw BinaryDecodableError.invalidArchiveVersion
+    }
+    let magicNumber: Int = try decoder.decode(Int.self)
+    guard magicNumber == expectedMagic else
+    {
+      throw BinaryDecodableError.invalidMagicNumber
+    }
+    let base: VolumetricData = try VolumetricData(fromBinary: decoder)
+    return ComposedStructureArchive.instantiateVolumetricFacade(for: kind, fromBase: base)
+  }
+  
+  private static func decodeLegacyVolumetricStructure(kind: SKStructure.Kind,
+                                                      expectedMagic: Int,
+                                                      from decoder: BinaryDecoder) throws -> Structure
+  {
+    let readVersionNumber: Int = try decoder.decode(Int.self)
+    guard readVersionNumber <= LegacyVersion.volumetricSubclass else
+    {
+      throw BinaryDecodableError.invalidArchiveVersion
+    }
+    let dimensions: SIMD3<Int32> = try decoder.decode(SIMD3<Int32>.self)
+    let spacing: SIMD3<Double> = try decoder.decode(SIMD3<Double>.self)
+    let rangeLow: Double = try decoder.decode(Double.self)
+    let rangeHigh: Double = try decoder.decode(Double.self)
+    let data: Data = try decoder.decode(Data.self)
+    let average: Double = try decoder.decode(Double.self)
+    let variance: Double = try decoder.decode(Double.self)
+    
+    let magicNumber: Int = try decoder.decode(Int.self)
+    guard magicNumber == expectedMagic else
+    {
+      throw BinaryDecodableError.invalidMagicNumber
+    }
+    
+    let base: Structure = try Structure(fromBinary: decoder)
+    let domain: PeriodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                                coordinateRepresentation: .fractional,
+                                                periodicFollowsDrawUnitCell: false,
+                                                hasExternalPeriodicBonds: true)
+    let grid: VolumetricGridComponent = VolumetricGridComponent(dimensions: dimensions,
+                                                                spacing: spacing,
+                                                                range: (rangeLow, rangeHigh),
+                                                                data: data,
+                                                                average: average,
+                                                                variance: variance)
+    return ComposedStructureArchive.instantiateStructureFacade(for: kind,
+                                                               fromBase: base,
+                                                               periodicDomain: domain,
+                                                               proteinRibbon: nil,
+                                                               dnaRibbon: nil,
+                                                               volumetricGrid: grid)
   }
 }

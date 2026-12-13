@@ -43,7 +43,7 @@ import MathKit
 
 
 public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSource
-{  
+{
   private static var classVersionNumber: Int = 3
   
   public override var materialType: Object.ObjectType
@@ -51,12 +51,39 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
     return .volumetricData
   }
   
-  public var dimensions: SIMD3<Int32> = SIMD3<Int32>()
-  public var spacing: SIMD3<Double> = SIMD3<Double>()
-  public var range: (Double, Double) = (0.0,0.0)
-  public var data: Data = Data()
-  public var average: Double = 0.0
-  public var variance: Double = 0.0
+  /// Composed scalar-field grid state and texture/gradient builders.
+  public var volumetricGrid: VolumetricGridComponent = VolumetricGridComponent()
+  
+  public var dimensions: SIMD3<Int32>
+  {
+    get { return volumetricGrid.dimensions }
+    set { volumetricGrid.dimensions = newValue }
+  }
+  public var spacing: SIMD3<Double>
+  {
+    get { return volumetricGrid.spacing }
+    set { volumetricGrid.spacing = newValue }
+  }
+  public var range: (Double, Double)
+  {
+    get { return volumetricGrid.range }
+    set { volumetricGrid.range = newValue }
+  }
+  public var data: Data
+  {
+    get { return volumetricGrid.data }
+    set { volumetricGrid.data = newValue }
+  }
+  public var average: Double
+  {
+    get { return volumetricGrid.average }
+    set { volumetricGrid.average = newValue }
+  }
+  public var variance: Double
+  {
+    get { return volumetricGrid.variance }
+    set { volumetricGrid.variance = newValue }
+  }
   
   public var drawAdsorptionSurface: Bool = false
   
@@ -78,9 +105,9 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
   }
   public var adsorptionSurfaceNumberOfTriangles: Int = 0
   
-  public var adsorptionSurfaceHue: Double = 1.0;
-  public var adsorptionSurfaceSaturation: Double = 1.0;
-  public var adsorptionSurfaceValue: Double = 1.0;
+  public var adsorptionSurfaceHue: Double = 1.0
+  public var adsorptionSurfaceSaturation: Double = 1.0
+  public var adsorptionSurfaceValue: Double = 1.0
   
   public var adsorptionSurfaceFrontSideHDR: Bool = true
   public var adsorptionSurfaceFrontSideHDRExposure: Double = 2.0
@@ -107,181 +134,108 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
     super.init()
   }
   
+  public init(name: String, dimensions: SIMD3<Int32>, spacing: SIMD3<Double>, cell: SKCell, data: Data, dataType: SKStructure.DataType)
+  {
+    super.init()
+    self.drawUnitCell = true
+    self.displayName = name
+    self.cell = cell
+    self.volumetricGrid = VolumetricGridComponent.fromRawData(data, dimensions: dimensions, spacing: spacing, dataType: dataType)
+    
+    let k: Int = VolumetricGridComponent.powerOfTwoCubicGridExponent(for: dimensions)
+    self.encompassingPowerOfTwoCubicGridSize = k
+    self.adsorptionVolumeStepLength = VolumetricGridComponent.defaultVolumeStepLength(forPowerOfTwoExponent: k)
+    self.adsorptionSurfaceIsoValue = self.volumetricGrid.average
+    self.adsorptionSurfaceRenderingMethod = .volumeRendering
+    self.adsorptionVolumeTransferFunction = .CoolWarmDiverging
+    self.drawAdsorptionSurface = true
+  }
+  
   public init(copy gridVolume: VolumetricData)
   {
     super.init(copy: gridVolume)
-    
-    self.drawAdsorptionSurface = gridVolume.drawAdsorptionSurface
-    self.encompassingPowerOfTwoCubicGridSize = gridVolume.encompassingPowerOfTwoCubicGridSize
-    self.dimensions = gridVolume.dimensions
-    self.spacing = gridVolume.spacing
-    self.range = gridVolume.range
-    self.data = gridVolume.data
-    self.average = gridVolume.average
-    self.variance = gridVolume.variance
-    
-    self.adsorptionSurfaceOpacity = gridVolume.adsorptionSurfaceOpacity
-    self.adsorptionTransparencyThreshold = gridVolume.adsorptionTransparencyThreshold
-    self.adsorptionSurfaceIsoValue = gridVolume.adsorptionSurfaceIsoValue
-    self.adsorptionSurfaceProbeMolecule = gridVolume.adsorptionSurfaceProbeMolecule
-    self.adsorptionSurfaceProbeEpsilon = gridVolume.adsorptionSurfaceProbeEpsilon
-    self.adsorptionSurfaceProbeSigma = gridVolume.adsorptionSurfaceProbeSigma
+    self.volumetricGrid = gridVolume.volumetricGrid.copy()
+    copyVolumetricAppearance(from: gridVolume)
     self.adsorptionSurfaceNumberOfTriangles = gridVolume.adsorptionSurfaceNumberOfTriangles
-    
-    self.adsorptionSurfaceRenderingMethod = gridVolume.adsorptionSurfaceRenderingMethod
-    self.adsorptionVolumeTransferFunction = gridVolume.adsorptionVolumeTransferFunction
-    self.adsorptionVolumeStepLength = gridVolume.adsorptionVolumeStepLength
-    
-    self.adsorptionSurfaceHue = gridVolume.adsorptionSurfaceHue
-    self.adsorptionSurfaceSaturation = gridVolume.adsorptionSurfaceSaturation
-    self.adsorptionSurfaceValue = gridVolume.adsorptionSurfaceValue
-    
-    self.adsorptionSurfaceFrontSideHDR = gridVolume.adsorptionSurfaceFrontSideHDR
-    self.adsorptionSurfaceFrontSideHDRExposure = gridVolume.adsorptionSurfaceFrontSideHDRExposure
-    self.adsorptionSurfaceFrontSideAmbientIntensity = gridVolume.adsorptionSurfaceFrontSideAmbientIntensity
-    self.adsorptionSurfaceFrontSideDiffuseIntensity = gridVolume.adsorptionSurfaceFrontSideDiffuseIntensity
-    self.adsorptionSurfaceFrontSideSpecularIntensity = gridVolume.adsorptionSurfaceFrontSideSpecularIntensity
-    self.adsorptionSurfaceFrontSideShininess = gridVolume.adsorptionSurfaceFrontSideShininess
-    self.adsorptionSurfaceFrontSideAmbientColor = gridVolume.adsorptionSurfaceFrontSideAmbientColor
-    self.adsorptionSurfaceFrontSideDiffuseColor = gridVolume.adsorptionSurfaceFrontSideDiffuseColor
-    self.adsorptionSurfaceFrontSideSpecularColor = gridVolume.adsorptionSurfaceFrontSideSpecularColor
-    
-    self.adsorptionSurfaceBackSideHDR = gridVolume.adsorptionSurfaceBackSideHDR
-    self.adsorptionSurfaceBackSideHDRExposure = gridVolume.adsorptionSurfaceBackSideHDRExposure
-    self.adsorptionSurfaceBackSideAmbientIntensity = gridVolume.adsorptionSurfaceBackSideAmbientIntensity
-    self.adsorptionSurfaceBackSideDiffuseIntensity = gridVolume.adsorptionSurfaceBackSideDiffuseIntensity
-    self.adsorptionSurfaceBackSideSpecularIntensity = gridVolume.adsorptionSurfaceBackSideSpecularIntensity
-    self.adsorptionSurfaceBackSideShininess = gridVolume.adsorptionSurfaceBackSideShininess
-    self.adsorptionSurfaceBackSideAmbientColor = gridVolume.adsorptionSurfaceBackSideAmbientColor
-    self.adsorptionSurfaceBackSideDiffuseColor = gridVolume.adsorptionSurfaceBackSideDiffuseColor
-    self.adsorptionSurfaceBackSideSpecularColor = gridVolume.adsorptionSurfaceBackSideSpecularColor
   }
   
   public init(clone gridVolume: VolumetricData)
   {
     super.init(clone: gridVolume)
-    
-    self.drawAdsorptionSurface = gridVolume.drawAdsorptionSurface
-    self.encompassingPowerOfTwoCubicGridSize = gridVolume.encompassingPowerOfTwoCubicGridSize
-    self.dimensions = gridVolume.dimensions
-    self.spacing = gridVolume.spacing
-    self.range = gridVolume.range
-    self.data = gridVolume.data
-    self.average = gridVolume.average
-    self.variance = gridVolume.variance
-    
-    self.adsorptionSurfaceOpacity = gridVolume.adsorptionSurfaceOpacity
-    self.adsorptionTransparencyThreshold = gridVolume.adsorptionTransparencyThreshold
-    self.adsorptionSurfaceIsoValue = gridVolume.adsorptionSurfaceIsoValue
-    self.adsorptionSurfaceProbeMolecule = gridVolume.adsorptionSurfaceProbeMolecule
-    self.adsorptionSurfaceProbeEpsilon = gridVolume.adsorptionSurfaceProbeEpsilon
-    self.adsorptionSurfaceProbeSigma = gridVolume.adsorptionSurfaceProbeSigma
+    self.volumetricGrid = gridVolume.volumetricGrid.copy()
+    copyVolumetricAppearance(from: gridVolume)
     self.adsorptionSurfaceNumberOfTriangles = gridVolume.adsorptionSurfaceNumberOfTriangles
-    
-    self.adsorptionSurfaceRenderingMethod = gridVolume.adsorptionSurfaceRenderingMethod
-    self.adsorptionVolumeTransferFunction = gridVolume.adsorptionVolumeTransferFunction
-    self.adsorptionVolumeStepLength = gridVolume.adsorptionVolumeStepLength
-    
-    self.adsorptionSurfaceHue = gridVolume.adsorptionSurfaceHue
-    self.adsorptionSurfaceSaturation = gridVolume.adsorptionSurfaceSaturation
-    self.adsorptionSurfaceValue = gridVolume.adsorptionSurfaceValue
-    
-    self.adsorptionSurfaceFrontSideHDR = gridVolume.adsorptionSurfaceFrontSideHDR
-    self.adsorptionSurfaceFrontSideHDRExposure = gridVolume.adsorptionSurfaceFrontSideHDRExposure
-    self.adsorptionSurfaceFrontSideAmbientIntensity = gridVolume.adsorptionSurfaceFrontSideAmbientIntensity
-    self.adsorptionSurfaceFrontSideDiffuseIntensity = gridVolume.adsorptionSurfaceFrontSideDiffuseIntensity
-    self.adsorptionSurfaceFrontSideSpecularIntensity = gridVolume.adsorptionSurfaceFrontSideSpecularIntensity
-    self.adsorptionSurfaceFrontSideShininess = gridVolume.adsorptionSurfaceFrontSideShininess
-    self.adsorptionSurfaceFrontSideAmbientColor = gridVolume.adsorptionSurfaceFrontSideAmbientColor
-    self.adsorptionSurfaceFrontSideDiffuseColor = gridVolume.adsorptionSurfaceFrontSideDiffuseColor
-    self.adsorptionSurfaceFrontSideSpecularColor = gridVolume.adsorptionSurfaceFrontSideSpecularColor
-    
-    self.adsorptionSurfaceBackSideHDR = gridVolume.adsorptionSurfaceBackSideHDR
-    self.adsorptionSurfaceBackSideHDRExposure = gridVolume.adsorptionSurfaceBackSideHDRExposure
-    self.adsorptionSurfaceBackSideAmbientIntensity = gridVolume.adsorptionSurfaceBackSideAmbientIntensity
-    self.adsorptionSurfaceBackSideDiffuseIntensity = gridVolume.adsorptionSurfaceBackSideDiffuseIntensity
-    self.adsorptionSurfaceBackSideSpecularIntensity = gridVolume.adsorptionSurfaceBackSideSpecularIntensity
-    self.adsorptionSurfaceBackSideShininess = gridVolume.adsorptionSurfaceBackSideShininess
-    self.adsorptionSurfaceBackSideAmbientColor = gridVolume.adsorptionSurfaceBackSideAmbientColor
-    self.adsorptionSurfaceBackSideDiffuseColor = gridVolume.adsorptionSurfaceBackSideDiffuseColor
-    self.adsorptionSurfaceBackSideSpecularColor = gridVolume.adsorptionSurfaceBackSideSpecularColor
   }
   
   public required init(from object: Object)
   {
     super.init(from: object)
-    
     if let isosurfaceViewer: VolumetricDataViewer = object as? VolumetricDataViewer
     {
-      self.drawAdsorptionSurface = isosurfaceViewer.drawAdsorptionSurface
-      self.encompassingPowerOfTwoCubicGridSize = isosurfaceViewer.encompassingPowerOfTwoCubicGridSize
-      self.dimensions = isosurfaceViewer.dimensions
-      self.spacing = isosurfaceViewer.spacing
-      self.range = isosurfaceViewer.range
-      self.data = isosurfaceViewer.data
-      self.average = isosurfaceViewer.average
-      self.variance = isosurfaceViewer.variance
-      
-      self.adsorptionSurfaceOpacity = isosurfaceViewer.adsorptionSurfaceOpacity
-      self.adsorptionTransparencyThreshold = isosurfaceViewer.adsorptionTransparencyThreshold
-      self.adsorptionSurfaceIsoValue = isosurfaceViewer.adsorptionSurfaceIsoValue
-      self.adsorptionSurfaceProbeMolecule = isosurfaceViewer.adsorptionSurfaceProbeMolecule
-      self.adsorptionSurfaceProbeEpsilon = isosurfaceViewer.adsorptionSurfaceProbeEpsilon
-      self.adsorptionSurfaceProbeSigma = isosurfaceViewer.adsorptionSurfaceProbeSigma
-      
-      self.adsorptionSurfaceRenderingMethod = isosurfaceViewer.adsorptionSurfaceRenderingMethod
-      self.adsorptionVolumeTransferFunction = isosurfaceViewer.adsorptionVolumeTransferFunction
-      self.adsorptionVolumeStepLength = isosurfaceViewer.adsorptionVolumeStepLength
-      
-      self.adsorptionSurfaceHue = isosurfaceViewer.adsorptionSurfaceHue
-      self.adsorptionSurfaceSaturation = isosurfaceViewer.adsorptionSurfaceSaturation
-      self.adsorptionSurfaceValue = isosurfaceViewer.adsorptionSurfaceValue
-      
-      self.adsorptionSurfaceFrontSideHDR = isosurfaceViewer.adsorptionSurfaceFrontSideHDR
-      self.adsorptionSurfaceFrontSideHDRExposure = isosurfaceViewer.adsorptionSurfaceFrontSideHDRExposure
-      self.adsorptionSurfaceFrontSideAmbientIntensity = isosurfaceViewer.adsorptionSurfaceFrontSideAmbientIntensity
-      self.adsorptionSurfaceFrontSideDiffuseIntensity = isosurfaceViewer.adsorptionSurfaceFrontSideDiffuseIntensity
-      self.adsorptionSurfaceFrontSideSpecularIntensity = isosurfaceViewer.adsorptionSurfaceFrontSideSpecularIntensity
-      self.adsorptionSurfaceFrontSideShininess = isosurfaceViewer.adsorptionSurfaceFrontSideShininess
-      self.adsorptionSurfaceFrontSideAmbientColor = isosurfaceViewer.adsorptionSurfaceFrontSideAmbientColor
-      self.adsorptionSurfaceFrontSideDiffuseColor = isosurfaceViewer.adsorptionSurfaceFrontSideDiffuseColor
-      self.adsorptionSurfaceFrontSideSpecularColor = isosurfaceViewer.adsorptionSurfaceFrontSideSpecularColor
-      
-      self.adsorptionSurfaceBackSideHDR = isosurfaceViewer.adsorptionSurfaceBackSideHDR
-      self.adsorptionSurfaceBackSideHDRExposure = isosurfaceViewer.adsorptionSurfaceBackSideHDRExposure
-      self.adsorptionSurfaceBackSideAmbientIntensity = isosurfaceViewer.adsorptionSurfaceBackSideAmbientIntensity
-      self.adsorptionSurfaceBackSideDiffuseIntensity = isosurfaceViewer.adsorptionSurfaceBackSideDiffuseIntensity
-      self.adsorptionSurfaceBackSideSpecularIntensity = isosurfaceViewer.adsorptionSurfaceBackSideSpecularIntensity
-      self.adsorptionSurfaceBackSideShininess = isosurfaceViewer.adsorptionSurfaceBackSideShininess
-      self.adsorptionSurfaceBackSideAmbientColor = isosurfaceViewer.adsorptionSurfaceBackSideAmbientColor
-      self.adsorptionSurfaceBackSideDiffuseColor = isosurfaceViewer.adsorptionSurfaceBackSideDiffuseColor
-      self.adsorptionSurfaceBackSideSpecularColor = isosurfaceViewer.adsorptionSurfaceBackSideSpecularColor
+      self.volumetricGrid = VolumetricGridComponent(copying: isosurfaceViewer)
+      copyVolumetricAppearance(from: isosurfaceViewer)
     }
+  }
+  
+  private func copyVolumetricAppearance(from viewer: VolumetricDataViewer)
+  {
+    self.drawAdsorptionSurface = viewer.drawAdsorptionSurface
+    self.encompassingPowerOfTwoCubicGridSize = viewer.encompassingPowerOfTwoCubicGridSize
+    
+    self.adsorptionSurfaceOpacity = viewer.adsorptionSurfaceOpacity
+    self.adsorptionTransparencyThreshold = viewer.adsorptionTransparencyThreshold
+    self.adsorptionSurfaceIsoValue = viewer.adsorptionSurfaceIsoValue
+    self.adsorptionSurfaceProbeMolecule = viewer.adsorptionSurfaceProbeMolecule
+    self.adsorptionSurfaceProbeEpsilon = viewer.adsorptionSurfaceProbeEpsilon
+    self.adsorptionSurfaceProbeSigma = viewer.adsorptionSurfaceProbeSigma
+    
+    self.adsorptionSurfaceRenderingMethod = viewer.adsorptionSurfaceRenderingMethod
+    self.adsorptionVolumeTransferFunction = viewer.adsorptionVolumeTransferFunction
+    self.adsorptionVolumeStepLength = viewer.adsorptionVolumeStepLength
+    
+    self.adsorptionSurfaceHue = viewer.adsorptionSurfaceHue
+    self.adsorptionSurfaceSaturation = viewer.adsorptionSurfaceSaturation
+    self.adsorptionSurfaceValue = viewer.adsorptionSurfaceValue
+    
+    self.adsorptionSurfaceFrontSideHDR = viewer.adsorptionSurfaceFrontSideHDR
+    self.adsorptionSurfaceFrontSideHDRExposure = viewer.adsorptionSurfaceFrontSideHDRExposure
+    self.adsorptionSurfaceFrontSideAmbientIntensity = viewer.adsorptionSurfaceFrontSideAmbientIntensity
+    self.adsorptionSurfaceFrontSideDiffuseIntensity = viewer.adsorptionSurfaceFrontSideDiffuseIntensity
+    self.adsorptionSurfaceFrontSideSpecularIntensity = viewer.adsorptionSurfaceFrontSideSpecularIntensity
+    self.adsorptionSurfaceFrontSideShininess = viewer.adsorptionSurfaceFrontSideShininess
+    self.adsorptionSurfaceFrontSideAmbientColor = viewer.adsorptionSurfaceFrontSideAmbientColor
+    self.adsorptionSurfaceFrontSideDiffuseColor = viewer.adsorptionSurfaceFrontSideDiffuseColor
+    self.adsorptionSurfaceFrontSideSpecularColor = viewer.adsorptionSurfaceFrontSideSpecularColor
+    
+    self.adsorptionSurfaceBackSideHDR = viewer.adsorptionSurfaceBackSideHDR
+    self.adsorptionSurfaceBackSideHDRExposure = viewer.adsorptionSurfaceBackSideHDRExposure
+    self.adsorptionSurfaceBackSideAmbientIntensity = viewer.adsorptionSurfaceBackSideAmbientIntensity
+    self.adsorptionSurfaceBackSideDiffuseIntensity = viewer.adsorptionSurfaceBackSideDiffuseIntensity
+    self.adsorptionSurfaceBackSideSpecularIntensity = viewer.adsorptionSurfaceBackSideSpecularIntensity
+    self.adsorptionSurfaceBackSideShininess = viewer.adsorptionSurfaceBackSideShininess
+    self.adsorptionSurfaceBackSideAmbientColor = viewer.adsorptionSurfaceBackSideAmbientColor
+    self.adsorptionSurfaceBackSideDiffuseColor = viewer.adsorptionSurfaceBackSideDiffuseColor
+    self.adsorptionSurfaceBackSideSpecularColor = viewer.adsorptionSurfaceBackSideSpecularColor
+  }
+  
+  public var isImmutable: Bool
+  {
+    return true
+  }
+  
+  public var gridData: [Float]
+  {
+    return volumetricGrid.gridData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
+  }
+  
+  public var gridValueAndGradientData: [SIMD4<Float>]
+  {
+    return volumetricGrid.gridValueAndGradientData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
   }
   
   public override var boundingBox: SKBoundingBox
   {
-    let minimumReplica = cell.minimumReplica
-    let maximumReplica = cell.maximumReplica
-    
-    let c0: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(minimumReplica.x),  y: Double(minimumReplica.y),  z: Double(minimumReplica.z)))
-    let c1: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(maximumReplica.x+1), y: Double(minimumReplica.y),   z: Double(minimumReplica.z)))
-    let c2: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(maximumReplica.x+1), y: Double(maximumReplica.y+1), z: Double(minimumReplica.z)))
-    let c3: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(minimumReplica.x),   y: Double(maximumReplica.y+1), z: Double(minimumReplica.z)))
-    let c4: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(minimumReplica.x),   y: Double(minimumReplica.y),   z: Double(maximumReplica.z+1)))
-    let c5: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(maximumReplica.x+1), y: Double(minimumReplica.y),   z: Double(maximumReplica.z+1)))
-    let c6: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(maximumReplica.x+1), y: Double(maximumReplica.y+1), z: Double(maximumReplica.z+1)))
-    let c7: SIMD3<Double> = self.cell.unitCell * (SIMD3<Double>(x: Double(minimumReplica.x),   y: Double(maximumReplica.y+1), z: Double(maximumReplica.z+1)))
-    
-    let minimum = SIMD3<Double>(x: min(c0.x, c1.x, c2.x, c3.x, c4.x, c5.x, c6.x, c7.x),
-                                y: min(c0.y, c1.y, c2.y, c3.y, c4.y, c5.y, c6.y, c7.y),
-                                z: min(c0.z, c1.z, c2.z, c3.z, c4.z, c5.z, c6.z, c7.z))
-
-    let maximum = SIMD3<Double>(x: max(c0.x, c1.x, c2.x, c3.x, c4.x, c5.x, c6.x, c7.x),
-                                y: max(c0.y, c1.y, c2.y, c3.y, c4.y, c5.y, c6.y, c7.y),
-                                z: max(c0.z, c1.z, c2.z, c3.z, c4.z, c5.z, c6.z, c7.z))
-    
-    return SKBoundingBox(minimum: minimum, maximum: maximum)
+    return VolumetricGridComponent.cellCornerBoundingBox(for: self.cell)
   }
   
   // MARK: protocol RKRenderUnitCellSource implementation
@@ -289,111 +243,26 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
   
   public override var renderUnitCellSpheres: [RKInPerInstanceAttributesAtoms]
   {
-    var data: [RKInPerInstanceAttributesAtoms] = [RKInPerInstanceAttributesAtoms]()
-    
-    let boundingBoxWidths: SIMD3<Double> = self.cell.boundingBox.widths
-    
-    let scale: Double = 0.0025 * max(boundingBoxWidths.x,boundingBoxWidths.y,boundingBoxWidths.z)
-    
-    for k1 in self.cell.minimumReplica.x...self.cell.maximumReplica.x+1
-    {
-      for k2 in self.cell.minimumReplica.y...self.cell.maximumReplica.y+1
-      {
-        for k3 in self.cell.minimumReplica.z...self.cell.maximumReplica.z+1
-        {
-          let cartesianPosition: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)))
-          let spherePosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: 1.0)
-          
-          let ambient: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-          let diffuse: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-          let specular: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-          
-          data.append(RKInPerInstanceAttributesAtoms(position: spherePosition, ambient: SIMD4<Float>(color: ambient), diffuse: SIMD4<Float>(color: diffuse), specular: SIMD4<Float>(color: specular), scale: Float(scale), tag: UInt32(0)))
-        }
-      }
-    }
-    
-    return data
+    return StructureRenderBuilder.renderUnitCellSpheres(for: self.cell)
   }
-
+  
   public override var renderUnitCellCylinders: [RKInPerInstanceAttributesBonds]
   {
-    var data: [RKInPerInstanceAttributesBonds] = [RKInPerInstanceAttributesBonds]()
-    
-    let color1: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    let color2: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    
-    let boundingBoxWidths: SIMD3<Double> = self.cell.boundingBox.widths
-    let scale: Double = 0.0025 * max(boundingBoxWidths.x,boundingBoxWidths.y,boundingBoxWidths.z)
-    
-    for k1 in self.cell.minimumReplica.x...self.cell.maximumReplica.x+1
-    {
-      for k2 in self.cell.minimumReplica.y...self.cell.maximumReplica.y+1
-      {
-        for k3 in self.cell.minimumReplica.z...self.cell.maximumReplica.z+1
-        {
-          
-          if(k1 <= self.cell.maximumReplica[0])
-          {
-            var cylinder: RKBondVertex = RKBondVertex()
-            
-            let pos1: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)))
-            cylinder.position1=SIMD4<Float>(x: Float(pos1.x), y: Float(pos1.y), z: Float(pos1.z), w: 1.0)
-            let pos2: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1+1), y: Double(k2), z: Double(k3)))
-            cylinder.position2=SIMD4<Float>(x: Float(pos2.x), y: Float(pos2.y), z: Float(pos2.z), w: 1.0)
-            
-            data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(x: Float(pos1.x), y: Float(pos1.y), z: Float(pos1.z), w: 1.0),
-              position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: 1.0),
-              color1: SIMD4<Float>(color: color1),
-              color2: SIMD4<Float>(color: color2),
-              scale: SIMD4<Float>(x: Float(scale), y: 1.0, z: Float(scale), w: 1.0), tag: 0, type: 0))
-          }
-          
-          if(k2 <= self.cell.maximumReplica[1])
-          {
-            var cylinder: RKBondVertex = RKBondVertex()
-            
-            let pos1: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)))
-            cylinder.position1=SIMD4<Float>(x: Float(pos1.x), y: Float(pos1.y), z: Float(pos1.z), w: 1.0)
-            let pos2: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1), y: Double(k2+1), z: Double(k3)))
-            cylinder.position2=SIMD4<Float>(x: Float(pos2.x), y: Float(pos2.y), z: Float(pos2.z), w: 1.0)
-            
-            data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(x: Float(pos1.x), y: Float(pos1.y), z: Float(pos1.z), w: 1.0),
-              position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: 1.0),
-              color1: SIMD4<Float>(color: color1),
-              color2: SIMD4<Float>(color: color2),
-              scale: SIMD4<Float>(x: Float(scale), y: 1.0, z: Float(scale), w: 1.0), tag: 0, type: 0))
-          }
-          
-          if(k3 <= self.cell.maximumReplica[2])
-          {
-            var cylinder: RKBondVertex = RKBondVertex()
-            
-            let pos1: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)))
-            cylinder.position1=SIMD4<Float>(x: Float(pos1.x), y: Float(pos1.y), z: Float(pos1.z), w: 1.0)
-            let pos2: SIMD3<Double> = cell.convertToCartesian(SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3+1)))
-            cylinder.position2=SIMD4<Float>(x: Float(pos2.x), y: Float(pos2.y), z: Float(pos2.z), w: 1.0)
-            
-            data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(x: Float(pos1.x), y: Float(pos1.y), z: Float(pos1.z), w: 1.0),
-              position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: 1.0),
-              color1: SIMD4<Float>(color: color1),
-              color2: SIMD4<Float>(color: color2),
-              scale: SIMD4<Float>(x: Float(scale), y: 1.0, z: Float(scale), w: 1.0), tag: 0, type: 0))
-          }
-        }
-      }
-    }
-    
-    return data
+    return StructureRenderBuilder.renderUnitCellCylinders(for: self.cell)
   }
-   
+  
   // MARK: -
   // MARK: Binary Encodable support
   
   public override func binaryEncode(to encoder: BinaryEncoder)
   {
+    encodeBaseVolumetricData(to: encoder)
+  }
+  
+  internal func encodeBaseVolumetricData(to encoder: BinaryEncoder)
+  {
     encoder.encode(VolumetricData.classVersionNumber)
-   
+    
     encoder.encode(self.dimensions)
     encoder.encode(self.spacing)
     encoder.encode(self.range.0)
@@ -454,17 +323,18 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
       throw BinaryDecodableError.invalidArchiveVersion
     }
     
-    dimensions = try decoder.decode(SIMD3<Int32>.self)
-    spacing = try decoder.decode(SIMD3<Double>.self)
-    let range_low = try decoder.decode(Double.self)
-    let range_high = try decoder.decode(Double.self)
-    self.range = (range_low, range_high)
-    data = try decoder.decode(Data.self)
+    let dimensions: SIMD3<Int32> = try decoder.decode(SIMD3<Int32>.self)
+    let spacing: SIMD3<Double> = try decoder.decode(SIMD3<Double>.self)
+    let rangeLow: Double = try decoder.decode(Double.self)
+    let rangeHigh: Double = try decoder.decode(Double.self)
+    let data: Data = try decoder.decode(Data.self)
+    var average: Double = 0.0
+    var variance: Double = 0.0
     
     if readVersionNumber >= 2 // introduced in version 2
     {
-      self.average = try decoder.decode(Double.self)
-      self.variance = try decoder.decode(Double.self)
+      average = try decoder.decode(Double.self)
+      variance = try decoder.decode(Double.self)
       
       self.drawAdsorptionSurface = try decoder.decode(Bool.self)
       
@@ -473,18 +343,18 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
       self.adsorptionSurfaceIsoValue = try decoder.decode(Double.self)
       self.encompassingPowerOfTwoCubicGridSize = try decoder.decode(Int.self)
       
-      guard let probeMolecule = Structure.ProbeMolecule(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
+      guard let probeMolecule = Structure.ProbeMolecule(rawValue: try decoder.decode(Int.self)) else { throw BinaryCodableError.invalidArchiveData }
       self.adsorptionSurfaceProbeMolecule = probeMolecule
-      guard let adsorptionSurfaceRenderingMethod = RKEnergySurfaceType(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
+      guard let adsorptionSurfaceRenderingMethod = RKEnergySurfaceType(rawValue: try decoder.decode(Int.self)) else { throw BinaryCodableError.invalidArchiveData }
       self.adsorptionSurfaceRenderingMethod = adsorptionSurfaceRenderingMethod
-      guard let adsorptionVolumeTransferFunction = RKPredefinedVolumeRenderingTransferFunction(rawValue: try decoder.decode(Int.self)) else {throw   BinaryCodableError.invalidArchiveData}
+      guard let adsorptionVolumeTransferFunction = RKPredefinedVolumeRenderingTransferFunction(rawValue: try decoder.decode(Int.self)) else { throw BinaryCodableError.invalidArchiveData }
       self.adsorptionVolumeTransferFunction = adsorptionVolumeTransferFunction
       self.adsorptionVolumeStepLength = try decoder.decode(Double.self)
       
       self.adsorptionSurfaceHue = try decoder.decode(Double.self)
       self.adsorptionSurfaceSaturation = try decoder.decode(Double.self)
       self.adsorptionSurfaceValue = try decoder.decode(Double.self)
-   
+      
       self.adsorptionSurfaceFrontSideHDR = try decoder.decode(Bool.self)
       self.adsorptionSurfaceFrontSideHDRExposure = try decoder.decode(Double.self)
       self.adsorptionSurfaceFrontSideAmbientColor = try decoder.decode(NSColor.self)
@@ -517,7 +387,14 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
       }
     }
     
-    let magicNumber = try decoder.decode(Int.self)
+    self.volumetricGrid = VolumetricGridComponent(dimensions: dimensions,
+                                                  spacing: spacing,
+                                                  range: (rangeLow, rangeHigh),
+                                                  data: data,
+                                                  average: average,
+                                                  variance: variance)
+    
+    let magicNumber: Int = try decoder.decode(Int.self)
     if magicNumber != Int(0x6f6b6195)
     {
       throw BinaryDecodableError.invalidMagicNumber

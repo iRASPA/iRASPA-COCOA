@@ -472,4 +472,236 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertGreaterThan(decodedStructureCount, 0, "Gallery.irspdoc should decode legacy structures")
     XCTAssertFalse(decodedTypes.isEmpty)
   }
+  
+  // MARK: - 7. VolumetricData Composition, Grid Math, "iRC2" Round-Trip & Legacy Decoding
+  
+  func testVolumetricGridComponentRawIngestionAndGradients()
+  {
+    let dims: SIMD3<Int32> = SIMD3<Int32>(2, 2, 2)
+    let spacing: SIMD3<Double> = SIMD3<Double>(1.0, 1.0, 1.0)
+    let cell: SKCell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    
+    // UInt8 ingestion -> normalized [0, 1]
+    let bytes: [UInt8] = [0, 51, 102, 153, 204, 255, 128, 64]
+    let rawUint8: Data = Data(bytes)
+    let raspa: RASPAVolumetricData = RASPAVolumetricData(name: "TestRASPA", dimensions: dims, spacing: spacing, cell: cell, data: rawUint8, dataType: .Uint8)
+    XCTAssertEqual(raspa.materialType, .RASPAVolumetricData)
+    XCTAssertEqual(raspa.encompassingPowerOfTwoCubicGridSize, 1) // 2^1 = 2
+    XCTAssertEqual(raspa.range.0, 0.0, accuracy: 1e-6)
+    XCTAssertEqual(raspa.range.1, 1.0, accuracy: 1e-6)
+    XCTAssertEqual(raspa.gridData.count, 8)
+    XCTAssertEqual(raspa.gridValueAndGradientData.count, 8)
+    XCTAssertEqual(raspa.renderUnitCellSpheres.count, 8)
+    XCTAssertEqual(raspa.renderUnitCellCylinders.count, 12)
+    
+    // Double ingestion on VTKVolumetricData
+    let doubles: [Double] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    let rawDouble: Data = doubles.withUnsafeBufferPointer { Data(buffer: $0) }
+    let vtk: VTKVolumetricData = VTKVolumetricData(name: "TestVTK", dimensions: dims, spacing: spacing, cell: cell, data: rawDouble, dataType: .Double)
+    XCTAssertEqual(vtk.materialType, .VTKVolumetricData)
+    XCTAssertEqual(vtk.range.0, 0.0, accuracy: 1e-6)
+    XCTAssertEqual(vtk.range.1, 7.0, accuracy: 1e-6)
+    XCTAssertEqual(vtk.average, 3.5, accuracy: 1e-6)
+    XCTAssertEqual(vtk.gridData[7], 7.0, accuracy: 1e-5)
+    XCTAssertEqual(vtk.gridValueAndGradientData[7].x, 1.0, accuracy: 1e-5)
+  }
+  
+  func testVolumetricStructuresComposedAtomsAndGrid()
+  {
+    let dims: SIMD3<Int32> = SIMD3<Int32>(2, 2, 2)
+    let spacing: SIMD3<Double> = SIMD3<Double>(0.5, 0.5, 0.5)
+    let cell: SKCell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let floats: [Float] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    let floatData: Data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
+    
+    let vasp: VASPVolumetricData = VASPVolumetricData(name: "CHGCAR", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0, VASPType: .ELFCAR)
+    vasp.drawUnitCell = true
+    let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "Si1", elementId: 14, uniqueForceFieldName: "Si", position: SIMD3<Double>(0.25, 0.25, 0.25), charge: 0.0, color: .yellow, drawRadius: 1.1, bondDistanceCriteria: 1.2, occupancy: 1.0)
+    let copy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: atom, position: atom.position)
+    copy.type = .copy
+    atom.copies = [copy]
+    vasp.atomTreeController.insertNode(SKAtomTreeNode(representedObject: atom), inItem: nil, atIndex: 0)
+    
+    XCTAssertTrue(vasp.isFractional)
+    XCTAssertTrue(vasp.clipBondsAtUnitCell)
+    XCTAssertEqual(vasp.VASPType, .ELFCAR)
+    XCTAssertEqual(vasp.renderAtoms.count, 1)
+    XCTAssertEqual(vasp.renderAtoms[0].position.x, 2.5, accuracy: 1e-4)
+    XCTAssertEqual(vasp.renderUnitCellSpheres.count, 8)
+    XCTAssertEqual(vasp.renderUnitCellCylinders.count, 12)
+    XCTAssertEqual(vasp.gridData.count, 8)
+    XCTAssertEqual(vasp.gridData[0], 1.0, accuracy: 1e-5)
+    
+    let cube: GaussianCubeVolumetricData = GaussianCubeVolumetricData(name: "Cube", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0)
+    cube.drawUnitCell = false
+    let cAtom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "C1", elementId: 6, uniqueForceFieldName: "C", position: SIMD3<Double>(0.5, 0.5, 0.5), charge: 0.0, color: .gray, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
+    let cCopy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: cAtom, position: cAtom.position)
+    cCopy.type = .copy
+    cAtom.copies = [cCopy]
+    cube.atomTreeController.insertNode(SKAtomTreeNode(representedObject: cAtom), inItem: nil, atIndex: 0)
+    
+    // With drawUnitCell == false, GaussianCube boundingBox tightly wraps atom +/- radius
+    let atomBB: SKBoundingBox = cube.boundingBox
+    XCTAssertEqual(atomBB.minimum.x, 4.0, accuracy: 1e-5)
+    XCTAssertEqual(atomBB.maximum.x, 6.0, accuracy: 1e-5)
+    cube.drawUnitCell = true
+    let cellBB: SKBoundingBox = cube.boundingBox
+    XCTAssertEqual(cellBB.minimum.x, 0.0, accuracy: 1e-5)
+    XCTAssertEqual(cellBB.maximum.x, 10.0, accuracy: 1e-5)
+  }
+  
+  func testDefaultComposedArchiveRoundTripAllVolumetrics() throws
+  {
+    let dims: SIMD3<Int32> = SIMD3<Int32>(2, 2, 2)
+    let spacing: SIMD3<Double> = SIMD3<Double>(1.0, 1.0, 1.0)
+    let cell: SKCell = SKCell(a: 8.0, b: 8.0, c: 8.0, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let floats: [Float] = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5]
+    let floatData: Data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
+    
+    let raspa: RASPAVolumetricData = RASPAVolumetricData(name: "RASPA_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
+    let vtk: VTKVolumetricData = VTKVolumetricData(name: "VTK_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
+    let vasp: VASPVolumetricData = VASPVolumetricData(name: "VASP_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0, VASPType: .LOCPOT)
+    let cube: GaussianCubeVolumetricData = GaussianCubeVolumetricData(name: "CUBE_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0)
+    
+    let originals: [iRASPAObject] = [
+      iRASPAObject(RASPADensityVolume: raspa),
+      iRASPAObject(VTKDensityVolume: vtk),
+      iRASPAObject(VASPDensityVolume: vasp),
+      iRASPAObject(GaussianCubeVolume: cube)
+    ]
+    
+    for original in originals
+    {
+      let encoder: BinaryEncoder = BinaryEncoder()
+      encoder.encode(original)
+      
+      let peek: Int = try BinaryDecoder(data: encoder.data).decode(Int.self)
+      XCTAssertEqual(peek, ComposedStructureArchive.envelopeMarker, "Volumetric \(original.type) must encode with iRC2 marker")
+      
+      let decoded: iRASPAObject = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self)
+      XCTAssertEqual(decoded.type, original.type)
+      XCTAssertEqual(decoded.object.displayName, original.object.displayName)
+      
+      switch decoded.object
+      {
+      case let r as RASPAVolumetricData:
+        XCTAssertEqual(r.dimensions, dims)
+        XCTAssertEqual(r.gridData[7], 7.5, accuracy: 1e-5)
+      case let v as VTKVolumetricData:
+        XCTAssertEqual(v.dimensions, dims)
+        XCTAssertEqual(v.gridData[0], 0.5, accuracy: 1e-5)
+      case let va as VASPVolumetricData:
+        XCTAssertEqual(va.dimensions, dims)
+        XCTAssertEqual(va.VASPType, .LOCPOT)
+        XCTAssertTrue(va.isFractional)
+        XCTAssertEqual(va.gridData[3], 3.5, accuracy: 1e-5)
+      case let g as GaussianCubeVolumetricData:
+        XCTAssertEqual(g.dimensions, dims)
+        XCTAssertTrue(g.isFractional)
+        XCTAssertEqual(g.gridData[4], 4.5, accuracy: 1e-5)
+      default:
+        XCTFail("Unexpected volumetric decoded type: \(type(of: decoded.object))")
+      }
+    }
+  }
+  
+  func testLegacyDecoderAdapterReadsPreIRC2VolumetricBlobs() throws
+  {
+    let dims: SIMD3<Int32> = SIMD3<Int32>(2, 2, 2)
+    let spacing: SIMD3<Double> = SIMD3<Double>(1.0, 1.0, 1.0)
+    let cell: SKCell = SKCell(a: 6.0, b: 6.0, c: 6.0, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let floats: [Float] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    let floatData: Data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
+    
+    // Legacy RASPA v1 blob: kind + version(1) + magic(0x6f6b6196) + VolumetricData
+    do
+    {
+      let base: VolumetricData = VolumetricData(name: "LegacyRASPA", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
+      let enc: BinaryEncoder = BinaryEncoder()
+      enc.encode(SKStructure.Kind.RASPADensityVolume.rawValue)
+      enc.encode(Int(1))
+      enc.encode(Int(0x6f6b6196))
+      enc.encode(base)
+      
+      let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
+      XCTAssertEqual(decoded.type, .RASPADensityVolume)
+      let raspa: RASPAVolumetricData? = decoded.object as? RASPAVolumetricData
+      XCTAssertEqual(raspa?.displayName, "LegacyRASPA")
+      XCTAssertEqual(raspa?.dimensions, dims)
+      XCTAssertEqual(raspa?.gridData[7] ?? 0.0, 8.0, accuracy: 1e-5)
+    }
+    
+    // Legacy VTK v1 blob: kind + version(1) + magic(0x6f6b6197) + VolumetricData
+    do
+    {
+      let base: VolumetricData = VolumetricData(name: "LegacyVTK", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
+      let enc: BinaryEncoder = BinaryEncoder()
+      enc.encode(SKStructure.Kind.VTKDensityVolume.rawValue)
+      enc.encode(Int(1))
+      enc.encode(Int(0x6f6b6197))
+      enc.encode(base)
+      
+      let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
+      XCTAssertEqual(decoded.type, .VTKDensityVolume)
+      let vtk: VTKVolumetricData? = decoded.object as? VTKVolumetricData
+      XCTAssertEqual(vtk?.displayName, "LegacyVTK")
+      XCTAssertEqual(vtk?.dimensions, dims)
+    }
+    
+    // Legacy VASP v1 blob: kind + version(1) + grid fields + magic(0x6f6b6198) + Structure
+    do
+    {
+      let base: Structure = Structure(name: "LegacyVASP")
+      base.cell = cell
+      base.encompassingPowerOfTwoCubicGridSize = 1
+      let enc: BinaryEncoder = BinaryEncoder()
+      enc.encode(SKStructure.Kind.VASPDensityVolume.rawValue)
+      enc.encode(Int(1))
+      enc.encode(dims)
+      enc.encode(spacing)
+      enc.encode(Double(1.0))
+      enc.encode(Double(8.0))
+      enc.encode(floatData)
+      enc.encode(Double(4.5))
+      enc.encode(Double(6.0))
+      enc.encode(Int(0x6f6b6198))
+      enc.encode(base)
+      
+      let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
+      XCTAssertEqual(decoded.type, .VASPDensityVolume)
+      let vasp: VASPVolumetricData? = decoded.object as? VASPVolumetricData
+      XCTAssertEqual(vasp?.displayName, "LegacyVASP")
+      XCTAssertEqual(vasp?.dimensions, dims)
+      XCTAssertTrue(vasp?.isFractional ?? false)
+      XCTAssertEqual(vasp?.gridData[0] ?? 0.0, 1.0, accuracy: 1e-5)
+    }
+    
+    // Legacy GaussianCube v1 blob: kind + version(1) + grid fields + magic(0x6f6b6199) + Structure
+    do
+    {
+      let base: Structure = Structure(name: "LegacyCube")
+      base.cell = cell
+      base.encompassingPowerOfTwoCubicGridSize = 1
+      let enc: BinaryEncoder = BinaryEncoder()
+      enc.encode(SKStructure.Kind.GaussianCubeVolume.rawValue)
+      enc.encode(Int(1))
+      enc.encode(dims)
+      enc.encode(spacing)
+      enc.encode(Double(1.0))
+      enc.encode(Double(8.0))
+      enc.encode(floatData)
+      enc.encode(Double(4.5))
+      enc.encode(Double(6.0))
+      enc.encode(Int(0x6f6b6199))
+      enc.encode(base)
+      
+      let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
+      XCTAssertEqual(decoded.type, .GaussianCubeVolume)
+      let cube: GaussianCubeVolumetricData? = decoded.object as? GaussianCubeVolumetricData
+      XCTAssertEqual(cube?.displayName, "LegacyCube")
+      XCTAssertEqual(cube?.dimensions, dims)
+      XCTAssertTrue(cube?.isFractional ?? false)
+      XCTAssertEqual(cube?.gridData[7] ?? 0.0, 8.0, accuracy: 1e-5)
+    }
+  }
 }
