@@ -37,15 +37,74 @@ public enum NucleicAcidLadderMode: Int, Sendable
   case rungs = 1
 }
 
+public enum NucleicAcidBaseStyle: Int, CaseIterable, Sendable
+{
+  case slabs = 0
+  case ladder = 1
+  case filledRingsAndLadder = 2
+  case filledRings = 3
+  case ringOutlines = 4
+  case stubs = 5
+  case none = 6
+
+  public var displayName: String
+  {
+    switch self
+    {
+    case .slabs: return "Slabs / Bricks"
+    case .ladder: return "Ladder (Rungs)"
+    case .filledRingsAndLadder: return "Filled Rings & Ladder"
+    case .filledRings: return "Filled Rings"
+    case .ringOutlines: return "Ring Outlines"
+    case .stubs: return "Stubs"
+    case .none: return "Backbone Only"
+    }
+  }
+
+  public var legacyRingMode: NucleicAcidRingMode
+  {
+    switch self
+    {
+    case .filledRingsAndLadder, .filledRings, .ringOutlines: return .filledPlanes
+    case .slabs, .ladder, .stubs, .none: return .off
+    }
+  }
+
+  public var legacyLadderMode: NucleicAcidLadderMode
+  {
+    switch self
+    {
+    case .ladder, .filledRingsAndLadder, .stubs: return .rungs
+    case .slabs, .filledRings, .ringOutlines, .none: return .off
+    }
+  }
+
+  public static func fromLegacy(ringMode: NucleicAcidRingMode, ladderMode: NucleicAcidLadderMode) -> NucleicAcidBaseStyle
+  {
+    switch (ringMode, ladderMode)
+    {
+    case (.filledPlanes, .rungs): return .filledRingsAndLadder
+    case (.filledPlanes, .off): return .filledRings
+    case (.off, .rungs): return .ladder
+    case (.off, .off): return .none
+    }
+  }
+}
+
 public protocol DNARibbonStructureEditor: AnyObject
 {
   var drawRibbon: Bool {get set}
+  var ribbonMesh: RKRibbonMesh {get}
   var ribbonScaleFactor: Double {get set}
+  var ribbonColorSet: DNARibbonColorSet {get set}
+  var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle {get set}
   var ribbonSubdivisionsPerSegment: Int {get set}
   var ribbonCrossSectionRingResolution: Int {get set}
   
   var nucleicAcidBackboneStyle: NucleicAcidBackboneStyle {get set}
   var nucleicAcidTraceMode: NucleicAcidTraceMode {get set}
+  var nucleicAcidBaseStyle: NucleicAcidBaseStyle {get set}
+  var nucleicAcidShow3PrimeArrow: Bool {get set}
   var nucleicAcidRingMode: NucleicAcidRingMode {get set}
   var nucleicAcidLadderMode: NucleicAcidLadderMode {get set}
   var nucleicAcidOvalLength: Double {get set}
@@ -73,8 +132,24 @@ public protocol DNARibbonStructureEditor: AnyObject
   var ribbonShininess: Double {get set}
   var ribbonEdgeCueing: RKEdgeCueing {get set}
   
+  func applyDefaultRibbonAppearance()
   func applyFancyRibbonAppearance()
   func applyIllustrativeRibbonAppearance()
+  func recheckRibbonRepresentationStyle()
+}
+
+fileprivate func dnaRibbonFloatEqual(_ left: Double, _ right: Double) -> Bool
+{
+  return (left - right).magnitude < 1e-3
+}
+
+fileprivate func dnaRibbonColorIsWhite(_ color: NSColor) -> Bool
+{
+  guard let rgb: NSColor = color.usingColorSpace(.sRGB) ?? color.usingColorSpace(.deviceRGB) else {return false}
+  return ((rgb.redComponent - 1.0).magnitude < 1e-3) &&
+         ((rgb.greenComponent - 1.0).magnitude < 1e-3) &&
+         ((rgb.blueComponent - 1.0).magnitude < 1e-3) &&
+         ((rgb.alphaComponent - 1.0).magnitude < 1e-3)
 }
 
 extension DNARibbonStructureEditor
@@ -97,6 +172,8 @@ extension DNARibbonStructureEditor
                                        nucleicAcidTraceMode: nucleicAcidTraceMode,
                                        nucleicAcidRingMode: nucleicAcidRingMode,
                                        nucleicAcidLadderMode: nucleicAcidLadderMode,
+                                       nucleicAcidBaseStyle: nucleicAcidBaseStyle,
+                                       nucleicAcidShow3PrimeArrow: nucleicAcidShow3PrimeArrow,
                                        nucleicAcidOvalLength: nucleicAcidOvalLength,
                                        nucleicAcidOvalWidth: nucleicAcidOvalWidth,
                                        nucleicAcidRingWidth: nucleicAcidRingWidth,
@@ -108,8 +185,8 @@ extension DNARibbonStructureEditor
       ribbonCrossSectionRingResolution = newValue.crossSectionRingResolution
       nucleicAcidBackboneStyle = newValue.nucleicAcidBackboneStyle
       nucleicAcidTraceMode = newValue.nucleicAcidTraceMode
-      nucleicAcidRingMode = newValue.nucleicAcidRingMode
-      nucleicAcidLadderMode = newValue.nucleicAcidLadderMode
+      nucleicAcidBaseStyle = newValue.nucleicAcidBaseStyle
+      nucleicAcidShow3PrimeArrow = newValue.nucleicAcidShow3PrimeArrow
       nucleicAcidOvalLength = newValue.nucleicAcidOvalLength
       nucleicAcidOvalWidth = newValue.nucleicAcidOvalWidth
       nucleicAcidRingWidth = newValue.nucleicAcidRingWidth
@@ -133,16 +210,19 @@ extension DNARibbonStructureEditor
     ribbonSpecularIntensity = 1.0
     ribbonShininess = 6.0
     ribbonEdgeCueing = .off
+    ribbonRepresentationStyle = .default
   }
   
   public func applyFancyDnaRibbonAppearanceDefault()
   {
     applyOccludedDnaRibbonAppearance(edgeCueing: .off)
+    ribbonRepresentationStyle = .fancy
   }
   
   public func applyIllustrativeDnaRibbonAppearanceDefault()
   {
     applyOccludedDnaRibbonAppearance(edgeCueing: .contoursAndHalos)
+    ribbonRepresentationStyle = .illustrative
   }
   
   private func applyOccludedDnaRibbonAppearance(edgeCueing: RKEdgeCueing)
@@ -150,7 +230,7 @@ extension DNARibbonStructureEditor
     ribbonHDR = true
     ribbonHDRExposure = 2.5
     ribbonHue = 1.0
-    ribbonSaturation = 0.5
+    ribbonSaturation = 1.0
     ribbonValue = 1.0
     ribbonAmbientOcclusion = true
     ribbonAmbientColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
@@ -163,6 +243,11 @@ extension DNARibbonStructureEditor
     ribbonEdgeCueing = edgeCueing
   }
   
+  public func applyDefaultRibbonAppearance()
+  {
+    applyDefaultDnaRibbonAppearance()
+  }
+
   public func applyFancyRibbonAppearance()
   {
     applyFancyDnaRibbonAppearanceDefault()
@@ -171,5 +256,76 @@ extension DNARibbonStructureEditor
   public func applyIllustrativeRibbonAppearance()
   {
     applyIllustrativeDnaRibbonAppearanceDefault()
+  }
+
+  public func applyRibbonRepresentationStyle(_ style: ProteinRibbonRepresentationStyle)
+  {
+    ribbonRepresentationStyle = style
+    switch style
+    {
+    case .default:
+      applyDefaultRibbonAppearance()
+    case .fancy:
+      applyFancyRibbonAppearance()
+    case .illustrative:
+      applyIllustrativeRibbonAppearance()
+    case .custom:
+      break
+    }
+  }
+
+  public func matchesDefaultRibbonAppearance() -> Bool
+  {
+    return ribbonHDR == true &&
+           dnaRibbonFloatEqual(ribbonHDRExposure, 1.5) &&
+           dnaRibbonFloatEqual(ribbonHue, 1.0) &&
+           dnaRibbonFloatEqual(ribbonSaturation, 1.0) &&
+           dnaRibbonFloatEqual(ribbonValue, 1.0) &&
+           ribbonAmbientOcclusion == false &&
+           dnaRibbonColorIsWhite(ribbonAmbientColor) &&
+           dnaRibbonColorIsWhite(ribbonDiffuseColor) &&
+           dnaRibbonColorIsWhite(ribbonSpecularColor) &&
+           dnaRibbonFloatEqual(ribbonAmbientIntensity, 0.2) &&
+           dnaRibbonFloatEqual(ribbonDiffuseIntensity, 1.0) &&
+           dnaRibbonFloatEqual(ribbonSpecularIntensity, 1.0) &&
+           dnaRibbonFloatEqual(ribbonShininess, 6.0) &&
+           ribbonEdgeCueing == .off
+  }
+
+  private func matchesOccludedRibbonMaterial() -> Bool
+  {
+    return ribbonHDR == true &&
+           dnaRibbonFloatEqual(ribbonHDRExposure, 2.5) &&
+           dnaRibbonFloatEqual(ribbonHue, 1.0) &&
+           dnaRibbonFloatEqual(ribbonSaturation, 1.0) &&
+           dnaRibbonFloatEqual(ribbonValue, 1.0) &&
+           ribbonAmbientOcclusion == true &&
+           dnaRibbonColorIsWhite(ribbonAmbientColor) &&
+           dnaRibbonColorIsWhite(ribbonDiffuseColor) &&
+           dnaRibbonColorIsWhite(ribbonSpecularColor) &&
+           dnaRibbonFloatEqual(ribbonAmbientIntensity, 0.2) &&
+           dnaRibbonFloatEqual(ribbonDiffuseIntensity, 1.0) &&
+           dnaRibbonFloatEqual(ribbonSpecularIntensity, 1.0) &&
+           dnaRibbonFloatEqual(ribbonShininess, 4.0)
+  }
+
+  public func recheckRibbonRepresentationStyle()
+  {
+    if matchesDefaultRibbonAppearance()
+    {
+      ribbonRepresentationStyle = .default
+    }
+    else if matchesOccludedRibbonMaterial() && ribbonEdgeCueing == .off
+    {
+      ribbonRepresentationStyle = .fancy
+    }
+    else if matchesOccludedRibbonMaterial() && ribbonEdgeCueing == .contoursAndHalos
+    {
+      ribbonRepresentationStyle = .illustrative
+    }
+    else
+    {
+      ribbonRepresentationStyle = .custom
+    }
   }
 }

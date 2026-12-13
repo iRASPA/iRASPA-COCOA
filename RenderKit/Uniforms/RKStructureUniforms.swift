@@ -200,13 +200,13 @@ public struct RKStructureUniforms
   public var padBondAmbientOcclusion0: Float = 0.0
   public var padBondAmbientOcclusion1: Float = 0.0
   public var padBondAmbientOcclusion2: Float = 0.0
-  // Pad 112 bytes so stride is 1280 (multiple of 256) for set*BufferOffset.
-  public var padAlignment2: SIMD4<Float> = SIMD4<Float>()
-  public var padAlignment3: SIMD4<Float> = SIMD4<Float>()
-  public var padAlignment4: SIMD4<Float> = SIMD4<Float>()
-  public var padAlignment5: SIMD4<Float> = SIMD4<Float>()
-  public var padAlignment6: SIMD4<Float> = SIMD4<Float>()
-  public var padAlignment7: SIMD4<Float> = SIMD4<Float>()
+  // Nucleic acid ribbon/base colors (codes 3..8). Occupies former pad slots so stride remains 1280 (multiple of 256).
+  public var ribbonNucleicBackboneColor: SIMD4<Float> = SIMD4<Float>(x: 0.76, y: 0.74, z: 0.70, w: 1.0)
+  public var ribbonNucleicAdenineColor: SIMD4<Float> = SIMD4<Float>(x: 0.86, y: 0.22, z: 0.22, w: 1.0)
+  public var ribbonNucleicCytosineColor: SIMD4<Float> = SIMD4<Float>(x: 0.95, y: 0.78, z: 0.16, w: 1.0)
+  public var ribbonNucleicGuanineColor: SIMD4<Float> = SIMD4<Float>(x: 0.18, y: 0.68, z: 0.30, w: 1.0)
+  public var ribbonNucleicThymineColor: SIMD4<Float> = SIMD4<Float>(x: 0.22, y: 0.48, z: 0.88, w: 1.0)
+  public var ribbonNucleicUracilColor: SIMD4<Float> = SIMD4<Float>(x: 0.16, y: 0.76, z: 0.84, w: 1.0)
   public var padAlignment8: SIMD4<Float> = SIMD4<Float>()
   //----------------------------------------  1280 bytes boundary
 
@@ -402,6 +402,18 @@ public struct RKStructureUniforms
       self.ribbonCoilColor = SIMD4<Float>(x: coilColor.x, y: coilColor.y, z: coilColor.z, w: 1.0)
       self.ribbonHelixColor = SIMD4<Float>(x: helixColor.x, y: helixColor.y, z: helixColor.z, w: 1.0)
       self.ribbonSheetColor = SIMD4<Float>(x: sheetColor.x, y: sheetColor.y, z: sheetColor.z, w: 1.0)
+      let nucleicBackbone: SIMD3<Float> = structure.ribbonNucleicBackboneColor
+      let nucleicAdenine: SIMD3<Float> = structure.ribbonNucleicAdenineColor
+      let nucleicCytosine: SIMD3<Float> = structure.ribbonNucleicCytosineColor
+      let nucleicGuanine: SIMD3<Float> = structure.ribbonNucleicGuanineColor
+      let nucleicThymine: SIMD3<Float> = structure.ribbonNucleicThymineColor
+      let nucleicUracil: SIMD3<Float> = structure.ribbonNucleicUracilColor
+      self.ribbonNucleicBackboneColor = SIMD4<Float>(x: nucleicBackbone.x, y: nucleicBackbone.y, z: nucleicBackbone.z, w: 1.0)
+      self.ribbonNucleicAdenineColor = SIMD4<Float>(x: nucleicAdenine.x, y: nucleicAdenine.y, z: nucleicAdenine.z, w: 1.0)
+      self.ribbonNucleicCytosineColor = SIMD4<Float>(x: nucleicCytosine.x, y: nucleicCytosine.y, z: nucleicCytosine.z, w: 1.0)
+      self.ribbonNucleicGuanineColor = SIMD4<Float>(x: nucleicGuanine.x, y: nucleicGuanine.y, z: nucleicGuanine.z, w: 1.0)
+      self.ribbonNucleicThymineColor = SIMD4<Float>(x: nucleicThymine.x, y: nucleicThymine.y, z: nucleicThymine.z, w: 1.0)
+      self.ribbonNucleicUracilColor = SIMD4<Float>(x: nucleicUracil.x, y: nucleicUracil.y, z: nucleicUracil.z, w: 1.0)
       self.ribbonHDR = structure.ribbonHDR ? 1 : 0
       self.ribbonHDRExposure = Float(structure.ribbonHDRExposure)
       self.edgeCueingRibbons = Float(structure.ribbonEdgeCueing.rawValue)

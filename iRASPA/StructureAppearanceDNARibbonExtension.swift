@@ -33,15 +33,35 @@ extension StructureAppearanceDetailViewController
     switch identifier
     {
     case "DNARibbonsRepresentationCell":
+      if let popUpButtonBaseStyle: iRASPAPopUpButton = view.viewWithTag(7) as? iRASPAPopUpButton
+      {
+        popUpButtonBaseStyle.removeAllItems()
+        NucleicAcidBaseStyle.allCases.forEach { popUpButtonBaseStyle.addItem(withTitle: $0.displayName) }
+        popUpButtonBaseStyle.isEditable = false
+        if canDisplay
+        {
+          popUpButtonBaseStyle.isEditable = editable
+          if let baseStyle: NucleicAcidBaseStyle = self.getDNABaseStyle()
+          {
+            popUpButtonBaseStyle.selectItem(withTitle: baseStyle.displayName)
+          }
+          else
+          {
+            popUpButtonBaseStyle.setTitle(NSLocalizedString("Multiple Values", comment: ""))
+          }
+        }
+      }
+
       if let popUpButtonBackboneStyle: iRASPAPopUpButton = view.viewWithTag(5) as? iRASPAPopUpButton
       {
+        popUpButtonBackboneStyle.removeAllItems()
+        NucleicAcidBackboneStyle.allSelectableCases.forEach { popUpButtonBackboneStyle.addItem(withTitle: $0.displayName) }
         popUpButtonBackboneStyle.isEditable = false
         if canDisplay
         {
           popUpButtonBackboneStyle.isEditable = editable
-          if let backboneStyle = self.getDNABackboneStyle()
+          if let backboneStyle: NucleicAcidBackboneStyle = self.getDNABackboneStyle()
           {
-            popUpButtonBackboneStyle.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
             popUpButtonBackboneStyle.selectItem(withTitle: backboneStyle.displayName)
           }
           else
@@ -53,13 +73,14 @@ extension StructureAppearanceDetailViewController
 
       if let popUpButtonTraceMode: iRASPAPopUpButton = view.viewWithTag(4) as? iRASPAPopUpButton
       {
+        popUpButtonTraceMode.removeAllItems()
+        NucleicAcidTraceMode.allSelectableCases.forEach { popUpButtonTraceMode.addItem(withTitle: $0.displayName) }
         popUpButtonTraceMode.isEditable = false
         if canDisplay
         {
           popUpButtonTraceMode.isEditable = editable
-          if let traceMode = self.getDNATraceMode()
+          if let traceMode: NucleicAcidTraceMode = self.getDNATraceMode()
           {
-            popUpButtonTraceMode.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
             popUpButtonTraceMode.selectItem(withTitle: traceMode.displayName)
           }
           else
@@ -69,38 +90,67 @@ extension StructureAppearanceDetailViewController
         }
       }
 
-      if let textFieldOvalLength: NSTextField = view.viewWithTag(1) as? NSTextField
+      bindDNARibbonBoolControl(view: view, tag: 8, value: renderDNA3PrimeArrow, canDisplay: canDisplay, editable: editable)
+
+      if let popUpButtonRepresentationStyle: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
-        textFieldOvalLength.isEditable = false
-        textFieldOvalLength.stringValue = ""
+        popUpButtonRepresentationStyle.isEditable = false
         if canDisplay
         {
-          textFieldOvalLength.isEditable = editable
-          if let ovalLength = self.renderDNAOvalLength
+          popUpButtonRepresentationStyle.isEditable = editable
+          if let representationStyle: ProteinRibbonRepresentationStyle = self.getDNARibbonRepresentationStyle()
           {
-            textFieldOvalLength.doubleValue = ovalLength
+            popUpButtonRepresentationStyle.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
+            popUpButtonRepresentationStyle.removeItem(withTitle: "Custom")
+            if representationStyle == .custom
+            {
+              popUpButtonRepresentationStyle.setTitle("Custom")
+            }
+            else
+            {
+              popUpButtonRepresentationStyle.selectItem(withTitle: representationStyle.displayName)
+            }
           }
           else
           {
-            textFieldOvalLength.stringValue = NSLocalizedString("Multiple Values", comment: "")
+            popUpButtonRepresentationStyle.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
       }
 
-      if let textFieldOvalWidth: NSTextField = view.viewWithTag(2) as? NSTextField
+      if let popUpButtonColorSet: iRASPAPopUpButton = view.viewWithTag(2) as? iRASPAPopUpButton
       {
-        textFieldOvalWidth.isEditable = false
-        textFieldOvalWidth.stringValue = ""
+        popUpButtonColorSet.removeAllItems()
+        DNARibbonColorSet.allCases.forEach { popUpButtonColorSet.addItem(withTitle: $0.displayName) }
+        popUpButtonColorSet.isEditable = false
         if canDisplay
         {
-          textFieldOvalWidth.isEditable = editable
-          if let ovalWidth = self.renderDNAOvalWidth
+          popUpButtonColorSet.isEditable = editable
+          if let colorSet: DNARibbonColorSet = self.getDNARibbonColorSet()
           {
-            textFieldOvalWidth.doubleValue = ovalWidth
+            popUpButtonColorSet.selectItem(withTitle: colorSet.displayName)
           }
           else
           {
-            textFieldOvalWidth.stringValue = NSLocalizedString("Multiple Values", comment: "")
+            popUpButtonColorSet.setTitle(NSLocalizedString("Multiple Values", comment: ""))
+          }
+        }
+      }
+
+      if let popUpButtonEdgeCueing: iRASPAPopUpButton = view.viewWithTag(6) as? iRASPAPopUpButton
+      {
+        popUpButtonEdgeCueing.isEditable = false
+        if canDisplay
+        {
+          popUpButtonEdgeCueing.isEditable = editable
+          if let cueing: RKEdgeCueing = self.getDNARibbonEdgeCueing()
+          {
+            popUpButtonEdgeCueing.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
+            popUpButtonEdgeCueing.selectItem(withTitle: cueing.displayName)
+          }
+          else
+          {
+            popUpButtonEdgeCueing.setTitle(NSLocalizedString("Multiple Values", comment: ""))
           }
         }
       }
@@ -410,6 +460,12 @@ extension StructureAppearanceDetailViewController
     updateOutlineView(identifiers: updateIdentifiers)
   }
 
+  func getDNABaseStyle() -> NucleicAcidBaseStyle?
+  {
+    let set: Set<NucleicAcidBaseStyle> = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidBaseStyle })
+    return set.count == 1 ? set.first : nil
+  }
+
   func getDNABackboneStyle() -> NucleicAcidBackboneStyle?
   {
     let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidBackboneStyle })
@@ -420,6 +476,72 @@ extension StructureAppearanceDetailViewController
   {
     let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidTraceMode })
     return set.count == 1 ? set.first : nil
+  }
+
+  func getDNARibbonRepresentationStyle() -> ProteinRibbonRepresentationStyle?
+  {
+    let set: Set<ProteinRibbonRepresentationStyle> = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonRepresentationStyle })
+    return set.count == 1 ? set.first : nil
+  }
+
+  func getDNARibbonColorSet() -> DNARibbonColorSet?
+  {
+    let set: Set<DNARibbonColorSet> = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonColorSet })
+    return set.count == 1 ? set.first : nil
+  }
+
+  func getDNARibbonEdgeCueing() -> RKEdgeCueing?
+  {
+    let set: Set<RKEdgeCueing> = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonEdgeCueing })
+    return set.count == 1 ? set.first : nil
+  }
+
+  private func recheckDNARibbonRepresentationStyle()
+  {
+    iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.recheckRibbonRepresentationStyle() }
+  }
+
+  var renderDNABaseStyle: NucleicAcidBaseStyle?
+  {
+    get { getDNABaseStyle() }
+    set(newValue)
+    {
+      guard let newValue: NucleicAcidBaseStyle = newValue else { return }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.nucleicAcidBaseStyle = newValue }
+    }
+  }
+
+  var renderDNA3PrimeArrow: Bool?
+  {
+    get
+    {
+      let set: Set<Bool> = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidShow3PrimeArrow })
+      return set.count == 1 ? set.first : nil
+    }
+    set(newValue)
+    {
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.nucleicAcidShow3PrimeArrow = newValue ?? true }
+    }
+  }
+
+  var renderDNARibbonColorSet: DNARibbonColorSet?
+  {
+    get { getDNARibbonColorSet() }
+    set(newValue)
+    {
+      guard let newValue: DNARibbonColorSet = newValue else { return }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonColorSet = newValue }
+    }
+  }
+
+  var renderDNARibbonEdgeCueing: RKEdgeCueing?
+  {
+    get { getDNARibbonEdgeCueing() }
+    set(newValue)
+    {
+      guard let newValue: RKEdgeCueing = newValue else { return }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonEdgeCueing = newValue }
+    }
   }
 
   var renderDNADrawRibbon: Bool?
@@ -733,15 +855,97 @@ extension StructureAppearanceDetailViewController
 
   // MARK: DNA ribbon IBActions
 
-  private func performDNARibbonUniformEdit(sender: AnyObject, actionName: String, refreshCell: OutlineViewItem, mutate: () -> Void)
+  private func performDNARibbonUniformEdit(sender: AnyObject, actionName: String, refreshCell: OutlineViewItem, recheckStyle: Bool = false, mutate: () -> Void)
   {
     guard proxyProject?.isEnabled == true else { return }
     let before = self.captureAppearanceUndoIfNeeded(for: sender)
     mutate()
-    updateOutlineView(identifiers: [refreshCell])
+    if recheckStyle
+    {
+      recheckDNARibbonRepresentationStyle()
+      updateOutlineView(identifiers: [refreshCell, ribbonsDNACartoonCell])
+    }
+    else
+    {
+      updateOutlineView(identifiers: [refreshCell])
+    }
     windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
     windowController?.detailTabViewController?.renderViewController?.redraw()
     self.finishAppearanceUndo(before: before, for: sender, actionName: actionName)
+  }
+
+  @IBAction func changeDNABaseStyle(_ sender: NSPopUpButton)
+  {
+    guard let projectTreeNode = proxyProject, projectTreeNode.isEnabled,
+          let title: String = sender.titleOfSelectedItem,
+          let style: NucleicAcidBaseStyle = NucleicAcidBaseStyle.allCases.first(where: { $0.displayName == title })
+    else { return }
+    let before = self.captureAppearanceUndoIfNeeded(for: sender)
+    renderDNABaseStyle = style
+    applyDNARibbonMeshChanges(updateIdentifiers: [ribbonsDNACartoonCell])
+    windowController?.window?.makeFirstResponder(appearanceOutlineView)
+    self.finishAppearanceUndo(before: before, for: sender, actionName: NSLocalizedString("Change DNA Base Style", comment: ""))
+  }
+
+  @IBAction func toggleDNA3PrimeArrow(_ sender: NSButton)
+  {
+    guard let projectTreeNode = proxyProject, projectTreeNode.isEnabled else { return }
+    let before = self.captureAppearanceUndoIfNeeded(for: sender)
+    sender.allowsMixedState = false
+    renderDNA3PrimeArrow = (sender.state == .on)
+    applyDNARibbonMeshChanges(updateIdentifiers: [ribbonsDNACartoonCell])
+    windowController?.window?.makeFirstResponder(appearanceOutlineView)
+    self.finishAppearanceUndo(before: before, for: sender, actionName: NSLocalizedString("Toggle DNA 3' Direction Arrow", comment: ""))
+  }
+
+  @IBAction func changeDNARibbonRepresentationStyle(_ sender: NSPopUpButton)
+  {
+    guard let projectTreeNode = proxyProject, projectTreeNode.isEnabled,
+          let title: String = sender.titleOfSelectedItem,
+          let style: ProteinRibbonRepresentationStyle = ProteinRibbonRepresentationStyle.allCases.first(where: { $0.displayName == title }),
+          style != .custom
+    else { return }
+    let before = self.captureAppearanceUndoIfNeeded(for: sender)
+    iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.applyRibbonRepresentationStyle(style) }
+    updateOutlineView(identifiers: [ribbonsDNACartoonCell, ribbonsDNAHDRCell, ribbonsDNALightingCell])
+    windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
+    windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+    windowController?.detailTabViewController?.renderViewController?.reloadData()
+    windowController?.detailTabViewController?.renderViewController?.updateAmbientOcclusion()
+    windowController?.detailTabViewController?.renderViewController?.redraw()
+    windowController?.window?.makeFirstResponder(appearanceOutlineView)
+    self.finishAppearanceUndo(before: before, for: sender, actionName: NSLocalizedString("Change DNA Ribbon Style", comment: ""))
+  }
+
+  @IBAction func changeDNARibbonColorSet(_ sender: NSPopUpButton)
+  {
+    guard let projectTreeNode = proxyProject, projectTreeNode.isEnabled,
+          let title: String = sender.titleOfSelectedItem,
+          let colorSet: DNARibbonColorSet = DNARibbonColorSet.allCases.first(where: { $0.displayName == title })
+    else { return }
+    let before = self.captureAppearanceUndoIfNeeded(for: sender)
+    renderDNARibbonColorSet = colorSet
+    updateOutlineView(identifiers: [ribbonsDNACartoonCell])
+    windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+    windowController?.detailTabViewController?.renderViewController?.refreshSequenceStripFromInspector()
+    windowController?.detailTabViewController?.renderViewController?.redraw()
+    windowController?.window?.makeFirstResponder(appearanceOutlineView)
+    self.finishAppearanceUndo(before: before, for: sender, actionName: NSLocalizedString("Change DNA Color Set", comment: ""))
+  }
+
+  @IBAction func changeDNARibbonEdgeCueing(_ sender: NSPopUpButton)
+  {
+    guard let projectTreeNode = proxyProject, projectTreeNode.isEnabled,
+          let cueing: RKEdgeCueing = RKEdgeCueing.presets.first(where: { $0.displayName == sender.titleOfSelectedItem })
+    else
+    {
+      updateOutlineView(identifiers: [ribbonsDNACartoonCell])
+      return
+    }
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Edge Cueing", comment: ""), refreshCell: ribbonsDNACartoonCell, recheckStyle: true) {
+      renderDNARibbonEdgeCueing = cueing
+    }
+    windowController?.window?.makeFirstResponder(appearanceOutlineView)
   }
 
   @IBAction func toggleDrawDNARibbons(_ sender: NSButton)
@@ -909,7 +1113,7 @@ extension StructureAppearanceDetailViewController
 
   @IBAction func toggleDNARibbonHDR(_ sender: NSButton)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Toggle DNA Ribbon HDR", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Toggle DNA Ribbon HDR", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       sender.allowsMixedState = false
       renderDNARibbonHDR = (sender.state == .on)
     }
@@ -917,56 +1121,56 @@ extension StructureAppearanceDetailViewController
 
   @IBAction func changeDNARibbonHDRExposureTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Exposure", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Exposure", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonHDRExposure = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonExposureSlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Exposure", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Exposure", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonHDRExposure = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonHueTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Hue", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Hue", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonHue = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonHueSlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Hue", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Hue", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonHue = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonSaturationTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Saturation", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Saturation", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonSaturation = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonSaturationSlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Saturation", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Saturation", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonSaturation = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonValueTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Value", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Value", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonValue = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonValueSlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Value", comment: ""), refreshCell: ribbonsDNAHDRCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Value", comment: ""), refreshCell: ribbonsDNAHDRCell, recheckStyle: true) {
       renderDNARibbonValue = sender.doubleValue
     }
   }
@@ -977,7 +1181,8 @@ extension StructureAppearanceDetailViewController
     let before = self.captureAppearanceUndoIfNeeded(for: sender)
     sender.allowsMixedState = false
     renderDNARibbonAmbientOcclusion = (sender.state == .on)
-    updateOutlineView(identifiers: [ribbonsDNALightingCell])
+    recheckDNARibbonRepresentationStyle()
+    updateOutlineView(identifiers: [ribbonsDNALightingCell, ribbonsDNACartoonCell])
     windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
     windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
     windowController?.detailTabViewController?.renderViewController?.reloadData()
@@ -988,77 +1193,77 @@ extension StructureAppearanceDetailViewController
 
   @IBAction func changeDNARibbonAmbientTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Ambient Intensity", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Ambient Intensity", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonAmbientIntensity = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonAmbientIntensitySlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Ambient Intensity", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Ambient Intensity", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonAmbientIntensity = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonAmbientColor(_ sender: NSColorWell)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Ambient Color", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Ambient Color", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonAmbientColor = sender.color
     }
   }
 
   @IBAction func changeDNARibbonDiffuseTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Diffuse Intensity", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Diffuse Intensity", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonDiffuseIntensity = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonDiffuseIntensitySlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Diffuse Intensity", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Diffuse Intensity", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonDiffuseIntensity = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonDiffuseColor(_ sender: NSColorWell)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Diffuse Color", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Diffuse Color", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonDiffuseColor = sender.color
     }
   }
 
   @IBAction func changeDNARibbonSpecularTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Specular Intensity", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Specular Intensity", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonSpecularIntensity = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonSpecularIntensitySlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Specular Intensity", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Specular Intensity", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonSpecularIntensity = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonSpecularColor(_ sender: NSColorWell)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Specular Color", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Specular Color", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonSpecularColor = sender.color
     }
   }
 
   @IBAction func changeDNARibbonShininessTextField(_ sender: NSTextField)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Shininess", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Shininess", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonShininess = sender.doubleValue
     }
   }
 
   @IBAction func changeDNARibbonShininessSlider(_ sender: NSSlider)
   {
-    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Shininess", comment: ""), refreshCell: ribbonsDNALightingCell) {
+    performDNARibbonUniformEdit(sender: sender, actionName: NSLocalizedString("Change DNA Ribbon Shininess", comment: ""), refreshCell: ribbonsDNALightingCell, recheckStyle: true) {
       renderDNARibbonShininess = sender.doubleValue
     }
   }

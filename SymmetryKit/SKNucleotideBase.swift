@@ -16,12 +16,13 @@ public enum SKNucleotideBaseKind
   case uracil
 }
 
-/// Ribbon vertex pad.x codes for PyMOL-style nucleic acid coloring.
+/// Ribbon vertex pad.x codes for nucleic acid coloring.
 public let kNucleicBackboneStructureType: Float = 3.0
 public let kNucleicAdenineStructureType: Float = 4.0
 public let kNucleicCytosineStructureType: Float = 5.0
 public let kNucleicGuanineStructureType: Float = 6.0
 public let kNucleicThymineStructureType: Float = 7.0
+public let kNucleicUracilStructureType: Float = 8.0
 
 public enum SKNucleotideBase
 {
@@ -30,15 +31,15 @@ public enum SKNucleotideBase
     let name: String = residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     switch name
     {
-    case "A", "DA", "ADE", "RA", "A5", "RA5":
+    case "A", "DA", "ADE", "RA", "A5", "A3", "DA5", "DA3", "RA5", "RA3":
       return .adenine
-    case "C", "DC", "CYT", "RC", "C5", "RC5":
+    case "C", "DC", "CYT", "RC", "C5", "C3", "DC5", "DC3", "RC5", "RC3":
       return .cytosine
-    case "G", "DG", "GUA", "RG", "G5", "RG5":
+    case "G", "DG", "GUA", "RG", "G5", "G3", "DG5", "DG3", "RG5", "RG3":
       return .guanine
-    case "T", "DT", "THY":
+    case "T", "DT", "THY", "T5", "T3", "DT5", "DT3":
       return .thymine
-    case "U", "RU", "URI", "U5", "RU5":
+    case "U", "DU", "RU", "URI", "URA", "U5", "U3", "DU5", "DU3", "RU5", "RU3":
       return .uracil
     default:
       guard name.count >= 2, let last = name.last else {return .unknown}
@@ -46,7 +47,7 @@ public enum SKNucleotideBase
     }
   }
 
-  /// Maps base kind to ribbon shader structure type (backbone uses yellow regardless of base).
+  /// Maps base kind to ribbon shader structure type (backbone uses backbone color regardless of base).
   public static func vertexStructureTypeCode(_ baseKind: SKNucleotideBaseKind, backbone: Bool = false) -> Float
   {
     if backbone {return kNucleicBackboneStructureType}
@@ -55,7 +56,8 @@ public enum SKNucleotideBase
     case .adenine: return kNucleicAdenineStructureType
     case .cytosine: return kNucleicCytosineStructureType
     case .guanine: return kNucleicGuanineStructureType
-    case .thymine, .uracil: return kNucleicThymineStructureType
+    case .thymine: return kNucleicThymineStructureType
+    case .uracil: return kNucleicUracilStructureType
     case .unknown: return kNucleicBackboneStructureType
     }
   }

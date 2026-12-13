@@ -763,6 +763,7 @@ final class SequenceStripEntityBarView: NSView
     switch item.kind
     {
     case .chain, .secondaryStructure:
+      let isNucleic: Bool = item.nodes.contains(where: { $0.parentNode.map { ProteinRibbonSegmentSupport.isDNAHelixGroupNode($0) } ?? false })
       let toggleTitle: String = item.isVisible
         ? String(format: NSLocalizedString("Hide %@ Ribbon", comment: ""), item.title)
         : String(format: NSLocalizedString("Show %@ Ribbon", comment: ""), item.title)
@@ -774,13 +775,15 @@ final class SequenceStripEntityBarView: NSView
       isolateItem.target = self
       menu.addItem(isolateItem)
 
-      let showAllItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Entire Protein", comment: ""), action: #selector(showAllFromMenu(_:)), keyEquivalent: "")
+      let showAllTitle: String = isNucleic ? NSLocalizedString("Show Entire Nucleic Acid", comment: "") : NSLocalizedString("Show Entire Protein", comment: "")
+      let showAllItem: NSMenuItem = NSMenuItem(title: showAllTitle, action: #selector(showAllFromMenu(_:)), keyEquivalent: "")
       showAllItem.target = self
       menu.addItem(showAllItem)
 
       menu.addItem(NSMenuItem.separator())
 
-      let sidechainsItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Sidechain Atoms", comment: ""), action: #selector(showSidechainsFromMenu(_:)), keyEquivalent: "")
+      let sidechainsTitle: String = isNucleic ? NSLocalizedString("Show Nucleobase Atoms", comment: "") : NSLocalizedString("Show Sidechain Atoms", comment: "")
+      let sidechainsItem: NSMenuItem = NSMenuItem(title: sidechainsTitle, action: #selector(showSidechainsFromMenu(_:)), keyEquivalent: "")
       sidechainsItem.target = self
       menu.addItem(sidechainsItem)
 
@@ -798,13 +801,27 @@ final class SequenceStripEntityBarView: NSView
       ribbonColorItem.target = self
       menu.addItem(ribbonColorItem)
 
-      let rainbowItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Color Ribbon Rainbow (N → C)", comment: ""), action: #selector(colorRainbowFromMenu(_:)), keyEquivalent: "")
+      let rainbowTitle: String = isNucleic ? NSLocalizedString("Color Ribbon Rainbow (5' → 3')", comment: "") : NSLocalizedString("Color Ribbon Rainbow (N → C)", comment: "")
+      let rainbowItem: NSMenuItem = NSMenuItem(title: rainbowTitle, action: #selector(colorRainbowFromMenu(_:)), keyEquivalent: "")
       rainbowItem.target = self
       menu.addItem(rainbowItem)
 
-      let hydroItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Color Ribbon by Hydrophobicity", comment: ""), action: #selector(colorHydrophobicityFromMenu(_:)), keyEquivalent: "")
-      hydroItem.target = self
-      menu.addItem(hydroItem)
+      if isNucleic
+      {
+        let byBaseItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Color Ribbon by Base Type", comment: ""), action: #selector(colorByBaseTypeFromMenu(_:)), keyEquivalent: "")
+        byBaseItem.target = self
+        menu.addItem(byBaseItem)
+
+        let byPurineItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Color Ribbon by Purine / Pyrimidine", comment: ""), action: #selector(colorByPurinePyrimidineFromMenu(_:)), keyEquivalent: "")
+        byPurineItem.target = self
+        menu.addItem(byPurineItem)
+      }
+      else
+      {
+        let hydroItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Color Ribbon by Hydrophobicity", comment: ""), action: #selector(colorHydrophobicityFromMenu(_:)), keyEquivalent: "")
+        hydroItem.target = self
+        menu.addItem(hydroItem)
+      }
 
       let resetRibbonItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset Ribbon Color", comment: ""), action: #selector(resetRibbonColorFromMenu(_:)), keyEquivalent: "")
       resetRibbonItem.target = self
@@ -820,6 +837,29 @@ final class SequenceStripEntityBarView: NSView
       menu.addItem(toggleItem)
 
       let showAllAtomsItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show All Cysteine Atoms", comment: ""), action: #selector(showAtomsFromMenu(_:)), keyEquivalent: "")
+      showAllAtomsItem.target = self
+      menu.addItem(showAllAtomsItem)
+
+      menu.addItem(NSMenuItem.separator())
+
+      let colorItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Atom Color…", comment: ""), action: #selector(setAtomColorFromMenu(_:)), keyEquivalent: "")
+      colorItem.target = self
+      menu.addItem(colorItem)
+
+      let resetColorItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset Atom Color", comment: ""), action: #selector(resetAtomColorFromMenu(_:)), keyEquivalent: "")
+      resetColorItem.target = self
+      resetColorItem.isEnabled = item.nodes.contains(where: {$0.descendantLeafNodes().contains(where: {$0.representedObject.colorOverride != nil})})
+      menu.addItem(resetColorItem)
+
+    case .basePairs:
+      let toggleTitle: String = item.isVisible
+        ? NSLocalizedString("Hide Paired Nucleobases", comment: "")
+        : NSLocalizedString("Show Paired Nucleobases", comment: "")
+      let toggleItem: NSMenuItem = NSMenuItem(title: toggleTitle, action: #selector(toggleVisibilityFromMenu(_:)), keyEquivalent: "")
+      toggleItem.target = self
+      menu.addItem(toggleItem)
+
+      let showAllAtomsItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show All Paired Atoms", comment: ""), action: #selector(showAtomsFromMenu(_:)), keyEquivalent: "")
       showAllAtomsItem.target = self
       menu.addItem(showAllAtomsItem)
 
@@ -1022,6 +1062,18 @@ final class SequenceStripEntityBarView: NSView
     delegate?.sequenceStripEntityBar(self, applyRibbonColorScheme: .hydrophobicity, to: item)
   }
 
+  @objc private func colorByBaseTypeFromMenu(_ sender: NSMenuItem)
+  {
+    guard let item: SequenceStripEntityPill = menuItemTarget else {return}
+    delegate?.sequenceStripEntityBar(self, applyRibbonColorScheme: .byBaseType, to: item)
+  }
+
+  @objc private func colorByPurinePyrimidineFromMenu(_ sender: NSMenuItem)
+  {
+    guard let item: SequenceStripEntityPill = menuItemTarget else {return}
+    delegate?.sequenceStripEntityBar(self, applyRibbonColorScheme: .byPurinePyrimidine, to: item)
+  }
+
   @objc private func setAtomColorFromMenu(_ sender: NSMenuItem)
   {
     guard let item: SequenceStripEntityPill = menuItemTarget else {return}
@@ -1085,6 +1137,10 @@ final class SequenceStripEntityBarView: NSView
           text = item.isVisible
             ? NSLocalizedString("Hide disulfide sidechains", comment: "")
             : NSLocalizedString("Show disulfide sidechains", comment: "")
+        case .basePairs:
+          text = item.isVisible
+            ? NSLocalizedString("Hide paired nucleobases", comment: "")
+            : NSLocalizedString("Show paired nucleobases", comment: "")
         case .ligand, .ion, .water, .buildingBlock:
           text = item.isVisible
             ? String(format: NSLocalizedString("Hide %@ atoms", comment: ""), item.title)

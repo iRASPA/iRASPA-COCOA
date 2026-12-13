@@ -81,12 +81,15 @@ public struct RibbonAppearance
   {
     var defaults: RibbonAppearance = RibbonAppearance()
     defaults.ribbonScaleFactor = 1.0
-    defaults.ribbonHDR = false
-    defaults.ribbonSaturation = 0.5
-    defaults.ribbonAmbientOcclusion = true
-    defaults.ribbonAmbientIntensity = 1.0
-    defaults.ribbonSpecularIntensity = 0.5
-    defaults.ribbonShininess = 4.0
+    defaults.ribbonHDR = true
+    defaults.ribbonHDRExposure = 1.5
+    defaults.ribbonSaturation = 1.0
+    defaults.ribbonAmbientOcclusion = false
+    defaults.ribbonAmbientIntensity = 0.2
+    defaults.ribbonDiffuseIntensity = 1.0
+    defaults.ribbonSpecularIntensity = 1.0
+    defaults.ribbonShininess = 6.0
+    defaults.ribbonEdgeCueing = .off
     return defaults
   }
   
@@ -448,8 +451,8 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
 /// Composed nucleic-acid cartoon/ribbon state, editor, and render source shared by `DNA` and `DNACrystal`.
 public final class DNARibbonComponent: RibbonAppearanceBacked
 {
-  private static let archiveVersion: Int = 1
-  public static let defaultRibbonColor: SIMD3<Float> = SIMD3<Float>(0.2, 0.6, 0.9)
+  private static let archiveVersion: Int = 2
+  public static let defaultRibbonColor: SIMD3<Float> = DNARibbonColorSet.ndbStandard.backboneColor
   
   /// Owning structure; wired automatically when assigned to `Structure.dnaRibbon`.
   public weak var owner: Structure? = nil
@@ -457,16 +460,31 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
   public var backbone: DNABackbone = DNABackbone()
   public var appearance: RibbonAppearance = .dnaDefaults
   
+  public var ribbonColorSet: DNARibbonColorSet = .ndbStandard
+  public var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle = .default
   public var nucleicAcidBackboneStyle: NucleicAcidBackboneStyle = .oval
   public var nucleicAcidTraceMode: NucleicAcidTraceMode = .phosphateMode4
-  public var nucleicAcidRingMode: NucleicAcidRingMode = .filledPlanes
-  public var nucleicAcidLadderMode: NucleicAcidLadderMode = .rungs
+  public var nucleicAcidBaseStyle: NucleicAcidBaseStyle = .slabs
+  public var nucleicAcidShow3PrimeArrow: Bool = true
   public var nucleicAcidOvalLength: Double = 1.35
   public var nucleicAcidOvalWidth: Double = 0.25
   public var nucleicAcidRingWidth: Double = 0.1
   public var nucleicAcidLadderRadius: Double = 0.15
   
+  public var nucleicAcidRingMode: NucleicAcidRingMode
+  {
+    get { return nucleicAcidBaseStyle.legacyRingMode }
+    set { nucleicAcidBaseStyle = NucleicAcidBaseStyle.fromLegacy(ringMode: newValue, ladderMode: nucleicAcidLadderMode) }
+  }
+  
+  public var nucleicAcidLadderMode: NucleicAcidLadderMode
+  {
+    get { return nucleicAcidBaseStyle.legacyLadderMode }
+    set { nucleicAcidBaseStyle = NucleicAcidBaseStyle.fromLegacy(ringMode: nucleicAcidRingMode, ladderMode: newValue) }
+  }
+  
   public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
   
   public init() {}
   
@@ -480,10 +498,12 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
   public func copySettings(from other: DNARibbonComponent)
   {
     appearance = other.appearance
+    ribbonColorSet = other.ribbonColorSet
+    ribbonRepresentationStyle = other.ribbonRepresentationStyle
     nucleicAcidBackboneStyle = other.nucleicAcidBackboneStyle
     nucleicAcidTraceMode = other.nucleicAcidTraceMode
-    nucleicAcidRingMode = other.nucleicAcidRingMode
-    nucleicAcidLadderMode = other.nucleicAcidLadderMode
+    nucleicAcidBaseStyle = other.nucleicAcidBaseStyle
+    nucleicAcidShow3PrimeArrow = other.nucleicAcidShow3PrimeArrow
     nucleicAcidOvalLength = other.nucleicAcidOvalLength
     nucleicAcidOvalWidth = other.nucleicAcidOvalWidth
     nucleicAcidRingWidth = other.nucleicAcidRingWidth
@@ -506,6 +526,8 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
                                        nucleicAcidTraceMode: nucleicAcidTraceMode,
                                        nucleicAcidRingMode: nucleicAcidRingMode,
                                        nucleicAcidLadderMode: nucleicAcidLadderMode,
+                                       nucleicAcidBaseStyle: nucleicAcidBaseStyle,
+                                       nucleicAcidShow3PrimeArrow: nucleicAcidShow3PrimeArrow,
                                        nucleicAcidOvalLength: nucleicAcidOvalLength,
                                        nucleicAcidOvalWidth: nucleicAcidOvalWidth,
                                        nucleicAcidRingWidth: nucleicAcidRingWidth,
@@ -524,6 +546,7 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     {
       backbone = DNABackbone()
       ribbonMesh = RKRibbonMesh()
+      ribbonVisibilityCache.invalidate()
       return
     }
     rebuildRibbonMesh(from: structure)
@@ -535,6 +558,7 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     {
       backbone = DNABackbone()
       ribbonMesh = RKRibbonMesh()
+      ribbonVisibilityCache.invalidate()
       return
     }
     rebuildBackboneStructure(from: structure.atomTreeController)
@@ -547,7 +571,9 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
                                                                  radius: ribbonScaleFactor,
                                                                  contentShift: structure.cell.contentShift,
                                                                  parameters: effectiveParameters)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &ribbonMesh, controller: structure.atomTreeController)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
+    ribbonVisibilityCache.invalidate()
   }
   
   // MARK: Composed Binary Archive Codec
@@ -569,6 +595,10 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     encoder.encode(nucleicAcidLadderRadius)
     appearance.encodeMaterialProperties(to: encoder)
     encoder.encode(ribbonEdgeCueing.rawValue)
+    encoder.encode(ribbonColorSet.rawValue)
+    encoder.encode(ribbonRepresentationStyle.rawValue)
+    encoder.encode(nucleicAcidBaseStyle.rawValue)
+    encoder.encode(nucleicAcidShow3PrimeArrow)
   }
   
   public static func decode(from decoder: BinaryDecoder) throws -> DNARibbonComponent
@@ -585,14 +615,26 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     ribbon.ribbonCrossSectionRingResolution = try decoder.decode(Int.self)
     ribbon.nucleicAcidBackboneStyle = NucleicAcidBackboneStyle(rawValue: try decoder.decode(Int.self)) ?? .oval
     ribbon.nucleicAcidTraceMode = NucleicAcidTraceMode(rawValue: try decoder.decode(Int.self)) ?? .phosphateMode4
-    ribbon.nucleicAcidRingMode = NucleicAcidRingMode(rawValue: try decoder.decode(Int.self)) ?? .filledPlanes
-    ribbon.nucleicAcidLadderMode = NucleicAcidLadderMode(rawValue: try decoder.decode(Int.self)) ?? .rungs
+    let legacyRingMode: NucleicAcidRingMode = NucleicAcidRingMode(rawValue: try decoder.decode(Int.self)) ?? .filledPlanes
+    let legacyLadderMode: NucleicAcidLadderMode = NucleicAcidLadderMode(rawValue: try decoder.decode(Int.self)) ?? .rungs
     ribbon.nucleicAcidOvalLength = try decoder.decode(Double.self)
     ribbon.nucleicAcidOvalWidth = try decoder.decode(Double.self)
     ribbon.nucleicAcidRingWidth = try decoder.decode(Double.self)
     ribbon.nucleicAcidLadderRadius = try decoder.decode(Double.self)
     try ribbon.appearance.decodeMaterialProperties(from: decoder)
     ribbon.ribbonEdgeCueing = RKEdgeCueing(rawValue: try decoder.decode(Int.self)) ?? .off
+    if version >= 2
+    {
+      ribbon.ribbonColorSet = DNARibbonColorSet(rawValue: try decoder.decode(String.self)) ?? .ndbStandard
+      ribbon.ribbonRepresentationStyle = ProteinRibbonRepresentationStyle(rawValue: try decoder.decode(String.self)) ?? .default
+      ribbon.nucleicAcidBaseStyle = NucleicAcidBaseStyle(rawValue: try decoder.decode(Int.self)) ?? .slabs
+      ribbon.nucleicAcidShow3PrimeArrow = try decoder.decode(Bool.self)
+    }
+    else
+    {
+      ribbon.nucleicAcidBaseStyle = NucleicAcidBaseStyle.fromLegacy(ringMode: legacyRingMode, ladderMode: legacyLadderMode)
+      ribbon.recheckRibbonRepresentationStyle()
+    }
     return ribbon
   }
 }
@@ -678,17 +720,58 @@ extension ProteinRibbonComponent: ProteinRibbonStructureEditor, RKRenderRibbonSo
 /// `DNARibbonComponent` directly conforms to `DNARibbonStructureEditor` and `RKRenderRibbonSource`.
 extension DNARibbonComponent: DNARibbonStructureEditor, RKRenderRibbonSource
 {
-  public var ribbonCoilColor: SIMD3<Float> { return DNARibbonComponent.defaultRibbonColor }
-  public var ribbonHelixColor: SIMD3<Float> { return DNARibbonComponent.defaultRibbonColor }
-  public var ribbonSheetColor: SIMD3<Float> { return DNARibbonComponent.defaultRibbonColor }
+  public var ribbonCoilColor: SIMD3<Float> { return ribbonColorSet.backboneColor }
+  public var ribbonHelixColor: SIMD3<Float> { return ribbonColorSet.backboneColor }
+  public var ribbonSheetColor: SIMD3<Float> { return ribbonColorSet.backboneColor }
   
-  public var ribbonUsesSegmentVisibility: Bool { return false }
-  public var ribbonUsesResidueVisibility: Bool { return false }
-  public func isRibbonSegmentDrawRangeVisible(at index: Int) -> Bool { return true }
-  public func isRibbonResidueDrawRangeVisible(at index: Int) -> Bool { return true }
-  public func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange] { return ribbonMesh.chainDrawRanges }
-  public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int> { return [] }
-  public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int> { return [] }
+  public var ribbonNucleicBackboneColor: SIMD3<Float> { return ribbonColorSet.backboneColor }
+  public var ribbonNucleicAdenineColor: SIMD3<Float> { return ribbonColorSet.adenineColor }
+  public var ribbonNucleicCytosineColor: SIMD3<Float> { return ribbonColorSet.cytosineColor }
+  public var ribbonNucleicGuanineColor: SIMD3<Float> { return ribbonColorSet.guanineColor }
+  public var ribbonNucleicThymineColor: SIMD3<Float> { return ribbonColorSet.thymineColor }
+  public var ribbonNucleicUracilColor: SIMD3<Float> { return ribbonColorSet.uracilColor }
+  
+  public var ribbonUsesSegmentVisibility: Bool
+  {
+    guard let structure: Structure = owner else { return false }
+    return ribbonVisibilityCache.usesSegmentVisibility(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public var ribbonUsesResidueVisibility: Bool
+  {
+    guard let structure: Structure = owner else { return false }
+    return ribbonVisibilityCache.usesResidueVisibility(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func isRibbonSegmentDrawRangeVisible(at index: Int) -> Bool
+  {
+    guard let structure: Structure = owner else { return true }
+    return ribbonVisibilityCache.isSegmentDrawRangeVisible(at: index, mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func isRibbonResidueDrawRangeVisible(at index: Int) -> Bool
+  {
+    guard let structure: Structure = owner else { return true }
+    return ribbonVisibilityCache.isResidueDrawRangeVisible(at: index, mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange]
+  {
+    guard let structure: Structure = owner else { return ribbonMesh.chainDrawRanges }
+    return ribbonVisibilityCache.drawRangesForEncoding(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int>
+  {
+    guard let structure: Structure = owner else { return [] }
+    return ProteinRibbonSegmentSupport.selectedSegmentDrawRangeIndices(in: structure.atomTreeController, mesh: ribbonMesh)
+  }
+  
+  public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int>
+  {
+    guard let structure: Structure = owner else { return [] }
+    return ProteinRibbonSegmentSupport.selectedResidueDrawRangeIndices(in: structure.atomTreeController, mesh: ribbonMesh)
+  }
   
   public func rebuildBackboneStructure()
   {

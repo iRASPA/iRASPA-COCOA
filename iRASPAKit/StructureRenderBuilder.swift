@@ -811,9 +811,44 @@ public enum StructureRenderBuilder
   
   // MARK: - Bounding Box & Cell Wrapper
   
+  /// Returns the asymmetric atoms that contribute to visible geometry (visible atoms plus atoms of
+  /// visible polymer ribbon residues, excluding invisible HETATM/solvent atoms), falling back to all
+  /// atoms if nothing is currently visible.
+  private static func boundingBoxAsymmetricAtoms(for structure: Structure, leafNodes: [SKAtomTreeNode]) -> [SKAsymmetricAtom]
+  {
+    let drawsRibbon: Bool = structure.rkRibbonSource?.drawRibbon == true
+    let drawsAtoms: Bool = structure.drawAtoms
+
+    var visible: [SKAsymmetricAtom] = []
+    visible.reserveCapacity(leafNodes.count)
+
+    for leaf in leafNodes
+    {
+      if drawsAtoms && leaf.representedObject.isVisible && leaf.areAllAncestorsVisible
+      {
+        visible.append(leaf.representedObject)
+        continue
+      }
+      if drawsRibbon,
+         let residueNode: SKAtomTreeNode = ProteinRibbonSegmentSupport.enclosingResidueGroupNode(for: leaf),
+         ProteinRibbonSegmentSupport.enclosingSecondaryStructureSegmentNode(for: residueNode) != nil,
+         ProteinRibbonSegmentSupport.isRibbonResidueVisible(residueNode)
+      {
+        visible.append(leaf.representedObject)
+      }
+    }
+
+    if !visible.isEmpty
+    {
+      return visible
+    }
+    return leafNodes.map { $0.representedObject }
+  }
+
   public static func boundingBox(for structure: Structure) -> SKBoundingBox
   {
-    let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
+    let leafNodes: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    let asymmetricAtoms: [SKAsymmetricAtom] = boundingBoxAsymmetricAtoms(for: structure, leafNodes: leafNodes)
     let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
     
     if let periodic: PeriodicDomain = structure.periodicDomain
@@ -849,6 +884,29 @@ public enum StructureRenderBuilder
       }
       else
       {
+        // When a protein/DNA crystal hides its unit cell and draws its ribbon, the ribbon is built from
+        // unwrapped asymmetric-unit coordinates (not unit-cell-wrapped copies), so bound those positions
+        // to keep the camera and rotation center aligned with the visible ribbon.
+        if !structure.drawUnitCell,
+           let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
+           ribbonSource.drawRibbon
+        {
+          if asymmetricAtoms.isEmpty
+          {
+            return SKBoundingBox(minimum: SIMD3<Double>(0.0, 0.0, 0.0), maximum: SIMD3<Double>(0.0, 0.0, 0.0))
+          }
+          var minimum: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
+          var maximum: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
+          for atom in asymmetricAtoms
+          {
+            let radius: Double = atom.drawRadius * structure.atomScaleFactor
+            let shiftedPosition: SIMD3<Double> = atom.position + structure.cell.contentShift
+            minimum = min(minimum, shiftedPosition - SIMD3<Double>(repeating: radius))
+            maximum = max(maximum, shiftedPosition + SIMD3<Double>(repeating: radius))
+          }
+          return SKBoundingBox(minimum: minimum, maximum: maximum)
+        }
+        
         var minimum: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
         var maximum: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
         

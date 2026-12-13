@@ -224,6 +224,12 @@ public protocol RKRenderRibbonSource: AnyObject
   var ribbonCoilColor: SIMD3<Float> {get}
   var ribbonHelixColor: SIMD3<Float> {get}
   var ribbonSheetColor: SIMD3<Float> {get}
+  var ribbonNucleicBackboneColor: SIMD3<Float> {get}
+  var ribbonNucleicAdenineColor: SIMD3<Float> {get}
+  var ribbonNucleicCytosineColor: SIMD3<Float> {get}
+  var ribbonNucleicGuanineColor: SIMD3<Float> {get}
+  var ribbonNucleicThymineColor: SIMD3<Float> {get}
+  var ribbonNucleicUracilColor: SIMD3<Float> {get}
   var ribbonHDR: Bool {get}
   var ribbonHDRExposure: Double {get}
   var ribbonHue: Double {get}
@@ -243,6 +249,13 @@ public protocol RKRenderRibbonSource: AnyObject
 
 public extension RKRenderRibbonSource
 {
+  var ribbonNucleicBackboneColor: SIMD3<Float> { return SIMD3<Float>(0.76, 0.74, 0.70) }
+  var ribbonNucleicAdenineColor: SIMD3<Float> { return SIMD3<Float>(0.86, 0.22, 0.22) }
+  var ribbonNucleicCytosineColor: SIMD3<Float> { return SIMD3<Float>(0.95, 0.78, 0.16) }
+  var ribbonNucleicGuanineColor: SIMD3<Float> { return SIMD3<Float>(0.18, 0.68, 0.30) }
+  var ribbonNucleicThymineColor: SIMD3<Float> { return SIMD3<Float>(0.22, 0.48, 0.88) }
+  var ribbonNucleicUracilColor: SIMD3<Float> { return SIMD3<Float>(0.16, 0.76, 0.84) }
+
   /// Default: resolve visibility once per encode and merge contiguous/overlapping ranges.
   /// Types with expensive per-index visibility should override with a single tree walk.
   func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange]

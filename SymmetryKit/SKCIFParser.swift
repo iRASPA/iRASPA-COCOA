@@ -1400,7 +1400,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
     if isDNA
     {
       dnaDetected = true
-      return (periodic && !asMolecule) ? .dnaCrystal : .dna
+      return (periodic && !asProtein && !asMolecule) ? .dnaCrystal : .dna
     }
     
     if numberOfAtoms > 0
@@ -1413,7 +1413,7 @@ public final class SKCIFParser: SKParser, ProgressReporting
       if Double(numberOfNucleicAcidAtoms) / Double(numberOfAtoms) > 0.5
       {
         dnaDetected = true
-        return (periodic && !asMolecule) ? .dnaCrystal : .dna
+        return (periodic && !asProtein && !asMolecule) ? .dnaCrystal : .dna
       }
     }
     

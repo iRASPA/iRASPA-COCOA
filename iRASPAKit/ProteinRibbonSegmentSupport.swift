@@ -126,6 +126,11 @@ public enum ProteinRibbonSegmentSupport
     return node.groupKind == .dnaHelix
   }
   
+  public static func isSegmentOrHelixGroupNode(_ node: SKAtomTreeNode) -> Bool
+  {
+    return isSecondaryStructureSegmentNode(node) || isDNAHelixGroupNode(node)
+  }
+  
   public static func orderedSegmentTreeNodes(in controller: SKAtomTreeController) -> [SKAtomTreeNode]
   {
     var segmentNodes: [SKAtomTreeNode] = []
@@ -133,12 +138,12 @@ public enum ProteinRibbonSegmentSupport
     {
       if isChainGroupNode(rootNode)
       {
-        for childNode in rootNode.childNodes where isSecondaryStructureSegmentNode(childNode)
+        for childNode in rootNode.childNodes where isSegmentOrHelixGroupNode(childNode)
         {
           segmentNodes.append(childNode)
         }
       }
-      else if isSecondaryStructureSegmentNode(rootNode)
+      else if isSegmentOrHelixGroupNode(rootNode)
       {
         segmentNodes.append(rootNode)
       }
@@ -417,7 +422,7 @@ public enum ProteinRibbonSegmentSupport
     for residueNode in selectedResidues
     {
       if let segmentNode: SKAtomTreeNode = residueNode.parentNode,
-         isSecondaryStructureSegmentNode(segmentNode)
+         isSegmentOrHelixGroupNode(segmentNode)
       {
         selectedSegments.insert(segmentNode)
       }
@@ -445,7 +450,7 @@ public enum ProteinRibbonSegmentSupport
   public static func selectedSegmentDrawRangeIndices(in controller: SKAtomTreeController, mesh: RKRibbonMesh) -> Set<Int>
   {
     let selectedNodes: Set<SKAtomTreeNode> = controller.selectedTreeNodes
-    guard selectedNodes.contains(where: {isChainGroupNode($0) || isSecondaryStructureSegmentNode($0)}) else {return []}
+    guard selectedNodes.contains(where: {isChainGroupNode($0) || isSegmentOrHelixGroupNode($0)}) else {return []}
     
     var indices: Set<Int> = []
     for (index, segmentNode) in segmentTreeNodes(of: mesh, in: controller).enumerated()
@@ -482,14 +487,14 @@ public enum ProteinRibbonSegmentSupport
   
   public static func residueGroupNodes(in segmentNode: SKAtomTreeNode) -> [SKAtomTreeNode]
   {
-    guard isSecondaryStructureSegmentNode(segmentNode) else {return []}
+    guard isSegmentOrHelixGroupNode(segmentNode) else {return []}
     return segmentNode.childNodes.filter { isResidueGroupNode($0) }
   }
   
   public static func isSecondaryStructureSegmentSelected(_ segmentNode: SKAtomTreeNode,
                                                          in selectedNodes: Set<SKAtomTreeNode>) -> Bool
   {
-    guard isSecondaryStructureSegmentNode(segmentNode) else {return false}
+    guard isSegmentOrHelixGroupNode(segmentNode) else {return false}
     if selectedNodes.contains(segmentNode)
     {
       return true
@@ -516,7 +521,7 @@ public enum ProteinRibbonSegmentSupport
     var candidate: SKAtomTreeNode? = node
     while let current: SKAtomTreeNode = candidate
     {
-      if isSecondaryStructureSegmentNode(current)
+      if isSegmentOrHelixGroupNode(current)
       {
         return current
       }

@@ -473,20 +473,35 @@ extension ProteinRibbonMeshBuilder
       let targetLength: Double = Double(sampleIndex) / Double(sampleCount - 1) * totalLength
       let t: Double = path.parameterFromArcLength(targetLength: targetLength)
       let residuePosition: Double = nucleotidePath.evaluate(t).x
-      let nearestSampleIndex: Int = min(max(Int(round(t * Double(centerCount - 1))), 0), centerCount - 1)
+      let samplePosition: Double = t * Double(centerCount - 1)
+      let nearestSampleIndex: Int = min(max(Int(round(samplePosition)), 0), centerCount - 1)
       
       let center: SIMD3<Double> = path.evaluate(t)
       let tangent: SIMD3<Double> = safeNormalize(path.derivative(t),
                                                  fallback: tangentAtNucleicAcidSamples(samples, index: nearestSampleIndex))
       let frame: (faceNormal: SIMD3<Double>, widthDirection: SIMD3<Double>) = ribbonFrame(at: t, tangent: tangent, path: path)
+
+      var arrowWidthFactor: Double = 1.0
+      var arrowThicknessFactor: Double = 1.0
+      if parameters.nucleicAcidShow3PrimeArrow && centerCount >= 3
+      {
+        let arrowExtent: Double = 0.85
+        let distanceFrom3Prime: Double = Double(centerCount - 1) - samplePosition
+        if distanceFrom3Prime <= arrowExtent
+        {
+          let u: Double = max(0.0, distanceFrom3Prime / arrowExtent)
+          arrowWidthFactor = max(0.12, 1.85 * u)
+          arrowThicknessFactor = 0.55 + 0.45 * u
+        }
+      }
       
       stations.append(RibbonStation(center: center,
                                     tangent: tangent,
                                     faceNormal: frame.faceNormal,
                                     widthDirection: frame.widthDirection,
                                     secondaryStructure: .coil,
-                                    sheetArrowFactor: 1.0,
-                                    sheetArrowWidthFactor: 1.0,
+                                    sheetArrowFactor: arrowThicknessFactor,
+                                    sheetArrowWidthFactor: arrowWidthFactor,
                                     residuePosition: residuePosition))
     }
     return stations

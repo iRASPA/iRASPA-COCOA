@@ -119,6 +119,14 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.perform(#selector(reloadSequenceStripNow), with: nil, afterDelay: 0.0)
   }
 
+  func refreshSequenceStripFromInspector()
+  {
+    guard let panel: SequenceStripPanel = sequenceStripPanel,
+          let structure: Structure = sequenceStripStructure else {return}
+    panel.stripView.dnaColorSet = structure.dnaRibbonEditor?.ribbonColorSet ?? .ndbStandard
+    panel.stripView.needsDisplay = true
+  }
+
   private func sequenceStripCandidate() -> (structure: Structure, content: SequenceStripContent, residues: [SequenceStripResidue])?
   {
     guard let structure: Structure = currentStripStructure else {return nil}
@@ -233,6 +241,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     panel.stripView.isEnabled = isEnabled
     panel.stripView.drawsRibbonGlobally = drawsRibbon(for: candidate.structure)
     panel.stripView.drawsAtomsGlobally = candidate.structure.drawAtoms
+    panel.stripView.dnaColorSet = candidate.structure.dnaRibbonEditor?.ribbonColorSet ?? .ndbStandard
     panel.tilesView.isEnabled = isEnabled
     panel.entityBarView.isEnabled = isEnabled
     panel.setContent(candidate.content)
@@ -651,8 +660,17 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       var initialColor: NSColor = firstNode.representedObject.colorOverride ?? NSColor.white
       if firstNode.representedObject.colorOverride == nil, let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource
       {
-        let name: String = ProteinRibbonSegmentSupport.enclosingSecondaryStructureSegmentNode(for: firstNode)?.displayName ?? ""
-        let color: SIMD3<Float> = name.hasPrefix("Alpha-helix") ? ribbonSource.ribbonHelixColor : (name.hasPrefix("Beta-sheet") ? ribbonSource.ribbonSheetColor : ribbonSource.ribbonCoilColor)
+        let color: SIMD3<Float>
+        if let dnaEditor: DNARibbonStructureEditor = structure.dnaRibbonEditor
+        {
+          let resName: String = firstNode.descendantLeafNodes().first?.representedObject.residueName ?? ""
+          color = dnaEditor.ribbonColorSet.color(for: SKNucleotideBase.baseKindFromResidueName(resName))
+        }
+        else
+        {
+          let name: String = ProteinRibbonSegmentSupport.enclosingSecondaryStructureSegmentNode(for: firstNode)?.displayName ?? ""
+          color = name.hasPrefix("Alpha-helix") ? ribbonSource.ribbonHelixColor : (name.hasPrefix("Beta-sheet") ? ribbonSource.ribbonSheetColor : ribbonSource.ribbonCoilColor)
+        }
         initialColor = NSColor(deviceRed: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: 1.0)
       }
       AtomColorPicker.run(in: self.view, initialColor: initialColor, isStillValid: isStillValid,
@@ -943,7 +961,8 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         drawBonds: activatingAtoms ? true : nil))
     }
 
-    applyVisibilityBatches(batches, actionName: NSLocalizedString("Show Sidechain Atoms", comment: ""))
+    let isDNA: Bool = primaryStructure.dnaRibbonEditor != nil
+    applyVisibilityBatches(batches, actionName: isDNA ? NSLocalizedString("Show Nucleobase Atoms", comment: "") : NSLocalizedString("Show Sidechain Atoms", comment: ""))
   }
 
   func sequenceStrip(_ strip: SequenceStripView, setAtomsVisible visible: Bool, for nodes: [SKAtomTreeNode])
@@ -1081,7 +1100,8 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         ribbonVisibilities: ribbonChanges,
         drawRibbon: activatingRibbon ? true : nil))
     }
-    applyVisibilityBatches(batches, actionName: NSLocalizedString("Show Entire Protein", comment: ""))
+    let isDNA: Bool = sequenceStripStructure?.dnaRibbonEditor != nil
+    applyVisibilityBatches(batches, actionName: isDNA ? NSLocalizedString("Show Entire Nucleic Acid", comment: "") : NSLocalizedString("Show Entire Protein", comment: ""))
   }
 
   func sequenceStrip(_ strip: SequenceStripView, applyRibbonColorScheme scheme: SequenceStripRibbonColorScheme, to nodes: [SKAtomTreeNode])
@@ -1124,6 +1144,19 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       {
         targetNodes.append(r.node)
         colors.append(SequenceStripModel.hydrophobicityColor(for: r.residueName))
+      }
+    case .byBaseType:
+      let colorSet: DNARibbonColorSet = sequenceStripStructure?.dnaRibbonEditor?.ribbonColorSet ?? .ndbStandard
+      for r in scopedResidues
+      {
+        targetNodes.append(r.node)
+        colors.append(SequenceStripModel.nucleotideBaseColor(for: r.residueName, colorSet: colorSet))
+      }
+    case .byPurinePyrimidine:
+      for r in scopedResidues
+      {
+        targetNodes.append(r.node)
+        colors.append(SequenceStripModel.purinePyrimidineColor(for: r.residueName))
       }
     }
 
@@ -1235,9 +1268,16 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       }
     }
 
-    // Disulfide bridges pill data
+    let isDNA: Bool = !chains.isEmpty && chains.allSatisfy{$0.isNucleotide}
+
+    // Disulfide bridges (proteins) / Watson–Crick base pairs (nucleic acids)
     let ssInput = residues.map { (node: $0.node, residueName: $0.residueName, displayName: $0.name, chainLabel: $0.chainLabel) }
-    let disulfides: ProteinStripSupport.DisulfideResult = ProteinStripSupport.detectDisulfideBridges(in: ssInput, structure: structure)
+    let disulfides: ProteinStripSupport.DisulfideResult = isDNA
+      ? ProteinStripSupport.DisulfideResult(partnersByIndex: [:], pairs: [])
+      : ProteinStripSupport.detectDisulfideBridges(in: ssInput, structure: structure)
+    let basePairs: ProteinStripSupport.BasePairResult = isDNA
+      ? ProteinStripSupport.detectBasePairs(in: ssInput, structure: structure)
+      : ProteinStripSupport.BasePairResult(infoByIndex: [:], pairs: [], gcFraction: nil)
 
     // Collect HETATM residues (ligands, ions, waters)
     struct HetatmEntry
@@ -1289,14 +1329,31 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     for chain in chains
     {
-      let label: String = chain.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), chain.chainLabel)
+      let label: String
+      if chain.isNucleotide
+      {
+        label = chain.chainLabel.isEmpty ? NSLocalizedString("Strand", comment: "") : String(format: NSLocalizedString("Strand %@", comment: ""), chain.chainLabel)
+      }
+      else
+      {
+        label = chain.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), chain.chainLabel)
+      }
       let visible: Bool = ribbonGlobalOn && chain.nodes.contains(where: {ProteinRibbonSegmentSupport.isRibbonResidueVisible($0)})
       let detail: String = chain.isNucleotide
-        ? String(format: NSLocalizedString("%@ — %d bases", comment: ""), label, chain.nodes.count)
+        ? String(format: NSLocalizedString("%@ — %d nt (5'→3')", comment: ""), label, chain.nodes.count)
         : String(format: NSLocalizedString("%@ — %d res (%d α, %d β)", comment: ""), label, chain.nodes.count, chain.helixCount, chain.sheetCount)
+      let pillTitle: String
+      if chain.isNucleotide
+      {
+        pillTitle = multiChain && !chain.chainLabel.isEmpty ? "\(chain.chainLabel) (\(chain.nodes.count) nt)" : "\(label) (\(chain.nodes.count) nt)"
+      }
+      else
+      {
+        pillTitle = multiChain && !chain.chainLabel.isEmpty ? "\(chain.chainLabel) (\(chain.nodes.count))" : "\(label) (\(chain.nodes.count))"
+      }
       pills.append(SequenceStripEntityPill(
         kind: .chain(firstCellIndex: chain.firstCellIndex),
-        title: multiChain && !chain.chainLabel.isEmpty ? "\(chain.chainLabel) (\(chain.nodes.count))" : "\(label) (\(chain.nodes.count))",
+        title: pillTitle,
         detail: detail,
         nodes: Set(chain.nodes),
         accentColor: SequenceStripModel.chainAccentColor(at: chain.chainIndex),
@@ -1345,6 +1402,29 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         detail: String(format: NSLocalizedString("Disulfide bridges (%d): %@", comment: ""), pairCount, pairSummary),
         nodes: Set(cysNodes),
         accentColor: NSColor.systemYellow.blended(withFraction: 0.35, of: NSColor.systemOrange) ?? NSColor.systemYellow,
+        isVisible: visible,
+        hasLeadingSeparator: true))
+    }
+
+    // Base-pairs pill for nucleic acids (e.g. "12 bp · 58% GC")
+    if !basePairs.pairs.isEmpty
+    {
+      var bpIndices: Set<Int> = []
+      for (a, b) in basePairs.pairs {bpIndices.insert(a); bpIndices.insert(b)}
+      let bpNodes: [SKAtomTreeNode] = bpIndices.sorted().map{residues[$0].node}
+      let visible: Bool = atomsGlobalOn && bpNodes.contains(where: {resNode in
+        let resName: String = resNode.descendantLeafNodes().first?.representedObject.residueName ?? ""
+        return resNode.descendantLeafNodes().contains(where: {$0.representedObject.isVisible && !ProteinStripSupport.isBackboneOnlyAtom($0.representedObject, residueName: resName)})
+      })
+      let pairCount: Int = basePairs.pairs.count
+      let gcSuffix: String = basePairs.gcFraction.map{String(format: " · %d%% GC", Int(round($0 * 100.0)))} ?? ""
+      let pairSummary: String = basePairs.pairs.prefix(4).map{"\(residues[$0.0].name)–\(residues[$0.1].name)"}.joined(separator: ", ")
+      pills.append(SequenceStripEntityPill(
+        kind: .basePairs(pairCount: pairCount),
+        title: "\(pairCount) bp\(gcSuffix)",
+        detail: String(format: NSLocalizedString("Base pairs (%d%@): %@", comment: ""), pairCount, gcSuffix, pairSummary),
+        nodes: Set(bpNodes),
+        accentColor: NSColor.systemTeal,
         isVisible: visible,
         hasLeadingSeparator: true))
     }
@@ -1442,9 +1522,17 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         hasLeadingSeparator: ions.isEmpty))
     }
 
-    let isDNA: Bool = chains.allSatisfy{$0.isNucleotide}
     let rowTitle: String = isDNA ? NSLocalizedString("Nucleic", comment: "") : NSLocalizedString("Protein", comment: "")
-    let summary: String = String(format: NSLocalizedString("%d chain(s), %d residues, %d HETATM", comment: ""), chains.count, residues.count, hetatms.count)
+    let summary: String
+    if isDNA
+    {
+      let gcText: String = basePairs.gcFraction.map{String(format: ", %d%% GC", Int(round($0 * 100.0)))} ?? ""
+      summary = String(format: NSLocalizedString("%d strand(s), %d nt, %d bp%@, %d HETATM", comment: ""), chains.count, residues.count, basePairs.pairs.count, gcText, hetatms.count)
+    }
+    else
+    {
+      summary = String(format: NSLocalizedString("%d chain(s), %d residues, %d HETATM", comment: ""), chains.count, residues.count, hetatms.count)
+    }
     panel.setEntityPills(pills, rowTitle: rowTitle, toolTip: summary, selectedNodes: selection)
   }
 
@@ -1524,7 +1612,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     {
     case .chain, .secondaryStructure:
       sequenceStrip(stripView, setRibbonVisible: !pill.isVisible, for: Array(pill.nodes))
-    case .disulfides:
+    case .disulfides, .basePairs:
       if pill.isVisible
       {
         sequenceStrip(stripView, setAtomsVisible: false, for: Array(pill.nodes))

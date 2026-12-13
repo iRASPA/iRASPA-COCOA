@@ -501,13 +501,13 @@ typedef struct StructureUniforms
   float padBondAmbientOcclusion0;
   float padBondAmbientOcclusion1;
   float padBondAmbientOcclusion2;
-  // Pad 112 bytes so stride is 1280 (multiple of 256) for constant-buffer offsets on iOS.
-  float4 padAlignment2;
-  float4 padAlignment3;
-  float4 padAlignment4;
-  float4 padAlignment5;
-  float4 padAlignment6;
-  float4 padAlignment7;
+  // Nucleic acid ribbon/base colors (codes 3..8). Occupies former pad slots so the 1280 byte stride is unchanged.
+  float4 ribbonNucleicBackboneColor;
+  float4 ribbonNucleicAdenineColor;
+  float4 ribbonNucleicCytosineColor;
+  float4 ribbonNucleicGuanineColor;
+  float4 ribbonNucleicThymineColor;
+  float4 ribbonNucleicUracilColor;
   float4 padAlignment8;
   //----------------------------------------  1280 bytes boundary
 } StructureUniforms;

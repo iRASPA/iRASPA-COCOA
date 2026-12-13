@@ -377,8 +377,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
           let meshChanged = backboneChanged ||
                             (currentDNA.appearance.ribbonScaleFactor != savedDNA.appearance.ribbonScaleFactor ||
                              currentDNA.nucleicAcidBackboneStyle != savedDNA.nucleicAcidBackboneStyle ||
+                             currentDNA.nucleicAcidBaseStyle != savedDNA.nucleicAcidBaseStyle ||
+                             currentDNA.nucleicAcidShow3PrimeArrow != savedDNA.nucleicAcidShow3PrimeArrow ||
                              currentDNA.nucleicAcidOvalLength != savedDNA.nucleicAcidOvalLength ||
-                             currentDNA.nucleicAcidOvalWidth != savedDNA.nucleicAcidOvalWidth)
+                             currentDNA.nucleicAcidOvalWidth != savedDNA.nucleicAcidOvalWidth ||
+                             currentDNA.nucleicAcidRingWidth != savedDNA.nucleicAcidRingWidth ||
+                             currentDNA.nucleicAcidLadderRadius != savedDNA.nucleicAcidLadderRadius)
           let aoChanged = meshChanged || (currentDNA.appearance.ribbonAmbientOcclusion != savedDNA.appearance.ribbonAmbientOcclusion)
           currentDNA.copySettings(from: savedDNA)
           if backboneChanged

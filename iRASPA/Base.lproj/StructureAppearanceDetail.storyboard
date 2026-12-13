@@ -2543,7 +2543,7 @@
                                                                                             <font key="font" metaFont="system"/>
                                                                                         </buttonCell>
                                                                                         <connections>
-                                                                                            <action selector="toggleDrawRibbons:" target="A5d-Ag-J3w" id="nIB-m0-etz"/>
+                                                                                            <action selector="toggleDrawDNARibbons:" target="A5d-Ag-J3w" id="nIB-m0-etz"/>
                                                                                         </connections>
                                                                                     </button>
                                                                                 </gridCell>
@@ -2569,7 +2569,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonScalingTextField:" target="A5d-Ag-J3w" id="Phs-4V-SsZ"/>
+                                                                                            <action selector="changeDNARibbonScalingTextField:" target="A5d-Ag-J3w" id="Phs-4V-SsZ"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -2578,7 +2578,7 @@
                                                                                         <rect key="frame" x="397" y="5" width="70" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="AaP-a7-Qsq"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonScalingSlider:" target="A5d-Ag-J3w" id="QfP-DL-w9I"/>
+                                                                                            <action selector="changeDNARibbonScalingSlider:" target="A5d-Ag-J3w" id="QfP-DL-w9I"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>
@@ -2601,17 +2601,19 @@
                                                             </constraints>
                                                         </tableCellView>
                                                         <tableCellView identifier="DNARibbonsRepresentationCell" misplaced="YES" id="qbM-3l-92h" userLabel="DNA Ribbons Representation Cell">
-                                                            <rect key="frame" x="1" y="2023" width="495" height="136"/>
+                                                            <rect key="frame" x="1" y="2023" width="495" height="250"/>
                                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                             <subviews>
                                                                 <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" horizontalHuggingPriority="240" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="abd-vY-Stm">
-                                                                    <rect key="frame" x="8" y="8" width="467" height="180"/>
+                                                                    <rect key="frame" x="8" y="8" width="467" height="234"/>
                                                                     <subviews>
                                                                         <gridView horizontalHuggingPriority="230" xPlacement="center" yPlacement="fill" rowAlignment="firstBaseline" rowSpacing="15" columnSpacing="30" translatesAutoresizingMaskIntoConstraints="NO" id="aAF-hD-rSu">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="180"/>
+                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="234"/>
                                                                             <rows>
+                                                                                <gridRow id="Dna-Bs-Rw0"/>
                                                                                 <gridRow id="BsD-zm-FPi"/>
                                                                                 <gridRow id="Bae-U5-vZc"/>
+                                                                                <gridRow id="Dna-Ar-Rw0"/>
                                                                                 <gridRow id="Ttk-u3-aJh"/>
                                                                                 <gridRow id="Ehh-Lu-nkk"/>
                                                                                 <gridRow id="cueDn-rw-000"/>
@@ -2621,10 +2623,43 @@
                                                                                 <gridColumn xPlacement="fill" id="X1o-RE-25O"/>
                                                                             </columns>
                                                                             <gridCells>
+                                                                                <gridCell row="Dna-Bs-Rw0" column="p59-It-ugm" id="Dna-Bs-Lbl">
+                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Dna-Bs-LblTf">
+                                                                                        <rect key="frame" x="62" y="214" width="66" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Base Style" id="Dna-Bs-LblCell">
+                                                                                            <font key="font" metaFont="system"/>
+                                                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
+                                                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                                                                        </textFieldCell>
+                                                                                    </textField>
+                                                                                </gridCell>
+                                                                                <gridCell row="Dna-Bs-Rw0" column="X1o-RE-25O" id="Dna-Bs-PopCell">
+                                                                                    <popUpButton key="contentView" tag="7" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Dna-Bs-Pop" userLabel="Base Style" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="210" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="Slabs / Bricks" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="Dna-Bs-Slb" id="Dna-Bs-PopCellInner">
+                                                                                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                                                            <font key="font" metaFont="message"/>
+                                                                                            <menu key="menu" id="Dna-Bs-Menu">
+                                                                                                <items>
+                                                                                                    <menuItem title="Slabs / Bricks" state="on" id="Dna-Bs-Slb"/>
+                                                                                                    <menuItem title="Ladder (Rungs)" id="Dna-Bs-Lad"/>
+                                                                                                    <menuItem title="Filled Rings &amp; Ladder" id="Dna-Bs-Frl"/>
+                                                                                                    <menuItem title="Filled Rings" id="Dna-Bs-Frg"/>
+                                                                                                    <menuItem title="Ring Outlines" id="Dna-Bs-Out"/>
+                                                                                                    <menuItem title="Stubs" id="Dna-Bs-Stb"/>
+                                                                                                    <menuItem title="Backbone Only" id="Dna-Bs-Non"/>
+                                                                                                </items>
+                                                                                            </menu>
+                                                                                        </popUpButtonCell>
+                                                                                        <connections>
+                                                                                            <action selector="changeDNABaseStyle:" target="A5d-Ag-J3w" id="Dna-Bs-Act"/>
+                                                                                        </connections>
+                                                                                    </popUpButton>
+                                                                                </gridCell>
                                                                                 <gridCell row="BsD-zm-FPi" column="p59-It-ugm" id="dEg-sO-eid">
                                                                                     <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="GF2-52-RoG">
-                                                                                        <rect key="frame" x="-2" y="160" width="130" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Secondary Structure" id="AVa-A1-ikN">
+                                                                                        <rect key="frame" x="64" y="175" width="64" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Backbone" id="AVa-A1-ikN">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -2632,31 +2667,29 @@
                                                                                     </textField>
                                                                                 </gridCell>
                                                                                 <gridCell row="BsD-zm-FPi" column="X1o-RE-25O" id="veX-lb-Ig2">
-                                                                                    <popUpButton key="contentView" tag="5" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="aqZ-Hh-MIz" userLabel="Secondary Structure" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
-                                                                                        <rect key="frame" x="156" y="156" width="311" height="24"/>
-                                                                                        <popUpButtonCell key="cell" type="push" title="STRIDE" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="8Dj-UV-u39" id="qEg-M0-sfE">
+                                                                                    <popUpButton key="contentView" tag="5" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="aqZ-Hh-MIz" userLabel="Backbone" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="171" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="Oval" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="8Dj-UV-u39" id="qEg-M0-sfE">
                                                                                             <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                                                             <font key="font" metaFont="message"/>
                                                                                             <menu key="menu" id="mhh-yw-snP">
                                                                                                 <items>
-                                                                                                    <menuItem title="STRIDE" state="on" id="8Dj-UV-u39"/>
-                                                                                                    <menuItem title="DSS" id="Xxa-z0-mUi"/>
-                                                                                                    <menuItem title="DSSP" id="Czn-X8-ct5"/>
-                                                                                                    <menuItem title="P-SEA" id="pi6-P6-FH9"/>
-                                                                                                    <menuItem title="Sequoia" id="1Zf-ls-htm"/>
-                                                                                                    <menuItem title="SEGNO" id="4pp-KW-snR"/>
+                                                                                                    <menuItem title="Oval" state="on" id="8Dj-UV-u39"/>
+                                                                                                    <menuItem title="Tube" id="Xxa-z0-mUi"/>
+                                                                                                    <menuItem title="Dumbbell" id="Czn-X8-ct5"/>
+                                                                                                    <menuItem title="Rect" id="pi6-P6-FH9"/>
                                                                                                 </items>
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSecondaryStructureMethod:" target="A5d-Ag-J3w" id="lGF-F8-c2s"/>
+                                                                                            <action selector="changeDNABackboneStyle:" target="A5d-Ag-J3w" id="lGF-F8-c2s"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
                                                                                 <gridCell row="Bae-U5-vZc" column="p59-It-ugm" id="bEs-df-zn1">
                                                                                     <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="N46-Ve-26g">
-                                                                                        <rect key="frame" x="86" y="121" width="42" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Spline" id="vJg-DN-zwZ">
+                                                                                        <rect key="frame" x="86" y="136" width="42" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Trace" id="vJg-DN-zwZ">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -2664,26 +2697,39 @@
                                                                                     </textField>
                                                                                 </gridCell>
                                                                                 <gridCell row="Bae-U5-vZc" column="X1o-RE-25O" id="d5h-L3-YZQ">
-                                                                                    <popUpButton key="contentView" tag="4" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="gz7-bm-uCW" userLabel="Spline" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
-                                                                                        <rect key="frame" x="156" y="117" width="311" height="24"/>
-                                                                                        <popUpButtonCell key="cell" type="push" title="B-Spline" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="fWg-ws-SOQ" id="bAF-0R-0ED">
+                                                                                    <popUpButton key="contentView" tag="4" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="gz7-bm-uCW" userLabel="Trace" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="132" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="Phosphate (P)" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="fWg-ws-SOQ" id="bAF-0R-0ED">
                                                                                             <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                                                             <font key="font" metaFont="message"/>
                                                                                             <menu key="menu" id="LFn-O7-bgO">
                                                                                                 <items>
-                                                                                                    <menuItem title="B-Spline" state="on" id="fWg-ws-SOQ"/>
-                                                                                                    <menuItem title="Catmull-Rom" id="5b5-Lh-o2p"/>
+                                                                                                    <menuItem title="Phosphate (P)" state="on" id="fWg-ws-SOQ"/>
+                                                                                                    <menuItem title="C3 Prime" id="5b5-Lh-o2p"/>
                                                                                                 </items>
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSplineType:" target="A5d-Ag-J3w" id="MDK-e5-MY3"/>
+                                                                                            <action selector="changeDNATraceMode:" target="A5d-Ag-J3w" id="MDK-e5-MY3"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
+                                                                                <gridCell row="Dna-Ar-Rw0" column="p59-It-ugm" id="Dna-Ar-Lbl"/>
+                                                                                <gridCell row="Dna-Ar-Rw0" column="X1o-RE-25O" id="Dna-Ar-ChkCell">
+                                                                                    <button key="contentView" tag="8" horizontalHuggingPriority="210" verticalHuggingPriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Dna-Ar-Chk">
+                                                                                        <rect key="frame" x="154" y="102" width="313" height="16"/>
+                                                                                        <buttonCell key="cell" type="check" title="Show 3' Direction Arrow" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="Dna-Ar-ChkInner">
+                                                                                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                                                            <font key="font" metaFont="system"/>
+                                                                                        </buttonCell>
+                                                                                        <connections>
+                                                                                            <action selector="toggleDNA3PrimeArrow:" target="A5d-Ag-J3w" id="Dna-Ar-Act"/>
+                                                                                        </connections>
+                                                                                    </button>
+                                                                                </gridCell>
                                                                                 <gridCell row="Ttk-u3-aJh" column="p59-It-ugm" id="cPC-2k-rVU">
                                                                                     <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="zdz-1F-njh">
-                                                                                        <rect key="frame" x="-2" y="82" width="130" height="16"/>
+                                                                                        <rect key="frame" x="-2" y="72" width="130" height="16"/>
                                                                                         <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Representation Style" id="VNP-yf-yXv">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
@@ -2693,7 +2739,7 @@
                                                                                 </gridCell>
                                                                                 <gridCell row="Ttk-u3-aJh" column="X1o-RE-25O" id="Qfa-Bh-h18">
                                                                                     <popUpButton key="contentView" tag="1" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="WvT-sn-1uJ" userLabel="Representation Style" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
-                                                                                        <rect key="frame" x="156" y="78" width="311" height="24"/>
+                                                                                        <rect key="frame" x="156" y="68" width="311" height="24"/>
                                                                                         <popUpButtonCell key="cell" type="push" title="Default" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="K4d-7p-KV4" id="BEE-25-lab">
                                                                                             <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                                                             <font key="font" metaFont="message"/>
@@ -2706,13 +2752,13 @@
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonRepresentationStyle:" target="A5d-Ag-J3w" id="9da-MG-cKa"/>
+                                                                                            <action selector="changeDNARibbonRepresentationStyle:" target="A5d-Ag-J3w" id="9da-MG-cKa"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
                                                                                 <gridCell row="Ehh-Lu-nkk" column="p59-It-ugm" id="IW2-y7-RKd">
                                                                                     <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="vBh-TL-uq0">
-                                                                                        <rect key="frame" x="67" y="43" width="61" height="16"/>
+                                                                                        <rect key="frame" x="67" y="38" width="61" height="16"/>
                                                                                         <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Color Set" id="pn0-zf-tXg">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
@@ -2722,26 +2768,26 @@
                                                                                 </gridCell>
                                                                                 <gridCell row="Ehh-Lu-nkk" column="X1o-RE-25O" id="8ui-I2-jTT">
                                                                                     <popUpButton key="contentView" tag="2" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="LlK-Sd-N0t" userLabel="Color Set" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
-                                                                                        <rect key="frame" x="156" y="39" width="311" height="24"/>
-                                                                                        <popUpButtonCell key="cell" type="push" title="Standard Academic" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="rid-4F-fUP" id="DoJ-lr-Msj">
+                                                                                        <rect key="frame" x="156" y="34" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="NDB Standard" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="rid-4F-fUP" id="DoJ-lr-Msj">
                                                                                             <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                                                             <font key="font" metaFont="message"/>
                                                                                             <menu key="menu" id="tqh-U9-TY6">
                                                                                                 <items>
-                                                                                                    <menuItem title="Standard Academic" state="on" id="rid-4F-fUP"/>
-                                                                                                    <menuItem title="Modern UI" id="zGz-Uc-JTY"/>
-                                                                                                    <menuItem title="Biophysical Properties" id="zHm-2g-SHZ"/>
-                                                                                                    <menuItem title="Infographic" id="nVB-uY-Cem"/>
-                                                                                                    <menuItem title="RasMol" id="rid-CS-Ras"/>
+                                                                                                    <menuItem title="NDB Standard" state="on" id="rid-4F-fUP"/>
                                                                                                     <menuItem title="PyMOL" id="rid-CS-Pym"/>
-                                                                                                    <menuItem title="VMD" id="rid-CS-Vmd"/>
-                                                                                                    <menuItem title="Jmol Shapely" id="rid-CS-Jms"/>
-                                                                                                    <menuItem title="Chimera" id="rid-CS-Chi"/>
+                                                                                                    <menuItem title="RasMol" id="rid-CS-Ras"/>
+                                                                                                    <menuItem title="ChimeraX" id="rid-CS-Chi"/>
+                                                                                                    <menuItem title="Purine / Pyrimidine" id="zHm-2g-SHZ"/>
+                                                                                                    <menuItem title="Colorblind Safe" id="rid-CS-Jms"/>
+                                                                                                    <menuItem title="Modern UI" id="zGz-Uc-JTY"/>
+                                                                                                    <menuItem title="Infographic" id="nVB-uY-Cem"/>
+                                                                                                    <menuItem title="Monochrome" id="rid-CS-Vmd"/>
                                                                                                 </items>
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonColorSet:" target="A5d-Ag-J3w" id="F99-dA-ADw"/>
+                                                                                            <action selector="changeDNARibbonColorSet:" target="A5d-Ag-J3w" id="F99-dA-ADw"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
@@ -2771,7 +2817,7 @@
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonEdgeCueing:" target="A5d-Ag-J3w" id="cueDn-ac-000"/>
+                                                                                            <action selector="changeDNARibbonEdgeCueing:" target="A5d-Ag-J3w" id="cueDn-ac-000"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
@@ -2835,7 +2881,7 @@
                                                                                                         <font key="font" metaFont="system"/>
                                                                                                     </buttonCell>
                                                                                                     <connections>
-                                                                                                        <action selector="toggleRibbonAmbientOcclusion:" target="A5d-Ag-J3w" id="D03-bS-ut1"/>
+                                                                                                        <action selector="toggleDNARibbonAmbientOcclusion:" target="A5d-Ag-J3w" id="D03-bS-ut1"/>
                                                                                                     </connections>
                                                                                                 </button>
                                                                                             </gridCell>
@@ -2862,7 +2908,7 @@
                                                                                                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                                     </textFieldCell>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonAmbientTextField:" target="A5d-Ag-J3w" id="ynW-jU-OQk"/>
+                                                                                                        <action selector="changeDNARibbonAmbientTextField:" target="A5d-Ag-J3w" id="ynW-jU-OQk"/>
                                                                                                     </connections>
                                                                                                 </textField>
                                                                                             </gridCell>
@@ -2871,7 +2917,7 @@
                                                                                                     <rect key="frame" x="317" y="116" width="70" height="16"/>
                                                                                                     <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="9KI-hl-rUj"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonAmbientIntensitySlider:" target="A5d-Ag-J3w" id="LUU-nS-peq"/>
+                                                                                                        <action selector="changeDNARibbonAmbientIntensitySlider:" target="A5d-Ag-J3w" id="LUU-nS-peq"/>
                                                                                                     </connections>
                                                                                                 </slider>
                                                                                             </gridCell>
@@ -2880,7 +2926,7 @@
                                                                                                     <rect key="frame" x="399" y="111" width="60" height="24"/>
                                                                                                     <color key="color" red="0.05813049898" green="0.055541899059999997" blue="1" alpha="1" colorSpace="calibratedRGB"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonAmbientColor:" target="A5d-Ag-J3w" id="SIe-JJ-llU"/>
+                                                                                                        <action selector="changeDNARibbonAmbientColor:" target="A5d-Ag-J3w" id="SIe-JJ-llU"/>
                                                                                                     </connections>
                                                                                                 </colorWell>
                                                                                             </gridCell>
@@ -2904,7 +2950,7 @@
                                                                                                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                                     </textFieldCell>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonDiffuseTextField:" target="A5d-Ag-J3w" id="6m6-75-zi3"/>
+                                                                                                        <action selector="changeDNARibbonDiffuseTextField:" target="A5d-Ag-J3w" id="6m6-75-zi3"/>
                                                                                                     </connections>
                                                                                                 </textField>
                                                                                             </gridCell>
@@ -2913,7 +2959,7 @@
                                                                                                     <rect key="frame" x="317" y="79" width="70" height="16"/>
                                                                                                     <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="3Xv-Tj-yRA"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonDiffuseIntensitySlider:" target="A5d-Ag-J3w" id="NA6-Cm-5Ft"/>
+                                                                                                        <action selector="changeDNARibbonDiffuseIntensitySlider:" target="A5d-Ag-J3w" id="NA6-Cm-5Ft"/>
                                                                                                     </connections>
                                                                                                 </slider>
                                                                                             </gridCell>
@@ -2922,7 +2968,7 @@
                                                                                                     <rect key="frame" x="399" y="74" width="60" height="24"/>
                                                                                                     <color key="color" red="0.05813049898" green="0.055541899059999997" blue="1" alpha="1" colorSpace="calibratedRGB"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonDiffuseColor:" target="A5d-Ag-J3w" id="e9I-aO-LIn"/>
+                                                                                                        <action selector="changeDNARibbonDiffuseColor:" target="A5d-Ag-J3w" id="e9I-aO-LIn"/>
                                                                                                     </connections>
                                                                                                 </colorWell>
                                                                                             </gridCell>
@@ -2946,7 +2992,7 @@
                                                                                                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                                     </textFieldCell>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonSpecularTextField:" target="A5d-Ag-J3w" id="GpG-3G-zHB"/>
+                                                                                                        <action selector="changeDNARibbonSpecularTextField:" target="A5d-Ag-J3w" id="GpG-3G-zHB"/>
                                                                                                     </connections>
                                                                                                 </textField>
                                                                                             </gridCell>
@@ -2955,7 +3001,7 @@
                                                                                                     <rect key="frame" x="317" y="42" width="70" height="16"/>
                                                                                                     <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="vyd-HJ-FXj"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonSpecularIntensitySlider:" target="A5d-Ag-J3w" id="rpy-Ng-NoW"/>
+                                                                                                        <action selector="changeDNARibbonSpecularIntensitySlider:" target="A5d-Ag-J3w" id="rpy-Ng-NoW"/>
                                                                                                     </connections>
                                                                                                 </slider>
                                                                                             </gridCell>
@@ -2964,7 +3010,7 @@
                                                                                                     <rect key="frame" x="399" y="37" width="60" height="24"/>
                                                                                                     <color key="color" red="0.05813049898" green="0.055541899059999997" blue="1" alpha="1" colorSpace="calibratedRGB"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonSpecularColor:" target="A5d-Ag-J3w" id="jp7-cw-V0L"/>
+                                                                                                        <action selector="changeDNARibbonSpecularColor:" target="A5d-Ag-J3w" id="jp7-cw-V0L"/>
                                                                                                     </connections>
                                                                                                 </colorWell>
                                                                                             </gridCell>
@@ -2988,7 +3034,7 @@
                                                                                                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                                     </textFieldCell>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonShininessTextField:" target="A5d-Ag-J3w" id="nyo-9j-M1j"/>
+                                                                                                        <action selector="changeDNARibbonShininessTextField:" target="A5d-Ag-J3w" id="nyo-9j-M1j"/>
                                                                                                     </connections>
                                                                                                 </textField>
                                                                                             </gridCell>
@@ -2997,7 +3043,7 @@
                                                                                                     <rect key="frame" x="317" y="5" width="70" height="16"/>
                                                                                                     <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="vKK-H7-nj5"/>
                                                                                                     <connections>
-                                                                                                        <action selector="changeRibbonShininessSlider:" target="A5d-Ag-J3w" id="Zs7-zC-Gi5"/>
+                                                                                                        <action selector="changeDNARibbonShininessSlider:" target="A5d-Ag-J3w" id="Zs7-zC-Gi5"/>
                                                                                                     </connections>
                                                                                                 </slider>
                                                                                             </gridCell>
@@ -3077,7 +3123,7 @@
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSelectionStyle:" target="A5d-Ag-J3w" id="cOF-9e-Yfp"/>
+                                                                                            <action selector="changeDNARibbonSelectionStyle:" target="A5d-Ag-J3w" id="cOF-9e-Yfp"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
@@ -3113,7 +3159,7 @@
                                                                                                     <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                                 </textFieldCell>
                                                                                                 <connections>
-                                                                                                    <action selector="changeRibbonSelectionFrequencyTextField:" target="A5d-Ag-J3w" id="JWk-0g-5NF"/>
+                                                                                                    <action selector="changeDNARibbonSelectionFrequencyTextField:" target="A5d-Ag-J3w" id="JWk-0g-5NF"/>
                                                                                                 </connections>
                                                                                             </textField>
                                                                                         </subviews>
@@ -3150,7 +3196,7 @@
                                                                                                     <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                                 </textFieldCell>
                                                                                                 <connections>
-                                                                                                    <action selector="changeRibbonSelectionDensityTextField:" target="A5d-Ag-J3w" id="hZ4-0h-2Jo"/>
+                                                                                                    <action selector="changeDNARibbonSelectionDensityTextField:" target="A5d-Ag-J3w" id="hZ4-0h-2Jo"/>
                                                                                                 </connections>
                                                                                             </textField>
                                                                                         </subviews>
@@ -3185,7 +3231,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSelectionIntensityLevelField:" target="A5d-Ag-J3w" id="rAG-Or-gbS"/>
+                                                                                            <action selector="changeDNARibbonSelectionIntensityLevelField:" target="A5d-Ag-J3w" id="rAG-Or-gbS"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -3194,7 +3240,7 @@
                                                                                         <rect key="frame" x="397" y="42" width="70" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="HlQ-sl-WJn"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSelectionIntensityLevel:" target="A5d-Ag-J3w" id="7hL-oY-Cbw"/>
+                                                                                            <action selector="changeDNARibbonSelectionIntensityLevel:" target="A5d-Ag-J3w" id="7hL-oY-Cbw"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>
@@ -3218,7 +3264,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSelectionScalingTextField:" target="A5d-Ag-J3w" id="J99-sH-vcV"/>
+                                                                                            <action selector="changeDNARibbonSelectionScalingTextField:" target="A5d-Ag-J3w" id="J99-sH-vcV"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -3227,7 +3273,7 @@
                                                                                         <rect key="frame" x="397" y="5" width="70" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="2" doubleValue="2" tickMarkPosition="above" sliderType="linear" id="i2Q-TM-IpT"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSelectionScalingSlider:" target="A5d-Ag-J3w" id="rMw-FO-Zy3"/>
+                                                                                            <action selector="changeDNARibbonSelectionScalingSlider:" target="A5d-Ag-J3w" id="rMw-FO-Zy3"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>
@@ -3279,7 +3325,7 @@
                                                                                             <font key="font" metaFont="system"/>
                                                                                         </buttonCell>
                                                                                         <connections>
-                                                                                            <action selector="toggleRibbonHDR:" target="A5d-Ag-J3w" id="GVC-HH-lfB"/>
+                                                                                            <action selector="toggleDNARibbonHDR:" target="A5d-Ag-J3w" id="GVC-HH-lfB"/>
                                                                                         </connections>
                                                                                     </button>
                                                                                 </gridCell>
@@ -3305,7 +3351,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonHDRExposureTextField:" target="A5d-Ag-J3w" id="A5J-Oc-QEX"/>
+                                                                                            <action selector="changeDNARibbonHDRExposureTextField:" target="A5d-Ag-J3w" id="A5J-Oc-QEX"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -3314,7 +3360,7 @@
                                                                                         <rect key="frame" x="367" y="113" width="100" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="Tbh-51-hW7"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonExposureSlider:" target="A5d-Ag-J3w" id="2jN-Su-uRL"/>
+                                                                                            <action selector="changeDNARibbonExposureSlider:" target="A5d-Ag-J3w" id="2jN-Su-uRL"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>
@@ -3338,7 +3384,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonHueTextField:" target="A5d-Ag-J3w" id="HlK-7N-tNX"/>
+                                                                                            <action selector="changeDNARibbonHueTextField:" target="A5d-Ag-J3w" id="HlK-7N-tNX"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -3347,7 +3393,7 @@
                                                                                         <rect key="frame" x="367" y="77" width="100" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="Pws-8Q-zpl"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonHueSlider:" target="A5d-Ag-J3w" id="JG2-51-tCC"/>
+                                                                                            <action selector="changeDNARibbonHueSlider:" target="A5d-Ag-J3w" id="JG2-51-tCC"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>
@@ -3371,7 +3417,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSaturationTextField:" target="A5d-Ag-J3w" id="4GG-O1-uCk"/>
+                                                                                            <action selector="changeDNARibbonSaturationTextField:" target="A5d-Ag-J3w" id="4GG-O1-uCk"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -3380,7 +3426,7 @@
                                                                                         <rect key="frame" x="367" y="41" width="100" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" tickMarkPosition="above" sliderType="linear" id="ipq-PX-RWD"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonSaturationSlider:" target="A5d-Ag-J3w" id="koU-l7-KXm"/>
+                                                                                            <action selector="changeDNARibbonSaturationSlider:" target="A5d-Ag-J3w" id="koU-l7-KXm"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>
@@ -3404,7 +3450,7 @@
                                                                                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonValueTextField:" target="A5d-Ag-J3w" id="zuC-3G-MsN"/>
+                                                                                            <action selector="changeDNARibbonValueTextField:" target="A5d-Ag-J3w" id="zuC-3G-MsN"/>
                                                                                         </connections>
                                                                                     </textField>
                                                                                 </gridCell>
@@ -3413,7 +3459,7 @@
                                                                                         <rect key="frame" x="367" y="5" width="100" height="16"/>
                                                                                         <sliderCell key="cell" continuous="YES" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="P11-YQ-nJs"/>
                                                                                         <connections>
-                                                                                            <action selector="changeRibbonValueSlider:" target="A5d-Ag-J3w" id="D2b-Hu-AEp"/>
+                                                                                            <action selector="changeDNARibbonValueSlider:" target="A5d-Ag-J3w" id="D2b-Hu-AEp"/>
                                                                                         </connections>
                                                                                     </slider>
                                                                                 </gridCell>

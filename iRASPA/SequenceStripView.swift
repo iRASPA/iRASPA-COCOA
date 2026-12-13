@@ -126,6 +126,7 @@ final class SequenceStripView: NSView
   var isEnabled: Bool = true
   var drawsRibbonGlobally: Bool = true
   var drawsAtomsGlobally: Bool = true
+  var dnaColorSet: DNARibbonColorSet = .ndbStandard
 
   private struct ChainHeaderLayout
   {
@@ -472,6 +473,12 @@ final class SequenceStripView: NSView
         NSColor.systemYellow.withAlphaComponent(0.32).setFill()
         letterRect.fill()
       }
+      else if residue.secondaryStructure == .nucleotide
+      {
+        let baseTint: NSColor = SequenceStripModel.nucleotideBaseColor(for: residue.residueName, colorSet: dnaColorSet)
+        baseTint.withAlphaComponent(index == hoverIndex ? 0.30 : 0.16).setFill()
+        letterRect.fill()
+      }
       else if index == hoverIndex
       {
         NSColor.labelColor.withAlphaComponent(0.12).setFill()
@@ -489,6 +496,12 @@ final class SequenceStripView: NSView
       if residue.disulfidePartner != nil
       {
         let pipColor: NSColor = (state == 2) ? NSColor.systemYellow : NSColor.systemYellow.blended(withFraction: 0.3, of: NSColor.systemOrange) ?? NSColor.systemYellow
+        pipColor.setFill()
+        NSBezierPath(ovalIn: NSRect(x: x + cellWidth - 3.0, y: letterY + 1.0, width: 2.5, height: 2.5)).fill()
+      }
+      else if residue.basePairPartner != nil
+      {
+        let pipColor: NSColor = (state == 2) ? NSColor.white.withAlphaComponent(0.9) : NSColor.systemTeal
         pipColor.setFill()
         NSBezierPath(ovalIn: NSRect(x: x + cellWidth - 3.0, y: letterY + 1.0, width: 2.5, height: 2.5)).fill()
       }
@@ -563,8 +576,18 @@ final class SequenceStripView: NSView
       NSColor.secondaryLabelColor.setFill()
       NSRect(x: x0, y: middle - 0.5, width: x1 - x0, height: 1.0).fill()
     case .nucleotide:
-      NSColor.systemPurple.withAlphaComponent(0.7).setFill()
-      NSRect(x: x0 + 1.0, y: middle - 1.5, width: max(2.0, x1 - x0 - 2.0), height: 3.0).fill()
+      let head: CGFloat = min(6.0, 0.4 * (x1 - x0))
+      let arrow: NSBezierPath = NSBezierPath()
+      arrow.move(to: NSPoint(x: x0 + 1.0, y: middle - 1.5))
+      arrow.line(to: NSPoint(x: x1 - head, y: middle - 1.5))
+      arrow.line(to: NSPoint(x: x1 - head, y: y + 1.0))
+      arrow.line(to: NSPoint(x: x1 - 1.0, y: middle))
+      arrow.line(to: NSPoint(x: x1 - head, y: y + height - 1.0))
+      arrow.line(to: NSPoint(x: x1 - head, y: middle + 1.5))
+      arrow.line(to: NSPoint(x: x0 + 1.0, y: middle + 1.5))
+      arrow.close()
+      NSColor.systemPurple.withAlphaComponent(0.75).setFill()
+      arrow.fill()
     case .group:
       NSColor.labelColor.withAlphaComponent(0.12).setFill()
       NSBezierPath(roundedRect: NSRect(x: x0 + 1.0, y: y, width: max(2.0, x1 - x0 - 2.0), height: height), xRadius: 3.0, yRadius: 3.0).fill()
@@ -730,6 +753,7 @@ final class SequenceStripView: NSView
   private var menuTargets: [SKAtomTreeNode] = []
   private var menuSegmentNodes: [SKAtomTreeNode] = []
   private var menuChainNodes: [SKAtomTreeNode] = []
+  private var menuBasePairNodes: [SKAtomTreeNode] = []
   private var menuScopeTitle: String = ""
 
   override func menu(for event: NSEvent) -> NSMenu?
@@ -742,6 +766,7 @@ final class SequenceStripView: NSView
 
     menuSegmentNodes = []
     menuChainNodes = []
+    menuBasePairNodes = []
     menuScopeTitle = ""
 
     if let hIdx: Int = headerIdx
@@ -749,7 +774,15 @@ final class SequenceStripView: NSView
       let header: ChainHeaderLayout = chainHeaders[hIdx]
       menuTargets = residues[header.firstCellIndex...header.lastCellIndex].map{$0.node}
       menuChainNodes = menuTargets
-      menuScopeTitle = header.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), header.chainLabel)
+      let isStrandHeader: Bool = residues[header.firstCellIndex].secondaryStructure == .nucleotide
+      if isStrandHeader
+      {
+        menuScopeTitle = header.chainLabel.isEmpty ? NSLocalizedString("Strand", comment: "") : String(format: NSLocalizedString("Strand %@", comment: ""), header.chainLabel)
+      }
+      else
+      {
+        menuScopeTitle = header.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), header.chainLabel)
+      }
     }
     else if hitIndex >= 0
     {
@@ -760,6 +793,10 @@ final class SequenceStripView: NSView
         menuSegmentNodes = residues[segRange].map{$0.node}
         let chRange: ClosedRange<Int> = chainRange(containing: hitIndex)
         menuChainNodes = residues[chRange].map{$0.node}
+        if let partnerNode: SKAtomTreeNode = residues[hitIndex].basePairPartnerNode
+        {
+          menuBasePairNodes = [residues[hitIndex].node, partnerNode]
+        }
         menuScopeTitle = menuTargets.count > 1
           ? String(format: NSLocalizedString("Selection (%d)", comment: ""), menuTargets.count)
           : residues[hitIndex].name
@@ -772,13 +809,24 @@ final class SequenceStripView: NSView
 
     let targetSet: Set<SKAtomTreeNode> = Set(menuTargets)
     let targetResidues: [SequenceStripResidue] = residues.filter{targetSet.contains($0.node)}
+    let isNucleotide: Bool = (hitIndex >= 0 && residues[hitIndex].secondaryStructure == .nucleotide)
+      || (!targetResidues.isEmpty && targetResidues.allSatisfy{$0.secondaryStructure == .nucleotide})
+      || (!residues.isEmpty && residues.allSatisfy{$0.secondaryStructure == .nucleotide})
 
     let menu: NSMenu = NSMenu()
     menu.autoenablesItems = false
 
     if content == .polymer
     {
-      if hitIndex >= 0
+      if hitIndex >= 0 && !menuBasePairNodes.isEmpty,
+         let partnerLabel: String = residues[hitIndex].basePairPartner
+      {
+        let bondSuffix: String = residues[hitIndex].basePairBondLabel.map{" (\($0))"} ?? ""
+        let bpItem: NSMenuItem = NSMenuItem(title: String(format: NSLocalizedString("Select Base Pair with %@%@", comment: ""), partnerLabel, bondSuffix), action: #selector(selectBasePairFromMenu(_:)), keyEquivalent: "")
+        bpItem.target = self
+        menu.addItem(bpItem)
+      }
+      if hitIndex >= 0 && !isNucleotide
       {
         let ssName: String
         switch residues[hitIndex].secondaryStructure
@@ -796,7 +844,15 @@ final class SequenceStripView: NSView
       if !menuChainNodes.isEmpty
       {
         let label: String = (headerIdx.map{chainHeaders[$0].chainLabel} ?? (hitIndex >= 0 ? residues[hitIndex].chainLabel : ""))
-        let chainTitle: String = label.isEmpty ? NSLocalizedString("Select Chain", comment: "") : String(format: NSLocalizedString("Select Chain %@", comment: ""), label)
+        let chainTitle: String
+        if isNucleotide
+        {
+          chainTitle = label.isEmpty ? String(format: NSLocalizedString("Select Strand (%d nt)", comment: ""), menuChainNodes.count) : String(format: NSLocalizedString("Select Strand %@ (%d nt)", comment: ""), label, menuChainNodes.count)
+        }
+        else
+        {
+          chainTitle = label.isEmpty ? NSLocalizedString("Select Chain", comment: "") : String(format: NSLocalizedString("Select Chain %@", comment: ""), label)
+        }
         let selectChainItem: NSMenuItem = NSMenuItem(title: chainTitle, action: #selector(selectChainFromMenu(_:)), keyEquivalent: "")
         selectChainItem.target = self
         menu.addItem(selectChainItem)
@@ -812,7 +868,10 @@ final class SequenceStripView: NSView
 
         menu.addItem(NSMenuItem.separator())
 
-        let showSidechainsItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Sidechain Atoms", comment: ""), action: #selector(showSidechainsFromMenu(_:)), keyEquivalent: "")
+        let sidechainTitle: String = isNucleotide
+          ? NSLocalizedString("Show Nucleobase Atoms", comment: "")
+          : NSLocalizedString("Show Sidechain Atoms", comment: "")
+        let showSidechainsItem: NSMenuItem = NSMenuItem(title: sidechainTitle, action: #selector(showSidechainsFromMenu(_:)), keyEquivalent: "")
         showSidechainsItem.target = self
         menu.addItem(showSidechainsItem)
 
@@ -830,7 +889,10 @@ final class SequenceStripView: NSView
         isolateItem.target = self
         menu.addItem(isolateItem)
 
-        let showAllItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Entire Protein", comment: ""), action: #selector(showAllRibbonFromMenu(_:)), keyEquivalent: "")
+        let showAllTitle: String = isNucleotide
+          ? NSLocalizedString("Show Entire Nucleic Acid", comment: "")
+          : NSLocalizedString("Show Entire Protein", comment: "")
+        let showAllItem: NSMenuItem = NSMenuItem(title: showAllTitle, action: #selector(showAllRibbonFromMenu(_:)), keyEquivalent: "")
         showAllItem.target = self
         menu.addItem(showAllItem)
 
@@ -867,17 +929,32 @@ final class SequenceStripView: NSView
     {
       if !menu.items.isEmpty {menu.addItem(NSMenuItem.separator())}
       let colorSchemeMenu: NSMenu = NSMenu()
-      let byChainItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("By Chain", comment: ""), action: #selector(colorRibbonByChainFromMenu(_:)), keyEquivalent: "")
+      let byChainTitle: String = isNucleotide ? NSLocalizedString("By Strand", comment: "") : NSLocalizedString("By Chain", comment: "")
+      let byChainItem: NSMenuItem = NSMenuItem(title: byChainTitle, action: #selector(colorRibbonByChainFromMenu(_:)), keyEquivalent: "")
       byChainItem.target = self
       colorSchemeMenu.addItem(byChainItem)
 
-      let rainbowItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Rainbow (N → C)", comment: ""), action: #selector(colorRibbonRainbowFromMenu(_:)), keyEquivalent: "")
+      let rainbowTitle: String = isNucleotide ? NSLocalizedString("Rainbow (5' → 3')", comment: "") : NSLocalizedString("Rainbow (N → C)", comment: "")
+      let rainbowItem: NSMenuItem = NSMenuItem(title: rainbowTitle, action: #selector(colorRibbonRainbowFromMenu(_:)), keyEquivalent: "")
       rainbowItem.target = self
       colorSchemeMenu.addItem(rainbowItem)
 
-      let hydroItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("By Hydrophobicity", comment: ""), action: #selector(colorRibbonHydrophobicityFromMenu(_:)), keyEquivalent: "")
-      hydroItem.target = self
-      colorSchemeMenu.addItem(hydroItem)
+      if isNucleotide
+      {
+        let byBaseItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("By Base Type (A/T/G/C/U)", comment: ""), action: #selector(colorRibbonByBaseTypeFromMenu(_:)), keyEquivalent: "")
+        byBaseItem.target = self
+        colorSchemeMenu.addItem(byBaseItem)
+
+        let byPurineItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("By Purine / Pyrimidine", comment: ""), action: #selector(colorRibbonByPurinePyrimidineFromMenu(_:)), keyEquivalent: "")
+        byPurineItem.target = self
+        colorSchemeMenu.addItem(byPurineItem)
+      }
+      else
+      {
+        let hydroItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("By Hydrophobicity", comment: ""), action: #selector(colorRibbonHydrophobicityFromMenu(_:)), keyEquivalent: "")
+        hydroItem.target = self
+        colorSchemeMenu.addItem(hydroItem)
+      }
 
       colorSchemeMenu.addItem(NSMenuItem.separator())
       let resetAllItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Reset All Ribbon Colors", comment: ""), action: #selector(resetAllRibbonColorsFromMenu(_:)), keyEquivalent: "")
@@ -906,6 +983,12 @@ final class SequenceStripView: NSView
   {
     guard !menuTargets.isEmpty else {return}
     delegate?.sequenceStrip(self, focusCameraOn: menuTargets)
+  }
+
+  @objc private func selectBasePairFromMenu(_ sender: NSMenuItem)
+  {
+    guard !menuBasePairNodes.isEmpty else {return}
+    delegate?.sequenceStrip(self, select: Set(menuBasePairNodes))
   }
 
   @objc private func selectSegmentFromMenu(_ sender: NSMenuItem)
@@ -962,6 +1045,16 @@ final class SequenceStripView: NSView
   @objc private func colorRibbonHydrophobicityFromMenu(_ sender: NSMenuItem)
   {
     delegate?.sequenceStrip(self, applyRibbonColorScheme: .hydrophobicity, to: menuTargets)
+  }
+
+  @objc private func colorRibbonByBaseTypeFromMenu(_ sender: NSMenuItem)
+  {
+    delegate?.sequenceStrip(self, applyRibbonColorScheme: .byBaseType, to: menuTargets)
+  }
+
+  @objc private func colorRibbonByPurinePyrimidineFromMenu(_ sender: NSMenuItem)
+  {
+    delegate?.sequenceStrip(self, applyRibbonColorScheme: .byPurinePyrimidine, to: menuTargets)
   }
 
   @objc private func resetAllRibbonColorsFromMenu(_ sender: NSMenuItem)
@@ -1125,8 +1218,17 @@ final class SequenceStripView: NSView
     {
       let header: ChainHeaderLayout = chainHeaders[hIdx]
       let count: Int = header.lastCellIndex - header.firstCellIndex + 1
-      let title: String = header.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), header.chainLabel)
-      delegate?.sequenceStrip(self, hoverText: String(format: NSLocalizedString("%@ · %d res", comment: ""), title, count))
+      let isStrand: Bool = header.firstCellIndex < residues.count && residues[header.firstCellIndex].secondaryStructure == .nucleotide
+      if isStrand
+      {
+        let title: String = header.chainLabel.isEmpty ? NSLocalizedString("Strand", comment: "") : String(format: NSLocalizedString("Strand %@", comment: ""), header.chainLabel)
+        delegate?.sequenceStrip(self, hoverText: String(format: NSLocalizedString("%@ · %d nt (5'→3')", comment: ""), title, count))
+      }
+      else
+      {
+        let title: String = header.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), header.chainLabel)
+        delegate?.sequenceStrip(self, hoverText: String(format: NSLocalizedString("%@ · %d res", comment: ""), title, count))
+      }
     }
     else
     {

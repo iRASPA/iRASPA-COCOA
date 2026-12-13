@@ -777,36 +777,41 @@ fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
   guard let structure: Structure = object as? Structure,
         let dnaRibbon: DNARibbonComponent = structure.dnaRibbon else {return}
   
+  if structure.containsOnlySolventAtoms()
+  {
+    return
+  }
+  
+  structure.setRepresentationStyle(style: .licorice)
+  structure.setBondScaleFactor(0.1)
   structure.drawUnitCell = false
+  applyImportedStructureRibbonSelectionDefaults(structure)
+  
   dnaRibbon.drawRibbon = true
-  structure.drawAtoms = false
-  structure.drawBonds = false
+  structure.drawAtoms = true
+  structure.drawBonds = true
+  
+  let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
+  let nucleotideCount: Int = dnaRibbon.backbone.nucleotideResidueCount
+  let sizingCount: Int = nucleotideCount > 0 ? nucleotideCount : atomCount
   
   if let ribbonEditor: DNARibbonStructureEditor = structure.dnaRibbonEditor
   {
-    let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
-    let residueCount: Int = dnaRibbon.backbone.nucleotideResidueCount > 0 ? dnaRibbon.backbone.nucleotideResidueCount : atomCount
-    ribbonEditor.dnaRibbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: residueCount)
-    ribbonEditor.applyIllustrativeDnaRibbonAppearanceDefault()
+    ribbonEditor.dnaRibbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: sizingCount)
+    ribbonEditor.applyRibbonRepresentationStyle(.default)
+    ribbonEditor.ribbonColorSet = .ndbStandard
     ribbonEditor.ribbonScaleFactor = 1.0
     ribbonEditor.nucleicAcidBackboneStyle = .oval
     ribbonEditor.nucleicAcidTraceMode = .phosphateMode4
-    ribbonEditor.nucleicAcidRingMode = .filledPlanes
-    ribbonEditor.nucleicAcidLadderMode = .rungs
+    ribbonEditor.nucleicAcidBaseStyle = .slabs
+    ribbonEditor.nucleicAcidShow3PrimeArrow = true
     ribbonEditor.nucleicAcidOvalLength = 1.35
     ribbonEditor.nucleicAcidOvalWidth = 0.25
     ribbonEditor.nucleicAcidRingWidth = 0.1
     ribbonEditor.nucleicAcidLadderRadius = 0.15
   }
   
-  applyImportedStructureRibbonSelectionDefaults(structure)
-  
-  structure.bondDiffuseColor = NSColor(red: 0.2, green: 0.45, blue: 0.85, alpha: 1.0)
-  structure.bondAmbientColor = NSColor(red: 0.35, green: 0.35, blue: 0.35, alpha: 1.0)
-  structure.bondSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  structure.bondAmbientIntensity = 0.35
-  structure.bondDiffuseIntensity = 0.85
-  structure.bondSpecularIntensity = 0.25
+  hideAtomsBehindImportedRibbon(structure, residueCount: nucleotideCount)
   structure.rebuildBackbone()
 }
 

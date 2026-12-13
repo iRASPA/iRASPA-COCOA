@@ -680,8 +680,8 @@ public struct ProteinRibbonMeshBuilder
             ProteinNucleicAcidRibbonMeshSupport.nucleicAcidCrossSectionOffset(angle: angle,
                                                                               radius: radius,
                                                                               parameters: parameters)
-          offset = crossSection.alongWidthDirection * station.widthDirection +
-                   crossSection.alongFaceNormal * station.faceNormal
+          offset = (crossSection.alongWidthDirection * station.sheetArrowWidthFactor) * station.widthDirection +
+                   (crossSection.alongFaceNormal * station.sheetArrowFactor) * station.faceNormal
         }
         else
         {

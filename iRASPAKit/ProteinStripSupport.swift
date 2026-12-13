@@ -61,6 +61,43 @@ public enum ProteinStripSupport
     public let partnersByIndex: [Int: String]
     /// Sorted unique disulfide residue-index pairs (i < j)
     public let pairs: [(Int, Int)]
+
+    public init(partnersByIndex: [Int: String], pairs: [(Int, Int)])
+    {
+      self.partnersByIndex = partnersByIndex
+      self.pairs = pairs
+    }
+  }
+
+  public struct BasePairInfo
+  {
+    public let partnerIndex: Int
+    public let partnerLabel: String
+    public let bondLabel: String
+
+    public init(partnerIndex: Int, partnerLabel: String, bondLabel: String)
+    {
+      self.partnerIndex = partnerIndex
+      self.partnerLabel = partnerLabel
+      self.bondLabel = bondLabel
+    }
+  }
+
+  public struct BasePairResult
+  {
+    /// Maps residue index -> base-pair partner info
+    public let infoByIndex: [Int: BasePairInfo]
+    /// Sorted unique base-pair residue-index pairs (i < j)
+    public let pairs: [(Int, Int)]
+    /// Fraction of G+C bases among all recognized nucleotides (nil if none)
+    public let gcFraction: Double?
+
+    public init(infoByIndex: [Int: BasePairInfo], pairs: [(Int, Int)], gcFraction: Double?)
+    {
+      self.infoByIndex = infoByIndex
+      self.pairs = pairs
+      self.gcFraction = gcFraction
+    }
   }
 
   public static let aminoAcidLetters: [String: String] = [
@@ -132,6 +169,187 @@ public enum ProteinStripSupport
   {
     let upper: String = residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     return kyteDoolittleHydrophobicity[upper]
+  }
+
+  public static func isPurine(_ residueName: String) -> Bool
+  {
+    let kind: SKNucleotideBaseKind = SKNucleotideBase.baseKindFromResidueName(residueName)
+    return kind == .adenine || kind == .guanine
+  }
+
+  public static func isPyrimidine(_ residueName: String) -> Bool
+  {
+    let kind: SKNucleotideBaseKind = SKNucleotideBase.baseKindFromResidueName(residueName)
+    return kind == .cytosine || kind == .thymine || kind == .uracil
+  }
+
+  /// Detects Watson–Crick (A=T, A=U, G≡C) and wobble (G·U) base pairs and computes GC content.
+  /// Works for antiparallel duplexes across chains as well as intramolecular RNA stems (separated by >= 3 nt).
+  public static func detectBasePairs(
+    in residues: [(node: SKAtomTreeNode, residueName: String, displayName: String, chainLabel: String)],
+    structure: Structure?) -> BasePairResult
+  {
+    struct CandidateBase
+    {
+      let index: Int
+      let kind: SKNucleotideBaseKind
+      let chainLabel: String
+      let hbondAtom: SIMD3<Double>?
+      let c1Prime: SIMD3<Double>?
+      let baseCentroid: SIMD3<Double>?
+    }
+
+    var candidates: [CandidateBase] = []
+    var totalNucleotides: Int = 0
+    var gcCount: Int = 0
+
+    for (idx, r) in residues.enumerated()
+    {
+      let kind: SKNucleotideBaseKind = SKNucleotideBase.baseKindFromResidueName(r.residueName)
+      guard kind != .unknown else {continue}
+      totalNucleotides += 1
+      if kind == .guanine || kind == .cytosine
+      {
+        gcCount += 1
+      }
+
+      let isPurineBase: Bool = (kind == .adenine || kind == .guanine)
+      let targetHBondName: String = isPurineBase ? "N1" : "N3"
+      var hbondPos: SIMD3<Double>? = nil
+      var c1Pos: SIMD3<Double>? = nil
+      var ringSum: SIMD3<Double> = .zero
+      var ringCount: Int = 0
+
+      for leaf in r.node.descendantLeafNodes()
+      {
+        let atom: SKAsymmetricAtom = leaf.representedObject
+        let atomName: String = atom.displayName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let pos: SIMD3<Double> = cartesianPositions(of: atom, in: structure).first ?? cartesianPosition(of: atom, in: structure)
+        if atomName == targetHBondName
+        {
+          hbondPos = pos
+        }
+        else if atomName == "C1'" || atomName == "C1*"
+        {
+          c1Pos = pos
+        }
+        if !atomName.hasSuffix("'") && !atomName.hasSuffix("*") && atomName != "P" && !atomName.hasPrefix("OP") && !atomName.hasPrefix("O1P") && !atomName.hasPrefix("O2P") && atom.elementIdentifier != 1
+        {
+          ringSum += pos
+          ringCount += 1
+        }
+      }
+
+      let centroid: SIMD3<Double>? = ringCount > 0 ? (ringSum / Double(ringCount)) : nil
+      candidates.append(CandidateBase(index: idx, kind: kind, chainLabel: r.chainLabel, hbondAtom: hbondPos, c1Prime: c1Pos, baseCentroid: centroid))
+    }
+
+    let gcFraction: Double? = totalNucleotides > 0 ? (Double(gcCount) / Double(totalNucleotides)) : nil
+    guard candidates.count >= 2 else
+    {
+      return BasePairResult(infoByIndex: [:], pairs: [], gcFraction: gcFraction)
+    }
+
+    func canonicalBondLabel(_ a: SKNucleotideBaseKind, _ b: SKNucleotideBaseKind) -> (label: String, penalty: Double)?
+    {
+      switch (a, b)
+      {
+      case (.adenine, .thymine), (.thymine, .adenine): return ("A=T", 0.0)
+      case (.adenine, .uracil), (.uracil, .adenine):   return ("A=U", 0.0)
+      case (.guanine, .cytosine), (.cytosine, .guanine): return ("G≡C", 0.0)
+      case (.guanine, .uracil), (.uracil, .guanine):   return ("G·U", 0.8)
+      default: return nil
+      }
+    }
+
+    struct ScoredPair
+    {
+      let a: Int
+      let b: Int
+      let score: Double
+      let bondLabel: String
+    }
+
+    var scoredPairs: [ScoredPair] = []
+    for i in 0..<(candidates.count - 1)
+    {
+      let ca: CandidateBase = candidates[i]
+      for j in (i + 1)..<candidates.count
+      {
+        let cb: CandidateBase = candidates[j]
+        // Same-chain pairs must be separated by at least 3 residues (RNA stem loop).
+        if ca.chainLabel == cb.chainLabel && abs(cb.index - ca.index) < 4
+        {
+          continue
+        }
+        guard let pairing = canonicalBondLabel(ca.kind, cb.kind) else {continue}
+
+        let score: Double?
+        if let ha: SIMD3<Double> = ca.hbondAtom, let hb: SIMD3<Double> = cb.hbondAtom
+        {
+          let hbDist: Double = sqrt(squaredDistance(ha, hb, in: structure))
+          if hbDist >= 2.0 && hbDist <= 4.0
+          {
+            if let c1a: SIMD3<Double> = ca.c1Prime, let c1b: SIMD3<Double> = cb.c1Prime
+            {
+              let c1Dist: Double = sqrt(squaredDistance(c1a, c1b, in: structure))
+              if c1Dist >= 7.5 && c1Dist <= 13.5
+              {
+                score = abs(hbDist - 2.95) + 0.15 * abs(c1Dist - 10.6) + pairing.penalty
+              }
+              else
+              {
+                score = nil
+              }
+            }
+            else
+            {
+              score = abs(hbDist - 2.95) + pairing.penalty
+            }
+          }
+          else
+          {
+            score = nil
+          }
+        }
+        else if let ba: SIMD3<Double> = ca.baseCentroid, let bb: SIMD3<Double> = cb.baseCentroid
+        {
+          let dist: Double = sqrt(squaredDistance(ba, bb, in: structure))
+          score = (dist >= 3.0 && dist <= 7.8) ? (abs(dist - 5.4) + 1.5 + pairing.penalty) : nil
+        }
+        else
+        {
+          score = nil
+        }
+
+        if let s: Double = score
+        {
+          scoredPairs.append(ScoredPair(a: ca.index, b: cb.index, score: s, bondLabel: pairing.label))
+        }
+      }
+    }
+
+    scoredPairs.sort { $0.score < $1.score }
+    var matched: Set<Int> = []
+    var infoByIndex: [Int: BasePairInfo] = [:]
+    var pairs: [(Int, Int)] = []
+
+    for candidate in scoredPairs
+    {
+      guard !matched.contains(candidate.a) && !matched.contains(candidate.b) else {continue}
+      matched.insert(candidate.a)
+      matched.insert(candidate.b)
+      let ra = residues[candidate.a]
+      let rb = residues[candidate.b]
+      let bLabel: String = (!rb.chainLabel.isEmpty && rb.chainLabel != ra.chainLabel) ? "\(rb.chainLabel): \(rb.displayName)" : rb.displayName
+      let aLabel: String = (!ra.chainLabel.isEmpty && ra.chainLabel != rb.chainLabel) ? "\(ra.chainLabel): \(ra.displayName)" : ra.displayName
+      infoByIndex[candidate.a] = BasePairInfo(partnerIndex: candidate.b, partnerLabel: bLabel, bondLabel: candidate.bondLabel)
+      infoByIndex[candidate.b] = BasePairInfo(partnerIndex: candidate.a, partnerLabel: aLabel, bondLabel: candidate.bondLabel)
+      pairs.append((min(candidate.a, candidate.b), max(candidate.a, candidate.b)))
+    }
+
+    pairs.sort { $0.0 < $1.0 }
+    return BasePairResult(infoByIndex: infoByIndex, pairs: pairs, gcFraction: gcFraction)
   }
 
   public static func hasSequenceBreak(previousChainIndex: Int, previousResSeq: Int?, currentChainIndex: Int, currentResSeq: Int?) -> Bool
@@ -414,10 +632,44 @@ public enum ProteinStripSupport
       }
     }
 
-    // 6. Contiguous 1-letter sequence motif within a chain (with 'X' / '?' wildcards)
+    // 6. Contiguous 1-letter sequence motif within a chain
+    //    - Proteins: 'X' / '?' wildcards
+    //    - Nucleic acids: full IUPAC degenerate nucleotide alphabet (R=A/G, Y=C/T/U, W=A/T/U, S=G/C, M=A/C, K=G/T/U, B/D/H/V, N/X/?)
     guard !body.contains(where: {$0.isNumber}) else {return []}
     let motif: [Character] = Array(body.filter{$0.isLetter || $0 == "?"})
     guard !motif.isEmpty else {return []}
+
+    let isNucleicSequence: Bool = entries.allSatisfy { nucleotideLetters[$0.residueName.uppercased()] != nil }
+
+    func matchesLetter(_ letter: String, pattern pat: Character) -> Bool
+    {
+      if pat == "X" || pat == "?" {return true}
+      let upperLetter: String = letter.uppercased()
+      if !isNucleicSequence
+      {
+        return upperLetter == String(pat)
+      }
+      switch pat
+      {
+      case "A": return upperLetter == "A"
+      case "C": return upperLetter == "C"
+      case "G": return upperLetter == "G"
+      case "T", "U": return upperLetter == "T" || upperLetter == "U"
+      case "R": return upperLetter == "A" || upperLetter == "G"
+      case "Y": return upperLetter == "C" || upperLetter == "T" || upperLetter == "U"
+      case "W": return upperLetter == "A" || upperLetter == "T" || upperLetter == "U"
+      case "S": return upperLetter == "G" || upperLetter == "C"
+      case "M": return upperLetter == "A" || upperLetter == "C"
+      case "K": return upperLetter == "G" || upperLetter == "T" || upperLetter == "U"
+      case "B": return upperLetter == "C" || upperLetter == "G" || upperLetter == "T" || upperLetter == "U"
+      case "D": return upperLetter == "A" || upperLetter == "G" || upperLetter == "T" || upperLetter == "U"
+      case "H": return upperLetter == "A" || upperLetter == "C" || upperLetter == "T" || upperLetter == "U"
+      case "V": return upperLetter == "A" || upperLetter == "C" || upperLetter == "G"
+      case "N": return true
+      default: return upperLetter == String(pat)
+      }
+    }
+
     var matched: Set<Int> = []
     let n: Int = entries.count
     let m: Int = motif.count
@@ -444,9 +696,7 @@ public enum ProteinStripSupport
               break
             }
           }
-          let pat: Character = motif[offset]
-          if pat == "X" || pat == "?" {continue}
-          if e.letter.uppercased() != String(pat) {ok = false; break}
+          if !matchesLetter(e.letter, pattern: motif[offset]) {ok = false; break}
         }
         if ok
         {

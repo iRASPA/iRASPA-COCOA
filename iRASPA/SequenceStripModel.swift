@@ -79,6 +79,8 @@ enum SequenceStripRibbonColorScheme
   case byChain
   case rainbow
   case hydrophobicity
+  case byBaseType
+  case byPurinePyrimidine
 }
 
 struct SequenceStripResidue
@@ -94,6 +96,9 @@ struct SequenceStripResidue
   let residueSequenceNumber: Int?
   let hasSequenceBreakBefore: Bool
   let disulfidePartner: String?
+  let basePairPartner: String?
+  let basePairPartnerNode: SKAtomTreeNode?
+  let basePairBondLabel: String?
   let secondaryStructure: SequenceStripSecondaryStructure
 
   var hoverDescription: String
@@ -102,7 +107,29 @@ struct SequenceStripResidue
     {
     case .group, .none:
       return name
-    case .helix, .sheet, .coil, .nucleotide:
+    case .nucleotide:
+      let prefix: String = chainLabel.isEmpty ? "" : "\(chainLabel): "
+      let classTag: String
+      if ProteinStripSupport.isPurine(residueName)
+      {
+        classTag = NSLocalizedString("purine", comment: "")
+      }
+      else if ProteinStripSupport.isPyrimidine(residueName)
+      {
+        classTag = NSLocalizedString("pyrimidine", comment: "")
+      }
+      else
+      {
+        classTag = "nt"
+      }
+      var text: String = "\(prefix)\(name) · \(classTag)"
+      if let partner: String = basePairPartner
+      {
+        let bond: String = basePairBondLabel.map{" (\($0))"} ?? ""
+        text += " · paired \(partner)\(bond)"
+      }
+      return text
+    case .helix, .sheet, .coil:
       let prefix: String = chainLabel.isEmpty ? "" : "\(chainLabel): "
       let ssTag: String
       switch secondaryStructure
@@ -110,8 +137,7 @@ struct SequenceStripResidue
       case .helix: ssTag = "α"
       case .sheet: ssTag = "β"
       case .coil: ssTag = "coil"
-      case .nucleotide: ssTag = "nt"
-      case .group, .none: ssTag = ""
+      case .nucleotide, .group, .none: ssTag = ""
       }
       var text: String = "\(prefix)\(name) · \(ssTag)"
       if let partner: String = disulfidePartner
@@ -258,6 +284,7 @@ enum SequenceStripEntityPillKind: Equatable
   case chain(firstCellIndex: Int)
   case secondaryStructure(SequenceStripSecondaryStructure)
   case disulfides(pairCount: Int)
+  case basePairs(pairCount: Int)
   case ligand
   case ion
   case water
@@ -316,7 +343,9 @@ enum SequenceStripModel
       let name: String = group.map{"\($0.displayName) › \(atom.displayName)"} ?? atom.displayName
       cells.append(SequenceStripResidue(node: leafNode, letter: symbol, residueName: "", name: name, chainLabel: "", chainIndex: 0,
                                         chainNode: nil, segmentIndex: segmentIndex, residueSequenceNumber: nil,
-                                        hasSequenceBreakBefore: false, disulfidePartner: nil, secondaryStructure: group == nil ? .none : .group))
+                                        hasSequenceBreakBefore: false, disulfidePartner: nil,
+                                        basePairPartner: nil, basePairPartnerNode: nil, basePairBondLabel: nil,
+                                        secondaryStructure: group == nil ? .none : .group))
     }
     return cells
   }
@@ -366,6 +395,28 @@ enum SequenceStripModel
     let t: CGFloat = CGFloat(max(0.0, min(1.0, fraction)))
     let hue: CGFloat = 0.66 * (1.0 - t)
     return NSColor(calibratedHue: hue, saturation: 0.76, brightness: 0.88, alpha: 1.0)
+  }
+
+  static func nucleotideBaseColor(for residueName: String, colorSet: DNARibbonColorSet = .ndbStandard) -> NSColor
+  {
+    let kind: SKNucleotideBaseKind = SKNucleotideBase.baseKindFromResidueName(residueName)
+    let rgb: SIMD3<Float> = colorSet.color(for: kind)
+    return NSColor(calibratedRed: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1.0)
+  }
+
+  static func purinePyrimidineColor(for residueName: String) -> NSColor
+  {
+    if ProteinStripSupport.isPurine(residueName)
+    {
+      let rgb: SIMD3<Float> = DNARibbonColorSet.purinePyrimidine.adenineColor
+      return NSColor(calibratedRed: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1.0)
+    }
+    if ProteinStripSupport.isPyrimidine(residueName)
+    {
+      let rgb: SIMD3<Float> = DNARibbonColorSet.purinePyrimidine.cytosineColor
+      return NSColor(calibratedRed: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1.0)
+    }
+    return NSColor(calibratedRed: 0.72, green: 0.72, blue: 0.74, alpha: 1.0)
   }
 
   static func hydrophobicityColor(for residueName: String) -> NSColor
@@ -490,14 +541,24 @@ enum SequenceStripModel
     }
 
     var disulfidePartners: [Int: String] = [:]
+    var basePairInfo: [Int: ProteinStripSupport.BasePairInfo] = [:]
     if let structure: Structure = structure
     {
       let input = rawResidues.map { (node: $0.node, residueName: $0.residueName, displayName: $0.name, chainLabel: $0.chainLabel) }
-      disulfidePartners = ProteinStripSupport.detectDisulfideBridges(in: input, structure: structure).partnersByIndex
+      if rawResidues.contains(where: { $0.secondaryStructure == .nucleotide })
+      {
+        basePairInfo = ProteinStripSupport.detectBasePairs(in: input, structure: structure).infoByIndex
+      }
+      if rawResidues.contains(where: { $0.secondaryStructure != .nucleotide })
+      {
+        disulfidePartners = ProteinStripSupport.detectDisulfideBridges(in: input, structure: structure).partnersByIndex
+      }
     }
 
     return rawResidues.enumerated().map { (idx, r) in
-      SequenceStripResidue(
+      let bp: ProteinStripSupport.BasePairInfo? = basePairInfo[idx]
+      let partnerNode: SKAtomTreeNode? = bp.flatMap { ($0.partnerIndex >= 0 && $0.partnerIndex < rawResidues.count) ? rawResidues[$0.partnerIndex].node : nil }
+      return SequenceStripResidue(
         node: r.node,
         letter: r.letter,
         residueName: r.residueName,
@@ -509,6 +570,9 @@ enum SequenceStripModel
         residueSequenceNumber: r.residueSequenceNumber,
         hasSequenceBreakBefore: r.hasSequenceBreakBefore,
         disulfidePartner: disulfidePartners[idx],
+        basePairPartner: bp?.partnerLabel,
+        basePairPartnerNode: partnerNode,
+        basePairBondLabel: bp?.bondLabel,
         secondaryStructure: r.secondaryStructure)
     }
   }

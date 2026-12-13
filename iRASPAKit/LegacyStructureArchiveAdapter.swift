@@ -417,8 +417,9 @@ public enum LegacyStructureArchiveAdapter
     ribbon.ribbonCrossSectionRingResolution = try decoder.decode(Int.self)
     ribbon.nucleicAcidBackboneStyle = NucleicAcidBackboneStyle(rawValue: try decoder.decode(Int.self)) ?? .oval
     ribbon.nucleicAcidTraceMode = NucleicAcidTraceMode(rawValue: try decoder.decode(Int.self)) ?? .phosphateMode4
-    ribbon.nucleicAcidRingMode = NucleicAcidRingMode(rawValue: try decoder.decode(Int.self)) ?? .filledPlanes
-    ribbon.nucleicAcidLadderMode = NucleicAcidLadderMode(rawValue: try decoder.decode(Int.self)) ?? .rungs
+    let legacyRingMode: NucleicAcidRingMode = NucleicAcidRingMode(rawValue: try decoder.decode(Int.self)) ?? .filledPlanes
+    let legacyLadderMode: NucleicAcidLadderMode = NucleicAcidLadderMode(rawValue: try decoder.decode(Int.self)) ?? .rungs
+    ribbon.nucleicAcidBaseStyle = NucleicAcidBaseStyle.fromLegacy(ringMode: legacyRingMode, ladderMode: legacyLadderMode)
     ribbon.nucleicAcidOvalLength = try decoder.decode(Double.self)
     ribbon.nucleicAcidOvalWidth = try decoder.decode(Double.self)
     ribbon.nucleicAcidRingWidth = try decoder.decode(Double.self)
@@ -445,6 +446,7 @@ public enum LegacyStructureArchiveAdapter
     {
       ribbon.drawRibbon = try decoder.decode(Bool.self)
     }
+    ribbon.recheckRibbonRepresentationStyle()
     return ribbon
   }
   

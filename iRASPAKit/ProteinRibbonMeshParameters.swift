@@ -32,6 +32,8 @@ public struct ProteinRibbonMeshParameters: Equatable, Sendable
   public var nucleicAcidTraceMode: NucleicAcidTraceMode = .phosphateMode4
   public var nucleicAcidRingMode: NucleicAcidRingMode = .off
   public var nucleicAcidLadderMode: NucleicAcidLadderMode = .off
+  public var nucleicAcidBaseStyle: NucleicAcidBaseStyle = .slabs
+  public var nucleicAcidShow3PrimeArrow: Bool = true
   /// PyMOL cartoon_oval_length (long axis, widthDirection).
   public var nucleicAcidOvalLength: Double = 1.35
   /// PyMOL cartoon_oval_width (short axis, faceNormal / orientation).
@@ -68,6 +70,8 @@ public struct ProteinRibbonMeshParameters: Equatable, Sendable
               nucleicAcidTraceMode: NucleicAcidTraceMode = .phosphateMode4,
               nucleicAcidRingMode: NucleicAcidRingMode = .off,
               nucleicAcidLadderMode: NucleicAcidLadderMode = .off,
+              nucleicAcidBaseStyle: NucleicAcidBaseStyle = .slabs,
+              nucleicAcidShow3PrimeArrow: Bool = true,
               nucleicAcidOvalLength: Double = 1.35,
               nucleicAcidOvalWidth: Double = 0.25,
               nucleicAcidRingWidth: Double = 0.1,
@@ -91,6 +95,8 @@ public struct ProteinRibbonMeshParameters: Equatable, Sendable
     self.nucleicAcidTraceMode = nucleicAcidTraceMode
     self.nucleicAcidRingMode = nucleicAcidRingMode
     self.nucleicAcidLadderMode = nucleicAcidLadderMode
+    self.nucleicAcidBaseStyle = nucleicAcidBaseStyle
+    self.nucleicAcidShow3PrimeArrow = nucleicAcidShow3PrimeArrow
     self.nucleicAcidOvalLength = nucleicAcidOvalLength
     self.nucleicAcidOvalWidth = nucleicAcidOvalWidth
     self.nucleicAcidRingWidth = nucleicAcidRingWidth

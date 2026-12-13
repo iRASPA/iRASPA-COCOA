@@ -68,7 +68,31 @@ static float3 ribbonColorForStructureType(float structureType, constant Structur
   {
     return structureUniforms.ribbonHelixColor.xyz;
   }
-  return structureUniforms.ribbonSheetColor.xyz;
+  if (structureType < 2.5)
+  {
+    return structureUniforms.ribbonSheetColor.xyz;
+  }
+  if (structureType < 3.5)
+  {
+    return structureUniforms.ribbonNucleicBackboneColor.xyz;
+  }
+  if (structureType < 4.5)
+  {
+    return structureUniforms.ribbonNucleicAdenineColor.xyz;
+  }
+  if (structureType < 5.5)
+  {
+    return structureUniforms.ribbonNucleicCytosineColor.xyz;
+  }
+  if (structureType < 6.5)
+  {
+    return structureUniforms.ribbonNucleicGuanineColor.xyz;
+  }
+  if (structureType < 7.5)
+  {
+    return structureUniforms.ribbonNucleicThymineColor.xyz;
+  }
+  return structureUniforms.ribbonNucleicUracilColor.xyz;
 }
 
 

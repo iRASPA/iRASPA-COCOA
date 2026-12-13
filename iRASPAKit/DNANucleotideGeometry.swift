@@ -30,9 +30,11 @@ public struct DNANucleotideResidueGeometry
   public var codeForInsertionOfResidues: Character = " "
   public var residueName: String = ""
   public var globalResidueIndex: Int = -1
+  public var centerAtomTag: Int = -1
   
   public var baseKind: SKNucleotideBaseKind = .unknown
   public var c1Prime: SKAsymmetricAtom?
+  public var c3Prime: SKAsymmetricAtom?
   public var phosphate: SKAsymmetricAtom?
   public var baseAnchor: SKAsymmetricAtom?
   public var riboseRingAtoms: [SKAsymmetricAtom] = []
@@ -56,6 +58,11 @@ public struct DNANucleotideResidueGeometry
   {
     return c1Prime.map{$0.position + contentShift}
   }
+
+  public func c3PrimePosition(contentShift: SIMD3<Double>) -> SIMD3<Double>?
+  {
+    return c3Prime.map{$0.position + contentShift}
+  }
   
   public func baseAnchorPosition(contentShift: SIMD3<Double>) -> SIMD3<Double>?
   {
@@ -65,6 +72,17 @@ public struct DNANucleotideResidueGeometry
   public func phosphatePosition(contentShift: SIMD3<Double>) -> SIMD3<Double>?
   {
     return phosphate.map{$0.position + contentShift}
+  }
+
+  public func backboneConnectorPosition(traceMode: NucleicAcidTraceMode, contentShift: SIMD3<Double>) -> SIMD3<Double>?
+  {
+    switch traceMode
+    {
+    case .c3PrimeMode1:
+      return c3PrimePosition(contentShift: contentShift) ?? c1PrimePosition(contentShift: contentShift) ?? phosphatePosition(contentShift: contentShift)
+    case .phosphateMode4:
+      return phosphatePosition(contentShift: contentShift) ?? c3PrimePosition(contentShift: contentShift) ?? c1PrimePosition(contentShift: contentShift)
+    }
   }
 }
 
@@ -125,7 +143,9 @@ public struct DNANucleotideGeometry
       globalIndex += 1
       residue.baseKind = SKNucleotideBase.baseKindFromResidueName(residue.residueName)
       residue.c1Prime = atomNamed(namedAtoms, name: "C1'")
+      residue.c3Prime = atomNamed(namedAtoms, name: "C3'")
       residue.phosphate = atomNamed(namedAtoms, name: "P")
+      residue.centerAtomTag = (residue.phosphate ?? residue.c1Prime ?? atomNamed(namedAtoms, name: "C4'"))?.tag ?? -1
       if let anchorName: String = SKNucleotideBase.baseAnchorAtomName(residue.baseKind)
       {
         residue.baseAnchor = atomNamed(namedAtoms, name: anchorName)
@@ -150,13 +170,14 @@ public struct DNANucleotideGeometry
     {
       for backboneResidue in chain.residues
       {
-        guard backboneResidue.ribbonCenterAtom() != nil else {continue}
+        guard let centerAtom: SKAsymmetricAtom = backboneResidue.ribbonCenterAtom() else {continue}
         for index in 0..<geometry.residues.count
         {
           if geometry.residues[index].chainIdentifier != chain.chainIdentifier {continue}
           if geometry.residues[index].residueSequenceNumber != backboneResidue.residueSequenceNumber {continue}
           if geometry.residues[index].codeForInsertionOfResidues != backboneResidue.codeForInsertionOfResidues {continue}
           geometry.residues[index].globalResidueIndex = globalIndex
+          geometry.residues[index].centerAtomTag = centerAtom.tag
           break
         }
         globalIndex += 1

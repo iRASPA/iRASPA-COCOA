@@ -272,7 +272,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
     if isDNA
     {
       dnaDetected = true
-      return (periodic && !asMolecule) ? .dnaCrystal : .dna
+      return (periodic && !asProtein && !asMolecule) ? .dnaCrystal : .dna
     }
     
     // Fallback: atom-fraction heuristics for sparse residue metadata
@@ -286,7 +286,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
       if Double(numberOfNucleicAcidAtoms) / Double(numberOfAtoms) > 0.5
       {
         dnaDetected = true
-        return (periodic && !asMolecule) ? .dnaCrystal : .dna
+        return (periodic && !asProtein && !asMolecule) ? .dnaCrystal : .dna
       }
     }
     
@@ -309,7 +309,7 @@ public final class SKPDBParser: SKParser, ProgressReporting
     }
     if dnaDetected && onlySolvent
     {
-      return (periodic && !asMolecule) ? .dnaCrystal : .dna
+      return (periodic && !asProtein && !asMolecule) ? .dnaCrystal : .dna
     }
     
     return (periodic && !asMolecule) ? .molecularCrystal : .molecule

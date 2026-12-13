@@ -461,7 +461,13 @@ static float3 pathTracerRibbonColor(float structureType, constant StructureUnifo
 {
   if (structureType < 0.5) return structureUniforms.ribbonCoilColor.xyz;
   if (structureType < 1.5) return structureUniforms.ribbonHelixColor.xyz;
-  return structureUniforms.ribbonSheetColor.xyz;
+  if (structureType < 2.5) return structureUniforms.ribbonSheetColor.xyz;
+  if (structureType < 3.5) return structureUniforms.ribbonNucleicBackboneColor.xyz;
+  if (structureType < 4.5) return structureUniforms.ribbonNucleicAdenineColor.xyz;
+  if (structureType < 5.5) return structureUniforms.ribbonNucleicCytosineColor.xyz;
+  if (structureType < 6.5) return structureUniforms.ribbonNucleicGuanineColor.xyz;
+  if (structureType < 7.5) return structureUniforms.ribbonNucleicThymineColor.xyz;
+  return structureUniforms.ribbonNucleicUracilColor.xyz;
 }
 
 static PathTracerSurface pathTracerSphereSurface(PathTracerSphere sphere, constant StructureUniforms &su)

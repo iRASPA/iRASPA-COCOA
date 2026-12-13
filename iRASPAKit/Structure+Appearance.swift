@@ -400,7 +400,7 @@ extension Structure
     if let style = style
     {
       atomRepresentationStyle = style
-      let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil)
+      let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil || self.dnaRibbon != nil)
 
       // QuteMol is the style of Tarini, Cignoni and Montani, which pairs occlusion with both of their
       // cues; Fancy is the same material without them, and the remaining named styles are plainly lit
