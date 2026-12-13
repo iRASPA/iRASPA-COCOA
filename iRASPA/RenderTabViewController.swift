@@ -57,6 +57,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   weak var sequenceStripStructure: Structure? = nil
   var sequenceStripSelection: Set<SKAtomTreeNode> = []
   var sequenceStripTilingCache: SequenceStripTilingCache? = nil
+  var sequenceStripPaintUndoSnapshots: [ObjectIdentifier: (structure: Structure, atoms: [(atom: SKAsymmetricAtom, wasVisible: Bool)], seen: Set<ObjectIdentifier>)] = [:]
   var transformationPanelTopLayoutConstraint : NSLayoutConstraint?
   private var transformationPanelVisibilityGeneration: UInt = 0
 
@@ -858,10 +859,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           {
             if let atomViewer: AtomEditor = object as? AtomEditor
             {
-              // get all selected atom tree nodes _and_ the children that are implicitly selected
-              // sort the selected nodes accoording to the index-paths
-              // the deepest nodes should be deleted first!
-              let selectedAtoms: [SKAtomTreeNode] = atomViewer.atomTreeController.selectedTreeNodes.flatMap{$0.flattenedNodes()}.sorted(by: { $0.indexPath > $1.indexPath })
+              // Deduplicate implicitly selected children so selecting a group + child never removes a node twice.
+              // Deepest/highest index-paths are deleted first.
+              let uniqueAtoms: Set<SKAtomTreeNode> = Set(atomViewer.atomTreeController.selectedTreeNodes.flatMap{$0.flattenedNodes()})
+              let selectedAtoms: [SKAtomTreeNode] = uniqueAtoms.sorted(by: { $0.indexPath > $1.indexPath })
               let indexPaths: [IndexPath] = selectedAtoms.map{$0.indexPath}
               
               var indexSet: IndexSet = []
@@ -882,8 +883,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                 selectedBonds = bondViewer.bondSetController.arrangedObjects[indexSet]
               }
               
-              let data: AtomAndBondsChangeDataStructure = AtomAndBondsChangeDataStructure(object: object, atoms: selectedAtoms, indexPaths: indexPaths, selectedBonds:   selectedBonds, indexSet: indexSet)
-              
+              guard !selectedAtoms.isEmpty || !indexSet.isEmpty else { continue }
+              let data: AtomAndBondsChangeDataStructure = AtomAndBondsChangeDataStructure(object: object, atoms: selectedAtoms, indexPaths: indexPaths, selectedBonds: selectedBonds, indexSet: indexSet)
               deleteData.append(data)
             }
           }
@@ -1012,13 +1013,18 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     
   public func clearSelectionFor(object: Object)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+    if let _: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let atomViewer: AtomEditor = object as? AtomEditor
     {
-      project.undoManager.setActionName(NSLocalizedString("Clear Selection", comment: ""))
       let previousAtomSelection = atomViewer.atomTreeController.selectedTreeNodes
       let previousBondSelection = (object as? BondEditor)?.bondSetController.selectedObjects ?? []
-      self.setCurrentSelection(object: object, atomSelection: [], previousAtomSelection: previousAtomSelection, bondSelection: [], previousBondSelection: previousBondSelection)
+      guard !previousAtomSelection.isEmpty || !previousBondSelection.isEmpty else { return }
+      self.setCurrentSelection(object: object,
+                               atomSelection: [],
+                               previousAtomSelection: previousAtomSelection,
+                               bondSelection: [],
+                               previousBondSelection: previousBondSelection,
+                               actionName: NSLocalizedString("Clear Selection", comment: ""))
   
       (self.view as? RenderTabView)?.evaluateSelectionAnimation()
     }
@@ -1041,18 +1047,19 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   }
   
   
-  func setCurrentSelection(object: Object, atomSelection: Set<SKAtomTreeNode>, previousAtomSelection: Set<SKAtomTreeNode>, bondSelection: IndexSet, previousBondSelection: IndexSet)
+  func setCurrentSelection(object: Object, atomSelection: Set<SKAtomTreeNode>, previousAtomSelection: Set<SKAtomTreeNode>, bondSelection: IndexSet, previousBondSelection: IndexSet, actionName: String = NSLocalizedString("Change Selection", comment: ""))
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       // save off the current selectedNode and current selection for undo/redo
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setCurrentSelection(object: object, atomSelection: previousAtomSelection, previousAtomSelection: atomSelection, bondSelection: previousBondSelection, previousBondSelection:  bondSelection)})
-      project.undoManager.setActionName(NSLocalizedString("Change Selection", comment: ""))
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setCurrentSelection(object: object, atomSelection: previousAtomSelection, previousAtomSelection: atomSelection, bondSelection: previousBondSelection, previousBondSelection: bondSelection, actionName: actionName)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(actionName)
+      }
    
       if let atomViewer = object as? AtomViewer
       {
-        showTransformationPanel(oldSelectionEmpty: atomViewer.atomTreeController.selectedTreeNodes.isEmpty,newSelectionEmpty: atomSelection.isEmpty)
-      
         atomViewer.atomTreeController.selectedTreeNodes = atomSelection
         
         // set the basis for the selected atoms once the selection is set and use that for subsequent translations and rotations
@@ -1064,9 +1071,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         bondViewer.bondSetController.selectedObjects = bondSelection
       }
       
-     
-    
+      self.syncTransformationPanelToSelection(animated: true)
       self.renderViewController.reloadRenderDataSelectedAtoms()
+      (self.view as? RenderTabView)?.evaluateSelectionAnimation()
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: object)
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
     }
@@ -1456,7 +1463,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   public func toggleAtomSelectionFor(object: Object, indexSet: IndexSet)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+    if let _: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let atomViewer: AtomViewer = object as? AtomViewer
     {
       var selectedTreeNodes: Set<SKAtomTreeNode> = atomViewer.atomTreeController.selectedTreeNodes
@@ -1513,19 +1520,21 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         }
       }
     
-      project.undoManager.setActionName(NSLocalizedString("Toggle Atom Selection", comment: ""))
       let previousAtomSelection = (object as? AtomViewer)?.atomTreeController.selectedTreeNodes ?? []
       let previousBondSelection = (object as? BondViewer)?.bondSetController.selectedObjects ?? []
-      self.setCurrentSelection(object: object, atomSelection: selectedTreeNodes, previousAtomSelection: previousAtomSelection, bondSelection: selectedBonds, previousBondSelection: previousBondSelection)
-    
-      (self.view as? RenderTabView)?.evaluateSelectionAnimation()
+      self.setCurrentSelection(object: object,
+                               atomSelection: selectedTreeNodes,
+                               previousAtomSelection: previousAtomSelection,
+                               bondSelection: selectedBonds,
+                               previousBondSelection: previousBondSelection,
+                               actionName: NSLocalizedString("Toggle Atom Selection", comment: ""))
     }
   }
   
 
   public func toggleBondSelectionFor(object: Object, indexSet: IndexSet)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+    if let _: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let atomViewer: AtomViewer = object as? AtomViewer,
        let bondViewer: BondViewer = object as? BondViewer
     {
@@ -1542,10 +1551,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           selectedInternalBonds.insert(index)
         }
       }
-      project.undoManager.setActionName(NSLocalizedString("Toggle Bond Selection", comment: ""))
-      self.setCurrentSelection(object: object, atomSelection: atomViewer.atomTreeController.selectedTreeNodes, previousAtomSelection: atomViewer.atomTreeController.selectedTreeNodes, bondSelection: selectedInternalBonds, previousBondSelection: bondViewer.bondSetController.selectedObjects)
-    
-      //(self.view as? RenderTabView)?.evaluateSelectionAnimation()
+      self.setCurrentSelection(object: object,
+                               atomSelection: atomViewer.atomTreeController.selectedTreeNodes,
+                               previousAtomSelection: atomViewer.atomTreeController.selectedTreeNodes,
+                               bondSelection: selectedInternalBonds,
+                               previousBondSelection: bondViewer.bondSetController.selectedObjects,
+                               actionName: NSLocalizedString("Toggle Bond Selection", comment: ""))
     }
   }
   
@@ -1554,7 +1565,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func deleteSelectedObjectsFor(deletedData: [AtomAndBondsChangeDataStructure])
   {
-    if  let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       project.undoManager.registerUndo(withTarget: self, handler: {$0.insertSelectedObjectsIn(insertedData: deletedData.map{$0.reversed()})})
        
@@ -1580,25 +1591,31 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           }
           atomViewer.atomTreeController.tag()
           atomViewer.atomTreeController.selectedTreeNodes = []
+          atomViewer.atomTreeController.updateFilteredNodes()
         }
         
         data.object.reComputeBoundingBox()
-         
-        project.isEdited = true
-         
-        syncTransformationPanelToSelection(animated: true)
+        if let structure: Structure = data.object as? Structure
+        {
+          structure.invalidatePolyhedraCache()
+          structure.proteinRibbonEditor?.rebuildBackbone()
+        }
+        
+        self.invalidateIsosurface(cachedIsosurfaces: [data.object])
         self.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [data.object])
          
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: data.object)
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: data.object)
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: data.object)
       }
       
+      project.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
+      syncTransformationPanelToSelection(animated: true)
       self.renderViewController.reloadData()
-       
       (self.view as? RenderTabView)?.evaluateSelectionAnimation()
-       
       clearMeasurement()
     }
   }
@@ -1625,6 +1642,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             atomViewer.atomTreeController.selectedTreeNodes.insert(atom)
           }
           atomViewer.atomTreeController.tag()
+          atomViewer.atomTreeController.updateFilteredNodes()
         }
         
         if let bondViewer: BondEditor = data.object as? BondEditor
@@ -1634,10 +1652,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           bondViewer.bondSetController.tag()
         }
         
-        syncTransformationPanelToSelection(animated: true)
-       
-        self.proxyProject?.representedObject.isEdited = true
-       
+        data.object.reComputeBoundingBox()
+        
         // after a delete, and before an undo, the style, colors, and forcefields potentially could change and update. Therefore: re-apply these at undo.
         if let structure: Structure = data.object as? Structure
         {
@@ -1647,17 +1663,24 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
             structure.applyRepresentationColorOrder(colorSets: document.colorSets)
             structure.applyRepresentationForceField(forceFieldSets: document.forceFieldSets)
           }
+          structure.invalidatePolyhedraCache()
+          structure.proteinRibbonEditor?.rebuildBackbone()
         }
         
         self.invalidateIsosurface(cachedIsosurfaces: [data.object])
         self.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [data.object])
          
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: data.object)
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: data.object)
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: data.object)
       }
       
+      project.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      
+      syncTransformationPanelToSelection(animated: true)
       self.renderViewController.reloadData()
-       
       (self.view as? RenderTabView)?.evaluateSelectionAnimation()
     }
   }
@@ -1728,7 +1751,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       self.redraw()
       
       self.proxyProject?.representedObject.isEdited = true
-      self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+      document.recordProjectChange(undoManager: project.undoManager)
     }
   }
   
@@ -1840,37 +1863,6 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   // MARK: RKRenderViewSelectionDelegate protocol
   // =====================================================================
   
-  // undo for large-changes: completely replace all atoms and bonds by new ones
-  func setStructureState(structure: Structure, atoms: SKAtomTreeController, bonds: SKBondSetController)
-  {
-    if let document: iRASPADocument = self.windowController?.currentDocument,
-       let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-    {
-      let oldAtoms: SKAtomTreeController = structure.atomTreeController
-      let oldBonds: SKBondSetController = structure.bondSetController
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setStructureState(structure: structure, atoms: oldAtoms, bonds: oldBonds)})
-      
-      structure.atomTreeController = atoms
-      structure.bondSetController = bonds
-      
-      structure.reComputeBoundingBox()
-      
-      structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
-      structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
-      
-      self.invalidateIsosurface(cachedIsosurfaces: [structure])
-      self.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
-      
-      self.reloadData()
-      self.redraw()
-      
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
-      
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
-    }
-  }
-  
   private func ribbonDragSelectionNodes(for structure: Structure, filter: (SIMD3<Double>) -> Bool) -> Set<SKAtomTreeNode>
   {
     guard let proteinRibbon: ProteinRibbonComponent = structure.proteinRibbon,
@@ -1967,14 +1959,6 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   {
     let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.didChangeNotification), object: self)
     NotificationQueue(notificationCenter: NotificationCenter.default).enqueue(notification, postingStyle: NotificationQueue.PostingStyle.whenIdle)
-  }
-  
-  func modifyAtomsFor(structure: Structure)
-  {
-    if  let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-    {
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.modifyAtomsFor(structure: structure)})
-    }
   }
   
   func rotateSelection(by: SIMD3<Double>)
@@ -2710,6 +2694,15 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
      }
    }
    
+   private func selectedLeafAsymmetricAtoms(in structure: Structure) -> [SKAsymmetricAtom]
+   {
+     var seen: Set<ObjectIdentifier> = []
+     return structure.atomTreeController.selectedTreeNodes
+       .flatMap { $0.flattenedLeafNodes() }
+       .map { $0.representedObject }
+       .filter { seen.insert(ObjectIdentifier($0)).inserted }
+   }
+
    func finalizeShiftSelection(to: SIMD3<Double>, origin: SIMD3<Double>, depth: Double)
    {
      if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
@@ -2720,11 +2713,13 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
        {
          if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
          {
-           let modelMatrix: double4x4 =  double4x4(transformation: double4x4(simd_quatd: structure.orientation), aroundPoint: structure.cell.boundingBox.center)
-           
+           let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
+           guard !asymmetricAtoms.isEmpty else { continue }
+
+           let modelMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: structure.orientation), aroundPoint: structure.cell.boundingBox.center)
            let shift: SIMD3<Double> = camera.myGluUnProject(SIMD3<Double>(x: to.x, y: to.y, z: depth), modelMatrix: modelMatrix, inViewPort: self.view.bounds) - camera.myGluUnProject(SIMD3<Double>(x: origin.x, y: origin.y, z: depth), modelMatrix: modelMatrix, inViewPort: self.view.bounds)
-           
-           let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
+           guard length_squared(shift) > 0.0 else { continue }
+
            self.setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
          }
        }
@@ -2742,12 +2737,15 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       project.undoManager.registerUndo(withTarget: self, handler: {
         $0.updatePositions(structure: structure, atoms: atoms, newpositions: oldpositions, oldpositions: newpositions, newbonds: oldbonds, newBondSelection: oldBondSelection, oldbonds: newbonds, oldBondSelection: newBondSelection)
       })
-      project.undoManager.setActionName(NSLocalizedString("Change Positions", comment: ""))
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Positions", comment: ""))
+      }
       
       for i in 0..<atoms.count
       {
         atoms[i].position = newpositions[i]
-        atoms[i].displacement =  SIMD3<Double>(0.0,0.0,0.0)
+        atoms[i].displacement = SIMD3<Double>(0.0,0.0,0.0)
         structure.expandSymmetry(asymmetricAtom: atoms[i])
       }
       structure.atomTreeController.tag()
@@ -2757,159 +2755,95 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       structure.bondSetController.tag()
       
       structure.reComputeBoundingBox()
+      structure.invalidatePolyhedraCache()
+      structure.proteinRibbonEditor?.rebuildBackbone()
+      project.renderCamera?.boundingBox = project.renderBoundingBox
       
       self.invalidateIsosurface(cachedIsosurfaces: [structure])
-      self.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
+      self.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
       
       self.reloadData()
       self.redraw()
       
+      project.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+      
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
-      
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
     }
   }
   
   func setTranslatedPositions(structure: Structure, atoms: [SKAsymmetricAtom], by translation: SIMD3<Double>)
   {
+    guard !atoms.isEmpty else { return }
     let oldbonds: [SKBondNode] = structure.bondSetController.bonds.filter{(atoms.contains($0.atom1.asymmetricParentAtom) || atoms.contains($0.atom2.asymmetricParentAtom))}
     let oldBondSelection: IndexSet = structure.bondSetController.selectedObjects
     let oldpositions: [SIMD3<Double>] = atoms.map{$0.position}
     
-    let newpositions: [SIMD3<Double>] =  structure.translatedPositionsSelectionCartesian(atoms: atoms, by: translation)
+    let newpositions: [SIMD3<Double>] = structure.translatedPositionsSelectionCartesian(atoms: atoms, by: translation)
     
     // side-effect: Set already the positions to compute the new bonds. These positions will be overwritten anyway in 'updatePositions'.
     for i in 0..<atoms.count
     {
       atoms[i].position = newpositions[i]
-      atoms[i].displacement =  SIMD3<Double>(0.0,0.0,0.0)
+      atoms[i].displacement = SIMD3<Double>(0.0,0.0,0.0)
       structure.expandSymmetry(asymmetricAtom: atoms[i])
     }
     
     let newbonds: [SKBondNode] = structure.bonds(subset: atoms)
-    
     let newBondSelection: IndexSet = structure.bondSetController.selectedAsymmetricBonds(atoms: atoms, bonds: newbonds)
         
     self.updatePositions(structure: structure, atoms: atoms, newpositions: newpositions, oldpositions: oldpositions, newbonds: newbonds, newBondSelection: newBondSelection, oldbonds: oldbonds, oldBondSelection: oldBondSelection)
   }
-  
-  
-  
-  @IBAction func translateSelectedAtomsCartesianPlusX(_ sender: NSButton)
+
+  private func translateSelectedAtomsCartesian(by shift: SIMD3<Double>)
   {
     if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
        let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-           !structure.atomTreeController.selectedTreeNodes.isEmpty
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
         {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.1, 0.0, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
+          let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
+          if !asymmetricAtoms.isEmpty
+          {
+            setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
+          }
         }
       }
     }
+  }
+  
+  @IBAction func translateSelectedAtomsCartesianPlusX(_ sender: NSButton)
+  {
+    translateSelectedAtomsCartesian(by: SIMD3<Double>(0.1, 0.0, 0.0))
   }
   
   @IBAction func translateSelectedAtomsCartesianMinusX(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(-0.1, 0.0, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-      }
-    }
+    translateSelectedAtomsCartesian(by: SIMD3<Double>(-0.1, 0.0, 0.0))
   }
   
   @IBAction func translateSelectedAtomsCartesianPlusY(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, 0.1, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-        
-      }
-    }
+    translateSelectedAtomsCartesian(by: SIMD3<Double>(0.0, 0.1, 0.0))
   }
   
   @IBAction func translateSelectedAtomsCartesianMinusY(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, -0.1, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-      }
-    }
+    translateSelectedAtomsCartesian(by: SIMD3<Double>(0.0, -0.1, 0.0))
   }
   
   @IBAction func translateSelectedAtomsCartesianPlusZ(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.1)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-        
-      }
-    }
+    translateSelectedAtomsCartesian(by: SIMD3<Double>(0.0, 0.0, 0.1))
   }
   
   @IBAction func translateSelectedAtomsCartesianMinusZ(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, -0.1)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedPositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-      }
-    }
+    translateSelectedAtomsCartesian(by: SIMD3<Double>(0.0, 0.0, -0.1))
   }
   
   // MARK: translation molecular frame
@@ -2917,142 +2851,74 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func setTranslatedBodyFramePositions(structure: Structure, atoms: [SKAsymmetricAtom], by translation: SIMD3<Double>)
   {
+    guard !atoms.isEmpty else { return }
     let oldbonds: [SKBondNode] = structure.bondSetController.bonds.filter{(atoms.contains($0.atom1.asymmetricParentAtom) || atoms.contains($0.atom2.asymmetricParentAtom))}
     let oldBondSelection: IndexSet = structure.bondSetController.selectedObjects
     let oldpositions: [SIMD3<Double>] = atoms.map{$0.position}
     
-    let newpositions: [SIMD3<Double>] =  structure.translatedBodyFramePositionsSelectionCartesian(atoms: atoms, by: translation)
+    let newpositions: [SIMD3<Double>] = structure.translatedBodyFramePositionsSelectionCartesian(atoms: atoms, by: translation)
     
     // side-effect: Set already the positions to compute the new bonds. These positions will be overwritten anyway in 'updatePositions'.
     for i in 0..<atoms.count
     {
       atoms[i].position = newpositions[i]
-      atoms[i].displacement =  SIMD3<Double>(0.0,0.0,0.0)
+      atoms[i].displacement = SIMD3<Double>(0.0,0.0,0.0)
       structure.expandSymmetry(asymmetricAtom: atoms[i])
     }
     
     let newbonds: [SKBondNode] = structure.bonds(subset: atoms)
-    
     let newBondSelection: IndexSet = structure.bondSetController.selectedAsymmetricBonds(atoms: atoms, bonds: newbonds)
     
     self.updatePositions(structure: structure, atoms: atoms, newpositions: newpositions, oldpositions: oldpositions, newbonds: newbonds, newBondSelection: newBondSelection, oldbonds: oldbonds, oldBondSelection: oldBondSelection)
   }
-  
-  @IBAction func translateSelectedAtomsBodyFramePlusX(_ sender: NSButton)
+
+  private func translateSelectedAtomsBodyFrame(by shift: SIMD3<Double>)
   {
     if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
+       let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
         {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.1, 0.0, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
+          let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
+          if !asymmetricAtoms.isEmpty
+          {
+            setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
+          }
         }
-        
       }
     }
+  }
+  
+  @IBAction func translateSelectedAtomsBodyFramePlusX(_ sender: NSButton)
+  {
+    translateSelectedAtomsBodyFrame(by: SIMD3<Double>(0.1, 0.0, 0.0))
   }
   
   @IBAction func translateSelectedAtomsBodyFrameMinusX(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(-0.1, 0.0, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-      }
-    }
+    translateSelectedAtomsBodyFrame(by: SIMD3<Double>(-0.1, 0.0, 0.0))
   }
   
   @IBAction func translateSelectedAtomsBodyFramePlusY(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, 0.1, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-        
-      }
-    }
+    translateSelectedAtomsBodyFrame(by: SIMD3<Double>(0.0, 0.1, 0.0))
   }
   
   @IBAction func translateSelectedAtomsBodyFrameMinusY(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, -0.1, 0.0)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-      }
-    }
+    translateSelectedAtomsBodyFrame(by: SIMD3<Double>(0.0, -0.1, 0.0))
   }
   
   @IBAction func translateSelectedAtomsBodyFramePlusZ(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.1)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-        
-      }
-    }
+    translateSelectedAtomsBodyFrame(by: SIMD3<Double>(0.0, 0.0, 0.1))
   }
   
   @IBAction func translateSelectedAtomsBodyFrameMinusZ(_ sender: NSButton)
   {
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let shift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, -0.1)
-          
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setTranslatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: shift)
-        }
-      }
-    }
+    translateSelectedAtomsBodyFrame(by: SIMD3<Double>(0.0, 0.0, -0.1))
   }
   
   // MARK: rotation Cartesian
@@ -3060,17 +2926,18 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func setRotatedPositions(structure: Structure, atoms: [SKAsymmetricAtom], by rotation: simd_quatd)
   {
+    guard !atoms.isEmpty else { return }
     let oldbonds: [SKBondNode] = structure.bondSetController.bonds.filter{(atoms.contains($0.atom1.asymmetricParentAtom) || atoms.contains($0.atom2.asymmetricParentAtom))}
     let oldBondSelection: IndexSet = structure.bondSetController.selectedObjects
     let oldpositions: [SIMD3<Double>] = atoms.map{$0.position}
     
-    let newpositions: [SIMD3<Double>] =  structure.rotatedPositionsSelectionCartesian(atoms: atoms, by: rotation)
+    let newpositions: [SIMD3<Double>] = structure.rotatedPositionsSelectionCartesian(atoms: atoms, by: rotation)
     
     // side-effect: Set already the positions to compute the new bonds. These positions will be overwritten anyway in 'updatePositions'.
     for i in 0..<atoms.count
     {
       atoms[i].position = newpositions[i]
-      atoms[i].displacement =  SIMD3<Double>(0.0,0.0,0.0)
+      atoms[i].displacement = SIMD3<Double>(0.0,0.0,0.0)
       structure.expandSymmetry(asymmetricAtom: atoms[i])
     }
     
@@ -3079,125 +2946,55 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     
     self.updatePositions(structure: structure, atoms: atoms, newpositions: newpositions, oldpositions: oldpositions, newbonds: newbonds, newBondSelection: newBondSelection, oldbonds: oldbonds, oldBondSelection: oldBondSelection)
   }
-  
-  @IBAction func rotateSelectedAtomsCartesianPlusX(_ sender: NSButton)
+
+  private func rotateSelectedAtomsCartesian(angleDegrees: Double, axis: SIMD3<Double>)
   {
-    let theta: Double = 2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(1.0,0.0,0.0))
-    
+    let quaternion: simd_quatd = simd_quatd(angle: angleDegrees * Double.pi / 180.0, axis: axis)
     if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
+       let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
         {
-           let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-           setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
+          let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
+          if !asymmetricAtoms.isEmpty
+          {
+            setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
+          }
         }
       }
     }
+  }
+  
+  @IBAction func rotateSelectedAtomsCartesianPlusX(_ sender: NSButton)
+  {
+    rotateSelectedAtomsCartesian(angleDegrees: 2.5, axis: SIMD3<Double>(1.0, 0.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsCartesianMinusX(_ sender: NSButton)
   {
-    let theta: Double = -2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(1.0,0.0,0.0))
-   
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsCartesian(angleDegrees: -2.5, axis: SIMD3<Double>(1.0, 0.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsCartesianPlusY(_ sender: NSButton)
   {
-    let theta: Double = 2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,1.0,0.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsCartesian(angleDegrees: 2.5, axis: SIMD3<Double>(0.0, 1.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsCartesianMinusY(_ sender: NSButton)
   {
-    let theta: Double = -2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,1.0,0.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsCartesian(angleDegrees: -2.5, axis: SIMD3<Double>(0.0, 1.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsCartesianPlusZ(_ sender: NSButton)
   {
-    let theta: Double = 2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,0.0,1.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsCartesian(angleDegrees: 2.5, axis: SIMD3<Double>(0.0, 0.0, 1.0))
   }
   
   @IBAction func rotateSelectedAtomsCartesianMinusZ(_ sender: NSButton)
   {
-    let theta: Double = -2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,0.0,1.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedPositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsCartesian(angleDegrees: -2.5, axis: SIMD3<Double>(0.0, 0.0, 1.0))
   }
   
   // MARK: rotation molecular frame
@@ -3205,17 +3002,18 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func setRotatedBodyFramePositions(structure: Structure, atoms: [SKAsymmetricAtom], by rotation: simd_quatd)
   {
+    guard !atoms.isEmpty else { return }
     let oldbonds: [SKBondNode] = structure.bondSetController.bonds.filter{(atoms.contains($0.atom1.asymmetricParentAtom) || atoms.contains($0.atom2.asymmetricParentAtom))}
     let oldBondSelection: IndexSet = structure.bondSetController.selectedObjects
     let oldpositions: [SIMD3<Double>] = atoms.map{$0.position}
     
-    let newpositions: [SIMD3<Double>] =  structure.rotatedBodyFramePositionsSelectionCartesian(atoms: atoms, by: rotation)
+    let newpositions: [SIMD3<Double>] = structure.rotatedBodyFramePositionsSelectionCartesian(atoms: atoms, by: rotation)
     
     // side-effect: Set already the positions to compute the new bonds. These positions will be overwritten anyway in 'updatePositions'.
     for i in 0..<atoms.count
     {
       atoms[i].position = newpositions[i]
-      atoms[i].displacement =  SIMD3<Double>(0.0,0.0,0.0)
+      atoms[i].displacement = SIMD3<Double>(0.0,0.0,0.0)
       structure.expandSymmetry(asymmetricAtom: atoms[i])
     }
     
@@ -3224,126 +3022,55 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     
     self.updatePositions(structure: structure, atoms: atoms, newpositions: newpositions, oldpositions: oldpositions, newbonds: newbonds, newBondSelection: newBondSelection,  oldbonds: oldbonds, oldBondSelection: oldBondSelection)
   }
-  
-  @IBAction func rotateSelectedAtomsBodyFramePlusX(_ sender: NSButton)
+
+  private func rotateSelectedAtomsBodyFrame(angleDegrees: Double, axis: SIMD3<Double>)
   {
-    let theta: Double = 2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(1.0,0.0,0.0))
-    
+    let quaternion: simd_quatd = simd_quatd(angle: angleDegrees * Double.pi / 180.0, axis: axis)
     if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
+       let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
     {
       for i in 0..<crystalProjectData.renderStructures.count
       {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
+        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure
         {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
+          let asymmetricAtoms: [SKAsymmetricAtom] = self.selectedLeafAsymmetricAtoms(in: structure)
+          if !asymmetricAtoms.isEmpty
+          {
+            setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
+          }
         }
       }
     }
+  }
+  
+  @IBAction func rotateSelectedAtomsBodyFramePlusX(_ sender: NSButton)
+  {
+    rotateSelectedAtomsBodyFrame(angleDegrees: 2.5, axis: SIMD3<Double>(1.0, 0.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsBodyFrameMinusX(_ sender: NSButton)
   {
-    let theta: Double = -2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(1.0,0.0,0.0))
-
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsBodyFrame(angleDegrees: -2.5, axis: SIMD3<Double>(1.0, 0.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsBodyFramePlusY(_ sender: NSButton)
   {
-    let theta: Double = 2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,1.0,0.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsBodyFrame(angleDegrees: 2.5, axis: SIMD3<Double>(0.0, 1.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsBodyFrameMinusY(_ sender: NSButton)
   {
-    let theta: Double = -2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,1.0,0.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsBodyFrame(angleDegrees: -2.5, axis: SIMD3<Double>(0.0, 1.0, 0.0))
   }
   
   @IBAction func rotateSelectedAtomsBodyFramePlusZ(_ sender: NSButton)
   {
-    let theta: Double = 2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,0.0,1.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsBodyFrame(angleDegrees: 2.5, axis: SIMD3<Double>(0.0, 0.0, 1.0))
   }
   
   @IBAction func rotateSelectedAtomsInertiaMinusZ(_ sender: NSButton)
   {
-    let theta: Double = -2.5 * Double.pi/180.0
-    let quaternion: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,0.0,1.0))
-    
-    if let crystalProjectData: RKRenderDataSource = self.renderDataSource,
-      let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled
-    {
-      for i in 0..<crystalProjectData.renderStructures.count
-      {
-        if let structure: Structure = crystalProjectData.renderStructures[i] as? Structure,
-          !structure.atomTreeController.selectedTreeNodes.isEmpty
-        {
-          let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.selectedTreeNodes.map{$0.representedObject}
-          setRotatedBodyFramePositions(structure: structure, atoms: asymmetricAtoms, by: quaternion)
-        }
-      }
-    }
+    rotateSelectedAtomsBodyFrame(angleDegrees: -2.5, axis: SIMD3<Double>(0.0, 0.0, 1.0))
   }
   
   // MARK: Export picture or movie

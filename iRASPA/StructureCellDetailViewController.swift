@@ -2122,11 +2122,11 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
        let project = projectTreeNode.representedObject.loadedProjectStructureNode
     {
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      projectTreeNode.representedObject.isEdited = true
-      
-      // remove the measuring nodes
-      project.measurementTreeNodes = []
+      guard let selectedKind: SKStructure.Kind = SKStructure.Kind(rawValue: sender.indexOfSelectedItem) else
+      {
+        self.updateOutlineView(identifiers: [self.boxMaterialInfoCell])
+        return
+      }
       
       var to: [iRASPAObject] = []
       var from: [iRASPAObject] = []
@@ -2134,88 +2134,121 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       {
         for i in 0..<cellViewer.frames.count
         {
-          from.append(cellViewer.frames[i])
-          switch(SKStructure.Kind(rawValue: sender.indexOfSelectedItem))
+          let frame: iRASPAObject = cellViewer.frames[i]
+          let converted: iRASPAObject
+          switch selectedKind
           {
-          case .none,.unknown, .structure:
+          case .unknown, .structure, .proteinCrystalSolvent, .crystalSolvent, .molecularCrystalSolvent:
+            self.updateOutlineView(identifiers: [self.boxMaterialInfoCell])
             return
           case .crystal:
-            to.append(iRASPAObject(structure: Structure.crystal(from: cellViewer.frames[i].object)))
+            converted = iRASPAObject(structure: Structure.crystal(from: frame.object))
           case .molecularCrystal:
-            to.append(iRASPAObject(structure: Structure.molecularCrystal(from: cellViewer.frames[i].object)))
+            converted = iRASPAObject(structure: Structure.molecularCrystal(from: frame.object))
           case .molecule:
-            to.append(iRASPAObject(structure: Structure.molecule(from: cellViewer.frames[i].object)))
+            converted = iRASPAObject(structure: Structure.molecule(from: frame.object))
           case .protein:
-            to.append(iRASPAObject(structure: Structure.protein(from: cellViewer.frames[i].object)))
+            converted = iRASPAObject(structure: Structure.protein(from: frame.object))
           case .proteinCrystal:
-            to.append(iRASPAObject(structure: Structure.proteinCrystal(from: cellViewer.frames[i].object)))
-          case .proteinCrystalSolvent,.crystalSolvent,.molecularCrystalSolvent:
-            return
+            converted = iRASPAObject(structure: Structure.proteinCrystal(from: frame.object))
           case .crystalEllipsoidPrimitive:
-            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: true)))
+            converted = iRASPAObject(primitive: Primitive(from: frame.object, shape: .ellipsoid, isPeriodic: true))
           case .crystalCylinderPrimitive:
-            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: true)))
+            converted = iRASPAObject(primitive: Primitive(from: frame.object, shape: .cylinder, isPeriodic: true))
           case .crystalPolygonalPrismPrimitive:
-            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: true)))
+            converted = iRASPAObject(primitive: Primitive(from: frame.object, shape: .polygonalPrism, isPeriodic: true))
           case .ellipsoidPrimitive:
-            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: false)))
+            converted = iRASPAObject(primitive: Primitive(from: frame.object, shape: .ellipsoid, isPeriodic: false))
           case .cylinderPrimitive:
-            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: false)))
+            converted = iRASPAObject(primitive: Primitive(from: frame.object, shape: .cylinder, isPeriodic: false))
           case .polygonalPrismPrimitive:
-            to.append(iRASPAObject(primitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: false)))
+            converted = iRASPAObject(primitive: Primitive(from: frame.object, shape: .polygonalPrism, isPeriodic: false))
           case .RASPADensityVolume:
-            to.append(iRASPAObject(volumetricData: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .RASPAVolumetricData)))
+            converted = iRASPAObject(volumetricData: VolumetricData(from: frame.object, sourceKind: .RASPAVolumetricData))
           case .VTKDensityVolume:
-            to.append(iRASPAObject(volumetricData: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .VTKVolumetricData)))
+            converted = iRASPAObject(volumetricData: VolumetricData(from: frame.object, sourceKind: .VTKVolumetricData))
           case .VASPDensityVolume:
-            to.append(iRASPAObject(structure: Structure.vaspVolumetric(from: cellViewer.frames[i].object)))
+            converted = iRASPAObject(structure: Structure.vaspVolumetric(from: frame.object))
           case .GaussianCubeVolume:
-            to.append(iRASPAObject(structure: Structure.gaussianCubeVolumetric(from: cellViewer.frames[i].object)))
+            converted = iRASPAObject(structure: Structure.gaussianCubeVolumetric(from: frame.object))
           default:
-            break
+            self.updateOutlineView(identifiers: [self.boxMaterialInfoCell])
+            return
           }
+          from.append(frame)
+          to.append(converted)
         }
       }
+      guard !from.isEmpty, from.count == to.count else { return }
+
+      // remove the measuring nodes
+      project.measurementTreeNodes = []
       self.replaceStructure(structures: from, to: to)
-      
-      project.isEdited = true
-    
     }
   }
   
   func replaceStructure(structures from: [iRASPAObject], to: [iRASPAObject])
   {
+    guard from.count == to.count, !from.isEmpty else { return }
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       project.undoManager.registerUndo(withTarget: self, handler: {$0.replaceStructure(structures: from, to: to)})
       
-      project.undoManager.setActionName(NSLocalizedString("Change Material Type", comment: ""))
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Material Type", comment: ""))
+      }
       
       for i in 0..<from.count
       {
         from[i].swapRepresentedObjects(structure: to[i])
+        (from[i].object as? Structure)?.invalidatePolyhedraCache()
       }
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
       project.isEdited = true
       
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: to.map{$0.object})
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: to.map{$0.object})
+      let affectedObjects: [Object] = from.map{$0.object} + to.map{$0.object}
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: affectedObjects)
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: affectedObjects)
+      self.windowController?.detailTabViewController?.renderViewController?.clearMeasurement()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: {})
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurfaceUniforms()
-      
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
+      self.windowController?.masterTabViewController?.reloadData()
       self.windowController?.detailTabViewController?.reloadData()
     }
   }
   
   // MARK: Cell changes
   // =====================================================================
+
+  private func finishUnitCellGeometryChange(projectTreeNode: ProjectTreeNode)
+  {
+    self.reComputeBoundingBox()
+    self.renderRecomputeDensityProperties()
+    let renderFrames: [RKRenderObject] = self.iRASPAObjects.flatMap{$0.allRenderFrames}
+    renderFrames.compactMap{$0 as? Structure}.forEach{$0.invalidatePolyhedraCache()}
+
+    self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell, self.structuralPropertiesCell])
+
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: renderFrames)
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderFrames)
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
+    {
+      projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+    self.windowController?.document?.updateChangeCount(.changeDone)
+    self.proxyProject?.representedObject.isEdited = true
+  }
   
   @IBAction func changedCellLengthA(_ sender: NSTextField)
   {
@@ -2224,23 +2257,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellLengthA = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
   }
   
@@ -2253,21 +2270,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let newValue: Double = renderUnitCellLengthA + deltaValue
       self.renderUnitCellLengthA = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
     
     sender.doubleValue = 0
@@ -2280,21 +2283,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellLengthB = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
   }
   
@@ -2307,21 +2296,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let newValue: Double = renderUnitCellLengthB + deltaValue
       self.renderUnitCellLengthB = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
     
     sender.doubleValue = 0
@@ -2335,21 +2310,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellLengthC = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
   }
   
@@ -2362,21 +2323,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let newValue: Double = renderUnitCellLengthC + deltaValue
       self.renderUnitCellLengthC = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
     
     sender.doubleValue = 0
@@ -2389,21 +2336,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellAlphaAngle = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-        
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
   }
   
@@ -2416,21 +2349,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let newValue: Double = renderUnitCellAlphaAngle + deltaValue
       self.renderUnitCellAlphaAngle = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
     
     sender.doubleValue = 0
@@ -2443,21 +2362,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellBetaAngle = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
   }
   
@@ -2470,21 +2375,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let newValue: Double = renderUnitCellBetaAngle + deltaValue
       self.renderUnitCellBetaAngle = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
     
     sender.doubleValue = 0
@@ -2498,21 +2389,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderUnitCellGammaAngle = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
   }
   
@@ -2525,21 +2402,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let newValue: Double = renderUnitCellGammaAngle + deltaValue
       self.renderUnitCellGammaAngle = newValue
-      self.reComputeBoundingBox()
-      
-      self.updateOutlineView(identifiers: [self.boxMaterialInfoCell, self.boxBoundingBoxInfoCell, self.boxUnitCellPropertiesCell, self.boxUnitCellInfoCell, self.boxVolumeCell])
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      if let projectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
-      {
-        projectStructureNode.renderCamera?.resetForNewBoundingBox(projectStructureNode.renderBoundingBox)
-      }
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
+      self.finishUnitCellGeometryChange(projectTreeNode: projectTreeNode)
     }
     
     sender.doubleValue = 0
@@ -2575,6 +2438,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         
         self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
       }
+      else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
+      }
     }
   }
   
@@ -2604,6 +2471,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         self.proxyProject?.representedObject.isEdited = true
         
         self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
+      }
+      else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
       }
     }
   }
@@ -2635,6 +2506,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         
         self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
       }
+      else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
+      }
     }
   }
   
@@ -2664,6 +2539,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         self.proxyProject?.representedObject.isEdited = true
         
         self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
+      }
+      else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
       }
     }
   }
@@ -2695,6 +2574,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         
         self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
       }
+      else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
+      }
     }
   }
   
@@ -2725,6 +2608,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         self.proxyProject?.representedObject.isEdited = true
         
         self.updateOutlineView(identifiers: [self.boxBoundingBoxInfoCell])
+      }
+      else
+      {
+        self.updateOutlineView(identifiers: [self.boxReplicasCell])
       }
     }
   }
@@ -3038,31 +2925,36 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   // MARK: Content shift
   // =====================================================================
+
+  private func finishContentTransformChange()
+  {
+    let renderFrames: [RKRenderObject] = self.iRASPAObjects.flatMap{$0.allRenderFrames}
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    {
+      self.reComputeBoundingBox()
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
+      project.checkValidatyOfMeasurementPoints()
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: renderFrames)
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderFrames)
+    self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+    self.windowController?.document?.updateChangeCount(.changeDone)
+    self.proxyProject?.representedObject.isEdited = true
+
+    self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
+  }
   
   @IBAction func changedContentShiftX(_ sender: NSTextField)
   {
     let newValue: Double = sender.doubleValue
     
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-       let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
+    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderContentShiftX = newValue
-      
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-            
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
+      self.finishContentTransformChange()
     }
   }
   
@@ -3070,28 +2962,13 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     let deltaValue: Double = sender.doubleValue
     
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
+    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let renderContentShiftX: Double = self.renderContentShiftX
     {
       let newValue: Double = renderContentShiftX + deltaValue * 0.01
-      
       self.renderContentShiftX = newValue
-        
-      if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-      {
-        self.reComputeBoundingBox()
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        project.checkValidatyOfMeasurementPoints()
-      }
-        
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-        
+      self.finishContentTransformChange()
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-        
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
     }
     
     sender.doubleValue = 0.0
@@ -3101,26 +2978,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     let newValue: Double = sender.doubleValue
     
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-      let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
+    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderContentShiftY = newValue
-      
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-            
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
+      self.finishContentTransformChange()
     }
   }
   
@@ -3128,28 +2989,13 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     let deltaValue: Double = sender.doubleValue
     
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-      let renderContentShiftY: Double = self.renderContentShiftY
+    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       let renderContentShiftY: Double = self.renderContentShiftY
     {
       let newValue: Double = renderContentShiftY + deltaValue * 0.01
-      
       self.renderContentShiftY = newValue
-      
-      if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-      {
-        self.reComputeBoundingBox()
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        project.checkValidatyOfMeasurementPoints()
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
+      self.finishContentTransformChange()
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
     }
     
     sender.doubleValue = 0.0
@@ -3159,26 +3005,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     let newValue: Double = sender.doubleValue
     
-    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
-      let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
+    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.renderContentShiftZ = newValue
-      
-      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-            
-      if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), renderStructures.count > 1
-      {
-        self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
+      self.finishContentTransformChange()
     }
   }
   
@@ -3186,28 +3016,13 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     let deltaValue: Double = sender.doubleValue
     
-    if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled,
-      let renderContentShiftZ: Double = self.renderContentShiftZ
+    if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
+       let renderContentShiftZ: Double = self.renderContentShiftZ
     {
       let newValue: Double = renderContentShiftZ + deltaValue * 0.01
-      
       self.renderContentShiftZ = newValue
-      
-      if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-      {
-        self.reComputeBoundingBox()
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        project.checkValidatyOfMeasurementPoints()
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
+      self.finishContentTransformChange()
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
     }
     
     sender.doubleValue = 0.0
@@ -3215,77 +3030,35 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   
   @IBAction func toggleFlipContentX(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderContentFlipX = (sender.state == NSControl.StateValue.on)
-      
-      if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-      {
-        self.reComputeBoundingBox()
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        project.checkValidatyOfMeasurementPoints()
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
+      self.finishContentTransformChange()
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
     }
   }
   
   @IBAction func toggleFlipContentY(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderContentFlipY = (sender.state == NSControl.StateValue.on)
-      
-      if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-      {
-        self.reComputeBoundingBox()
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        project.checkValidatyOfMeasurementPoints()
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
+      self.finishContentTransformChange()
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
     }
   }
   
   
   @IBAction func toggleFlipContentZ(_ sender: NSButton)
   {
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       sender.allowsMixedState = false
       self.renderContentFlipZ = (sender.state == NSControl.StateValue.on)
-      
-      if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
-      {
-        self.reComputeBoundingBox()
-        project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-        project.checkValidatyOfMeasurementPoints()
-      }
-      
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: self.iRASPAObjects.flatMap{$0.allRenderFrames})
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
+      self.finishContentTransformChange()
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell, self.boxBoundingBoxInfoCell])
     }
   }
   
@@ -3306,6 +3079,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       let oldAtoms: SKAtomTreeController = atomViewer.atomTreeController
       let oldBonds: SKBondSetController = (object as? BondEditor)?.bondSetController ?? SKBondSetController()
       project.undoManager.registerUndo(withTarget: self, handler: {$0.applyCellContentShift(object: object, cell: oldCell, spaceGroup: oldSpaceGroup, atoms: oldAtoms, bonds: oldBonds)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Apply Content Shift", comment: ""))
+      }
       
       object.cell = cell
       if let spaceGroupViewer = object.spaceGroupEditor
@@ -3316,26 +3093,33 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       (object as? BondEditor)?.bondSetController = bonds
       
       object.reComputeBoundingBox()
-      
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
       if let structure: Structure = object as? Structure
       {
-        structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
-        structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+        structure.recomputeDensityProperties()
+        structure.invalidatePolyhedraCache()
+        structure.proteinRibbonEditor?.rebuildBackbone()
+        if !project.undoManager.isUndoing && !project.undoManager.isRedoing
+        {
+          structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
+          structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+        }
       }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
       self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
-      
+      self.windowController?.detailTabViewController?.renderViewController?.clearMeasurement()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.cellOutlineView?.reloadData()
       
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
+      project.isEdited = true
+      document.recordProjectChange(undoManager: project.undoManager)
       
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
     }
   }
@@ -3370,10 +3154,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         structures[i].structureHeliumVoidFraction = result.voidFraction
       }
       
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.transformContentCell])
+      self.updateOutlineView(identifiers: [self.transformContentCell, self.structuralPropertiesCell])
     }
   }
   
@@ -3846,9 +3627,14 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     self.iRASPAObjects.forEach{($0.object as? AtomStructureEditor)?.recheckRepresentationStyle()}
     
     self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [])
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
     self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: {})
     self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
     self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    for iRASPAObject in self.iRASPAObjects
+    {
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: iRASPAObject.object)
+    }
   }
   
   @IBAction func setHeliumVoidFraction(_ sender: NSTextField)
@@ -3890,7 +3676,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   @IBAction func changeFrameworkProbeMolecule(_ sender: NSPopUpButton)
   {
     self.view.window?.makeFirstResponder(self.cellOutlineView)
-    if let projectTreeNode = self.proxyProject, projectTreeNode.isEditable,
+    if let projectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        sender.indexOfSelectedItem >= 0,
        sender.indexOfSelectedItem < Structure.ProbeMolecule.selectableCases.count
     {
@@ -4528,7 +4314,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   func setStructureState(structure: Structure, cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
-      let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+       let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       let oldCell: SKCell = structure.cell
       var oldSpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: 1)
@@ -4539,6 +4325,10 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       let oldAtoms: SKAtomTreeController = structure.atomTreeController
       let oldBonds: SKBondSetController = structure.bondSetController
       project.undoManager.registerUndo(withTarget: self, handler: {$0.setStructureState(structure: structure, cell: oldCell, spaceGroup: oldSpaceGroup, atoms: oldAtoms, bonds: oldBonds)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Space Group", comment: ""))
+      }
       
       structure.cell = cell
       if let spaceGroupViewer = structure.spaceGroupEditor
@@ -4549,23 +4339,31 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       structure.bondSetController = bonds
       
       structure.reComputeBoundingBox()
+      structure.recomputeDensityProperties()
+      structure.invalidatePolyhedraCache()
+      structure.proteinRibbonEditor?.rebuildBackbone()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       
-      structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
-      structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+      if !project.undoManager.isUndoing && !project.undoManager.isRedoing
+      {
+        structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
+        structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+      }
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
       self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
-      
+      self.windowController?.detailTabViewController?.renderViewController?.clearMeasurement()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
       self.cellOutlineView?.reloadData()
       
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+      project.isEdited = true
+      document.recordProjectChange(undoManager: project.undoManager)
       
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
     }
   }
@@ -4575,26 +4373,15 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled,
        let project: ProjectStructureNode = projectTreeNode.representedObject.loadedProjectStructureNode
     {
-      self.proxyProject?.representedObject.undoManager.setActionName(NSLocalizedString("Change Space Group", comment: ""))
-     
       for (index, structure) in structures.enumerated()
       {
         if let state: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController) = structure.setSpaceGroup(number: number[index])
         {
           self.setStructureState(structure: structure, cell: state.cell, spaceGroup: state.spaceGroup, atoms: state.atoms, bonds: state.bonds)
         }
-      
-        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
       }
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: structures)
-      self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: structures)
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-    
-      self.windowController?.document?.updateChangeCount(.changeDone)
-      self.proxyProject?.representedObject.isEdited = true
-      
-      self.updateOutlineView(identifiers: [self.symmetrySpaceGroupCell, self.symmetryCenteringCell, self.symmetryPropertiesCell])
+      self.updateOutlineView(identifiers: [self.symmetrySpaceGroupCell, self.symmetryCenteringCell, self.symmetryPropertiesCell, self.structuralPropertiesCell])
     }
   }
   

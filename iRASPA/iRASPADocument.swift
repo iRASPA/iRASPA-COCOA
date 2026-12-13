@@ -45,6 +45,35 @@ import Compression
 import UniformTypeIdentifiers
 
 
+extension NSDocument
+{
+  /// Synchronizes `NSDocument`'s change count with a per-project `UndoManager`.
+  ///
+  /// Because `NSDocument` only tracks `self.undoManager` automatically, edits registered on
+  /// a project's private `UndoManager` should call this helper so Save prompts and undo-to-clean
+  /// state remain accurate.
+  func recordProjectChange(undoManager: UndoManager?)
+  {
+    guard let undoManager = undoManager else
+    {
+      self.updateChangeCount(.changeDone)
+      return
+    }
+    if undoManager.isUndoing
+    {
+      self.updateChangeCount(.changeUndone)
+    }
+    else if undoManager.isRedoing
+    {
+      self.updateChangeCount(.changeRedone)
+    }
+    else
+    {
+      self.updateChangeCount(.changeDone)
+    }
+  }
+}
+
 class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelegate
 {
   var documentData: DocumentData = DocumentData()
@@ -56,9 +85,11 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     return Preferences.shared.autosaving
   }
   
-  override func canAsynchronouslyWrite(to url: URL, ofType typeName: String,for saveOperation: NSDocument.SaveOperationType) -> Bool
+  override func canAsynchronouslyWrite(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) -> Bool
   {
-    return true
+    // Writing reads live model graphs, `project.undoManager.canUndo`, and updates `project.data`/`isEdited`,
+    // so run on the main thread to avoid concurrent mutation races with UI/undo operations.
+    return false
   }
   
   override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool
@@ -103,15 +134,7 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
       if iRASPAWindowController.dragAndDropConcurrentQueue.operations.count > 0 ||
          iRASPAWindowController.copyAndPasteConcurrentQueue.operations.count > 0
       {
-        LogQueue.shared.info(destination: self.windowControllers.first, message: "Postponing autosave due to pending copy-and-paste operations")
-        completionHandler(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
-        return
-      }
-      
-      if iRASPAWindowController.dragAndDropConcurrentQueue.operations.count > 0 ||
-         iRASPAWindowController.copyAndPasteConcurrentQueue.operations.count > 0
-      {
-        LogQueue.shared.info(destination: self.windowControllers.first, message: "Postponing autosave due to pending drag-and-drop operations")
+        LogQueue.shared.info(destination: self.windowControllers.first, message: "Postponing autosave due to pending drag-and-drop or copy-and-paste operations")
         completionHandler(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
         return
       }
@@ -169,14 +192,13 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
         if (project.undoManager.canUndo || project.isEdited)
         {
           let compressedData: Data = project.projectData()
-          projectTreeNode.representedObject.data = compressedData
+          project.data = compressedData
         
           try archive.addEntry(with: "nl.darkwing.iRASPA_Project_" + project.fileNameUUID, type: Entry.EntryType.file, uncompressedSize: UInt32(compressedData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-              return compressedData.subdata(in: position ..< position+size)
-            })
-            
+            return compressedData.subdata(in: position ..< position+size)
+          })
+          
           // project is 'clean' again
-          project.data = compressedData
           project.isEdited = false
         }
         else

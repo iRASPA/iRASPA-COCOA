@@ -322,84 +322,124 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   // MARK: adding/removing 
   // =====================================================================
   
-  func removeFrame(_ frame: iRASPAObject, atIndex index: Int)
+  func removeFrame(_ frame: iRASPAObject, atIndex index: Int, in targetMovie: Movie? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let movie: Movie = project.sceneList.selectedScene?.selectedMovie
+       let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie,
+       index >= 0 && index < movie.frames.count
     {
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.addFrame(frame, atIndex: index)})
+      let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.addFrame(frame, atIndex: index, in: movie)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
-      let frame = movie.frames.remove(at: index)
-      self.framesTableView?.removeRows(at: IndexSet(integer: index), withAnimation: .slideLeft)
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
       
-      if movie.selectedFrame == frame
+      let removedFrame = movie.frames.remove(at: index)
+      if movie.selectedFrame == removedFrame
       {
         movie.selectedFrame = nil
       }
-      movie.selectedFrames.remove(frame)
+      movie.selectedFrames.remove(removedFrame)
       
-      self.reloadSelection()
-     
-      //self.windowController?.masterViewControllerTabChanged(tab: 2)
+      if isDisplayedMovie
+      {
+        self.framesTableView?.beginUpdates()
+        self.framesTableView?.removeRows(at: IndexSet(integer: index), withAnimation: .slideLeft)
+        self.framesTableView?.endUpdates()
+      }
+      self.observeNotifications = previousObserve
+      
+      if isDisplayedMovie
+      {
+        self.reloadSelection()
+      }
       self.setDetailViewController()
       
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
   
-  func addFrame(_ frame: iRASPAObject, atIndex index: Int)
+  func addFrame(_ frame: iRASPAObject, atIndex index: Int, in targetMovie: Movie? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let movie: Movie = project.sceneList.selectedScene?.selectedMovie
+       let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie
     {
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeFrame(frame, atIndex: index)})
+      let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
+      let clampedIndex: Int = min(max(0, index), movie.frames.count)
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeFrame(frame, atIndex: clampedIndex, in: movie)})
       
-      if(!project.undoManager.isUndoing)
+      if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Add frame(s)", comment: "Add frame"))
       }
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
-      // insert new node
-      self.framesTableView?.beginUpdates()
-      movie.frames.insert(frame, at: index)
-      self.framesTableView?.insertRows(at: IndexSet(integer: index), withAnimation: .slideRight)
-      self.framesTableView?.endUpdates()
-      
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      movie.frames.insert(frame, at: clampedIndex)
+      if isDisplayedMovie
+      {
+        self.framesTableView?.beginUpdates()
+        self.framesTableView?.insertRows(at: IndexSet(integer: clampedIndex), withAnimation: .slideRight)
+        self.framesTableView?.endUpdates()
+      }
       if movie.selectedFrame == nil
       {
         movie.selectedFrame = frame
         movie.selectedFrames.insert(frame)
       }
-      self.reloadSelection()
+      self.observeNotifications = previousObserve
       
-      //self.windowController?.masterViewControllerTabChanged(tab: 2)
+      if isDisplayedMovie
+      {
+        self.reloadSelection()
+      }
       self.setDetailViewController()
       
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
   
-  func moveFrame(fromIndex: Int, toIndex: Int)
+  func moveFrame(fromIndex: Int, toIndex: Int, in targetMovie: Movie? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let movie: Movie = project.sceneList.selectedScene?.selectedMovie
+       let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie,
+       fromIndex >= 0 && fromIndex < movie.frames.count
     {
+      let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
+      let clampedToIndex: Int = min(max(0, toIndex), max(0, movie.frames.count - 1))
       
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Reorder frames", comment: "Reorder frames"))
+      }
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.moveFrame(fromIndex: clampedToIndex, toIndex: fromIndex, in: movie)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
-      project.undoManager.setActionName(NSLocalizedString("Reorder frames", comment: "Reorder frames"))
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.moveFrame(fromIndex: toIndex, toIndex: fromIndex)})
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      let frame = movie.frames.remove(at: fromIndex)
+      movie.frames.insert(frame, at: clampedToIndex)
+      if isDisplayedMovie
+      {
+        self.framesTableView?.beginUpdates()
+        self.framesTableView?.removeRows(at: IndexSet(integer: fromIndex), withAnimation: [])
+        self.framesTableView?.insertRows(at: IndexSet(integer: clampedToIndex), withAnimation: [.effectGap])
+        self.framesTableView?.endUpdates()
+      }
+      self.observeNotifications = previousObserve
       
-      let frame = movie.frames[fromIndex]
-      movie.frames.remove(at: fromIndex)
-      self.framesTableView?.removeRows(at: IndexSet(integer: fromIndex), withAnimation: [])
-      
-      // insert new node
-      movie.frames.insert(frame, at: toIndex)
-      self.framesTableView?.insertRows(at: IndexSet(integer: toIndex), withAnimation: [.effectGap])
+      if isDisplayedMovie
+      {
+        self.reloadSelection()
+      }
+      self.setDetailViewController()
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
@@ -509,14 +549,13 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     }
   }
   
-  func setFrameDisplayName(_ frame: iRASPAObject, to newValue: String)
+  func setFrameDisplayName(_ frame: iRASPAObject, to newValue: String, in targetMovie: Movie? = nil)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let selectedScene: Scene = project.sceneList.selectedScene,
-       let selectedMovie: Movie = selectedScene.selectedMovie
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
+      let movie: Movie? = targetMovie ?? project.sceneList.selectedScene?.selectedMovie
       let oldName: String = frame.object.displayName
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setFrameDisplayName(frame, to: oldName)})
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setFrameDisplayName(frame, to: oldName, in: movie)})
       
       if !project.undoManager.isUndoing
       {
@@ -525,15 +564,21 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       
       frame.object.displayName = newValue
       
-      // reload item in the outlineView
-      if let row: Int = selectedMovie.frames.firstIndex(of: frame)
+      // reload item in the tableView if its movie is displayed
+      if let selectedMovie: Movie = project.sceneList.selectedScene?.selectedMovie,
+         let row: Int = selectedMovie.frames.firstIndex(of: frame)
       {
         self.framesTableView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
         self.syncFrameListCellBackgroundStyles()
+        if selectedMovie.selectedFrame === frame
+        {
+          self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: frame.infoPanelIcon, message: frame.infoPanelString))
+        }
       }
+      self.windowController?.detailTabViewController?.renderViewController?.reloadSequenceStrip()
       
       project.isEdited = true
-      self.windowController?.document?.updateChangeCount(.changeDone)
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
     }
   }
   
@@ -569,130 +614,151 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   override func deleteBackward(_ sender: Any?)
   {
+    guard self.proxyProject?.isEditable == true else { return }
     deleteSelection()
   }
   
   
   override func deleteForward(_ sender: Any?)
   {
+    guard self.proxyProject?.isEditable == true else { return }
     deleteSelection()
   }
 
   // MARK: Editing 
   // =====================================================================
   
-  func insertSelectedFrames(_ frames: [iRASPAObject], at indexSet: IndexSet,  newSelectedFrame: iRASPAObject?, newSelection: Set<iRASPAObject>)
+  func insertSelectedFrames(_ frames: [iRASPAObject], at indexSet: IndexSet, newSelectedFrame: iRASPAObject?, newSelection: Set<iRASPAObject>, in targetMovie: Movie? = nil)
   {
     if let proxyProject = self.proxyProject,
        let project = proxyProject.representedObject.loadedProjectStructureNode,
-       let selectedScene: Scene = project.sceneList.selectedScene,
-       let selectedMovie: Movie = selectedScene.selectedMovie
+       let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie
     {
-      let currentSelectedFrame: iRASPAObject? = selectedMovie.selectedFrame
-      let currentSelection: Set<iRASPAObject> = selectedMovie.selectedFrames
+      let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
+      let currentSelectedFrame: iRASPAObject? = movie.selectedFrame
+      let currentSelection: Set<iRASPAObject> = movie.selectedFrames
       
-      self.framesTableView?.beginUpdates()
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      if isDisplayedMovie { self.framesTableView?.beginUpdates() }
       
-      for (i,index) in indexSet.enumerated()
+      for (i, index) in indexSet.enumerated() where i < frames.count
       {
-        selectedMovie.frames.insert(frames[i], at: index)
-        self.framesTableView?.insertRows(at: IndexSet(integer: index), withAnimation: .slideRight)
+        let clampedIndex: Int = min(max(0, index), movie.frames.count)
+        movie.frames.insert(frames[i], at: clampedIndex)
+        if isDisplayedMovie
+        {
+          self.framesTableView?.insertRows(at: IndexSet(integer: clampedIndex), withAnimation: .slideRight)
+        }
       }
       
-      self.framesTableView?.endUpdates()
+      movie.selectedFrame = newSelectedFrame
+      movie.selectedFrames = newSelection
       
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.deleteSelectedFrames(frames, from: indexSet, newSelectedFrame: currentSelectedFrame, newSelection: currentSelection)})
+      if isDisplayedMovie { self.framesTableView?.endUpdates() }
+      self.observeNotifications = previousObserve
+      
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.deleteSelectedFrames(frames, from: indexSet, newSelectedFrame: currentSelectedFrame, newSelection: currentSelection, in: movie)})
       
       if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Insert selection", comment: "Insert selection"))
       }
-      
-      selectedMovie.selectedFrame = newSelectedFrame
-      selectedMovie.selectedFrames = newSelection
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
       if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), !renderStructures.isEmpty
       {
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
       }
       
-      self.reloadSelection()
-      
-      //self.windowController?.masterViewControllerTabChanged(tab: 2)
+      if isDisplayedMovie
+      {
+        self.reloadSelection()
+      }
       self.setDetailViewController()
       
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
   
-  func deleteSelectedFrames(_ frames: [iRASPAObject], from indexSet: IndexSet, newSelectedFrame: iRASPAObject?, newSelection: Set<iRASPAObject>)
+  func deleteSelectedFrames(_ frames: [iRASPAObject], from indexSet: IndexSet, newSelectedFrame: iRASPAObject?, newSelection: Set<iRASPAObject>, in targetMovie: Movie? = nil)
   {
     if let proxyProject = self.proxyProject,
        let project = proxyProject.representedObject.loadedProjectStructureNode,
-       let selectedScene: Scene = project.sceneList.selectedScene,
-       let selectedMovie: Movie = selectedScene.selectedMovie
+       let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie
     {
-      let currentSelectedFrame: iRASPAObject? = selectedMovie.selectedFrame
-      let currentSelection: Set<iRASPAObject> = selectedMovie.selectedFrames
+      let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
+      let currentSelectedFrame: iRASPAObject? = movie.selectedFrame
+      let currentSelection: Set<iRASPAObject> = movie.selectedFrames
       
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.insertSelectedFrames(frames, at: indexSet, newSelectedFrame: currentSelectedFrame, newSelection: currentSelection)})
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.insertSelectedFrames(frames, at: indexSet, newSelectedFrame: currentSelectedFrame, newSelection: currentSelection, in: movie)})
       
-      self.framesTableView?.beginUpdates()
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      if isDisplayedMovie { self.framesTableView?.beginUpdates() }
       
-      for index in indexSet.reversed()
+      for index in indexSet.reversed() where index >= 0 && index < movie.frames.count
       {
-        selectedMovie.frames.remove(at: index)
-        self.framesTableView?.removeRows(at: IndexSet(integer: index), withAnimation: .slideLeft)
+        movie.frames.remove(at: index)
+        if isDisplayedMovie
+        {
+          self.framesTableView?.removeRows(at: IndexSet(integer: index), withAnimation: .slideLeft)
+        }
       }
       
-      self.framesTableView?.endUpdates()
+      movie.selectedFrame = newSelectedFrame
+      movie.selectedFrames = newSelection
+      
+      if isDisplayedMovie { self.framesTableView?.endUpdates() }
+      self.observeNotifications = previousObserve
       
       if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Delete selection", comment: "Delete selection"))
       }
-      
-      selectedMovie.selectedFrame = newSelectedFrame
-      selectedMovie.selectedFrames = newSelection
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
       if let renderStructures = project.sceneList.selectedScene?.movies.flatMap({$0.selectedFrames}).compactMap({$0.renderStructure}), !renderStructures.isEmpty
       {
         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: renderStructures)
       }
       
-      self.reloadSelection()
-      
-      //self.windowController?.masterViewControllerTabChanged(tab: 2)
+      if isDisplayedMovie
+      {
+        self.reloadSelection()
+      }
       self.setDetailViewController()
       
-      (self.proxyProject?.representedObject.project as? ProjectStructureNode)?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-      
+      project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
   
   func deleteSelection()
   {
-    if let proxyProject = self.proxyProject,
+    if let proxyProject = self.proxyProject, proxyProject.isEditable,
        let project = proxyProject.representedObject.loadedProjectStructureNode,
        let selectedScene: Scene = project.sceneList.selectedScene,
        let selectedMovie: Movie = selectedScene.selectedMovie,
-       let indexSet: IndexSet = self.framesTableView?.selectedRowIndexes
+       let indexSet: IndexSet = self.framesTableView?.selectedRowIndexes, !indexSet.isEmpty
     {
-      let selectedFrames: [iRASPAObject] = indexSet.map{selectedMovie.frames[$0]}
+      let validIndexSet: IndexSet = indexSet.filteredIndexSet { $0 >= 0 && $0 < selectedMovie.frames.count }
+      guard !validIndexSet.isEmpty else { return }
+      let selectedFrames: [iRASPAObject] = validIndexSet.map { selectedMovie.frames[$0] }
       
       var newSelectedFrame: iRASPAObject? = nil
       var newSelection: Set<iRASPAObject> = []
       
-      if let first: Int = IndexSet(integersIn: 0..<selectedMovie.frames.count).subtracting(indexSet).first
+      if let first: Int = IndexSet(integersIn: 0..<selectedMovie.frames.count).subtracting(validIndexSet).first
       {
         newSelectedFrame = selectedMovie.frames[first]
         newSelection.insert(selectedMovie.frames[first])
       }
       
-      self.deleteSelectedFrames(selectedFrames, from: indexSet, newSelectedFrame: newSelectedFrame, newSelection: newSelection)
+      self.deleteSelectedFrames(selectedFrames, from: validIndexSet, newSelectedFrame: newSelectedFrame, newSelection: newSelection, in: selectedMovie)
     }
   }
   
@@ -1151,7 +1217,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
             childIndex = childIndex - 1 // account for the remove
           }
           
-          self.moveFrame(fromIndex: fromIndex, toIndex: childIndex)
+          self.moveFrame(fromIndex: fromIndex, toIndex: childIndex, in: movie)
           childIndex = childIndex + 1
         }
 
@@ -1161,6 +1227,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       self.observeNotifications = observeNotificationsStored
       
       self.reloadSelection()
+      self.setDetailViewController()
     }
     debugPrint("drop done")
     

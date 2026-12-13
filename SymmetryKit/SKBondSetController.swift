@@ -74,6 +74,13 @@ public class SKBondSetController: NSObject, BinaryDecodable, BinaryEncodable
     }
     set(newBonds)
     {
+      // Preserve user-edited bond types and visibility flags for existing atom pairs
+      var existingProperties: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>: (bondType: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType, isVisible: Bool)] = [:]
+      for existing in self.arrangedObjects
+      {
+        existingProperties[existing] = (bondType: existing.bondType, isVisible: existing.isVisible)
+      }
+
       let asymmetricBonds: Set<SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>> = Set(newBonds.map{SKAsymmetricBond($0.atom1.asymmetricParentAtom, $0.atom2.asymmetricParentAtom)})
       
       self.arrangedObjects = asymmetricBonds.sorted{
@@ -104,6 +111,11 @@ public class SKBondSetController: NSObject, BinaryDecodable, BinaryEncodable
       var indexInArrangedObjects: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>: Int] = [:]
       for (index, asymmetricBond) in self.arrangedObjects.enumerated()
       {
+        if let props = existingProperties[asymmetricBond]
+        {
+          self.arrangedObjects[index].bondType = props.bondType
+          self.arrangedObjects[index].isVisible = props.isVisible
+        }
         indexInArrangedObjects[asymmetricBond] = index
       }
       

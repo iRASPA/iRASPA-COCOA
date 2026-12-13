@@ -199,6 +199,17 @@ extension Structure
     self.polyhedraVertices = []
     self.polyhedraIndices = []
     self.polyhedraDrawRanges = []
+    self.polyhedraCacheVersion &+= 1
+  }
+
+  /// Invalidates cached polyhedra geometry without changing the user's `drawPolyhedra` toggle,
+  /// so the next reload rebuilds meshes against updated coordinates/symmetry/topology.
+  public func invalidatePolyhedraCache()
+  {
+    self.polyhedraVertices = []
+    self.polyhedraIndices = []
+    self.polyhedraDrawRanges = []
+    self.polyhedraCacheVersion &+= 1
   }
 
   /// Curated color palette for distinguishing natural-tiling cage types in both the strip and 3D view.

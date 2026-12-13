@@ -207,6 +207,7 @@ final class SequenceStripTilingCache
   let atomCount: Int
   let bondCount: Int
   let cellVolume: Double
+  let polyhedraCacheVersion: UInt64
   var isComputing: Bool
   var mappedTiling: SKNaturalTilingAssigner.MappedTiling?
   var mappedCoordination: SKCoordinationPolyhedraAssigner.MappedPolyhedra?
@@ -225,13 +226,14 @@ final class SequenceStripTilingCache
   /// per type: asymmetric atom ObjectIdentifiers across all instances of that type
   var tileTypeAtomIDs: [[ObjectIdentifier]]
 
-  init(structureID: ObjectIdentifier, mode: SequenceStripPolyhedraMode, atomCount: Int, bondCount: Int, cellVolume: Double, isComputing: Bool)
+  init(structureID: ObjectIdentifier, mode: SequenceStripPolyhedraMode, atomCount: Int, bondCount: Int, cellVolume: Double, polyhedraCacheVersion: UInt64, isComputing: Bool)
   {
     self.structureID = structureID
     self.mode = mode
     self.atomCount = atomCount
     self.bondCount = bondCount
     self.cellVolume = cellVolume
+    self.polyhedraCacheVersion = polyhedraCacheVersion
     self.isComputing = isComputing
     self.mappedTiling = nil
     self.mappedCoordination = nil
@@ -245,6 +247,7 @@ final class SequenceStripTilingCache
       && self.mode == mode
       && self.atomCount == atomCount
       && self.bondCount == bondCount
+      && self.polyhedraCacheVersion == structure.polyhedraCacheVersion
       && abs(self.cellVolume - structure.cell.volume) < 1e-4
   }
 }

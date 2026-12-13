@@ -7382,10 +7382,16 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.updateOutlineView(identifiers: [self.atomsRepresentationStyleCell])
       
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [])
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
       self.windowController?.detailTabViewController?.renderViewController?.updateIsosurface(completionHandler: surfaceUpdateBlock)
       
       self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
+
+      for iRASPAObject in self.iRASPAObjects
+      {
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: iRASPAObject.object)
+      }
       
       self.windowController?.window?.makeFirstResponder(self.appearanceOutlineView)
       self.windowController?.document?.updateChangeCount(.changeDone)

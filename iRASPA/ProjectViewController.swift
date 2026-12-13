@@ -913,41 +913,40 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     if let document: iRASPADocument = windowController?.document as? iRASPADocument
     {
       let projectData: ProjectTreeController = document.documentData.projectData
-      //let realChildIndex = projectData.filteredChildIndexOfItem(inItem, index: atIndex)
+      let targetChildrenCount: Int = (inItem?.childNodes.count ?? projectData.rootNodes.count)
+      let clampedIndex: Int = min(max(0, atIndex), targetChildrenCount)
       
       if let undoManager = document.undoManager
       {
-        undoManager.registerUndo(withTarget: self, handler: {$0.removeNode(treeNode, fromItem: inItem, atIndex: atIndex)})
-        if(!undoManager.isUndoing)
+        undoManager.registerUndo(withTarget: self, handler: {$0.removeNode(treeNode, fromItem: inItem, atIndex: clampedIndex)})
+        if !undoManager.isUndoing
         {
           undoManager.setActionName(NSLocalizedString("Add Projects", comment: ""))
         }
       }
       
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      defer { self.observeNotifications = previousObserve }
       
-      projectData.insertNode(treeNode, inItem: inItem, atIndex: atIndex)
+      projectData.insertNode(treeNode, inItem: inItem, atIndex: clampedIndex)
       
-      if (filterContent)
+      if filterContent
       {
-        // update filteredChildren
-        inItem?.updateFilteredChildrenRecursively(projectData.filterPredicate)
-        if let index: Int = inItem?.filteredAndSortedNodes.firstIndex(of: treeNode)
-        {
-          self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: inItem, withAnimation: animationOptions)
-        }
+        projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
       }
       else
       {
-         self.projectOutlineView?.insertItems(at: IndexSet(integer: atIndex), inParent: inItem, withAnimation: animationOptions)
+        self.projectOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: inItem, withAnimation: animationOptions)
       }
       
       if reloadSelection
       {
         self.reloadSelection()
       }
+      self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
     }
-    
-    
   }
   
   func addCloudNode(_ node: ProjectTreeNode, parent: ProjectTreeNode)
@@ -983,42 +982,59 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   {
     if let document: iRASPADocument = windowController?.document as? iRASPADocument
     {
+      let actualParent: ProjectTreeNode? = node.parentNode
+      let lastIndex: Int = node.indexPath.last ?? atIndex
+      
       if let undoManager = document.undoManager
       {
-        let lastIndex: Int = node.indexPath.last ?? 0
-        undoManager.registerUndo(withTarget: self, handler: {$0.addNode(node, inItem: fromItem, atIndex: lastIndex)})
-        if(!undoManager.isUndoing)
+        undoManager.registerUndo(withTarget: self, handler: {$0.addNode(node, inItem: actualParent, atIndex: lastIndex)})
+        if !undoManager.isUndoing
         {
           undoManager.setActionName(NSLocalizedString("Remove Projects", comment: ""))
         }
       }
-   
-      let fromItem: ProjectTreeNode? = node.parentNode
+      
       let projectData: ProjectTreeController = document.documentData.projectData
+      let removedSubtree: Set<ProjectTreeNode> = Set(node.flattenedNodes())
+      let removedSelectedPrimary: Bool = {
+        guard let selected = projectData.selectedTreeNode else { return false }
+        return removedSubtree.contains(selected)
+      }()
       
       node.unwrapLazyLocalPresentedObjectIfNeeded()
       
-      let index: Int? = fromItem?.filteredAndSortedNodes.firstIndex(of: node)
+      let filteredIndex: Int? = actualParent?.filteredAndSortedNodes.firstIndex(of: node)
+      
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      defer { self.observeNotifications = previousObserve }
       
       projectData.removeNode(node)
-      
-    
-      if (filterContent)
+      projectData.selectedTreeNodes.subtract(removedSubtree)
+      if removedSelectedPrimary
       {
-        if let index: Int = index
+        projectData.selectedTreeNode = projectData.selectedTreeNodes.first
+      }
+      
+      if filterContent
+      {
+        if let index: Int = filteredIndex
         {
-          self.projectOutlineView?.removeItems(at: IndexSet(integer: index), inParent: fromItem, withAnimation: animationOptions)
-          
-          // update filteredChildren
-          fromItem?.updateFilteredChildrenRecursively(projectData.filterPredicate)
+          self.projectOutlineView?.removeItems(at: IndexSet(integer: index), inParent: actualParent, withAnimation: animationOptions)
+          projectData.updateFilteredNodes()
         }
       }
       else
       {
-        self.projectOutlineView?.removeItems(at: IndexSet(integer: atIndex), inParent: fromItem, withAnimation: animationOptions)
+        self.projectOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: actualParent, withAnimation: animationOptions)
       }
       
       self.reloadSelection()
+      if removedSelectedPrimary
+      {
+        self.switchToCurrentProject()
+      }
+      self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
     }
   }
   
@@ -1066,18 +1082,24 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     
       if let undoManager = document.undoManager
       {
-        
-        undoManager.setActionName(NSLocalizedString("Reorder Projects", comment: ""))
+        if !undoManager.isUndoing
+        {
+          undoManager.setActionName(NSLocalizedString("Reorder Projects", comment: ""))
+        }
         undoManager.registerUndo(withTarget: self, handler: {$0.moveNode(node, toItem: fromItem, childIndex: lastIndex)})
       }
       
       let index: Int? = fromItem?.filteredAndSortedNodes.firstIndex(of: node)
-    
-      // remove old node
       let projectData: ProjectTreeController = document.documentData.projectData
+      
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      defer { self.observeNotifications = previousObserve }
+      
+      // remove old node
       projectData.removeNodeAtArrangedObjectIndexPath(nodeIndexPath)
-    
-      if (filterContent)
+      
+      if filterContent
       {
         if let index: Int = index
         {
@@ -1089,26 +1111,25 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       {
         self.projectOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: fromItem, withAnimation: [])
       }
-    
+      
       // insert new node
-      projectData.insertNode(node, inItem: toItem, atIndex: childIndex)
+      let targetChildrenCount: Int = (toItem?.childNodes.count ?? projectData.rootNodes.count)
+      let clampedIndex: Int = min(max(0, childIndex), targetChildrenCount)
+      projectData.insertNode(node, inItem: toItem, atIndex: clampedIndex)
+      projectData.updateImplicitlySelected()
       
-      
-      if (filterContent)
+      if filterContent
       {
-        // update filteredChildren
-        toItem?.updateFilteredChildrenRecursively(projectData.filterPredicate)
-        if let index: Int = toItem?.filteredAndSortedNodes.firstIndex(of: node)
-        {
-          self.projectOutlineView?.insertItems(at: IndexSet(integer: index), inParent: toItem, withAnimation: [.effectGap])
-        }
+        projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
       }
       else
       {
-        self.projectOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: toItem, withAnimation: [.effectGap])
+        self.projectOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: toItem, withAnimation: [.effectGap])
       }
       
       self.reloadSelection()
+      self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
     }
   }
 
@@ -1209,16 +1230,22 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   {
     
     // check whether dragged to trashcan
-    if (operation == NSDragOperation.delete)
+    if operation == NSDragOperation.delete
     {
-      self.projectOutlineView?.beginUpdates()
-      self.draggedNodes.reversed().forEach({node in
-        if let index: Int = node.indexPath.last
-        {
-          self.removeNode(node, fromItem: node.parentNode, atIndex: index)
+      let editableNodes: [ProjectTreeNode] = self.draggedNodes
+        .filter { $0.isEditable }
+        .sorted { $0.indexPath > $1.indexPath }
+      if !editableNodes.isEmpty
+      {
+        self.projectOutlineView?.beginUpdates()
+        editableNodes.forEach { node in
+          if let index: Int = node.indexPath.last
+          {
+            self.removeNode(node, fromItem: node.parentNode, atIndex: index)
+          }
         }
-      })
-      self.projectOutlineView?.endUpdates()
+        self.projectOutlineView?.endUpdates()
+      }
     }
     self.draggedNodes = []
   }
@@ -2960,6 +2987,11 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         }
       })
     
+      if let selected = newValue.selected
+      {
+        self.projectOutlineView?.makeItemVisible(item: selected)
+      }
+      
       NSAnimationContext.beginGrouping()
       
       NSAnimationContext.current.completionHandler = { () -> Void in
@@ -3332,6 +3364,10 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       if let projectOutlineView = self.projectOutlineView,
          let document = windowController?.document as? iRASPADocument
       {
+        if let undoManager = document.undoManager, undoManager.isUndoing || undoManager.isRedoing
+        {
+          return
+        }
         let projectTreeController: ProjectTreeController = document.documentData.projectData
         
         if projectOutlineView.selectedRowIndexes.isEmpty,
@@ -3562,6 +3598,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   func setProjectDisplayName(_ projectTreeNode: ProjectTreeNode, to newValue: String)
   {
     let oldName: String = projectTreeNode.displayName
+    guard oldName != newValue else { return }
     
     if let document: iRASPADocument = windowController?.document as? iRASPADocument,
        let undoManager = document.undoManager
@@ -3574,19 +3611,25 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       }
       projectTreeNode.displayName = newValue
       projectTreeNode.representedObject.displayName = newValue
-      
-      // reload item in the outlineView
-      if let row: Int = self.projectOutlineView?.row(forItem: projectTreeNode), row >= 0
-      {
-        // work around bug that causes 'reloadItem' to not do anything
-        if let column: Int = (self.projectOutlineView?.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "displayNameColumn")))
-        {
-          self.projectOutlineView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: column))
-        }
-      }
-    
       projectTreeNode.representedObject.isEdited = true
-      document.updateChangeCount(.changeDone)
+      
+      if filterContent
+      {
+        document.documentData.projectData.updateFilteredNodes()
+        self.projectOutlineView?.reloadData()
+        self.reloadSelection()
+      }
+      else if let row: Int = self.projectOutlineView?.row(forItem: projectTreeNode), row >= 0,
+              let column: Int = self.projectOutlineView?.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "displayNameColumn")), column >= 0
+      {
+        self.projectOutlineView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: column))
+      }
+      self.syncProjectListCellBackgroundStyles()
+      if document.documentData.projectData.selectedTreeNode === projectTreeNode
+      {
+        self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: projectTreeNode.infoPanelIcon, message: projectTreeNode.infoPanelString))
+      }
+      self.windowController?.detailTabViewController?.directoryViewController?.reloadData()
     }
   }
   
@@ -3602,7 +3645,9 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       let row: Int = senderRow >= 0 ? senderRow : outlineView.selectedRow
       if row >= 0
       {
-        if let projectTreeNode: ProjectTreeNode = outlineView.item(atRow: row) as? ProjectTreeNode, projectTreeNode.isEditable
+        if let projectTreeNode: ProjectTreeNode = outlineView.item(atRow: row) as? ProjectTreeNode,
+           projectTreeNode.isEditable,
+           projectTreeNode.displayName != newValue
         {
           setProjectDisplayName(projectTreeNode, to: newValue)
         }

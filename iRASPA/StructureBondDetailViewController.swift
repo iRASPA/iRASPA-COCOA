@@ -111,6 +111,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     self.bondTableView?.dataSource = nil
     self.bondTableView?.delegate = nil
     
+    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
     if let object = (self.representedObject as? iRASPAObject)?.object
     {
       NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.BondsShouldReloadNotification), object: object)
@@ -237,14 +238,20 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
   // MARK: Edit tableview
   // =====================================================================
   
-  func fixAsymmetricAtom(_ asymmetricAtom: SKAsymmetricAtom, to isFixed: Bool3)
+  private func isDisplayingObject(_ object: Object) -> Bool
+  {
+    return (self.representedObject as? iRASPAObject)?.object === object && self.bondTableView?.dataSource != nil
+  }
+
+  func fixAsymmetricAtom(_ asymmetricAtom: SKAsymmetricAtom, to isFixed: Bool3, inObject object: Object? = nil)
   {
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
     {
+      let targetObject: Object? = object ?? (self.representedObject as? iRASPAObject)?.object
       let oldIsFixed: Bool3 = asymmetricAtom.isFixed
       
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.fixAsymmetricAtom(asymmetricAtom, to: oldIsFixed)})
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.fixAsymmetricAtom(asymmetricAtom, to: oldIsFixed, inObject: targetObject)})
         
       if !project.undoManager.isUndoing
       {
@@ -258,9 +265,13 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       }
       
       proxyProject.representedObject.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
       
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: (self.representedObject as? iRASPAObject)?.object)
-      self.reloadData()
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: targetObject)
+      if let targetObject = targetObject, self.isDisplayingObject(targetObject)
+      {
+        self.reloadData()
+      }
     }
   }
   
@@ -270,7 +281,8 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
        let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor,
        let superView = sender.superview,
-       let row: Int = self.bondTableView?.row(for: superView), row >= 0
+       let row: Int = self.bondTableView?.row(for: superView), row >= 0,
+       row < bondViewer.bondSetController.arrangedObjects.count
     {
       self.bondTableView?.window?.makeFirstResponder(self.bondTableView)
       
@@ -286,7 +298,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
         let state: Bool = sender.isSelected(forSegment: sender.selectedSegment)
         isFixed = Bool3(state, state, state)
       }
-      self.fixAsymmetricAtom(asymmetricAtom, to: isFixed)
+      self.fixAsymmetricAtom(asymmetricAtom, to: isFixed, inObject: object)
     }
   }
   
@@ -296,7 +308,8 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
        let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor,
        let superView = sender.superview,
-       let row: Int = self.bondTableView?.row(for: superView), row >= 0
+       let row: Int = self.bondTableView?.row(for: superView), row >= 0,
+       row < bondViewer.bondSetController.arrangedObjects.count
     {
       self.bondTableView?.window?.makeFirstResponder(bondTableView)
       let asymmetricAtom: SKAsymmetricAtom = bondViewer.bondSetController.arrangedObjects[row].atom2
@@ -311,10 +324,79 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
         let state: Bool = sender.isSelected(forSegment: sender.selectedSegment)
         isFixed = Bool3(state, state, state)
       }
-      self.fixAsymmetricAtom(asymmetricAtom, to: isFixed)
+      self.fixAsymmetricAtom(asymmetricAtom, to: isFixed, inObject: object)
     }
   }
-  
+
+  func setBondTypes(_ changes: [(index: Int, bondType: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType)], inObject object: Object, actionName: String)
+  {
+    guard !changes.isEmpty,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+          let bondViewer: BondEditor = object as? BondEditor else { return }
+
+    let count: Int = bondViewer.bondSetController.arrangedObjects.count
+    let reverseChanges: [(index: Int, bondType: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType)] = changes.compactMap { change in
+      guard change.index >= 0 && change.index < count else { return nil }
+      return (change.index, bondViewer.bondSetController.arrangedObjects[change.index].bondType)
+    }
+    guard !reverseChanges.isEmpty else { return }
+
+    project.undoManager.registerUndo(withTarget: self, handler: {$0.setBondTypes(reverseChanges, inObject: object, actionName: actionName)})
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    for change in changes where change.index >= 0 && change.index < count
+    {
+      bondViewer.bondSetController.arrangedObjects[change.index].bondType = change.bondType
+    }
+
+    if self.isDisplayingObject(object)
+    {
+      self.reloadData()
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+
+    project.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
+  func setBondVisibilities(_ changes: [(index: Int, isVisible: Bool)], inObject object: Object, actionName: String)
+  {
+    guard !changes.isEmpty,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+          let bondViewer: BondEditor = object as? BondEditor else { return }
+
+    let count: Int = bondViewer.bondSetController.arrangedObjects.count
+    let reverseChanges: [(index: Int, isVisible: Bool)] = changes.compactMap { change in
+      guard change.index >= 0 && change.index < count else { return nil }
+      return (change.index, bondViewer.bondSetController.arrangedObjects[change.index].isVisible)
+    }
+    guard !reverseChanges.isEmpty else { return }
+
+    project.undoManager.registerUndo(withTarget: self, handler: {$0.setBondVisibilities(reverseChanges, inObject: object, actionName: actionName)})
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    for change in changes where change.index >= 0 && change.index < count
+    {
+      bondViewer.bondSetController.arrangedObjects[change.index].isVisible = change.isVisible
+    }
+
+    if self.isDisplayingObject(object)
+    {
+      self.reloadData()
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+
+    project.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
   
   @IBAction func changedBondType(_ sender: NSPopUpButton)
   {
@@ -323,13 +405,15 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
        let bondViewer: BondEditor = object as? BondEditor,
        let superView = sender.superview,
        let row: Int = self.bondTableView?.row(for: superView), row >= 0,
+       row < bondViewer.bondSetController.arrangedObjects.count,
        let bondType = SKAsymmetricBond .SKBondType(rawValue: sender.indexOfSelectedItem)
     {
       self.windowController?.window?.makeFirstResponder(self.bondTableView)
       
-      bondViewer.bondSetController.arrangedObjects[row].bondType = bondType
-      
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      if bondViewer.bondSetController.arrangedObjects[row].bondType != bondType
+      {
+        self.setBondTypes([(row, bondType)], inObject: object, actionName: NSLocalizedString("Change Bond Type", comment: ""))
+      }
     }
   }
   
@@ -342,7 +426,10 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       project.undoManager.registerUndo(withTarget: self, handler: {
         $0.updatePositions(object: object, atoms: atoms, newpositions: oldpositions, oldpositions: newpositions, newbonds: oldbonds, newBondSelection: oldBondSelection, oldbonds: newbonds, oldBondSelection: newBondSelection)
       })
-      project.undoManager.setActionName(NSLocalizedString("Change Bond-Length", comment: ""))
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Change Bond-Length", comment: ""))
+      }
       
       for i in 0..<atoms.count
       {
@@ -360,14 +447,26 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       }
       
       object.reComputeBoundingBox()
+      project.renderCamera?.boundingBox = project.renderBoundingBox
+      if let structure: Structure = object as? Structure
+      {
+        structure.invalidatePolyhedraCache()
+        structure.proteinRibbonEditor?.rebuildBackbone()
+      }
       
-      self.reloadData()
+      if self.isDisplayingObject(object)
+      {
+        self.reloadData()
+      }
       self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [object])
       self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
       
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: object)
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.SpaceGroupShouldReloadNotification), object: self.windowController)
+      
       project.isEdited = true
-      document.updateChangeCount(.changeDone)
+      document.recordProjectChange(undoManager: project.undoManager)
     }
   }
 
@@ -380,18 +479,23 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       let oldPos2: SIMD3<Double> = atom2.position
       
       let oldBondSelection: IndexSet = bondViewer.bondSetController.selectedObjects
-      let oldbonds: [SKBondNode] = bondViewer.bonds(subset: [atom1,atom2])
+      // Snapshot the actual current bonds touching atom1/atom2 (not hypothetical recomputed bonds, which would resurrect deleted bonds)
+      let oldbonds: [SKBondNode] = bondViewer.bondSetController.arrangedObjects.filter {
+        $0.atom1 === atom1 || $0.atom2 === atom1 || $0.atom1 === atom2 || $0.atom2 === atom2
+      }.flatMap { $0.copies }
       
       atom1.position = pos1
       atom2.position = pos2
-      
       bondViewer.expandSymmetry(asymmetricAtom: atom1)
       bondViewer.expandSymmetry(asymmetricAtom: atom2)
-            
-      
       let newbonds: [SKBondNode] = bondViewer.bonds(subset: [atom1,atom2])
-      
       let newBondSelection: IndexSet = bondViewer.bondSetController.selectedAsymmetricBonds(atoms: [atom1,atom2], bonds: newbonds)
+
+      // Restore old positions before calling updatePositions so if updatePositions guards out, model stays unmodified
+      atom1.position = oldPos1
+      atom2.position = oldPos2
+      bondViewer.expandSymmetry(asymmetricAtom: atom1)
+      bondViewer.expandSymmetry(asymmetricAtom: atom2)
       
       self.updatePositions(object: object, atoms: [atom1,atom2], newpositions: [pos1,pos2], oldpositions: [oldPos1, oldPos2], newbonds: newbonds, newBondSelection: newBondSelection, oldbonds: oldbonds, oldBondSelection: oldBondSelection)
     }
@@ -405,33 +509,28 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
        let bondViewer: BondEditor = object as? BondEditor,
        let superView = sender.superview,
        let row: Int = self.bondTableView?.row(for: superView), row >= 0,
-       let nf: NumberFormatter = sender.formatter as?  NumberFormatter,
-       let number: NSNumber = nf.number(from: sender.stringValue)
+       row < bondViewer.bondSetController.arrangedObjects.count
     {
-      let asymmetricBond: SKAsymmetricBond = bondViewer.bondSetController.arrangedObjects[row]
-      if let bond: SKBondNode = asymmetricBond.copies.first
+      if let nf: NumberFormatter = sender.formatter as? NumberFormatter,
+         let number: NSNumber = nf.number(from: sender.stringValue)
       {
-        let asymmetricAtom1: SKAsymmetricAtom = bond.atom1.asymmetricParentAtom
-        let asymmetricAtom2: SKAsymmetricAtom = bond.atom2.asymmetricParentAtom
-      
-        let bondLength: Double = number.doubleValue
-      
-        let newPos: (SIMD3<Double>, SIMD3<Double>) = bondViewer.computeChangedBondLength(bond: bond, to: bondLength)
-        setBondAtomPositions(atom1: asymmetricAtom1, pos1: newPos.0, atom2: asymmetricAtom2, pos2: newPos.1)
-      
-      
-        if let column: Int = self.bondTableView?.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "bondLengthSliderColumn")),
-           let view: NSTableCellView = self.bondTableView?.view(atColumn: column, row: row, makeIfNecessary: false) as? NSTableCellView,
-           let sliderValue: NSSlider = view.viewWithTag(11) as? NSSlider
+        let asymmetricBond: SKAsymmetricBond = bondViewer.bondSetController.arrangedObjects[row]
+        if let bond: SKBondNode = asymmetricBond.copies.first
         {
-          sliderValue.doubleValue = sender.doubleValue
+          let asymmetricAtom1: SKAsymmetricAtom = bond.atom1.asymmetricParentAtom
+          let asymmetricAtom2: SKAsymmetricAtom = bond.atom2.asymmetricParentAtom
+        
+          let bondLength: Double = number.doubleValue
+        
+          let newPos: (SIMD3<Double>, SIMD3<Double>) = bondViewer.computeChangedBondLength(bond: bond, to: bondLength)
+          setBondAtomPositions(atom1: asymmetricAtom1, pos1: newPos.0, atom2: asymmetricAtom2, pos2: newPos.1)
         }
       }
-    }
-    else
-    {
-      // reset value if the input is not correct
-      //.doubleValue = atom.position.x
+      else
+      {
+        // Reset text field back to current model bond length if input was invalid
+        self.bondTableView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<(self.bondTableView?.numberOfColumns ?? 0)))
+      }
     }
   }
   
@@ -441,12 +540,13 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
        let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor,
        let superView = sender.superview,
-       let row: Int = self.bondTableView?.row(for: superView), row >= 0
+       let row: Int = self.bondTableView?.row(for: superView), row >= 0,
+       row < bondViewer.bondSetController.arrangedObjects.count
     {
       self.windowController?.window?.makeFirstResponder(self.bondTableView)
       
       // fast way of updating: get the current-view, set properties on it, and update the rect to redraw
-      if let column: Int = self.bondTableView?.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "bondLengthColumn")),
+      if let column: Int = self.bondTableView?.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "bondLengthColumn")), column >= 0,
          let view: NSTableCellView = self.bondTableView?.view(atColumn: column, row: row, makeIfNecessary: false) as?  NSTableCellView,
          let textFieldBondLength: NSTextField = view.viewWithTag(10) as? NSTextField
       {
@@ -504,31 +604,36 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     return true
   }
   
-  // undo for large-changes: completely replace all atoms and bonds by new ones
-  func setBondState(oldBonds: SKBondSetController, newBonds: SKBondSetController)
+  // undo for large-changes: completely replace all bonds by new ones
+  func setBondState(inObject targetObject: Object? = nil, oldBonds: SKBondSetController, newBonds: SKBondSetController)
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let object: Object = (self.representedObject as? iRASPAObject)?.object,
+       let object: Object = targetObject ?? (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor
     {
-      proxyProject.representedObject.isEdited = true
-      document.updateChangeCount(.changeDone)
-      
-      project.undoManager.setActionName(NSLocalizedString("Recompute Bonds", comment: ""))
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.setBondState(oldBonds: newBonds, newBonds: oldBonds)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Recompute Bonds", comment: ""))
+      }
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.setBondState(inObject: object, oldBonds: newBonds, newBonds: oldBonds)})
       
       bondViewer.bondSetController = newBonds
+      bondViewer.bondSetController.tag()
+      (object as? Structure)?.invalidatePolyhedraCache()
       
-      self.reloadData()
+      if self.isDisplayingObject(object)
+      {
+        self.reloadData()
+      }
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
-      self.proxyProject?.representedObject.isEdited = true
-      document.updateChangeCount(.changeDone)
+      project.isEdited = true
+      document.recordProjectChange(undoManager: project.undoManager)
     }
   }
   
@@ -539,18 +644,32 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     {
       let oldBonds: SKBondSetController = bondViewer.bondSetController
       
-      let newBonds: SKBondSetController = SKBondSetController(arrangedObjects: bondViewer.computeBonds(cancelHandler: {return true}, updateHandler: {}))
+      let newBonds: SKBondSetController = SKBondSetController(arrangedObjects: bondViewer.computeBonds(cancelHandler: {return false}, updateHandler: {}))
+      newBonds.tag()
       
-      self.setBondState(oldBonds: oldBonds, newBonds: newBonds)
+      self.setBondState(inObject: object, oldBonds: oldBonds, newBonds: newBonds)
     }
   }
   
   @IBAction func TypeBonds(_ sender: NSMenuItem)
   {
-    if let object: Object = (self.representedObject as? iRASPAObject)?.object,
+    if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+       let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor
     {
+      let previousTypes: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType] = bondViewer.bondSetController.arrangedObjects.map { $0.bondType }
       bondViewer.typeBonds()
+      var changes: [(index: Int, bondType: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType)] = []
+      for i in 0..<min(previousTypes.count, bondViewer.bondSetController.arrangedObjects.count)
+      {
+        let newType = bondViewer.bondSetController.arrangedObjects[i].bondType
+        if newType != previousTypes[i]
+        {
+          bondViewer.bondSetController.arrangedObjects[i].bondType = previousTypes[i]
+          changes.append((i, newType))
+        }
+      }
+      self.setBondTypes(changes, inObject: object, actionName: NSLocalizedString("Type Bonds", comment: ""))
     }
   }
   
@@ -559,26 +678,28 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let object: Object = (self.representedObject as? iRASPAObject)?.object,
        let bondViewer: BondEditor = object as? BondEditor,
-       let row: Int = self.bondTableView?.row(for: sender)
+       let row: Int = self.bondTableView?.row(for: sender), row >= 0
     {
       let toggledState: Bool = sender.state == NSControl.StateValue.on
+      var changes: [(index: Int, isVisible: Bool)] = []
       if NSEvent.modifierFlags.contains(NSEvent.ModifierFlags.option)
       {
         for i in 0..<bondViewer.bondSetController.arrangedObjects.count
         {
-          bondViewer.bondSetController.arrangedObjects[i].isVisible = toggledState
+          if bondViewer.bondSetController.arrangedObjects[i].isVisible != toggledState
+          {
+            changes.append((i, toggledState))
+          }
         }
       }
-      else
+      else if row < bondViewer.bondSetController.arrangedObjects.count
       {
-        if row < bondViewer.bondSetController.arrangedObjects.count
+        if bondViewer.bondSetController.arrangedObjects[row].isVisible != toggledState
         {
-          bondViewer.bondSetController.arrangedObjects[row].isVisible = toggledState
+          changes.append((row, toggledState))
         }
       }
-      self.bondTableView?.reloadData(forRowIndexes: IndexSet(0..<self.bondTableView!.numberOfRows), columnIndexes: IndexSet(integer: 0))
-        
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.setBondVisibilities(changes, inObject: object, actionName: NSLocalizedString("Change Bond Visibility", comment: ""))
     }
   }
   
@@ -608,6 +729,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
        let bondViewer: BondEditor = object as? BondEditor
     {
       let indexSet: IndexSet = bondViewer.bondSetController.selectedObjects
+      guard !indexSet.isEmpty else { return }
       let selectedBonds: [SKAsymmetricBond] = bondViewer.bondSetController.arrangedObjects[indexSet]
       
       deleteSelectedBondsFor(object: object, bonds: selectedBonds, from: indexSet)
@@ -628,22 +750,33 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       
       let observeNotificationsStored: Bool = self.observeNotifications
       self.observeNotifications = false
-      self.bondTableView?.beginUpdates()
+      defer { self.observeNotifications = observeNotificationsStored }
+
+      let isDisplaying: Bool = self.isDisplayingObject(object)
+      if isDisplaying
+      {
+        self.bondTableView?.beginUpdates()
+      }
       
       bondViewer.bondSetController.arrangedObjects.remove(at: indexSet)
       bondViewer.bondSetController.selectedObjects = []
+      bondViewer.bondSetController.tag()
+      (object as? Structure)?.invalidatePolyhedraCache()
       
-      if let bondTableView = bondTableView, bondTableView.numberOfRows>0
+      if isDisplaying, let bondTableView = bondTableView, bondTableView.numberOfRows > 0
       {
         bondTableView.removeRows(at: indexSet, withAnimation: .slideLeft)
       }
     
-      self.bondTableView?.endUpdates()
-      self.observeNotifications = observeNotificationsStored
+      if isDisplaying
+      {
+        self.bondTableView?.endUpdates()
+      }
     
       project.isEdited = true
-      self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }
@@ -661,23 +794,34 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
       }
       let observeNotificationsStored: Bool = self.observeNotifications
       self.observeNotifications = false
-      self.bondTableView?.beginUpdates()
+      defer { self.observeNotifications = observeNotificationsStored }
+
+      let isDisplaying: Bool = self.isDisplayingObject(object)
+      if isDisplaying
+      {
+        self.bondTableView?.beginUpdates()
+      }
       
       bondViewer.bondSetController.arrangedObjects.insertItems(bonds, atIndexes: indexSet)
       bondViewer.bondSetController.selectedObjects.formUnion(indexSet)
+      bondViewer.bondSetController.tag()
+      (object as? Structure)?.invalidatePolyhedraCache()
       
-      if let bondTableView = bondTableView
+      if isDisplaying, let bondTableView = bondTableView
       {
         bondTableView.insertRows(at: indexSet, withAnimation: .slideLeft)
         bondTableView.selectRowIndexes(indexSet, byExtendingSelection: true)
       }
       
-      self.bondTableView?.endUpdates()
-      self.observeNotifications = observeNotificationsStored
+      if isDisplaying
+      {
+        self.bondTableView?.endUpdates()
+      }
       
       project.isEdited = true
-      self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
       
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [object])
       self.windowController?.detailTabViewController?.renderViewController?.reloadData()
     }
   }

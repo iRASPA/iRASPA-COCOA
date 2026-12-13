@@ -404,6 +404,7 @@ class StructureElementDetailViewController: NSViewController, NSMenuItemValidati
       
       forceFieldTableView.removeRows(at: IndexSet(integer: clickedRow), withAnimation: .slideLeft)
       forceFieldTableView.reloadData(forRowIndexes: IndexSet(0..<forceFieldTableView.numberOfRows), columnIndexes: IndexSet(integer: 0))
+      document.updateChangeCount(.changeDone)
     }
   }
   
@@ -459,6 +460,7 @@ class StructureElementDetailViewController: NSViewController, NSMenuItemValidati
       {
         document.colorSets.remove(key: oldUniqueName)
       }
+      document.updateChangeCount(.changeDone)
     }
   }
   
@@ -484,6 +486,7 @@ class StructureElementDetailViewController: NSViewController, NSMenuItemValidati
       if !SKForceFieldSet.isDefaultForceFieldType(uniqueForceFieldName: uniqueForceFieldName)
       {
         forceFieldData.atomTypeList[row].atomicNumber = sender.integerValue
+        document.updateChangeCount(.changeDone)
       }
       self.reloadData()
     }
@@ -515,6 +518,10 @@ class StructureElementDetailViewController: NSViewController, NSMenuItemValidati
         forceFieldData.atomTypeList[row].forceFieldStringIdentifier = uniqueForceFieldName
         
         project.allObjects.compactMap({$0 as? Structure}).forEach{$0.setRepresentationColorScheme(scheme: $0.atomColorSchemeIdentifier, colorSets: document.colorSets)}
+        self.windowController?.detailTabViewController?.renderViewController?.reloadRenderData()
+        self.windowController?.detailTabViewController?.renderViewController?.redraw()
+        project.isEdited = true
+        document.updateChangeCount(.changeDone)
       }
       self.reloadData()
     }
@@ -604,6 +611,10 @@ class StructureElementDetailViewController: NSViewController, NSMenuItemValidati
       
       forceFieldTableView.removeRows(at: removedIndexes, withAnimation: .slideLeft)
       forceFieldTableView.reloadData(forRowIndexes: IndexSet(0..<forceFieldTableView.numberOfRows), columnIndexes: IndexSet(integer: 0))
+      if !removedIndexes.isEmpty
+      {
+        document.updateChangeCount(.changeDone)
+      }
     }
   }
   
@@ -662,10 +673,16 @@ class StructureElementDetailViewController: NSViewController, NSMenuItemValidati
       forceFieldSet.atomTypeList[row].userDefinedRadius = sender.doubleValue
      
       
-      project.allObjects.compactMap({$0 as? Structure}).forEach{$0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)}
+      let structures: [Structure] = project.allObjects.compactMap({$0 as? Structure})
+      structures.forEach{$0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)}
       
       self.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: structures)
+      self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: structures)
+      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
       
+      project.isEdited = true
       document.updateChangeCount(.changeDone)
     }
   }

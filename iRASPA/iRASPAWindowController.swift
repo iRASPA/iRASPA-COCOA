@@ -158,27 +158,29 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
 
   func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager?
   {
-    if let window: NSWindow = self.window,
-       let responderView: NSView = window.firstResponder as? NSView,
-       let document: iRASPADocument = self.document as? iRASPADocument,
-       let projectView: NSView = self.masterTabViewController?.projectsView
+    guard let document: iRASPADocument = self.document as? iRASPADocument,
+          window.isKeyWindow else
     {
-      if (window.isKeyWindow)
-      {
-        // if the focus is anywhere in the projectView, then use the global-undoManager,
-        // otherwise return the undoManager for the selected projectNode
-        if (responderView.isDescendant(of: projectView))
-        {
-          return document.undoManager
-        }
-        else
-        {
-          return (document.documentData.projectData.selectedTreeNode?.representedObject)?.undoManager
-        }
-      }
+      return nil
     }
 
-    return nil
+    // If focus is inside the project list, use the document-level undoManager.
+    if let responderView: NSView = window.firstResponder as? NSView,
+       let projectView: NSView = self.masterTabViewController?.projectsView,
+       responderView.isDescendant(of: projectView)
+    {
+      return document.undoManager
+    }
+
+    // Otherwise use the selected non-group project's undoManager, falling back to
+    // the document undoManager (e.g. when a ProjectGroup is selected or no project is active).
+    if let selectedProject = document.documentData.projectData.selectedTreeNode?.representedObject,
+       !selectedProject.isProjectGroup
+    {
+      return selectedProject.undoManager
+    }
+
+    return document.undoManager
   }
 
   

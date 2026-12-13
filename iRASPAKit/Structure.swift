@@ -564,6 +564,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   public var polyhedraVertices: [RKPrimitiveVertex] = []
   public var polyhedraIndices: [UInt32] = []
   public var polyhedraDrawRanges: [RKPolyhedronDrawRange] = []
+  public var polyhedraCacheVersion: UInt64 = 0
   internal var polyhedraBuiltFlip: Bool3 = Bool3(false, false, false)
   internal var polyhedraBuiltShift: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
 

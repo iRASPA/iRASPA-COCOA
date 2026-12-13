@@ -360,28 +360,116 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.redraw()
   }
 
+  private func recordPaintVisibilitySnapshot(for atom: SKAsymmetricAtom, in structure: Structure)
+  {
+    let structureID: ObjectIdentifier = ObjectIdentifier(structure)
+    let atomID: ObjectIdentifier = ObjectIdentifier(atom)
+    var entry = sequenceStripPaintUndoSnapshots[structureID] ?? (structure: structure, atoms: [], seen: [])
+    if entry.seen.insert(atomID).inserted
+    {
+      entry.atoms.append((atom: atom, wasVisible: atom.isVisible))
+      sequenceStripPaintUndoSnapshots[structureID] = entry
+    }
+  }
+
+  private func applyPaintedAtomVisibilities(_ changes: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)])], actionName: String)
+  {
+    guard !changes.isEmpty,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+
+    let reverseChanges: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)])] = changes.map { entry in
+      (structure: entry.structure, atoms: entry.atoms.map { ($0.atom, $0.atom.isVisible) })
+    }
+    project.undoManager.registerUndo(withTarget: self, handler: { target in
+      target.applyPaintedAtomVisibilities(reverseChanges, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+
+    for entry in changes
+    {
+      for item in entry.atoms
+      {
+        item.atom.isVisible = item.isVisible
+      }
+      entry.structure.atomTreeController.tag()
+    }
+
+    self.reloadData()
+    self.reloadVisibility()
+    self.redraw()
+
+    for entry in changes
+    {
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: entry.structure)
+    }
+    self.reloadSequenceStripNow()
+
+    project.isEdited = true
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+  }
+
   func sequenceStrip(_ strip: SequenceStripView, paint lane: SequenceStripLane, nodes: [SKAtomTreeNode], on: Bool)
   {
-    for node in sequenceStripTargetNodes(for: nodes).flatMap({$0.nodes})
+    for target in sequenceStripTargetNodes(for: nodes)
     {
-      switch lane
+      for node in target.nodes
       {
-      case .ribbon:
-        ProteinRibbonSegmentSupport.setGroupRibbonVisibility(node, isVisible: on)
-      case .atoms:
-        for leafNode in node.flattenedLeafNodes()
+        switch lane
         {
-          leafNode.representedObject.isVisible = on
+        case .ribbon:
+          for affected in node.flattenedNodes() where affected.isGroup
+          {
+            recordPaintVisibilitySnapshot(for: affected.representedObject, in: target.structure)
+          }
+          recordPaintVisibilitySnapshot(for: node.representedObject, in: target.structure)
+          ProteinRibbonSegmentSupport.setGroupRibbonVisibility(node, isVisible: on)
+        case .atoms:
+          for leafNode in node.flattenedLeafNodes()
+          {
+            recordPaintVisibilitySnapshot(for: leafNode.representedObject, in: target.structure)
+            leafNode.representedObject.isVisible = on
+          }
+        case .ribbonColor, .atomColor:
+          break
         }
-      case .ribbonColor, .atomColor:
-        break
       }
     }
   }
 
   func sequenceStripDidEndPainting(_ strip: SequenceStripView)
   {
-    guard let structure: Structure = sequenceStripStructure else {return}
+    let snapshots = sequenceStripPaintUndoSnapshots
+    sequenceStripPaintUndoSnapshots.removeAll()
+    guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+
+    var undoChanges: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)])] = []
+    var modifiedStructures: [Structure] = []
+    for (_, entry) in snapshots
+    {
+      let changedAtoms: [(atom: SKAsymmetricAtom, isVisible: Bool)] = entry.atoms.compactMap { item in
+        item.atom.isVisible == item.wasVisible ? nil : (atom: item.atom, isVisible: item.wasVisible)
+      }
+      if !changedAtoms.isEmpty
+      {
+        undoChanges.append((structure: entry.structure, atoms: changedAtoms))
+        modifiedStructures.append(entry.structure)
+      }
+    }
+
+    if !undoChanges.isEmpty
+    {
+      let actionName: String = NSLocalizedString("Paint Visibility", comment: "")
+      project.undoManager.registerUndo(withTarget: self, handler: { target in
+        target.applyPaintedAtomVisibilities(undoChanges, actionName: actionName)
+      })
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(actionName)
+      }
+    }
 
     for target in sequenceStripTargets()
     {
@@ -391,10 +479,19 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.reloadVisibility()
     self.redraw()
 
-    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
-
-    self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    if !modifiedStructures.isEmpty
+    {
+      for modified in modifiedStructures
+      {
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: modified)
+      }
+      project.isEdited = true
+      self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
+    }
+    else if let structure: Structure = sequenceStripStructure
+    {
+      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
+    }
   }
 
   private func leafAtoms(of nodes: [SKAtomTreeNode]) -> [SKAsymmetricAtom]
@@ -488,7 +585,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.redraw()
 
     self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
   }
 
   func sequenceStrip(_ strip: SequenceStripView, hover residue: SequenceStripResidue?)
@@ -583,9 +680,13 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.reloadVisibility()
     self.redraw()
 
-    if let primary: Structure = batches.first?.structure
+    var notifiedStructures: Set<ObjectIdentifier> = []
+    for batch in batches
     {
-      NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: primary)
+      if notifiedStructures.insert(ObjectIdentifier(batch.structure)).inserted
+      {
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: batch.structure)
+      }
     }
     if appearanceChanged
     {
@@ -594,7 +695,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.reloadSequenceStripNow()
 
     self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
   }
 
   private func ancestorGroupsToUnhide(for nodes: [SKAtomTreeNode]) -> [(node: SKAtomTreeNode, isVisible: Bool)]
@@ -1377,6 +1478,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       leafChanges = (Array(pill.nodes) + pocket).flatMap{$0.flattenedLeafNodes()}.filter{seen.insert(ObjectIdentifier($0)).inserted}.map{($0, targetLeafVisible[ObjectIdentifier($0)] ?? true)}
     }
 
+    let pocketActionName: String = String(format: NSLocalizedString("Show %@ Pocket Sidechains", comment: ""), pill.title)
     applyVisibilityBatches([StructureVisibilityBatch(
       structure: structure,
       groupVisibilities: groupChanges,
@@ -1384,10 +1486,24 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       drawRibbon: nil,
       drawAtoms: activatingAtoms ? true : nil,
       drawBonds: activatingAtoms ? true : nil)],
-      actionName: String(format: NSLocalizedString("Show %@ Pocket Sidechains", comment: ""), pill.title))
+      actionName: pocketActionName)
 
     let next: Set<SKAtomTreeNode> = Set(pocket).union(pill.nodes)
-    sequenceStrip(stripView, select: next)
+    let previousAtomSelection: Set<SKAtomTreeNode> = structure.atomTreeController.selectedTreeNodes
+    if next != previousAtomSelection
+    {
+      let previousBondSelection: IndexSet = structure.bondSetController.selectedObjects
+      sequenceStripSelection = next
+      sequenceStripPanel?.tilesView.setSelectedNodes(next)
+      sequenceStripPanel?.entityBarView.setSelectedNodes(next)
+      self.setCurrentSelection(object: structure,
+                               atomSelection: next,
+                               previousAtomSelection: previousAtomSelection,
+                               bondSelection: [],
+                               previousBondSelection: previousBondSelection,
+                               actionName: pocketActionName)
+      self.redraw()
+    }
     stripView.setSelectedNodes(next)
   }
 
@@ -1701,13 +1817,14 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     self.setAtomTreeRootNodes(rootNodes, selectedNodes: [], of: structure)
   }
 
-  func setAtomTreeRootNodes(_ rootNodes: [SKAtomTreeNode], selectedNodes: Set<SKAtomTreeNode>, of structure: Structure)
+  func setAtomTreeRootNodes(_ rootNodes: [SKAtomTreeNode], selectedNodes: Set<SKAtomTreeNode>, selectedBonds: IndexSet = [], of structure: Structure)
   {
     guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else {return}
 
     let oldRootNodes: [SKAtomTreeNode] = structure.atomTreeController.rootNodes
     let oldSelectedNodes: Set<SKAtomTreeNode> = structure.atomTreeController.selectedTreeNodes
-    project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomTreeRootNodes(oldRootNodes, selectedNodes: oldSelectedNodes, of: structure)})
+    let oldSelectedBonds: IndexSet = structure.bondSetController.selectedObjects
+    project.undoManager.registerUndo(withTarget: self, handler: {$0.setAtomTreeRootNodes(oldRootNodes, selectedNodes: oldSelectedNodes, selectedBonds: oldSelectedBonds, of: structure)})
     if !project.undoManager.isUndoing
     {
       project.undoManager.setActionName(NSLocalizedString("Assign Building Blocks", comment: ""))
@@ -1718,16 +1835,20 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     structure.atomTreeController.updateFilteredNodes()
     structure.atomTreeController.tag()
     SKBuildingBlockAssigner.reorderBonds(of: structure.bondSetController)
+    structure.bondSetController.selectedObjects = selectedBonds.filteredIndexSet { $0 < structure.bondSetController.arrangedObjects.count }
+    structure.invalidatePolyhedraCache()
 
     self.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
+    self.syncTransformationPanelToSelection(animated: true)
     self.reloadData()
+    (self.view as? RenderTabView)?.evaluateSelectionAnimation()
     self.redraw()
 
     NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
     NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
 
     self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
   }
 
   // MARK: Polyhedra row (zeolite/ZIF natural tiling cages and perovskite coordination octahedra)
@@ -1787,6 +1908,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       atomCount: leafNodes.count,
       bondCount: bondCount,
       cellVolume: structure.cell.volume,
+      polyhedraCacheVersion: structure.polyhedraCacheVersion,
       isComputing: true)
     sequenceStripTilingCache = cache
 
@@ -2057,7 +2179,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
 
     self.proxyProject?.representedObject.isEdited = true
-    self.windowController?.currentDocument?.updateChangeCount(.changeDone)
+    self.windowController?.currentDocument?.recordProjectChange(undoManager: project.undoManager)
   }
 
   func sequenceStripTiles(_ view: SequenceStripTilesView, pickColorFor nodes: [SKAtomTreeNode])

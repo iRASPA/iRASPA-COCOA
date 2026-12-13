@@ -416,14 +416,32 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     self.interpretKeyEvents([theEvent])
   }
   
+  private func reloadSiblingFrameList()
+  {
+    guard let masterViewController: NSViewController = self.windowController?.masterTabViewController?.masterViewController as? NSViewController,
+          let tabViewController: NSTabViewController = masterViewController.children.first as? NSTabViewController else
+    {
+      return
+    }
+    for item in tabViewController.tabViewItems
+    {
+      if let frameListViewController: FrameListViewController = item.viewController as? FrameListViewController
+      {
+        frameListViewController.reloadData()
+      }
+    }
+  }
+  
   override func deleteBackward(_ sender: Any?)
   {
+    guard self.proxyProject?.isEditable == true else { return }
     deleteSelection()
   }
   
   
   override func deleteForward(_ sender: Any?)
   {
+    guard self.proxyProject?.isEditable == true else { return }
     deleteSelection()
   }
   
@@ -436,17 +454,22 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       let currentSelectedMovie: Movie? = project.sceneList.selectedScene?.selectedMovie
       let currentSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
       
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
       self.movieOutlineView?.beginUpdates()
       for index in 0..<movies.count
       {
         let sceneIndex: Int = indexPaths[index][0]
         let movieIndex: Int = indexPaths[index][1]
+        guard sceneIndex >= 0 && sceneIndex < project.sceneList.scenes.count else { continue }
         let scene: Scene = project.sceneList.scenes[sceneIndex]
-        scene.movies.insert(movies[index], at: movieIndex)
+        let clampedMovieIndex: Int = min(max(0, movieIndex), scene.movies.count)
+        scene.movies.insert(movies[index], at: clampedMovieIndex)
         scene.selectedMovies.insert(movies[index])
-        self.movieOutlineView?.insertItems(at: IndexSet(integer: movieIndex), inParent: scene, withAnimation: .slideRight)
+        self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedMovieIndex), inParent: scene, withAnimation: .slideRight)
       }
       self.movieOutlineView?.endUpdates()
+      self.observeNotifications = previousObserve
       
       project.undoManager.registerUndo(withTarget: self, handler: {$0.deleteSelectedMovies(movies.reversed(), from: indexPaths.reversed(), newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
       
@@ -455,12 +478,15 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         project.undoManager.setActionName(NSLocalizedString("Insert Selection", comment: ""))
       }
       
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
+      
       project.sceneList.selectedScene = newSelectedScene
       newSelectedScene?.selectedMovie = newSelectedMovie
       project.sceneList.selectedMovies = newSelection
       
       self.reloadSelection()
-      
+      self.reloadSiblingFrameList()
       self.setDetailViewController()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
@@ -479,12 +505,16 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       project.undoManager.registerUndo(withTarget: self, handler: {$0.insertSelectedMovies(movies.reversed(), at: indexPaths.reversed(), newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
       
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
       self.movieOutlineView?.beginUpdates()
       for index in 0..<movies.count
       {
         let sceneIndex: Int = indexPaths[index][0]
         let movieIndex: Int = indexPaths[index][1]
+        guard sceneIndex >= 0 && sceneIndex < project.sceneList.scenes.count else { continue }
         let scene: Scene = project.sceneList.scenes[sceneIndex]
+        guard movieIndex >= 0 && movieIndex < scene.movies.count else { continue }
         scene.movies.remove(at: movieIndex)
         self.movieOutlineView?.removeItems(at: IndexSet(integer: movieIndex), inParent: scene, withAnimation: .slideLeft)
         
@@ -498,31 +528,33 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       // also remove scene if the removal of the node would make it empty
       for scene in project.sceneList.scenes
       {
-        if let index: Int = project.sceneList.scenes.firstIndex(of: scene)
+        if let index: Int = project.sceneList.scenes.firstIndex(of: scene), scene.movies.isEmpty
         {
-          if scene.movies.isEmpty
-          {
-            // Put the undo for the removal on the stack. The redo is 'moveMovieNode' itself
-            project.undoManager.registerUndo(withTarget: self, handler: {target in
-              
-              project.sceneList.scenes.insert(scene, at: index)
-              target.movieOutlineView?.insertItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideRight)
-              target.sceneHeaderCollapseDidChange()
-              target.movieOutlineView?.expandItem(nil, expandChildren: true)
-            })
-            
-            project.sceneList.scenes.remove(at: index)
-            self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
-            self.sceneHeaderCollapseDidChange()
-          }
+          project.undoManager.registerUndo(withTarget: self, handler: {target in
+            let prevObs: Bool = target.observeNotifications
+            target.observeNotifications = false
+            project.sceneList.scenes.insert(scene, at: min(max(0, index), project.sceneList.scenes.count))
+            target.movieOutlineView?.insertItems(at: IndexSet(integer: min(max(0, index), project.sceneList.scenes.count - 1)), inParent: nil, withAnimation: .slideRight)
+            target.sceneHeaderCollapseDidChange()
+            target.movieOutlineView?.expandItem(nil, expandChildren: true)
+            target.observeNotifications = prevObs
+          })
+          
+          project.sceneList.scenes.remove(at: index)
+          self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
+          self.sceneHeaderCollapseDidChange()
         }
       }
       self.movieOutlineView?.endUpdates()
+      self.observeNotifications = previousObserve
 
       if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Delete Selection", comment: ""))
       }
+      
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
     
       project.sceneList.selectedScene = newSelectedScene
       newSelectedScene?.selectedMovie = newSelectedMovie
@@ -538,7 +570,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       }
       
       self.reloadSelection()
-
+      self.reloadSiblingFrameList()
       self.setDetailViewController()
       
       project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
@@ -549,24 +581,23 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   
   func deleteSelection()
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let proxyProject = self.proxyProject, proxyProject.isEditable,
+       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
     {
-      if let indexes: IndexSet = self.movieOutlineView?.selectedRowIndexes
+      if let indexes: IndexSet = self.movieOutlineView?.selectedRowIndexes, !indexes.isEmpty
       {
         var movies: [Movie] = []
         var indexPaths: [IndexPath] = []
-        if (indexes.count > 0)
-        {
-          // enumerate reverse; start with last index (because then all other indices are still valid after remove)
-          (indexes as NSIndexSet).enumerate(options: .reverse, using: {(index, stop) -> Void in
-            if let node: Movie = self.movieOutlineView?.item(atRow: index) as? Movie,
-              let indexPath: IndexPath = project.sceneList.indexPath(node)
-            {
-              movies.append(node)
-              indexPaths.append(indexPath)
-            }
-          })
-        }
+        // enumerate reverse; start with last index (because then all other indices are still valid after remove)
+        (indexes as NSIndexSet).enumerate(options: .reverse, using: {(index, stop) -> Void in
+          if let node: Movie = self.movieOutlineView?.item(atRow: index) as? Movie,
+             let indexPath: IndexPath = project.sceneList.indexPath(node)
+          {
+            movies.append(node)
+            indexPaths.append(indexPath)
+          }
+        })
+        guard !movies.isEmpty else { return }
         
         let numberOfRows: Int = self.movieOutlineView?.numberOfRows ?? 0
         let notSelectedIndices: IndexSet = IndexSet(integersIn: 0..<numberOfRows).symmetricDifference(indexes)
@@ -593,12 +624,20 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   // Used only by 'addMovieNode' (so will never change the selection).
   func removeMovieNode(_ node: AnyObject, fromItem: AnyObject?, atIndex childIndex: Int)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+       let scene: Scene = fromItem as? Scene,
+       childIndex >= 0 && childIndex < scene.movies.count
     {
       project.undoManager.registerUndo(withTarget: self, handler: {$0.addMovieNode(node, inItem: fromItem, atIndex: childIndex)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
     
-      (fromItem as! Scene).movies.remove(at: childIndex)
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      scene.movies.remove(at: childIndex)
       self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+      self.observeNotifications = previousObserve
+      self.reloadSiblingFrameList()
     }
   }
   
@@ -607,7 +646,8 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   func addMovieNode(_ node: AnyObject, inItem: AnyObject?, atIndex childIndex: Int)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let movie: Movie = node as? Movie
+       let movie: Movie = node as? Movie,
+       let scene: Scene = inItem as? Scene
     {
       // make sure the movie has a selected-frame
       // (otherwise it does not show up in the RenderView)
@@ -620,11 +660,17 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeMovieNode(node, fromItem: inItem, atIndex: childIndex)})
+      let clampedIndex: Int = min(max(0, childIndex), scene.movies.count)
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeMovieNode(node, fromItem: inItem, atIndex: clampedIndex)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
-      // insert new node
-      (inItem as? Scene)?.movies.insert(movie, at: childIndex)
-      self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: inItem, withAnimation: .slideRight)
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      scene.movies.insert(movie, at: clampedIndex)
+      self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: inItem, withAnimation: .slideRight)
+      self.observeNotifications = previousObserve
+      self.reloadSiblingFrameList()
     }
   }
 
@@ -637,15 +683,23 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       let currentSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
       
       project.undoManager.registerUndo(withTarget: self, handler: {$0.addMovieNode(movie, inItem: fromItem, atIndex: childIndex, newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
-      fromItem?.movies.remove(at: childIndex)
-      self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      if let fromItem = fromItem, childIndex >= 0 && childIndex < fromItem.movies.count
+      {
+        fromItem.movies.remove(at: childIndex)
+        self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+      }
+      self.observeNotifications = previousObserve
       
       project.sceneList.selectedScene = newSelectedScene
       newSelectedScene?.selectedMovie = newSelectedMovie
       project.sceneList.selectedMovies = newSelection
       self.reloadSelection()
-      
+      self.reloadSiblingFrameList()
       self.setDetailViewController()
       
       if let currentSelectedScene = currentSelectedScene
@@ -667,12 +721,15 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       let currentSelectedMovie: Movie? = project.sceneList.selectedScene?.selectedMovie
       let currentSelection: [Scene: Set<Movie>] = project.sceneList.selectedMovies
       
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeMovieNode(movie, fromItem: inItem, atIndex: childIndex, newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
+      let clampedIndex: Int = min(max(0, childIndex), inItem?.movies.count ?? 0)
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeMovieNode(movie, fromItem: inItem, atIndex: clampedIndex, newSelectedScene: currentSelectedScene, newSelectedMovie: currentSelectedMovie, newSelection: currentSelection)})
      
-      if(!project.undoManager.isUndoing)
+      if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Add Movies", comment: ""))
       }
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
       // make sure the movie has a selected-frame
       // (otherwise it does not show up in the RenderView)
@@ -685,16 +742,17 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      
-      // insert new node
-      inItem?.movies.insert(movie, at: childIndex)
-      self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: inItem, withAnimation: .slideRight)
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      inItem?.movies.insert(movie, at: clampedIndex)
+      self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: inItem, withAnimation: .slideRight)
+      self.observeNotifications = previousObserve
 
       project.sceneList.selectedScene = newSelectedScene
       newSelectedScene?.selectedMovie = newSelectedMovie
       project.sceneList.selectedMovies = newSelection
       self.reloadSelection()
-      
+      self.reloadSiblingFrameList()
       self.setDetailViewController()
       
       if let currentSelectedScene = currentSelectedScene
@@ -712,15 +770,33 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
 
   func removeSceneNode(_ scene: Scene, atIndex childIndex: Int)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+       childIndex >= 0 && childIndex < project.sceneList.scenes.count
     {
       project.undoManager.registerUndo(withTarget: self, handler: {$0.addSceneNode(scene, atIndex: childIndex)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
+      let removedWasSelected: Bool = (project.sceneList.selectedScene === scene)
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
       project.sceneList.scenes.remove(at: childIndex)
       self.movieOutlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideLeft)
       self.sceneHeaderCollapseDidChange()
+      self.observeNotifications = previousObserve
       
-      
+      if removedWasSelected
+      {
+        project.sceneList.selectedScene = project.sceneList.scenes.first
+        self.reloadSelection()
+        self.reloadSiblingFrameList()
+        self.setDetailViewController()
+        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      }
+      else
+      {
+        self.reloadSiblingFrameList()
+      }
     }
   }
   
@@ -728,20 +804,27 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeSceneNode(scene, atIndex: childIndex)})
+      let clampedIndex: Int = min(max(0, childIndex), project.sceneList.scenes.count)
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeSceneNode(scene, atIndex: clampedIndex)})
 
-      if(!project.undoManager.isUndoing)
+      if !project.undoManager.isUndoing
       {
         project.undoManager.setActionName(NSLocalizedString("Add Scenes", comment: ""))
       }
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
       // insert new node
+      let previousObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
       self.movieOutlineView?.beginUpdates()
-      project.sceneList.scenes.insert(scene, at: childIndex)
-      self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: nil, withAnimation: .slideRight)
+      project.sceneList.scenes.insert(scene, at: clampedIndex)
+      self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: nil, withAnimation: .slideRight)
       self.sceneHeaderCollapseDidChange()
       self.movieOutlineView?.expandItem(nil, expandChildren: true)
       self.movieOutlineView?.endUpdates()
+      self.observeNotifications = previousObserve
+      self.reloadSiblingFrameList()
       
       if let currentSelectedScene = project.sceneList.selectedScene
       {
@@ -1680,9 +1763,14 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         self.movieOutlineView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
         self.syncMovieListCellBackgroundStyles()
       }
+      if project.loadedProjectStructureNode?.sceneList.selectedScene?.selectedMovie === movie
+      {
+        self.windowController?.infoPanel?.showInfoItem(item: MaterialsInfoPanelItemView(image: movie.infoPanelIcon, message: movie.infoPanelString))
+      }
+      self.windowController?.detailTabViewController?.renderViewController?.reloadSequenceStrip()
 
       project.isEdited = true
-      self.windowController?.document?.updateChangeCount(.changeDone)
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
     }
   }
   
@@ -1722,9 +1810,10 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     
       // reload item in the outlineView
       self.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadSequenceStrip()
     
       project.isEdited = true
-      self.windowController?.document?.updateChangeCount(.changeDone)
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
     }
   }
   
@@ -1865,54 +1954,52 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       // keep the selected node selected
       let selectedObject: Movie? = project.sceneList.selectedScene?.selectedMovie
-      let selectedObjects: [Scene : Set< Movie >] = project.sceneList.selectedMovies
       
       let scene: Scene = project.sceneList.scenes[indexPath[0]]
       let lastIndex: Int = indexPath[1]
+      let wasSelectedInSourceScene: Bool = scene.selectedMovies.contains(movie)
       
-      project.undoManager.setActionName(NSLocalizedString("Reorder Movies", comment: ""))
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.moveMovieNode(movie, toItem: scene, childIndex : lastIndex)})
+      if !project.undoManager.isUndoing
+      {
+        project.undoManager.setActionName(NSLocalizedString("Reorder Movies", comment: ""))
+      }
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.moveMovieNode(movie, toItem: scene, childIndex: lastIndex)})
+      project.isEdited = true
+      (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
       // remove old node and remove it from the selection of the parent scene
       scene.selectedMovies.remove(movie)
       scene.movies.remove(at: lastIndex)
       self.movieOutlineView?.removeItems(at: IndexSet(integer: lastIndex), inParent: scene, withAnimation: [])
       
-      // insert new node and add it to its selection
-      toItem?.selectedMovies.insert(movie)
-      toItem?.movies.insert(movie, at: childIndex)
-      self.movieOutlineView?.insertItems(at: IndexSet(integer: childIndex), inParent: toItem, withAnimation: .effectGap)
-      
-      /*
-      if project.sceneList.selectedObjects.contains(movie)
+      // insert new node and preserve its selection membership in the destination scene
+      let clampedIndex: Int = min(max(0, childIndex), toItem?.movies.count ?? 0)
+      if wasSelectedInSourceScene
       {
-        if let indexValue = self.structuresOutlineView?.row(forItem: movie)
-        {
-          self.structuresOutlineView?.selectRowIndexes(NSIndexSet(index: indexValue) as IndexSet, byExtendingSelection: true)
-        }
-      }*/
+        toItem?.selectedMovies.insert(movie)
+      }
+      toItem?.movies.insert(movie, at: clampedIndex)
+      self.movieOutlineView?.insertItems(at: IndexSet(integer: clampedIndex), inParent: toItem, withAnimation: .effectGap)
 
-      
-      // also remove scene if the removal of the node would make it empty
-      for scene in project.sceneList.scenes
+      // also remove scene if the removal of the node made it empty
+      for candidateScene in project.sceneList.scenes
       {
-        if let index: Int = project.sceneList.scenes.firstIndex(of: scene)
+        if let index: Int = project.sceneList.scenes.firstIndex(of: candidateScene), candidateScene.movies.isEmpty
         {
-          if scene.allIRASPObjects.isEmpty
-          {
-            // Put the undo for the removal on the stack. The redo is 'moveMovieNode' itself
-            project.undoManager.registerUndo(withTarget: self, handler: {target in
-              project.sceneList.scenes.insert(scene, at: index)
-              target.movieOutlineView?.insertItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideRight)
-              target.sceneHeaderCollapseDidChange()
-              target.movieOutlineView?.expandItem(scene)
-              target.movieOutlineView?.reloadItem(scene)
-            })
-            
-            project.sceneList.scenes.remove(at: index)
-            self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
-            self.sceneHeaderCollapseDidChange()
-          }
+          project.undoManager.registerUndo(withTarget: self, handler: {target in
+            let prevObs: Bool = target.observeNotifications
+            target.observeNotifications = false
+            project.sceneList.scenes.insert(candidateScene, at: min(max(0, index), project.sceneList.scenes.count))
+            target.movieOutlineView?.insertItems(at: IndexSet(integer: min(max(0, index), project.sceneList.scenes.count - 1)), inParent: nil, withAnimation: .slideRight)
+            target.sceneHeaderCollapseDidChange()
+            target.movieOutlineView?.expandItem(candidateScene)
+            target.movieOutlineView?.reloadItem(candidateScene)
+            target.observeNotifications = prevObs
+          })
+          
+          project.sceneList.scenes.remove(at: index)
+          self.movieOutlineView?.removeItems(at: IndexSet(integer: index), inParent: nil, withAnimation: .slideLeft)
+          self.sceneHeaderCollapseDidChange()
         }
       }
      
@@ -1921,13 +2008,12 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
          let selectedMovieIndexPath: IndexPath = project.sceneList.indexPath(selectedObject)
       {
         project.sceneList.selectedScene?.selectedMovie = nil
-        let scene: Scene = project.sceneList.scenes[selectedMovieIndexPath[0]]
-        project.sceneList.selectedScene = scene
+        let targetScene: Scene = project.sceneList.scenes[selectedMovieIndexPath[0]]
+        project.sceneList.selectedScene = targetScene
         project.sceneList.selectedScene?.selectedMovie = selectedObject
       }
-        
-      project.sceneList.selectedMovies = selectedObjects
       reloadSelection()
+      reloadSiblingFrameList()
       
       movieOutlineView?.endUpdates()
       project.undoManager.endUndoGrouping()
@@ -2475,10 +2561,10 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
 
   func outlineViewSelectionDidChange(_ aNotification: Notification)
   {
-    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-           let undoManager = undoManager
+    if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
-      if (self.observeNotifications && !undoManager.isUndoing && !undoManager.isRedoing)
+      let undoManager: UndoManager = project.undoManager
+      if self.observeNotifications && !undoManager.isUndoing && !undoManager.isRedoing
       {
         if let outlineView = self.movieOutlineView,
            outlineView.selectedRow < 0 || outlineView.selectedRowIndexes.isEmpty,
@@ -2539,24 +2625,23 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   
   @IBAction func toggleMovieVisibility(_ sender: NSButton)
   {
-    if let _ = self.proxyProject
+    if let proxyProject = self.proxyProject
     {
-      if let row: Int = self.movieOutlineView?.row(for: sender.superview!), row >= 0
+      if let superview = sender.superview,
+         let row: Int = self.movieOutlineView?.row(for: superview), row >= 0,
+         let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
       {
-        if let movie: Movie = self.movieOutlineView?.item(atRow: row) as? Movie
-        {
-          movie.isVisible = (sender.state == NSControl.StateValue.on)
+        movie.isVisible = (sender.state == NSControl.StateValue.on)
+        proxyProject.representedObject.isEdited = true
+        (self.windowController?.document as? NSDocument)?.updateChangeCount(.changeDone)
         
-          if let scene: Scene = movieOutlineView?.parent(forItem: movie) as? Scene
-          {
-         self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: scene.allRenderFrames)
-          }
-          self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
-          
-          //self.proxyProject?.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-          self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-          self.windowController?.detailTabViewController?.renderViewController?.redraw()
+        if let scene: Scene = movieOutlineView?.parent(forItem: movie) as? Scene
+        {
+          self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: scene.allRenderFrames)
         }
+        self.windowController?.detailTabViewController?.renderViewController?.updateStructureUniforms()
+        self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+        self.windowController?.detailTabViewController?.renderViewController?.redraw()
       }
     }
   }

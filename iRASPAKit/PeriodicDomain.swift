@@ -252,14 +252,17 @@ public final class PeriodicDomain
   
   public func flattenedHierarchy(of structure: Structure) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
   {
-    let atomNodes: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes().filter{$0.representedObject.symmetryType == .asymmetric}
+    // Clone first so the original tree nodes and their parent/child links stay intact for Undo.
+    let cloned: Structure = Structure(clone: structure)
+    let atomNodes: [SKAtomTreeNode] = cloned.atomTreeController.flattenedLeafNodes().filter{$0.representedObject.symmetryType == .asymmetric}
     for node in atomNodes
     {
       node.childNodes = []
     }
     let atomTreeController: SKAtomTreeController = SKAtomTreeController(nodes: atomNodes)
     atomTreeController.selectedTreeNodes = []
-    return (cell: structure.cell, spaceGroup: self.spaceGroup, atoms: atomTreeController, bonds: structure.bondSetController)
+    let atomBonds: SKBondSetController = SKBondSetController(arrangedObjects: cloned.bondSetController.bonds)
+    return (cell: cloned.cell, spaceGroup: self.spaceGroup, atoms: atomTreeController, bonds: atomBonds)
   }
   
   public func removedSymmetry(of structure: Structure) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
