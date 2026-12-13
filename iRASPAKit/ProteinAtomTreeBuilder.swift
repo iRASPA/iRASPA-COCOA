@@ -28,25 +28,7 @@ import MathKit
 /// collect under a single "Other" group. Rendering still uses `atomTreeController.flattenedLeafNodes()`.
 public enum ProteinAtomTreeBuilder
 {
-  private struct ResidueKey: Hashable, Comparable
-  {
-    let chainIdentifier: Character
-    let residueSequenceNumber: Int
-    let codeForInsertionOfResidues: Character
-    
-    static func < (lhs: ResidueKey, rhs: ResidueKey) -> Bool
-    {
-      if lhs.chainIdentifier != rhs.chainIdentifier
-      {
-        return lhs.chainIdentifier < rhs.chainIdentifier
-      }
-      if lhs.residueSequenceNumber != rhs.residueSequenceNumber
-      {
-        return lhs.residueSequenceNumber < rhs.residueSequenceNumber
-      }
-      return lhs.codeForInsertionOfResidues < rhs.codeForInsertionOfResidues
-    }
-  }
+  private typealias ResidueKey = PolymerResidueKey
   
   private struct ResidueBucket
   {
@@ -182,11 +164,9 @@ public enum ProteinAtomTreeBuilder
     {
       guard hasResidueIdentity(atom) else {continue}
       let key: ResidueKey = residueKey(for: atom)
-      if residuesByKey[key] == nil
-      {
-        residuesByKey[key] = ResidueBucket(residueName: atom.residueName, atoms: [])
-      }
-      residuesByKey[key]!.atoms.append(atom)
+      var bucket: ResidueBucket = residuesByKey[key] ?? ResidueBucket(residueName: atom.residueName, atoms: [])
+      bucket.atoms.append(atom)
+      residuesByKey[key] = bucket
     }
     
     var polymerResiduesByKey: [ResidueKey: ResidueBucket] = [:]

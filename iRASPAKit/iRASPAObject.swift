@@ -45,19 +45,6 @@ import MobileCoreServices
 
 public let NSPasteboardTypeFrame: NSPasteboard.PasteboardType = NSPasteboard.PasteboardType("nl.iRASPA.Frame")
 
-fileprivate let crystalIcon: NSImage = NSImage(named: "CrystalIcon")!
-fileprivate let molecularIcon: NSImage = NSImage(named: "MolecularIcon")!
-fileprivate let molecularCrystalIcon: NSImage = NSImage(named: "MolecularCrystalIcon")!
-fileprivate let proteinIcon: NSImage = NSImage(named: "ProteinIcon")!
-fileprivate let proteinCrystalIcon: NSImage = NSImage(named: "ProteinCrystalIcon")!
-fileprivate let ellipsoidIcon: NSImage = NSImage(named: "EllipsoidIcon")!
-fileprivate let ellipsoidCrystalIcon: NSImage = NSImage(named: "EllipsoidCrystalIcon")!
-fileprivate let cylinderIcon: NSImage = NSImage(named: "CylinderIcon")!
-fileprivate let cylinderCrystalIcon: NSImage = NSImage(named: "CylinderCrystalIcon")!
-fileprivate let prismIcon: NSImage = NSImage(named: "PrismIcon")!
-fileprivate let prismCrystalIcon: NSImage = NSImage(named: "PrismCrystalIcon")!
-fileprivate let unknownIcon: NSImage = NSImage(named: "UnknownIcon")!
-
 public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodable, NSPasteboardReading, NSPasteboardWriting, Copying
 {
   public var type: SKStructure.Kind
@@ -147,37 +134,35 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
   
   public var infoPanelIcon: NSImage
   {
-    switch(object.materialType)
+    let iconName: String
+    switch object.materialType
     {
     case .crystal:
-      return crystalIcon
+      iconName = "CrystalIcon"
     case .molecularCrystal:
-      return molecularCrystalIcon
+      iconName = "MolecularCrystalIcon"
     case .molecule:
-      return molecularIcon
-    case .protein:
-      return proteinIcon
-    case .proteinCrystal:
-      return proteinCrystalIcon
-    case .dna:
-      return proteinIcon
-    case .dnaCrystal:
-      return proteinCrystalIcon
+      iconName = "MolecularIcon"
+    case .protein, .dna:
+      iconName = "ProteinIcon"
+    case .proteinCrystal, .dnaCrystal:
+      iconName = "ProteinCrystalIcon"
     case .crystalEllipsoidPrimitive:
-      return ellipsoidCrystalIcon
+      iconName = "EllipsoidCrystalIcon"
     case .crystalCylinderPrimitive:
-      return cylinderCrystalIcon
+      iconName = "CylinderCrystalIcon"
     case .crystalPolygonalPrismPrimitive:
-      return prismCrystalIcon
+      iconName = "PrismCrystalIcon"
     case .ellipsoidPrimitive:
-      return ellipsoidIcon
+      iconName = "EllipsoidIcon"
     case .cylinderPrimitive:
-      return cylinderIcon
+      iconName = "CylinderIcon"
     case .polygonalPrismPrimitive:
-      return prismIcon
+      iconName = "PrismIcon"
     default:
-      return unknownIcon
+      iconName = "UnknownIcon"
     }
+    return iRASPAKitIcon.named(iconName)
   }
   
   public var totalNumberOfAtoms: Int

@@ -44,10 +44,6 @@ import MobileCoreServices
 #endif
 
 
-fileprivate let movieSingleFrameIcon: NSImage = NSImage(named: "MovieSingleFrameIcon")!
-fileprivate let movieMultipleFramesIcon: NSImage = NSImage(named: "MovieMultipleFramesIcon")!
-fileprivate let unknownIcon: NSImage = NSImage(named: "UnknownIcon")!
-
 // A Movie is a list of structure-data, each element is a snapshot/frame
 
 public let NSPasteboardTypeMovie: NSPasteboard.PasteboardType = NSPasteboard.PasteboardType("nl.iRASPA.Movie")
@@ -182,14 +178,14 @@ public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPastebo
   
   public var infoPanelIcon: NSImage
   {
-    switch(frames.count)
+    switch frames.count
     {
     case 0:
-      return unknownIcon
+      return iRASPAKitIcon.named("UnknownIcon")
     case 1:
-      return movieSingleFrameIcon
+      return iRASPAKitIcon.named("MovieSingleFrameIcon")
     default:
-      return movieMultipleFramesIcon
+      return iRASPAKitIcon.named("MovieMultipleFramesIcon")
     }
   }
   
@@ -211,21 +207,12 @@ public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPastebo
   {
     get
     {
-      // Create a key for elements and their frequency
-      var times: [Bool: Int] = [true:0, false:0]
-      let boolArray: [Bool] = self.frames.map{ return $0.object.isVisible }
-      for bool in boolArray
-      {
-        // Every time there is a repeat value add one to that key
-        times[bool] = (times[bool] ?? 0) + 1
-      }
-      
-      // This is for sorting the values
-      return times[true]! >= times[false]! ? true : false
+      let visibleCount: Int = self.frames.filter { $0.object.isVisible }.count
+      return visibleCount >= (self.frames.count - visibleCount)
     }
     set(newValue)
     {
-      self.frames.forEach{$0.object.isVisible = newValue}
+      self.frames.forEach { $0.object.isVisible = newValue }
     }
   }
   

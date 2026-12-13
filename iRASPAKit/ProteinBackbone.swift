@@ -33,6 +33,34 @@
 import Foundation
 import SymmetryKit
 
+internal struct PolymerResidueKey: Hashable, Comparable, Sendable
+{
+  let chainIdentifier: Character
+  let residueSequenceNumber: Int
+  let codeForInsertionOfResidues: Character
+
+  init(chainIdentifier: Character, residueSequenceNumber: Int, codeForInsertionOfResidues: Character)
+  {
+    self.chainIdentifier = chainIdentifier
+    self.residueSequenceNumber = residueSequenceNumber
+    self.codeForInsertionOfResidues = codeForInsertionOfResidues
+  }
+
+  init(atom: SKAsymmetricAtom)
+  {
+    self.chainIdentifier = atom.chainIdentifier
+    self.residueSequenceNumber = atom.residueSequenceNumber
+    self.codeForInsertionOfResidues = atom.codeForInsertionOfResidues
+  }
+
+  static func < (lhs: PolymerResidueKey, rhs: PolymerResidueKey) -> Bool
+  {
+    if lhs.chainIdentifier != rhs.chainIdentifier { return lhs.chainIdentifier < rhs.chainIdentifier }
+    if lhs.residueSequenceNumber != rhs.residueSequenceNumber { return lhs.residueSequenceNumber < rhs.residueSequenceNumber }
+    return lhs.codeForInsertionOfResidues < rhs.codeForInsertionOfResidues
+  }
+}
+
 public struct ProteinBackboneResidue
 {
   public var residueName: String
@@ -90,13 +118,6 @@ public struct ProteinBackbone
   
   public static func build(from atoms: [SKAsymmetricAtom]) -> ProteinBackbone
   {
-    struct ResidueKey: Hashable
-    {
-      let chainIdentifier: Character
-      let residueSequenceNumber: Int
-      let codeForInsertionOfResidues: Character
-    }
-    
     struct MutableResidue
     {
       var residueName: String
@@ -107,32 +128,32 @@ public struct ProteinBackbone
     }
     
     var chainOrder: [Character] = []
-    var residuesByChain: [Character: [ResidueKey: MutableResidue]] = [:]
-    var residueOrderByChain: [Character: [ResidueKey]] = [:]
+    var residuesByChain: [Character: [PolymerResidueKey: MutableResidue]] = [:]
+    var residueOrderByChain: [Character: [PolymerResidueKey]] = [:]
     
     for atom in atoms
     {
-      guard let role: SKElement.SKBackboneAtomRole = atom.backboneAtomRole else {continue}
+      guard let role: SKElement.SKBackboneAtomRole = atom.backboneAtomRole else { continue }
       atom.backBoneAtom = true
       
-      let key: ResidueKey = ResidueKey(chainIdentifier: atom.chainIdentifier,
-                                       residueSequenceNumber: atom.residueSequenceNumber,
-                                       codeForInsertionOfResidues: atom.codeForInsertionOfResidues)
+      let chainID: Character = atom.chainIdentifier
+      let key: PolymerResidueKey = PolymerResidueKey(atom: atom)
       
-      if residuesByChain[atom.chainIdentifier] == nil
+      if residuesByChain[chainID] == nil
       {
-        chainOrder.append(atom.chainIdentifier)
-        residuesByChain[atom.chainIdentifier] = [:]
-        residueOrderByChain[atom.chainIdentifier] = []
+        chainOrder.append(chainID)
+        residuesByChain[chainID] = [:]
+        residueOrderByChain[chainID] = []
       }
       
-      if residuesByChain[atom.chainIdentifier]![key] == nil
+      var chainResidues: [PolymerResidueKey: MutableResidue] = residuesByChain[chainID] ?? [:]
+      if chainResidues[key] == nil
       {
-        residueOrderByChain[atom.chainIdentifier]!.append(key)
-        residuesByChain[atom.chainIdentifier]![key] = MutableResidue(residueName: atom.residueName)
+        residueOrderByChain[chainID, default: []].append(key)
+        chainResidues[key] = MutableResidue(residueName: atom.residueName)
       }
       
-      var residue: MutableResidue = residuesByChain[atom.chainIdentifier]![key]!
+      var residue: MutableResidue = chainResidues[key] ?? MutableResidue(residueName: atom.residueName)
       switch role
       {
       case .nitrogen:
@@ -156,23 +177,17 @@ public struct ProteinBackbone
           residue.carbonylOxygen = atom
         }
       }
-      residuesByChain[atom.chainIdentifier]![key] = residue
+      chainResidues[key] = residue
+      residuesByChain[chainID] = chainResidues
     }
     
     var backbone: ProteinBackbone = ProteinBackbone()
     for chainId in chainOrder
     {
-      guard let residueMap: [ResidueKey: MutableResidue] = residuesByChain[chainId],
-            let residueKeys: [ResidueKey] = residueOrderByChain[chainId] else {continue}
+      guard let residueMap: [PolymerResidueKey: MutableResidue] = residuesByChain[chainId],
+            let residueKeys: [PolymerResidueKey] = residueOrderByChain[chainId] else { continue }
       
-      let sortedKeys: [ResidueKey] = residueKeys.sorted
-      {
-        if $0.residueSequenceNumber != $1.residueSequenceNumber
-        {
-          return $0.residueSequenceNumber < $1.residueSequenceNumber
-        }
-        return $0.codeForInsertionOfResidues < $1.codeForInsertionOfResidues
-      }
+      let sortedKeys: [PolymerResidueKey] = residueKeys.sorted()
       
       let residues: [ProteinBackboneResidue] = sortedKeys.compactMap
       { key in

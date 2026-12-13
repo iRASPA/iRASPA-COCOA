@@ -176,7 +176,7 @@ public enum ProteinAminoAcidResidueReplacer
                                                                                                           actualCA: backbonePositions.ca,
                                                                                                           actualC: backbonePositions.c) else {return false}
     
-    let templateAtom: SKAsymmetricAtom = atomNodes.first!.representedObject
+    guard let templateAtom: SKAsymmetricAtom = atomNodes.first?.representedObject else { return false }
     let preservedProperties: [String: SKAsymmetricAtom] = Dictionary(uniqueKeysWithValues: atomNodes.map
     {
       ($0.representedObject.displayName.uppercased().trimmingCharacters(in: .whitespaces), $0.representedObject)

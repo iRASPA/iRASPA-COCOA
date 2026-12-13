@@ -11,19 +11,7 @@ import MathKit
 /// Builds a hierarchical atom tree for DNA: chain → DNA helix → residue → atom.
 public enum DNAAtomTreeBuilder
 {
-  private struct ResidueKey: Hashable, Comparable
-  {
-    let chainIdentifier: Character
-    let residueSequenceNumber: Int
-    let codeForInsertionOfResidues: Character
-
-    static func < (lhs: ResidueKey, rhs: ResidueKey) -> Bool
-    {
-      if lhs.chainIdentifier != rhs.chainIdentifier {return lhs.chainIdentifier < rhs.chainIdentifier}
-      if lhs.residueSequenceNumber != rhs.residueSequenceNumber {return lhs.residueSequenceNumber < rhs.residueSequenceNumber}
-      return lhs.codeForInsertionOfResidues < rhs.codeForInsertionOfResidues
-    }
-  }
+  private typealias ResidueKey = PolymerResidueKey
 
   private struct ResidueBucket
   {
@@ -91,11 +79,9 @@ public enum DNAAtomTreeBuilder
         continue
       }
       let key: ResidueKey = residueKey(for: atom)
-      if residuesByKey[key] == nil
-      {
-        residuesByKey[key] = ResidueBucket(residueName: atom.residueName, atoms: [])
-      }
-      residuesByKey[key]!.atoms.append(atom)
+      var bucket: ResidueBucket = residuesByKey[key] ?? ResidueBucket(residueName: atom.residueName, atoms: [])
+      bucket.atoms.append(atom)
+      residuesByKey[key] = bucket
     }
 
     let useChainLevel: Bool = backbone.chains.count > 1
@@ -146,14 +132,15 @@ public enum DNAAtomTreeBuilder
 
     let unassignedKeys: [ResidueKey] = residuesByKey.keys.filter
     { key in
-      !assignedKeys.contains(key) && SKNucleotide.isNucleotideResidueName(residuesByKey[key]!.residueName)
+      guard !assignedKeys.contains(key), let bucket: ResidueBucket = residuesByKey[key] else { return false }
+      return SKNucleotide.isNucleotideResidueName(bucket.residueName)
     }.sorted()
     if !unassignedKeys.isEmpty
     {
       let otherNode: SKAtomTreeNode = makeGroupNode(displayName: "Other nucleotides", groupKind: .otherNucleotides)
       for key in unassignedKeys
       {
-        let bucket: ResidueBucket = residuesByKey[key]!
+        guard let bucket: ResidueBucket = residuesByKey[key] else { continue }
         let residueNode: SKAtomTreeNode = makeGroupNode(displayName: residueDisplayName(for: key, bucket: bucket), groupKind: .residue)
         for atom in bucket.atoms.sorted(by: atomSortOrder)
         {

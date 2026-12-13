@@ -36,6 +36,14 @@ import MathKit
 
 public let iRASPAProjectPasteboardType: NSPasteboard.PasteboardType = NSPasteboard.PasteboardType(rawValue: "nl.darkwing.iraspa.iraspa")
 
+internal enum iRASPAKitIcon
+{
+  internal static func named(_ name: String) -> NSImage
+  {
+    return NSImage(named: name) ?? Bundle(for: iRASPAProject.self).image(forResource: name) ?? NSImage()
+  }
+}
+
 
 public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, BinaryEncodableRepresentedObject, BinaryDecodableRepresentedObject
 {
@@ -147,11 +155,6 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
     self.lazyStatus = lazyStatus
   }
   
-  private static func icon(named name: String) -> NSImage
-  {
-    return NSImage(named: name) ?? Bundle(for: iRASPAProject.self).image(forResource: name) ?? NSImage()
-  }
-  
   public var infoPanelIcon: NSImage
   {
     let isCloud: Bool = (storageType == .publicCloud)
@@ -175,7 +178,7 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
     case .OPENMM:
       iconName = isCloud ? "OpenMMCloudIcon" : "OpenMMIcon"
     }
-    return Self.icon(named: iconName)
+    return iRASPAKitIcon.named(iconName)
   }
   
   public var infoPanelString: String

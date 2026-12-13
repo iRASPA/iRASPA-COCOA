@@ -91,6 +91,40 @@ public struct RibbonAppearance
   }
   
   public init() {}
+
+  internal func encodeMaterialProperties(to encoder: BinaryEncoder)
+  {
+    encoder.encode(ribbonHDR)
+    encoder.encode(ribbonHDRExposure)
+    encoder.encode(ribbonHue)
+    encoder.encode(ribbonSaturation)
+    encoder.encode(ribbonValue)
+    encoder.encode(ribbonAmbientOcclusion)
+    encoder.encode(ribbonAmbientColor)
+    encoder.encode(ribbonDiffuseColor)
+    encoder.encode(ribbonSpecularColor)
+    encoder.encode(ribbonAmbientIntensity)
+    encoder.encode(ribbonDiffuseIntensity)
+    encoder.encode(ribbonSpecularIntensity)
+    encoder.encode(ribbonShininess)
+  }
+
+  internal mutating func decodeMaterialProperties(from decoder: BinaryDecoder) throws
+  {
+    ribbonHDR = try decoder.decode(Bool.self)
+    ribbonHDRExposure = try decoder.decode(Double.self)
+    ribbonHue = try decoder.decode(Double.self)
+    ribbonSaturation = try decoder.decode(Double.self)
+    ribbonValue = try decoder.decode(Double.self)
+    ribbonAmbientOcclusion = try decoder.decode(Bool.self)
+    ribbonAmbientColor = try decoder.decode(NSColor.self)
+    ribbonDiffuseColor = try decoder.decode(NSColor.self)
+    ribbonSpecularColor = try decoder.decode(NSColor.self)
+    ribbonAmbientIntensity = try decoder.decode(Double.self)
+    ribbonDiffuseIntensity = try decoder.decode(Double.self)
+    ribbonSpecularIntensity = try decoder.decode(Double.self)
+    ribbonShininess = try decoder.decode(Double.self)
+  }
 }
 
 /// Forwarding mixin for ribbon components backed by `RibbonAppearance` and `RKRibbonMesh`.
@@ -366,19 +400,7 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
     encoder.encode(ribbonSheetArrowWingPosition)
     encoder.encode(ribbonSheetArrowPeakWidthFactor)
     encoder.encode(ribbonNormalSmoothingRadius)
-    encoder.encode(ribbonHDR)
-    encoder.encode(ribbonHDRExposure)
-    encoder.encode(ribbonHue)
-    encoder.encode(ribbonSaturation)
-    encoder.encode(ribbonValue)
-    encoder.encode(ribbonAmbientOcclusion)
-    encoder.encode(ribbonAmbientColor)
-    encoder.encode(ribbonDiffuseColor)
-    encoder.encode(ribbonSpecularColor)
-    encoder.encode(ribbonAmbientIntensity)
-    encoder.encode(ribbonDiffuseIntensity)
-    encoder.encode(ribbonSpecularIntensity)
-    encoder.encode(ribbonShininess)
+    appearance.encodeMaterialProperties(to: encoder)
   }
   
   public static func decode(from decoder: BinaryDecoder) throws -> ProteinRibbonComponent
@@ -404,19 +426,7 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
     ribbon.ribbonSheetArrowWingPosition = try decoder.decode(Double.self)
     ribbon.ribbonSheetArrowPeakWidthFactor = try decoder.decode(Double.self)
     ribbon.ribbonNormalSmoothingRadius = try decoder.decode(Int.self)
-    ribbon.ribbonHDR = try decoder.decode(Bool.self)
-    ribbon.ribbonHDRExposure = try decoder.decode(Double.self)
-    ribbon.ribbonHue = try decoder.decode(Double.self)
-    ribbon.ribbonSaturation = try decoder.decode(Double.self)
-    ribbon.ribbonValue = try decoder.decode(Double.self)
-    ribbon.ribbonAmbientOcclusion = try decoder.decode(Bool.self)
-    ribbon.ribbonAmbientColor = try decoder.decode(NSColor.self)
-    ribbon.ribbonDiffuseColor = try decoder.decode(NSColor.self)
-    ribbon.ribbonSpecularColor = try decoder.decode(NSColor.self)
-    ribbon.ribbonAmbientIntensity = try decoder.decode(Double.self)
-    ribbon.ribbonDiffuseIntensity = try decoder.decode(Double.self)
-    ribbon.ribbonSpecularIntensity = try decoder.decode(Double.self)
-    ribbon.ribbonShininess = try decoder.decode(Double.self)
+    try ribbon.appearance.decodeMaterialProperties(from: decoder)
     return ribbon
   }
 }
@@ -535,19 +545,7 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     encoder.encode(nucleicAcidOvalWidth)
     encoder.encode(nucleicAcidRingWidth)
     encoder.encode(nucleicAcidLadderRadius)
-    encoder.encode(ribbonHDR)
-    encoder.encode(ribbonHDRExposure)
-    encoder.encode(ribbonHue)
-    encoder.encode(ribbonSaturation)
-    encoder.encode(ribbonValue)
-    encoder.encode(ribbonAmbientOcclusion)
-    encoder.encode(ribbonAmbientColor)
-    encoder.encode(ribbonDiffuseColor)
-    encoder.encode(ribbonSpecularColor)
-    encoder.encode(ribbonAmbientIntensity)
-    encoder.encode(ribbonDiffuseIntensity)
-    encoder.encode(ribbonSpecularIntensity)
-    encoder.encode(ribbonShininess)
+    appearance.encodeMaterialProperties(to: encoder)
     encoder.encode(ribbonEdgeCueing.rawValue)
   }
   
@@ -571,19 +569,7 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     ribbon.nucleicAcidOvalWidth = try decoder.decode(Double.self)
     ribbon.nucleicAcidRingWidth = try decoder.decode(Double.self)
     ribbon.nucleicAcidLadderRadius = try decoder.decode(Double.self)
-    ribbon.ribbonHDR = try decoder.decode(Bool.self)
-    ribbon.ribbonHDRExposure = try decoder.decode(Double.self)
-    ribbon.ribbonHue = try decoder.decode(Double.self)
-    ribbon.ribbonSaturation = try decoder.decode(Double.self)
-    ribbon.ribbonValue = try decoder.decode(Double.self)
-    ribbon.ribbonAmbientOcclusion = try decoder.decode(Bool.self)
-    ribbon.ribbonAmbientColor = try decoder.decode(NSColor.self)
-    ribbon.ribbonDiffuseColor = try decoder.decode(NSColor.self)
-    ribbon.ribbonSpecularColor = try decoder.decode(NSColor.self)
-    ribbon.ribbonAmbientIntensity = try decoder.decode(Double.self)
-    ribbon.ribbonDiffuseIntensity = try decoder.decode(Double.self)
-    ribbon.ribbonSpecularIntensity = try decoder.decode(Double.self)
-    ribbon.ribbonShininess = try decoder.decode(Double.self)
+    try ribbon.appearance.decodeMaterialProperties(from: decoder)
     ribbon.ribbonEdgeCueing = RKEdgeCueing(rawValue: try decoder.decode(Int.self)) ?? .off
     return ribbon
   }

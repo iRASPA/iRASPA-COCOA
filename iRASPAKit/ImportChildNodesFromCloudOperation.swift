@@ -46,8 +46,8 @@ public class ImportChildNodesOfParentRecordIDOperation: FKGroupOperation, @unche
     let fetchRecordOperation: FetchRecordFromCloudOperation = FetchRecordFromCloudOperation(recordID: parentRecordID)
     
     // pass data from fetch to query-operation
-    let adapterOperation = BlockOperation(block: {[weak self, unowned fetchRecordOperation] in
-      if let record = fetchRecordOperation.record
+    let adapterOperation = BlockOperation(block: { [weak self, weak fetchRecordOperation] in
+      if let record = fetchRecordOperation?.record
       {
         let fetchChildNodesOperation = ChildrenOfParentQueryOperation(parentRecord: record)
         self?.addOperation(fetchChildNodesOperation)

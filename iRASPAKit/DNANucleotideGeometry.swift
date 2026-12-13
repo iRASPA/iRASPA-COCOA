@@ -90,19 +90,7 @@ public struct DNANucleotideGeometry
     self.residues = residues
   }
   
-  private struct ResidueKey: Hashable, Comparable
-  {
-    let chainIdentifier: Character
-    let residueSequenceNumber: Int
-    let codeForInsertionOfResidues: Character
-    
-    static func < (lhs: ResidueKey, rhs: ResidueKey) -> Bool
-    {
-      if lhs.chainIdentifier != rhs.chainIdentifier {return lhs.chainIdentifier < rhs.chainIdentifier}
-      if lhs.residueSequenceNumber != rhs.residueSequenceNumber {return lhs.residueSequenceNumber < rhs.residueSequenceNumber}
-      return lhs.codeForInsertionOfResidues < rhs.codeForInsertionOfResidues
-    }
-  }
+  private typealias ResidueKey = PolymerResidueKey
   
   public static func build(from atoms: [SKAsymmetricAtom]) -> DNANucleotideGeometry
   {
@@ -111,11 +99,9 @@ public struct DNANucleotideGeometry
     
     for atom in atoms
     {
-      guard SKNucleotide.isNucleotideResidueName(atom.residueName) else {continue}
-      let key: ResidueKey = ResidueKey(chainIdentifier: atom.chainIdentifier,
-                                       residueSequenceNumber: atom.residueSequenceNumber,
-                                       codeForInsertionOfResidues: atom.codeForInsertionOfResidues)
-      if residueNames[key] == nil || residueNames[key]!.isEmpty
+      guard SKNucleotide.isNucleotideResidueName(atom.residueName) else { continue }
+      let key: ResidueKey = ResidueKey(atom: atom)
+      if residueNames[key]?.isEmpty ?? true
       {
         residueNames[key] = atom.residueName
       }

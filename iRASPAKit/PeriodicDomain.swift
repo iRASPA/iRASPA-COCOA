@@ -738,51 +738,55 @@ public final class EnergyGridComponent
     return SIMD3<Int32>(size, size, size)
   }
   
+  private func makeMetalFramework(for structure: Structure) -> (framework: SKMetalFramework, size: Int, probeParameters: SIMD2<Double>)?
+  {
+    guard let device: MTLDevice = MTLCreateSystemDefaultDevice(),
+          let commandQueue: MTLCommandQueue = device.makeCommandQueue() else
+    {
+      return nil
+    }
+    let cell: SKCell = structure.cell
+    let size: Int = Int(pow(2.0, Double(structure.encompassingPowerOfTwoCubicGridSize)))
+    let numberOfReplicas: SIMD3<Int32> = cell.numberOfReplicas(forCutoff: 12.0)
+    let framework: SKMetalFramework = SKMetalFramework(
+      device: device,
+      commandQueue: commandQueue,
+      positions: structure.atomUnitCellPositions,
+      potentialParameters: structure.potentialParameters,
+      unitCell: cell.unitCell,
+      numberOfReplicas: numberOfReplicas,
+      blockingPockets: structure.appliedBlockingPockets
+    )
+    return (framework, size, structure.adsorptionSurfaceProbeParameters)
+  }
+
   public func gridData(for structure: Structure) -> [Float]
   {
-    let cell: SKCell = structure.cell
-    let positions: [SIMD3<Double>] = structure.atomUnitCellPositions
-    let potentialParameters: [SIMD2<Double>] = structure.potentialParameters
-    let probeParameters: SIMD2<Double> = structure.adsorptionSurfaceProbeParameters
-    let size: Int = Int(pow(2.0, Double(structure.encompassingPowerOfTwoCubicGridSize)))
-    
-    let numberOfReplicas: SIMD3<Int32> = cell.numberOfReplicas(forCutoff: 12.0)
-    
-    if let device: MTLDevice = MTLCreateSystemDefaultDevice(),
-       let commandQueue: MTLCommandQueue = device.makeCommandQueue()
+    guard let context = makeMetalFramework(for: structure) else { return [] }
+    let gridValues: [Float] = context.framework.ComputeEnergyGrid(
+      context.size,
+      sizeY: context.size,
+      sizeZ: context.size,
+      probeParameter: context.probeParameters
+    )
+    if let minValue: Float = gridValues.min(), let maxValue: Float = gridValues.max()
     {
-      let framework: SKMetalFramework = SKMetalFramework(device: device, commandQueue: commandQueue, positions: positions, potentialParameters: potentialParameters, unitCell: cell.unitCell, numberOfReplicas: numberOfReplicas, blockingPockets: structure.appliedBlockingPockets)
-      let gridValues: [Float] = framework.ComputeEnergyGrid(size, sizeY: size, sizeZ: size, probeParameter: probeParameters)
-      
-      if let minValue: Float = gridValues.min(), let maxValue: Float = gridValues.max()
-      {
-        structure.minimumGridEnergyValue = minValue
-        self.range = (Double(minValue), Double(maxValue))
-      }
-      
-      structure.adsorptionVolumeStepLength = 0.25 / Double(size)
-      return gridValues
+      structure.minimumGridEnergyValue = minValue
+      self.range = (Double(minValue), Double(maxValue))
     }
-    return []
+    structure.adsorptionVolumeStepLength = 0.25 / Double(context.size)
+    return gridValues
   }
   
   public func wellFieldData(for structure: Structure) -> [Float]
   {
-    let cell: SKCell = structure.cell
-    let positions: [SIMD3<Double>] = structure.atomUnitCellPositions
-    let potentialParameters: [SIMD2<Double>] = structure.potentialParameters
-    let probeParameters: SIMD2<Double> = structure.adsorptionSurfaceProbeParameters
-    let size: Int = Int(pow(2.0, Double(structure.encompassingPowerOfTwoCubicGridSize)))
-    
-    let numberOfReplicas: SIMD3<Int32> = cell.numberOfReplicas(forCutoff: 12.0)
-    
-    if let device: MTLDevice = MTLCreateSystemDefaultDevice(),
-       let commandQueue: MTLCommandQueue = device.makeCommandQueue()
-    {
-      let framework: SKMetalFramework = SKMetalFramework(device: device, commandQueue: commandQueue, positions: positions, potentialParameters: potentialParameters, unitCell: cell.unitCell, numberOfReplicas: numberOfReplicas, blockingPockets: structure.appliedBlockingPockets)
-      return framework.ComputeWellFieldGrid(size, sizeY: size, sizeZ: size, probeParameter: probeParameters)
-    }
-    return []
+    guard let context = makeMetalFramework(for: structure) else { return [] }
+    return context.framework.ComputeWellFieldGrid(
+      context.size,
+      sizeY: context.size,
+      sizeZ: context.size,
+      probeParameter: context.probeParameters
+    )
   }
   
   public func gridValueAndGradientData(for structure: Structure) -> [SIMD4<Float>]
