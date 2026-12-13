@@ -3638,23 +3638,17 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                      let atoms: [SKAsymmetricAtom] = (structure as? AtomViewer)?.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject} ?? []
                      
                      let stringData: String
-                     switch(structure)
+                     if let atomicStructure: Structure = structure as? Structure
                      {
-                     case let crystal as Crystal:
-                       stringData = SKmmCIFWriter.shared.string(displayName: crystal.displayName, spaceGroupHallNumber: crystal.spaceGroupHallNumber, cell: crystal.cell, atoms: atoms, atomsAreFractional: true, exportFractional: false, withProteinInfo: false, origin: SIMD3<Double>(0,0,0))
-                     case let proteinCrystal as ProteinCrystal:
-                       stringData = SKmmCIFWriter.shared.string(displayName: proteinCrystal.displayName, spaceGroupHallNumber: proteinCrystal.spaceGroupHallNumber, cell: proteinCrystal.cell, atoms: atoms, atomsAreFractional: false, exportFractional: false, withProteinInfo: true, origin: SIMD3<Double>(0,0,0))
-                     case let molecularCrystal as MolecularCrystal:
-                       stringData = SKmmCIFWriter.shared.string(displayName: molecularCrystal.displayName, spaceGroupHallNumber: molecularCrystal.spaceGroupHallNumber, cell: molecularCrystal.cell, atoms: atoms, atomsAreFractional: false, exportFractional: false, withProteinInfo: false, origin: SIMD3<Double>(0,0,0))
-                     case let protein as Protein:
-                       let boundingBox = protein.cell.boundingBox
-                       stringData = SKmmCIFWriter.shared.string(displayName: protein.displayName, spaceGroupHallNumber: protein.spaceGroupHallNumber, cell: SKCell(boundingBox: boundingBox), atoms: atoms, atomsAreFractional: false, exportFractional: false, withProteinInfo: true, origin: boundingBox.minimum)
-                     case let molecule as Molecule:
-                       let boundingBox = molecule.cell.boundingBox
-                       stringData = SKmmCIFWriter.shared.string(displayName: molecule.displayName, spaceGroupHallNumber: molecule.spaceGroupHallNumber, cell: SKCell(boundingBox: boundingBox), atoms: atoms, atomsAreFractional: false, exportFractional: false, withProteinInfo: false, origin: boundingBox.minimum)
-                     default:
+                       let isPeriodic: Bool = atomicStructure.periodicDomain != nil
+                       let exportCell: SKCell = isPeriodic ? atomicStructure.cell : SKCell(boundingBox: atomicStructure.cell.boundingBox)
+                       let exportOrigin: SIMD3<Double> = isPeriodic ? SIMD3<Double>(0, 0, 0) : atomicStructure.cell.boundingBox.minimum
+                       let withBioInfo: Bool = (atomicStructure.proteinRibbon != nil || atomicStructure.dnaRibbon != nil)
+                       stringData = SKmmCIFWriter.shared.string(displayName: atomicStructure.displayName, spaceGroupHallNumber: atomicStructure.spaceGroupHallNumber, cell: exportCell, atoms: atoms, atomsAreFractional: atomicStructure.isFractional, exportFractional: false, withProteinInfo: withBioInfo, origin: exportOrigin)
+                     }
+                     else
+                     {
                        stringData = ""
-                       break
                      }
                        
                      if let data = stringData.data(using: .ascii)
@@ -3741,23 +3735,16 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                      let atoms: [SKAsymmetricAtom] = (structure as? AtomViewer)?.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject} ?? []
                      
                      let stringData: String
-                     switch(structure)
+                     if let atomicStructure: Structure = structure as? Structure
                      {
-                     case let crystal as Crystal:
-                       stringData = SKCIFWriter.shared.string(displayName: crystal.displayName, spaceGroupHallNumber: crystal.spaceGroupHallNumber, cell: crystal.cell, atoms: atoms, exportFractional: true, origin: SIMD3<Double>(0,0,0))
-                     case let proteinCrystal as ProteinCrystal:
-                       stringData = SKCIFWriter.shared.string(displayName: proteinCrystal.displayName, spaceGroupHallNumber: proteinCrystal.spaceGroupHallNumber, cell: proteinCrystal.cell, atoms: atoms, exportFractional: false, origin: SIMD3<Double>(0,0,0))
-                     case let molecularCrystal as MolecularCrystal:
-                       stringData = SKCIFWriter.shared.string(displayName: molecularCrystal.displayName, spaceGroupHallNumber: molecularCrystal.spaceGroupHallNumber, cell: molecularCrystal.cell, atoms: atoms, exportFractional: false, origin: SIMD3<Double>(0,0,0))
-                     case let protein as Protein:
-                       let boundingBox = protein.cell.boundingBox
-                       stringData = SKCIFWriter.shared.string(displayName: protein.displayName, spaceGroupHallNumber: protein.spaceGroupHallNumber, cell: SKCell(boundingBox: boundingBox), atoms: atoms, exportFractional: false, origin: boundingBox.minimum)
-                     case let molecule as Molecule:
-                       let boundingBox = molecule.cell.boundingBox
-                       stringData = SKCIFWriter.shared.string(displayName: molecule.displayName, spaceGroupHallNumber: molecule.spaceGroupHallNumber, cell: SKCell(boundingBox: boundingBox), atoms: atoms, exportFractional: false, origin: boundingBox.minimum)
-                     default:
+                       let isPeriodic: Bool = atomicStructure.periodicDomain != nil
+                       let exportCell: SKCell = isPeriodic ? atomicStructure.cell : SKCell(boundingBox: atomicStructure.cell.boundingBox)
+                       let exportOrigin: SIMD3<Double> = isPeriodic ? SIMD3<Double>(0, 0, 0) : atomicStructure.cell.boundingBox.minimum
+                       stringData = SKCIFWriter.shared.string(displayName: atomicStructure.displayName, spaceGroupHallNumber: atomicStructure.spaceGroupHallNumber, cell: exportCell, atoms: atoms, exportFractional: atomicStructure.isFractional, origin: exportOrigin)
+                     }
+                     else
+                     {
                        stringData = ""
-                       break
                      }
                      
                      if let data = stringData.data(using: .ascii)
@@ -3858,33 +3845,17 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                      }) ?? []
                      
                      let stringData: String
-                     switch(structure)
+                     if let atomicStructure: Structure = structure as? Structure
                      {
-                     case let crystal as Crystal:
-                       let unitCell = crystal.cell.unitCell
-                       let commentString = "Lattice=\"\(unitCell[0][0]) \(unitCell[0][1]) \(unitCell[0][2]) \(unitCell[1][0]) \(unitCell[1][1]) \(unitCell[1][2]) \(unitCell[2][0]) \(unitCell[2][1]) \(unitCell[2][2])\" "
-                       stringData = SKXYZWriter.shared.string(displayName: crystal.displayName, commentString: commentString, atoms: exportAtoms, origin: SIMD3<Double>(0,0,0))
-                     case let proteinCrystal as ProteinCrystal:
-                       let unitCell = proteinCrystal.cell.unitCell
-                       let commentString = "Lattice=\"\(unitCell[0][0]) \(unitCell[0][1]) \(unitCell[0][2]) \(unitCell[1][0]) \(unitCell[1][1]) \(unitCell[1][2]) \(unitCell[2][0]) \(unitCell[2][1]) \(unitCell[2][2])\" "
-                       stringData = SKXYZWriter.shared.string(displayName: proteinCrystal.displayName, commentString: commentString, atoms: exportAtoms, origin: SIMD3<Double>(0,0,0))
-                     case let molecularCrystal as MolecularCrystal:
-                       let unitCell = molecularCrystal.cell.unitCell
-                       let commentString = "Lattice=\"\(unitCell[0][0]) \(unitCell[0][1]) \(unitCell[0][2]) \(unitCell[1][0]) \(unitCell[1][1]) \(unitCell[1][2]) \(unitCell[2][0]) \(unitCell[2][1]) \(unitCell[2][2])\" "
-                       stringData = SKXYZWriter.shared.string(displayName: molecularCrystal.displayName, commentString: commentString, atoms: exportAtoms, origin: SIMD3<Double>(0,0,0))
-                     case let protein as Protein:
-                       let boundingBox = protein.cell.boundingBox
-                       let unitCell = SKCell(boundingBox: boundingBox).unitCell
-                       let commentString = "Lattice=\"\(unitCell[0][0]) \(unitCell[0][1]) \(unitCell[0][2]) \(unitCell[1][0]) \(unitCell[1][1]) \(unitCell[1][2]) \(unitCell[2][0]) \(unitCell[2][1]) \(unitCell[2][2])\" "
-                       stringData = SKXYZWriter.shared.string(displayName: protein.displayName, commentString: commentString, atoms: exportAtoms, origin: boundingBox.minimum)
-                     case let molecule as Molecule:
-                       let boundingBox = molecule.cell.boundingBox
-                       let unitCell = SKCell(boundingBox: boundingBox).unitCell
-                       let commentString = "Lattice=\"\(unitCell[0][0]) \(unitCell[0][1]) \(unitCell[0][2]) \(unitCell[1][0]) \(unitCell[1][1]) \(unitCell[1][2]) \(unitCell[2][0]) \(unitCell[2][1]) \(unitCell[2][2])\" "
-                       stringData = SKXYZWriter.shared.string(displayName: molecule.displayName, commentString: commentString, atoms: exportAtoms, origin: boundingBox.minimum)
-                     default:
+                       let isPeriodic: Bool = atomicStructure.periodicDomain != nil
+                       let unitCell: double3x3 = isPeriodic ? atomicStructure.cell.unitCell : SKCell(boundingBox: atomicStructure.cell.boundingBox).unitCell
+                       let exportOrigin: SIMD3<Double> = isPeriodic ? SIMD3<Double>(0, 0, 0) : atomicStructure.cell.boundingBox.minimum
+                       let commentString: String = "Lattice=\"\(unitCell[0][0]) \(unitCell[0][1]) \(unitCell[0][2]) \(unitCell[1][0]) \(unitCell[1][1]) \(unitCell[1][2]) \(unitCell[2][0]) \(unitCell[2][1]) \(unitCell[2][2])\" "
+                       stringData = SKXYZWriter.shared.string(displayName: atomicStructure.displayName, commentString: commentString, atoms: exportAtoms, origin: exportOrigin)
+                     }
+                     else
+                     {
                        stringData = ""
-                       break
                      }
                      
                      
@@ -3982,28 +3953,33 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                      let atomCopies: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
                      
                      let stringData: String
-                     switch(structure)
+                     if let atomicStructure: Structure = structure as? Structure
                      {
-                     case let crystal as Crystal:
-                       let atoms: [(Int, SIMD3<Double>, Bool3)] = atomCopies.compactMap{($0.asymmetricParentAtom.elementIdentifier, fract($0.position), $0.asymmetricParentAtom.isFixed)}
-                       stringData = SKVASPWriter.shared.string(displayName: crystal.displayName, cell: crystal.cell , atoms: atoms, atomsAreFractional: true, origin: SIMD3<Double>(0,0,0))
-                     case let proteinCrystal as ProteinCrystal:
-                       let atoms: [(Int, SIMD3<Double>, Bool3)] = atomCopies.compactMap{($0.asymmetricParentAtom.elementIdentifier, fract(proteinCrystal.cell.convertToFractional($0.position)), $0.asymmetricParentAtom.isFixed)}
-                       stringData = SKVASPWriter.shared.string(displayName: proteinCrystal.displayName, cell: proteinCrystal.cell, atoms: atoms, atomsAreFractional: true, origin: SIMD3<Double>(0,0,0))
-                     case let crystal as MolecularCrystal:
-                       let atoms: [(Int, SIMD3<Double>, Bool3)] = atomCopies.compactMap{($0.asymmetricParentAtom.elementIdentifier, $0.position, $0.asymmetricParentAtom.isFixed)}
-                       stringData = SKVASPWriter.shared.string(displayName: crystal.displayName, cell: crystal.cell, atoms: atoms, atomsAreFractional: false, origin: SIMD3<Double>(0,0,0))
-                     case let protein as Protein:
-                       let boundingBox = protein.cell.boundingBox
-                       let atoms: [(Int, SIMD3<Double>, Bool3)] = atomCopies.compactMap{($0.asymmetricParentAtom.elementIdentifier, $0.position, $0.asymmetricParentAtom.isFixed)}
-                       stringData = SKVASPWriter.shared.string(displayName: protein.displayName, cell: SKCell(boundingBox: boundingBox), atoms: atoms, atomsAreFractional: false, origin: boundingBox.minimum)
-                     case let molecule as Molecule:
-                       let boundingBox = molecule.cell.boundingBox
-                       let atoms: [(Int, SIMD3<Double>, Bool3)] = atomCopies.compactMap{($0.asymmetricParentAtom.elementIdentifier, $0.position, $0.asymmetricParentAtom.isFixed)}
-                       stringData = SKVASPWriter.shared.string(displayName: molecule.displayName, cell: SKCell(boundingBox: boundingBox), atoms: atoms, atomsAreFractional: false, origin: boundingBox.minimum)
-                     default:
+                       let isPeriodic: Bool = atomicStructure.periodicDomain != nil
+                       let exportCell: SKCell = isPeriodic ? atomicStructure.cell : SKCell(boundingBox: atomicStructure.cell.boundingBox)
+                       let exportOrigin: SIMD3<Double> = isPeriodic ? SIMD3<Double>(0, 0, 0) : atomicStructure.cell.boundingBox.minimum
+                       let exportFractional: Bool = atomicStructure.isFractional || (isPeriodic && (atomicStructure.proteinRibbon != nil || atomicStructure.dnaRibbon != nil))
+                       let atoms: [(Int, SIMD3<Double>, Bool3)] = atomCopies.map { copy in
+                         let pos: SIMD3<Double>
+                         if atomicStructure.isFractional
+                         {
+                           pos = fract(copy.position)
+                         }
+                         else if exportFractional
+                         {
+                           pos = fract(atomicStructure.cell.convertToFractional(copy.position))
+                         }
+                         else
+                         {
+                           pos = copy.position
+                         }
+                         return (copy.asymmetricParentAtom.elementIdentifier, pos, copy.asymmetricParentAtom.isFixed)
+                       }
+                       stringData = SKVASPWriter.shared.string(displayName: atomicStructure.displayName, cell: exportCell, atoms: atoms, atomsAreFractional: exportFractional, origin: exportOrigin)
+                     }
+                     else
+                     {
                        stringData = ""
-                       break
                      }
                      
                      movieStringData += stringData

@@ -39,6 +39,7 @@ import SymmetryKit
 import SimulationKit
 import MathKit
 import OperationKit
+import LogViewKit
 
 infix operator ==~ : AssignmentPrecedence
 fileprivate func ==~ (left: Double, right: Double) -> Bool
@@ -51,6 +52,29 @@ public let NSPasteboardTypeStructure: String = "nl.iRASPA.Structure"
 public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfaceStructure, RKRenderBlockingPocketsSource, RKRenderPolyhedraSource, AtomStructureEditor, BondStructureEditor, AnnotationEditor, InfoEditor, StructuralPropertyEditor
 {
   private static var classVersionNumber: Int = 22
+  
+  // MARK: - Composed Domain & Rendering Components
+  
+  /// Periodic boundary and crystallographic symmetry domain (`nil` for non-periodic structures like `Molecule`, `Protein`, `DNA`).
+  public var periodicDomain: PeriodicDomain? = nil
+  
+  /// Protein cartoon/ribbon component (`nil` unless this structure represents a protein).
+  public var proteinRibbon: ProteinRibbonComponent? = nil
+  
+  /// Nucleic-acid cartoon/ribbon component (`nil` unless this structure represents DNA/RNA).
+  public var dnaRibbon: DNARibbonComponent? = nil
+  
+  /// Energy / adsorption volumetric grid state used by periodic structures conforming to `RKRenderVolumetricDataSource`.
+  public var energyGrid: EnergyGridComponent = EnergyGridComponent()
+  
+  /// Controls whether atom radii/diffuse tint scale with site occupancy (enabled for `MolecularCrystal`).
+  public var scaleAtomsByOccupancy: Bool { return false }
+  
+  /// Material type resolved from `structureMaterialType`.
+  public var chemicalMaterialType: SKStructure.MaterialType
+  {
+    return SKStructure.MaterialType.fromDisplayName(self.structureMaterialType) ?? .unspecified
+  }
   
   public var atomTreeController: SKAtomTreeController = SKAtomTreeController()
   {
@@ -84,7 +108,10 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   public var atomSaturation: Double = 1.0
   public var atomValue: Double = 1.0
   
-  public var colorAtomsWithBondColor: Bool {return true}
+  public var colorAtomsWithBondColor: Bool
+  {
+    return (self.atomRepresentationType == .unity && self.bondColorMode == .uniform)
+  }
   public var atomScaleFactor: Double = 1.0
   public var atomAmbientOcclusion: Bool = true
   public var atomAmbientOcclusionPatchNumber: Int = 256
@@ -97,60 +124,22 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func filterCartesianAtomPositions(_ filter: (SIMD3<Double>) -> Bool) -> IndexSet
   {
-    return []
+    return StructureRenderBuilder.filterCartesianAtomPositions(for: self, filter)
   }
   
   public func filterCartesianBondPositions(_ filter: (SIMD3<Double>) -> Bool) -> IndexSet
   {
-    return []
+    return StructureRenderBuilder.filterCartesianBondPositions(for: self, filter)
   }
 
   public var renderAtoms: [RKInPerInstanceAttributesAtoms]
   {
-    return []
+    return StructureRenderBuilder.renderAtoms(for: self, scaleByOccupancy: self.scaleAtomsByOccupancy)
   }
   
   public var atomTextData: [RKInPerInstanceAttributesText]
   {
-    var data: [RKInPerInstanceAttributesText] = []
-      
-    let fontAtlas: RKFontAtlas = RKCachedFontAtlas.shared.fontAtlas(for: self.atomTextFont)
-      
-    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
-      
-    for atom in atoms
-    {
-      let pos: SIMD3<Double> = atom.position
-        
-      let w: Float = (atom.asymmetricParentAtom.isVisible && atom.asymmetricParentAtom.isVisibleEnabled)  ? 1.0 : -1.0
-      let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(pos.x), y: Float(pos.y), z: Float(pos.z), w: w)
-      let radius: Float = Float(atom.asymmetricParentAtom?.drawRadius ?? 1.0)
-        
-      let text: String
-      switch(atomTextType)
-      {
-      case .none:
-        text = ""
-      case .displayName:
-        text = String(atom.asymmetricParentAtom.displayName)
-      case .identifier:
-        text = String(atom.tag)
-      case .chemicalElement:
-        text = PredefinedElements.sharedInstance.elementSet[atom.asymmetricParentAtom.elementIdentifier].chemicalSymbol
-      case .forceFieldType:
-        text = atom.asymmetricParentAtom.uniqueForceFieldName
-      case .position:
-        text = String("(\(atom.position.x),\(atom.position.y),\(atom.position.z))")
-      case .charge:
-        text = String(atom.asymmetricParentAtom.charge)
-      }
-        
-      let instances = fontAtlas.buildMeshWithString(position: atomPosition, scale: SIMD4<Float>(radius,radius,radius,1.0), text: text, alignment: self.atomTextAlignment)
-        
-      data += instances
-    }
-    return data
+    return StructureRenderBuilder.atomTextData(for: self)
   }
   
   public var atomTextType: RKTextType = RKTextType.none
@@ -165,7 +154,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public var renderSelectedAtoms: [RKInPerInstanceAttributesAtoms]
   {
-    return []
+    return StructureRenderBuilder.renderSelectedAtoms(for: self, scaleByOccupancy: self.scaleAtomsByOccupancy)
   }
   
   public var atomSelectionStyle: RKSelectionStyle = .WorleyNoise3D
@@ -199,7 +188,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   public var bondSpecularIntensity: Double = 1.0
   public var bondShininess: Double = 4.0
 
-  public var hasExternalBonds: Bool {return false}
+  public var hasExternalBonds: Bool { return periodicDomain?.hasExternalPeriodicBonds ?? false }
   
   public var bondScaleFactor: Double = 1.0
   public var bondColorMode: RKBondColorMode = .split
@@ -207,7 +196,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   public var bondHDR: Bool = true
   public var bondHDRExposure: Double = 1.5
   
-  public var clipBondsAtUnitCell: Bool {return false}
+  public var clipBondsAtUnitCell: Bool { return periodicDomain?.hasExternalPeriodicBonds ?? false }
   
   public var bondHue: Double = 1.0
   public var bondSaturation: Double = 1.0
@@ -231,7 +220,12 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   public var adsorptionSurfaceProbeEpsilon: Double = 10.9
   public var adsorptionSurfaceProbeSigma: Double = 2.64
   
-  public var potentialParameters: [SIMD2<Double>] {return []}
+  public var potentialParameters: [SIMD2<Double>]
+  {
+    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
+    let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
+    return atoms.map{$0.asymmetricParentAtom.potentialParameters}
+  }
   
   public var drawAdsorptionSurface: Bool = false
   
@@ -295,7 +289,10 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   public var adsorptionSurfaceBackSideSpecularIntensity: Double = 0.5
   public var adsorptionSurfaceBackSideShininess: Double = 4.0
   
-  public var atomUnitCellPositions: [SIMD3<Double>] {return []}
+  public var atomUnitCellPositions: [SIMD3<Double>]
+  {
+    return periodicDomain?.atomUnitCellPositions(of: self) ?? []
+  }
   public var atomUnitCellElementIdentifiers: [Int]
   {
     let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
@@ -397,7 +394,73 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public var isFractional: Bool
   {
-    return false
+    return periodicDomain?.isFractional ?? false
+  }
+  
+  public override var periodic: Bool
+  {
+    get
+    {
+      guard let domain: PeriodicDomain = periodicDomain else { return super.periodic }
+      return domain.periodicFollowsDrawUnitCell ? self.drawUnitCell : true
+    }
+    set(newValue)
+    {
+      super.periodic = newValue
+    }
+  }
+  
+  public override var unitCell: double3x3
+  {
+    return StructureRenderBuilder.effectiveCell(for: self).unitCell
+  }
+  
+  public override var cellLengthA: Double?
+  {
+    get { return StructureRenderBuilder.effectiveCell(for: self).a }
+    set(newValue) { self.cell.a = newValue ?? 20.0 }
+  }
+  
+  public override var cellLengthB: Double { return StructureRenderBuilder.effectiveCell(for: self).b }
+  public override var cellLengthC: Double { return StructureRenderBuilder.effectiveCell(for: self).c }
+  public override var cellAngleAlpha: Double { return StructureRenderBuilder.effectiveCell(for: self).alpha }
+  public override var cellAngleBeta: Double { return StructureRenderBuilder.effectiveCell(for: self).beta }
+  public override var cellAngleGamma: Double { return StructureRenderBuilder.effectiveCell(for: self).gamma }
+  public override var cellVolume: Double { return StructureRenderBuilder.effectiveCell(for: self).volume }
+  public override var cellPerpendicularWidthsX: Double { return StructureRenderBuilder.effectiveCell(for: self).perpendicularWidths.x }
+  public override var cellPerpendicularWidthsY: Double { return StructureRenderBuilder.effectiveCell(for: self).perpendicularWidths.y }
+  public override var cellPerpendicularWidthsZ: Double { return StructureRenderBuilder.effectiveCell(for: self).perpendicularWidths.z }
+  
+  public override var boundingBox: SKBoundingBox
+  {
+    return StructureRenderBuilder.boundingBox(for: self)
+  }
+  
+  public override var renderUnitCellSpheres: [RKInPerInstanceAttributesAtoms]
+  {
+    guard periodicDomain != nil else { return super.renderUnitCellSpheres }
+    return StructureRenderBuilder.renderUnitCellSpheres(for: self.cell)
+  }
+  
+  public override var renderUnitCellCylinders: [RKInPerInstanceAttributesBonds]
+  {
+    guard periodicDomain != nil else { return super.renderUnitCellCylinders }
+    return StructureRenderBuilder.renderUnitCellCylinders(for: self.cell)
+  }
+  
+  public override func absoluteCartesianModelPosition(for position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
+  {
+    return StructureRenderBuilder.absoluteCartesianModelPosition(for: self, position: position, replicaPosition: replicaPosition)
+  }
+  
+  public override func absoluteCartesianScenePosition(for position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
+  {
+    return StructureRenderBuilder.absoluteCartesianScenePosition(for: self, position: position, replicaPosition: replicaPosition)
+  }
+  
+  public func transformToFractionalPosition()
+  {
+    periodicDomain?.transformToFractionalPosition(of: self)
   }
   
   public var legacySpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: 1)
@@ -735,7 +798,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
 
   public var canRemoveSymmetry: Bool
   {
-    return false
+    return periodicDomain?.canRemoveSymmetry ?? false
   }
   
   // StructureViewer protocol
@@ -857,7 +920,10 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.isVisible = copy.isVisible
     self.cell = copy.cell
     self.minimumGridEnergyValue = copy.minimumGridEnergyValue
-   //self.spaceGroup = copy.spaceGroup
+    self.periodicDomain = copy.periodicDomain?.copy()
+    self.proteinRibbon = copy.proteinRibbon?.copy()
+    self.dnaRibbon = copy.dnaRibbon?.copy()
+    self.energyGrid = copy.energyGrid.copy()
     
     self.selectionCOMTranslation = copy.selectionCOMTranslation
     self.selectionRotationIndex = copy.selectionRotationIndex
@@ -1428,7 +1494,10 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.isVisible = clone.isVisible
     self.cell = clone.cell
     self.minimumGridEnergyValue = clone.minimumGridEnergyValue
-    //self.spaceGroup = clone.spaceGroup
+    self.periodicDomain = clone.periodicDomain?.copy()
+    self.proteinRibbon = clone.proteinRibbon?.copy()
+    self.dnaRibbon = clone.dnaRibbon?.copy()
+    self.energyGrid = clone.energyGrid.copy()
     
     self.selectionCOMTranslation = clone.selectionCOMTranslation
     self.selectionRotationIndex = clone.selectionRotationIndex
@@ -2576,34 +2645,22 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func bondVector(_ bond: SKBondNode) -> SIMD3<Double>
   {
-    let atom1: SIMD3<Double> = bond.atom1.position
-    let atom2: SIMD3<Double> = bond.atom2.position
-    let dr: SIMD3<Double> = atom2 - atom1
-    return dr
+    return StructureRenderBuilder.bondVector(for: self, pos1: bond.atom1.position, pos2: bond.atom2.position)
   }
   
   public func asymmetricBondVector(_ bond: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>) -> SIMD3<Double>
   {
-    let atom1: SIMD3<Double> = bond.atom1.position
-    let atom2: SIMD3<Double> = bond.atom2.position
-    let dr: SIMD3<Double> = atom2 - atom1
-    return dr
+    return StructureRenderBuilder.bondVector(for: self, pos1: bond.atom1.position, pos2: bond.atom2.position)
   }
   
   public func asymmetricBondLength(_ asymmetricBond: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>) -> Double
   {
-    let atom1: SIMD3<Double> = asymmetricBond.atom1.position
-    let atom2: SIMD3<Double> = asymmetricBond.atom2.position
-    let dr: SIMD3<Double> = abs(atom2 - atom1)
-    return length(dr)
+    return length(StructureRenderBuilder.bondVector(for: self, pos1: asymmetricBond.atom1.position, pos2: asymmetricBond.atom2.position))
   }
   
   public func bondLength(_ bond: SKBondNode) -> Double
   {
-    let atom1: SIMD3<Double> = bond.atom1.position
-    let atom2: SIMD3<Double> = bond.atom2.position
-    let dr: SIMD3<Double> = abs(atom2 - atom1)
-    return length(dr)
+    return length(StructureRenderBuilder.bondVector(for: self, pos1: bond.atom1.position, pos2: bond.atom2.position))
   }
   
   public func bendAngle(_ atomA: SKAtomCopy, _ atomB: SKAtomCopy, _ atomC:SKAtomCopy) -> Double
@@ -2755,7 +2812,41 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func computeBondsOperation(structure: Structure, windowController: NSWindowController?) -> FKOperation?
   {
-    return nil
+    return Structure.RecomputeBondsOperation(structure: structure, windowController: windowController)
+  }
+  
+  public class RecomputeBondsOperation: FKOperation, @unchecked Sendable
+  {
+    let structure: Structure
+    weak var windowController: NSWindowController? = nil
+    
+    public init(structure: Structure, windowController: NSWindowController?)
+    {
+      self.windowController = windowController
+      self.structure = structure
+      super.init()
+      progress = Progress.discreteProgress(totalUnitCount: 10)
+      progress.completedUnitCount = 0
+    }
+    
+    public override func execute()
+    {
+      LogQueue.shared.verbose(destination: windowController, message: "start computing bonds: \(structure.displayName)")
+      let atoms: [SKAtomCopy] = structure.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
+      let computedBonds: [SKBondNode] = structure.computeBonds(cell: structure.cell, atomList: atoms)
+      
+      if structure.periodicDomain?.isFractional == true
+      {
+        structure.bondSetController.bonds = Array(computedBonds)
+      }
+      structure.recomputeDensityProperties()
+      
+      let numberOfComputedBonds: Int = computedBonds.filter{$0.atom1.type == .copy && $0.atom2.type == .copy}.count
+      LogQueue.shared.info(destination: windowController, message: "number of bonds: \(structure.displayName) = \(numberOfComputedBonds)")
+      
+      self.progress.totalUnitCount = 10
+      finishWithError(nil)
+    }
   }
  
   
@@ -2764,69 +2855,43 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public var superCell: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
   {
-    let minimumReplicaX: Int = Int(self.cell.minimumReplica.x)
-    let minimumReplicaY: Int = Int(self.cell.minimumReplica.y)
-    let minimumReplicaZ: Int = Int(self.cell.minimumReplica.z)
-    
-    let maximumReplicaX: Int = Int(self.cell.maximumReplica.x)
-    let maximumReplicaY: Int = Int(self.cell.maximumReplica.y)
-    let maximumReplicaZ: Int = Int(self.cell.maximumReplica.z)
-    
-    
-    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    let atomCopies: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
-    
-    let spaceGroup = SKSpacegroup(HallNumber: 1)
-    let superCell = SKCell(superCell: self.cell)
-    
-    let superCellAtoms: SKAtomTreeController = SKAtomTreeController()
-    
-    for k1 in minimumReplicaX...maximumReplicaX
+    if let periodic: PeriodicDomain = periodicDomain
     {
-      for k2 in minimumReplicaY...maximumReplicaY
-      {
-        for k3 in minimumReplicaZ...maximumReplicaZ
-        {
-          for atom in atomCopies
-          {
-            let CartesianPosition: SIMD3<Double> = atom.position + cell.unitCell * SIMD3<Double>(Double(k1),Double(k2),Double(k3))
-            let newAtom: SKAsymmetricAtom = SKAsymmetricAtom(atom: atom.asymmetricParentAtom)
-            newAtom.position = CartesianPosition
-            
-            let copy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: newAtom, position: CartesianPosition)
-            copy.type = .copy
-            newAtom.copies.append(copy)
-            
-            let node = SKAtomTreeNode(representedObject: newAtom)
-            superCellAtoms.appendNode(node, atArrangedObjectIndexPath: [])
-          }
-        }
-      }
+      return periodic.superCell(of: self)
     }
-    
-    let atomList: [SKAtomCopy] = superCellAtoms.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
-    
-    let bonds: SKBondSetController = SKBondSetController(arrangedObjects: self.computeBonds(cell: superCell, atomList: atomList))
-    
-    superCellAtoms.tag()
-    bonds.tag()
-    
-    return (cell: superCell, spaceGroup: spaceGroup, atoms: superCellAtoms, bonds: bonds)
+    return PeriodicDomain(coordinateRepresentation: .cartesian).superCell(of: self)
   }
   
   public func convertToNativePositions(newAtoms: [SKAtomTreeNode])
   {
-    
+    let isFractional: Bool = periodicDomain?.isFractional == true
+    for node in newAtoms
+    {
+      if isFractional
+      {
+        node.representedObject.position = fract(self.cell.convertToFractional(node.representedObject.position))
+      }
+      expandSymmetry(asymmetricAtom: node.representedObject)
+    }
   }
   
   public func readySelectedAtomsForCopyAndPaste() -> [SKAtomTreeNode]
   {
-    return []
+    if periodicDomain?.isFractional == true
+    {
+      let selectedNodes: [SKAtomTreeNode] = self.atomTreeController.selectedNodes.copy()
+      selectedNodes.forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = self.cell.convertToCartesian(pos)
+      }
+      return selectedNodes
+    }
+    return self.atomTreeController.selectedNodes
   }
   
   public func bonds(newAtoms: [SKAtomTreeNode]) -> [SKBondNode]
   {
-    return []
+    return StructureRenderBuilder.bonds(for: self, newAtoms: newAtoms)
   }
   
   // MARK: -
@@ -3312,24 +3377,26 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func computeBonds(cancelHandler: (()-> Bool) = {return false}, updateHandler: (() -> ()) = {}) -> [SKBondNode]
   {
-    return []
+    let atomList: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
+    return self.computeBonds(cell: self.cell, atomList: atomList, cancelHandler: cancelHandler, updateHandler: updateHandler)
   }
   
-  public func computeBonds(cell: SKCell, atomList: [SKAtomCopy], cancelHandler: (()-> Bool) = {return false}, updateHandler: (() -> ()) = {}) -> [SKBondNode]
+  public func computeBonds(cell structureCell: SKCell, atomList atoms: [SKAtomCopy], cancelHandler: (()-> Bool) = {return false}, updateHandler: (() -> ()) = {}) -> [SKBondNode]
   {
-    return []
+    return StructureRenderBuilder.computeBonds(for: self, cell: structureCell, atomList: atoms, cancelHandler: cancelHandler, updateHandler: updateHandler)
   }
   
   public func reComputeBonds()
   {
-    let atoms: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
-    self.bondSetController.bonds = SKBondSearch.bonds(boundingBox: self.cell.boundingBox, atoms: atoms)
+    let atomList: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
+    self.bondSetController.bonds = self.computeBonds(cell: self.cell, atomList: atomList, cancelHandler: {return false}, updateHandler: {})
   }
   
   
   public func reComputeBonds(_ node: ProjectTreeNode, cancelHandler: (()-> Bool), updateHandler: (() -> ()))
   {
-    // the structures that have bonds compute them in their own override
+    let atomList: [SKAtomCopy] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
+    self.bondSetController.bonds = self.computeBonds(cell: self.cell, atomList: atomList, cancelHandler: cancelHandler, updateHandler: updateHandler)
   }
 
   
@@ -3348,12 +3415,13 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public var clipBonds: Bool
   {
-    return false
+    return periodicDomain?.hasExternalPeriodicBonds ?? false
   }
   
   public func numberOfReplicas() -> Int
   {
-    return 1
+    guard periodicDomain != nil else { return 1 }
+    return self.cell.totalNumberOfReplicas
   }
   
   public var renderAtomSelectionFrequency: Double
@@ -3527,24 +3595,22 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public var renderInternalBonds: [RKInPerInstanceAttributesBonds]
   {
-    let data: [RKInPerInstanceAttributesBonds] = [RKInPerInstanceAttributesBonds]()
-    return data
+    return StructureRenderBuilder.renderInternalBonds(for: self)
   }
   
   public var renderSelectedInternalBonds: [RKInPerInstanceAttributesBonds]
   {
-    return []
+    return StructureRenderBuilder.renderSelectedInternalBonds(for: self)
   }
   
   public var renderExternalBonds: [RKInPerInstanceAttributesBonds]
   {
-    let data: [RKInPerInstanceAttributesBonds] = [RKInPerInstanceAttributesBonds]()
-    return data
+    return StructureRenderBuilder.renderExternalBonds(for: self)
   }
   
   public var renderSelectedExternalBonds: [RKInPerInstanceAttributesBonds]
   {
-    return []
+    return StructureRenderBuilder.renderSelectedExternalBonds(for: self)
   }
   
   public func recomputeDensityProperties()
@@ -3567,8 +3633,12 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func expandSymmetry()
   {
+    if let periodic: PeriodicDomain = periodicDomain
+    {
+      periodic.expandSymmetry(on: self)
+      return
+    }
     let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    
     for asymmetricAtom in asymmetricAtoms
     {
       let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: asymmetricAtom.position)
@@ -3579,14 +3649,27 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func expandSymmetry(asymmetricAtom: SKAsymmetricAtom)
   {
-    let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: asymmetricAtom.position)
-    newAtom.type = .copy
-    asymmetricAtom.copies = [newAtom]
+    if let periodic: PeriodicDomain = periodicDomain
+    {
+      periodic.expandSymmetry(asymmetricAtom: asymmetricAtom, cell: self.cell)
+      return
+    }
+    if asymmetricAtom.copies.isEmpty
+    {
+      let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: asymmetricAtom.position)
+      newAtom.type = .copy
+      asymmetricAtom.copies = [newAtom]
+    }
+    else
+    {
+      asymmetricAtom.copies[0].type = .copy
+      asymmetricAtom.copies[0].position = asymmetricAtom.position
+    }
   }
   
   public var crystallographicPositions: [(SIMD3<Double>, Int, Double)]
   {
-    return []
+    return periodicDomain?.crystallographicPositions(of: self) ?? []
   }
   
   public func removeSymmetry()
@@ -3598,26 +3681,40 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   {
     get
     {
+      if let periodic: PeriodicDomain = periodicDomain
+      {
+        return periodic.spaceGroup.spaceGroupSetting.number
+      }
       return (type(of: self) == Structure.self) ? nil : 1
     }
-    set
+    set(newValue)
     {
+      guard let newValue: Int = newValue, let periodic: PeriodicDomain = periodicDomain else { return }
+      periodic.spaceGroup = SKSpacegroup(HallNumber: newValue)
+      self.expandSymmetry()
+      self.reComputeBoundingBox()
+      self.reComputeBonds()
+      self.atomTreeController.tag()
+      self.bondSetController.tag()
     }
   }
   
-  public func translateSelection(by: SIMD3<Double>)
+  public func translateSelection(by shift: SIMD3<Double>)
   {
-  
+    for node in self.atomTreeController.selectedTreeNodes
+    {
+      node.representedObject.displacement = shift
+    }
   }
   
   public func centerOfMassOfSelection(atoms: [SKAtomCopy]) -> SIMD3<Double>
   {
-    return SIMD3<Double>(0.0,0.0,0.0)
+    return StructureRenderBuilder.centerOfMassOfSelection(for: self, atoms: atoms)
   }
   
   public func matrixOfInertia(atoms: [SKAtomCopy]) -> double3x3
   {
-    return double3x3()
+    return StructureRenderBuilder.matrixOfInertia(for: self, atoms: atoms)
   }
   
   
@@ -3654,95 +3751,51 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public func bonds(subset: [SKAsymmetricAtom]) -> [SKBondNode]
   {
-    return []
+    return StructureRenderBuilder.bonds(for: self, subset: subset)
   }
   
   public func translatedPositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by translation: SIMD3<Double>) -> [SIMD3<Double>]
   {
-    return []
+    return StructureRenderBuilder.translatedPositionsSelectionCartesian(for: self, atoms: atoms, by: translation)
   }
   
-  public func translatedBodyFramePositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by translation: SIMD3<Double>) -> [SIMD3<Double>]
+  public func translatedBodyFramePositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by shift: SIMD3<Double>) -> [SIMD3<Double>]
   {
-    return []
+    return StructureRenderBuilder.translatedBodyFramePositionsSelectionCartesian(for: self, atoms: atoms, by: shift)
   }
   
   public func rotatedPositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by rotation: simd_quatd) -> [SIMD3<Double>]
   {
-    return []
+    return StructureRenderBuilder.rotatedPositionsSelectionCartesian(for: self, atoms: atoms, by: rotation)
   }
   
   public func rotatedBodyFramePositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by rotation: simd_quatd) -> [SIMD3<Double>]
   {
-    return []
+    return StructureRenderBuilder.rotatedBodyFramePositionsSelectionCartesian(for: self, atoms: atoms, by: rotation)
   }
   
-  public func computeChangedBondLength(asymmetricBond: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>, to: Double) -> (SIMD3<Double>,SIMD3<Double>)
+  public func computeChangedBondLength(asymmetricBond bond: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>, to bondLength: Double) -> (SIMD3<Double>, SIMD3<Double>)
   {
-    return (SIMD3<Double>(0.0,0.0,0.0),SIMD3<Double>(0.0,0.0,0.0))
+    return StructureRenderBuilder.computeChangedBondLength(for: self, pos1: bond.atom1.position, pos2: bond.atom2.position, isFixed1: bond.atom1.isFixed, isFixed2: bond.atom2.isFixed, to: bondLength)
   }
   
-  public func computeChangedBondLength(bond: SKBondNode, to: Double) -> (SIMD3<Double>,SIMD3<Double>)
+  public func computeChangedBondLength(bond: SKBondNode, to bondLength: Double) -> (SIMD3<Double>, SIMD3<Double>)
   {
-    return (SIMD3<Double>(0.0,0.0,0.0),SIMD3<Double>(0.0,0.0,0.0))
+    return StructureRenderBuilder.computeChangedBondLength(for: self, pos1: bond.atom1.position, pos2: bond.atom2.position, isFixed1: bond.atom1.asymmetricParentAtom.isFixed, isFixed2: bond.atom2.asymmetricParentAtom.isFixed, to: bondLength)
   }
     
   public func setSpaceGroup(number: Int) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
   {
-    return nil
+    return periodicDomain?.setSpaceGroup(number: number, on: self)
   }
   
   public func applyCellContentShift() -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
   {
-    let minimumReplicaX: Int = Int(self.cell.minimumReplica.x)
-    let minimumReplicaY: Int = Int(self.cell.minimumReplica.y)
-    let minimumReplicaZ: Int = Int(self.cell.minimumReplica.z)
-      
-    let maximumReplicaX: Int = Int(self.cell.maximumReplica.x)
-    let maximumReplicaY: Int = Int(self.cell.maximumReplica.y)
-    let maximumReplicaZ: Int = Int(self.cell.maximumReplica.z)
-      
-      
-    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    let atomCopies: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
-      
-    let spaceGroup = SKSpacegroup(HallNumber: 1)
-    var superCell = SKCell(superCell: self.cell)
-    superCell.contentShift = SIMD3<Double>(0.0,0.0,0.0)
-      
-    let superCellAtoms: SKAtomTreeController = SKAtomTreeController()
-      
-    for k1 in minimumReplicaX...maximumReplicaX
+    if let periodic: PeriodicDomain = periodicDomain
     {
-      for k2 in minimumReplicaY...maximumReplicaY
-      {
-        for k3 in minimumReplicaZ...maximumReplicaZ
-        {
-          for atom in atomCopies
-          {
-            let CartesianPosition: SIMD3<Double> = atom.position + cell.unitCell * SIMD3<Double>(Double(k1),Double(k2),Double(k3)) + self.cell.contentShift
-            let newAtom: SKAsymmetricAtom = SKAsymmetricAtom(atom: atom.asymmetricParentAtom)
-            newAtom.position = CartesianPosition
-              
-            let copy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: newAtom, position: CartesianPosition)
-            copy.type = .copy
-            newAtom.copies.append(copy)
-              
-            let node = SKAtomTreeNode(representedObject: newAtom)
-            superCellAtoms.appendNode(node, atArrangedObjectIndexPath: [])
-          }
-        }
-      }
+      return periodic.applyCellContentShift(of: self)
     }
-      
-    let atomList: [SKAtomCopy] = superCellAtoms.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
-      
-    let bonds: SKBondSetController = SKBondSetController(arrangedObjects: self.computeBonds(cell: superCell, atomList: atomList))
-      
-    superCellAtoms.tag()
-    bonds.tag()
-    
-    return (cell: superCell, spaceGroup: spaceGroup, atoms: superCellAtoms, bonds: bonds)
+    return PeriodicDomain(coordinateRepresentation: .cartesian).applyCellContentShift(of: self)
   }
   
   public func removeOverConnections(_ bonds: [SKBondNode]) -> [SKBondNode]
@@ -3968,6 +4021,11 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   // MARK: Binary Encodable support
   
   public override func binaryEncode(to encoder: BinaryEncoder)
+  {
+    encodeBaseStructure(to: encoder)
+  }
+  
+  internal func encodeBaseStructure(to encoder: BinaryEncoder)
   {
     let calendar = Calendar.current
     

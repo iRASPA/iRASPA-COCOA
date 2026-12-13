@@ -45,12 +45,64 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
 {
   private static var classVersionNumber: Int = 2
   
+  public var primitiveShape: PrimitiveShape = .ellipsoid
+  public var isPeriodicPrimitive: Bool = false
+  
   public func readySelectedAtomsForCopyAndPaste() -> [SKAtomTreeNode] {
     return []
   }
   
   public func expandSymmetry(asymmetricAtom: SKAsymmetricAtom) {
-    
+    PrimitiveRenderBuilder.expandSymmetry(asymmetricAtom: asymmetricAtom)
+  }
+  
+  public override var periodic: Bool
+  {
+    get { return isPeriodicPrimitive ? true : super.periodic }
+    set(newValue) { super.periodic = newValue }
+  }
+  
+  public override var unitCell: double3x3 { return PrimitiveRenderBuilder.effectiveCell(for: self).unitCell }
+  public override var cellLengthA: Double?
+  {
+    get { return PrimitiveRenderBuilder.effectiveCell(for: self).a }
+    set(newValue) { self.cell.a = newValue ?? 20.0 }
+  }
+  public override var cellLengthB: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).b }
+  public override var cellLengthC: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).c }
+  public override var cellAngleAlpha: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).alpha }
+  public override var cellAngleBeta: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).beta }
+  public override var cellAngleGamma: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).gamma }
+  public override var cellVolume: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).volume }
+  public override var cellPerpendicularWidthsX: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).perpendicularWidths.x }
+  public override var cellPerpendicularWidthsY: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).perpendicularWidths.y }
+  public override var cellPerpendicularWidthsZ: Double { return PrimitiveRenderBuilder.effectiveCell(for: self).perpendicularWidths.z }
+  
+  public override var boundingBox: SKBoundingBox
+  {
+    return PrimitiveRenderBuilder.boundingBox(for: self)
+  }
+  
+  public override var renderUnitCellSpheres: [RKInPerInstanceAttributesAtoms]
+  {
+    guard isPeriodicPrimitive else { return super.renderUnitCellSpheres }
+    return StructureRenderBuilder.renderUnitCellSpheres(for: self.cell)
+  }
+  
+  public override var renderUnitCellCylinders: [RKInPerInstanceAttributesBonds]
+  {
+    guard isPeriodicPrimitive else { return super.renderUnitCellCylinders }
+    return StructureRenderBuilder.renderUnitCellCylinders(for: self.cell)
+  }
+  
+  public override func absoluteCartesianModelPosition(for position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
+  {
+    return PrimitiveRenderBuilder.absoluteCartesianModelPosition(for: self, position: position, replicaPosition: replicaPosition)
+  }
+  
+  public override func absoluteCartesianScenePosition(for position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
+  {
+    return PrimitiveRenderBuilder.absoluteCartesianScenePosition(for: self, position: position, replicaPosition: replicaPosition)
   }
   
   public var atomColorSchemeIdentifier: String
@@ -146,6 +198,8 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
     super.init(clone: clone)
     
     self.drawAtoms = clone.drawAtoms
+    self.primitiveShape = clone.primitiveShape
+    self.isPeriodicPrimitive = clone.isPeriodicPrimitive
     clone.atomTreeController.tag()
     let binaryAtomEncoder: BinaryEncoder = BinaryEncoder()
     binaryAtomEncoder.encode(clone.atomTreeController)
@@ -211,6 +265,8 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
     super.init(copy: copy)
     
     self.drawAtoms = copy.drawAtoms
+    self.primitiveShape = copy.primitiveShape
+    self.isPeriodicPrimitive = copy.isPeriodicPrimitive
     copy.atomTreeController.tag()
     let binaryAtomEncoder: BinaryEncoder = BinaryEncoder()
     binaryAtomEncoder.encode(copy.atomTreeController)
@@ -397,17 +453,17 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
   
   public func filterCartesianAtomPositions(_ filter: (SIMD3<Double>) -> Bool) -> IndexSet
   {
-    return []
+    return PrimitiveRenderBuilder.filterCartesianAtomPositions(for: self, filter)
   }
   
   public func centerOfMassOfSelection(atoms: [SKAtomCopy]) -> SIMD3<Double>
   {
-    return SIMD3<Double>(0.0,0.0,0.0)
+    return PrimitiveRenderBuilder.centerOfMassOfSelection(for: self, atoms: atoms)
   }
   
   public func matrixOfInertia(atoms: [SKAtomCopy]) -> double3x3
   {
-    return double3x3()
+    return PrimitiveRenderBuilder.matrixOfInertia(for: self, atoms: atoms)
   }
   
   
@@ -444,22 +500,22 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
   
   public func translatedPositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by translation: SIMD3<Double>) -> [SIMD3<Double>]
   {
-    return []
+    return PrimitiveRenderBuilder.translatedPositionsSelectionCartesian(for: self, atoms: atoms, by: translation)
   }
   
   public func translatedBodyFramePositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by translation: SIMD3<Double>) -> [SIMD3<Double>]
   {
-    return []
+    return PrimitiveRenderBuilder.translatedBodyFramePositionsSelectionCartesian(for: self, atoms: atoms, by: translation)
   }
   
   public func rotatedPositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by rotation: simd_quatd) -> [SIMD3<Double>]
   {
-    return []
+    return PrimitiveRenderBuilder.rotatedPositionsSelectionCartesian(for: self, atoms: atoms, by: rotation)
   }
   
   public func rotatedBodyFramePositionsSelectionCartesian(atoms: [SKAsymmetricAtom], by rotation: simd_quatd) -> [SIMD3<Double>]
   {
-    return []
+    return PrimitiveRenderBuilder.rotatedBodyFramePositionsSelectionCartesian(for: self, atoms: atoms, by: rotation)
   }
   
   
@@ -467,6 +523,11 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
   // MARK: Binary Encodable support
   
   public override func binaryEncode(to encoder: BinaryEncoder)
+  {
+    encodeBasePrimitive(to: encoder)
+  }
+  
+  internal func encodeBasePrimitive(to encoder: BinaryEncoder)
   {
     encoder.encode(Primitive.classVersionNumber)
     

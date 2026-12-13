@@ -403,57 +403,26 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
   
   public required init(fromBinary decoder: BinaryDecoder) throws
   {
-    let type: SKStructure.Kind = SKStructure.Kind(rawValue: try decoder.decode(Int.self)) ?? .structure
-    self.type = type
-    
-    switch(type)
+    let rawType: Int = try decoder.decode(Int.self)
+    if rawType == ComposedStructureArchive.envelopeMarker
     {
-    case .structure:
-      self.object = try decoder.decode(Structure.self)
-    case .crystal:
-      self.object = try decoder.decode(Crystal.self)
-    case .molecularCrystal:
-      self.object = try decoder.decode(MolecularCrystal.self)
-    case .molecule:
-      self.object = try decoder.decode(Molecule.self)
-    case .protein:
-      self.object = try decoder.decode(Protein.self)
-    case .proteinCrystal:
-      self.object = try decoder.decode(ProteinCrystal.self)
-    case .dna:
-      self.object = try decoder.decode(DNA.self)
-    case .dnaCrystal:
-      self.object = try decoder.decode(DNACrystal.self)
-    case .crystalEllipsoidPrimitive:
-      self.object = try decoder.decode(CrystalEllipsoidPrimitive.self)
-    case .crystalCylinderPrimitive:
-      self.object = try decoder.decode(CrystalCylinderPrimitive.self)
-    case .crystalPolygonalPrismPrimitive:
-      self.object = try decoder.decode(CrystalPolygonalPrismPrimitive.self)
-    case .ellipsoidPrimitive:
-      self.object = try decoder.decode(EllipsoidPrimitive.self)
-    case .cylinderPrimitive:
-      self.object = try decoder.decode(CylinderPrimitive.self)
-    case .polygonalPrismPrimitive:
-      self.object = try decoder.decode(PolygonalPrismPrimitive.self)
-    case .RASPADensityVolume:
-      self.object = try decoder.decode(RASPAVolumetricData.self)
-    case .VTKDensityVolume:
-      self.object = try decoder.decode(VTKVolumetricData.self)
-    case .VASPDensityVolume:
-      self.object = try decoder.decode(VASPVolumetricData.self)
-    case .GaussianCubeVolume:
-      self.object = try decoder.decode(GaussianCubeVolumetricData.self)
-    default:
-      throw BinaryDecodableError.invalidArchiveVersion
+      let decoded: (kind: SKStructure.Kind, object: Object) = try ComposedStructureArchive.decodePayload(from: decoder)
+      self.type = decoded.kind
+      self.object = decoded.object
+    }
+    else
+    {
+      // Single removable entry point for pre-"iRC2" legacy .irspdoc archives.
+      let legacyKind: SKStructure.Kind = SKStructure.Kind(rawValue: rawType) ?? .structure
+      self.type = legacyKind
+      self.object = try LegacyStructureArchiveAdapter.decodeLegacyObject(kind: legacyKind, from: decoder)
     }
     super.init()
   }
   
   public func binaryEncode(to encoder: BinaryEncoder)
   {
-    encoder.encode(type.rawValue)
-    encoder.encode(object)
+    ComposedStructureArchive.encode(object: self.object, kind: self.type, to: encoder)
   }
   
   public var renderStructure: RKRenderObject

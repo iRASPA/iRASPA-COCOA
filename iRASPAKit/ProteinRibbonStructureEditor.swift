@@ -255,9 +255,6 @@ extension ProteinRibbonStructureEditor
   }
 }
 
-extension Protein: ProteinRibbonStructureEditor {}
-extension ProteinCrystal: ProteinRibbonStructureEditor {}
-
 extension ProteinRibbonStructureEditor where Self: AtomViewer
 {
   public func rebuildRibbonSecondaryStructureHierarchy()

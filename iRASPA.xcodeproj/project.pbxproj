@@ -72,6 +72,12 @@
 		930DD6251E26B96A00B8FE9B /* iRASPAKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 930DD60F1E26B96A00B8FE9B /* iRASPAKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		930DD63B1E26B9F500B8FE9B /* Timer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6351E26B9F500B8FE9B /* Timer.swift */; };
 		930DD6461E26BA5D00B8FE9B /* Crystal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD63F1E26BA5D00B8FE9B /* Crystal.swift */; };
+		93C0D0011F00005C00CMP001 /* PeriodicDomain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */; };
+		93C0D0011F00005C00CMP002 /* RibbonComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP002 /* RibbonComponents.swift */; };
+		93C0D0011F00005C00CMP003 /* StructureRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */; };
+		93C0D0011F00005C00CMP004 /* PrimitiveRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */; };
+		93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */; };
+		93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */; };
 		930DD6471E26BA5D00B8FE9B /* MolecularCrystal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6401E26BA5D00B8FE9B /* MolecularCrystal.swift */; };
 		930DD6481E26BA5D00B8FE9B /* Molecule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6411E26BA5D00B8FE9B /* Molecule.swift */; };
 		930DD6491E26BA5D00B8FE9B /* Protein.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6421E26BA5D00B8FE9B /* Protein.swift */; };
@@ -1681,6 +1687,12 @@
 		930DD6121E26B96A00B8FE9B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		930DD6351E26B9F500B8FE9B /* Timer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Timer.swift; sourceTree = "<group>"; };
 		930DD63F1E26BA5D00B8FE9B /* Crystal.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Crystal.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodicDomain.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP002 /* RibbonComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RibbonComponents.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureRenderBuilder.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimitiveRenderBuilder.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyStructureArchiveAdapter.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposedStructureArchive.swift; sourceTree = "<group>"; };
 		930DD6401E26BA5D00B8FE9B /* MolecularCrystal.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MolecularCrystal.swift; sourceTree = "<group>"; };
 		930DD6411E26BA5D00B8FE9B /* Molecule.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Molecule.swift; sourceTree = "<group>"; };
 		930DD6421E26BA5D00B8FE9B /* Protein.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Protein.swift; sourceTree = "<group>"; };
@@ -3249,6 +3261,12 @@
 				933CFE181F14E6C600BC9DCA /* iRASPAObject.swift */,
 				93F86E4E271C0A7B0060E250 /* Object.swift */,
 				930DD63F1E26BA5D00B8FE9B /* Crystal.swift */,
+				93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */,
+				93C0D0021F00005C00CMP002 /* RibbonComponents.swift */,
+				93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */,
+				93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */,
+				93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */,
+				93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */,
 				930DD6401E26BA5D00B8FE9B /* MolecularCrystal.swift */,
 				930DD6431E26BA5D00B8FE9B /* ProteinCrystal.swift */,
 				930DD6411E26BA5D00B8FE9B /* Molecule.swift */,
@@ -5883,6 +5901,12 @@
 				938B44E71EB7AE74006B7704 /* ImportNodesFromCloud.swift in Sources */,
 				93F936411EBCE2600094C509 /* ProjectGULPNode.swift in Sources */,
 				930DD6461E26BA5D00B8FE9B /* Crystal.swift in Sources */,
+				93C0D0011F00005C00CMP001 /* PeriodicDomain.swift in Sources */,
+				93C0D0011F00005C00CMP002 /* RibbonComponents.swift in Sources */,
+				93C0D0011F00005C00CMP003 /* StructureRenderBuilder.swift in Sources */,
+				93C0D0011F00005C00CMP004 /* PrimitiveRenderBuilder.swift in Sources */,
+				93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */,
+				93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */,
 				93D70EFA274CD40900FBD919 /* AtomStructureEditor.swift in Sources */,
 				930DD65F1E26BAD400B8FE9B /* ProjectVaspNode.swift in Sources */,
 				93D70EFE274CF1D600FBD919 /* BondStructureEditor.swift in Sources */,
