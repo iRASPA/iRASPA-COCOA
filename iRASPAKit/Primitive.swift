@@ -41,12 +41,50 @@ import BinaryCodable
 import simd
 import MathKit
 
-public class Primitive: Object, AtomEditor, PrimitiveEditor, UnitCellEditor, RKRenderUnitCellSource, RKRenderEllipsoidObjectsSource, RKRenderCylinderObjectsSource, RKRenderPolygonalPrismObjectsSource, RKRenderCrystalEllipsoidObjectsSource, RKRenderCrystalCylinderObjectsSource, RKRenderCrystalPolygonalPrismObjectsSource, Cloning
+/// Component-owned `UnitCellEditor` conformance for periodic `Primitive` instances so `Primitive`
+/// itself never statically conforms to `UnitCellEditor` (preventing accidental `as?` casts on
+/// non-periodic primitives).
+public final class PrimitiveUnitCellComponent: UnitCellEditor
+{
+  public weak var owner: Primitive? = nil
+  
+  public init(owner: Primitive? = nil)
+  {
+    self.owner = owner
+  }
+  
+  public var drawUnitCell: Bool
+  {
+    get { return owner?.drawUnitCell ?? false }
+    set { owner?.drawUnitCell = newValue }
+  }
+  
+  public var unitCellScaleFactor: Double
+  {
+    get { return owner?.unitCellScaleFactor ?? 1.0 }
+    set { owner?.unitCellScaleFactor = newValue }
+  }
+  
+  public var unitCellDiffuseColor: NSColor
+  {
+    get { return owner?.unitCellDiffuseColor ?? NSColor.white }
+    set { owner?.unitCellDiffuseColor = newValue }
+  }
+  
+  public var unitCellDiffuseIntensity: Double
+  {
+    get { return owner?.unitCellDiffuseIntensity ?? 1.0 }
+    set { owner?.unitCellDiffuseIntensity = newValue }
+  }
+}
+
+public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSource, RKRenderEllipsoidObjectsSource, RKRenderCylinderObjectsSource, RKRenderPolygonalPrismObjectsSource, RKRenderCrystalEllipsoidObjectsSource, RKRenderCrystalCylinderObjectsSource, RKRenderCrystalPolygonalPrismObjectsSource, Cloning
 {
   private static var classVersionNumber: Int = 2
   
   public var primitiveShape: PrimitiveShape = .ellipsoid
   public var isPeriodicPrimitive: Bool = false
+  private lazy var unitCellComponent: PrimitiveUnitCellComponent = PrimitiveUnitCellComponent(owner: self)
   
   public override var materialType: Object.ObjectType
   {
@@ -69,8 +107,8 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, UnitCellEditor, RKR
   
   // MARK: - Dynamic Composition Capability Views
   
-  public override var unitCellViewer: UnitCellViewer? { return isPeriodicPrimitive ? self : nil }
-  public override var unitCellEditor: UnitCellEditor? { return isPeriodicPrimitive ? self : nil }
+  public override var unitCellViewer: UnitCellViewer? { return isPeriodicPrimitive ? unitCellComponent : nil }
+  public override var unitCellEditor: UnitCellEditor? { return isPeriodicPrimitive ? unitCellComponent : nil }
   public override var rkUnitCellSource: RKRenderUnitCellSource? { return isPeriodicPrimitive ? self : nil }
   
   public override var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource?

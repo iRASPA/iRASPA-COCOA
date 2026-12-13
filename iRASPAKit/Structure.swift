@@ -57,18 +57,33 @@ public class Structure: Object, AtomViewer, BondViewer, AtomEditor, BondEditor, 
   
   /// Periodic boundary and crystallographic symmetry domain (`nil` for non-periodic structures like molecules, proteins, DNA).
   public var periodicDomain: PeriodicDomain? = nil
+  {
+    didSet { periodicDomain?.owner = self }
+  }
   
   /// Protein cartoon/ribbon component (`nil` unless this structure represents a protein).
   public var proteinRibbon: ProteinRibbonComponent? = nil
+  {
+    didSet { proteinRibbon?.owner = self }
+  }
   
   /// Nucleic-acid cartoon/ribbon component (`nil` unless this structure represents DNA/RNA).
   public var dnaRibbon: DNARibbonComponent? = nil
+  {
+    didSet { dnaRibbon?.owner = self }
+  }
   
   /// Energy / adsorption volumetric grid state used by periodic structures conforming to `RKRenderVolumetricDataSource`.
   public var energyGrid: EnergyGridComponent = EnergyGridComponent()
+  {
+    didSet { energyGrid.owner = self }
+  }
   
   /// Static volumetric scalar-field grid attached to atomic+volumetric structures (VASP CHGCAR/LOCPOT/ELFCAR, Gaussian Cube).
   public var volumetricGrid: VolumetricGridComponent? = nil
+  {
+    didSet { volumetricGrid?.owner = self }
+  }
   
   /// Marks a non-periodic, non-ribbon structure as a standalone molecule (`.molecule` vs generic `.structure`).
   public var isMolecule: Bool = false
@@ -100,46 +115,67 @@ public class Structure: Object, AtomViewer, BondViewer, AtomEditor, BondEditor, 
     return isMolecule ? .molecule : .structure
   }
   
-  // MARK: - Dynamic Composition Capability Views
+  // MARK: - Dynamic Composition Capability Views (Backed Directly by Components)
   
   public override var spaceGroupEditor: SpaceGroupEditor?
   {
-    return (periodicDomain != nil && volumetricGrid == nil) ? self : nil
+    guard volumetricGrid == nil, let domain: PeriodicDomain = periodicDomain else { return nil }
+    domain.owner = self
+    return domain
   }
   
   public override var unitCellEditor: UnitCellEditor?
   {
-    return (periodicDomain != nil && volumetricGrid == nil) ? self : nil
+    guard volumetricGrid == nil, let domain: PeriodicDomain = periodicDomain else { return nil }
+    domain.owner = self
+    return domain
   }
   
   public override var unitCellViewer: UnitCellViewer?
   {
-    guard periodicDomain != nil else { return nil }
-    if let grid: VolumetricGridComponent = volumetricGrid
+    guard let domain: PeriodicDomain = periodicDomain else { return nil }
+    if let grid: VolumetricGridComponent = volumetricGrid, grid.sourceKind != .GaussianCubeVolumetricData
     {
-      return (grid.sourceKind == .GaussianCubeVolumetricData) ? self : nil
+      return nil
     }
-    return self
+    domain.owner = self
+    return domain
   }
   
   public override var proteinRibbonEditor: ProteinRibbonStructureEditor?
   {
-    return (proteinRibbon != nil) ? self : nil
+    guard let ribbon: ProteinRibbonComponent = proteinRibbon else { return nil }
+    ribbon.owner = self
+    return ribbon
   }
   
   public override var dnaRibbonEditor: DNARibbonStructureEditor?
   {
-    return (dnaRibbon != nil) ? self : nil
+    guard let ribbon: DNARibbonComponent = dnaRibbon else { return nil }
+    ribbon.owner = self
+    return ribbon
   }
   
   public override var volumetricDataViewer: VolumetricDataViewer?
   {
-    return (periodicDomain != nil || volumetricGrid != nil) ? self : nil
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      grid.owner = self
+      return grid
+    }
+    if periodicDomain != nil
+    {
+      energyGrid.owner = self
+      return energyGrid
+    }
+    return nil
   }
   
   public override var volumetricDataEditor: VolumetricDataEditor?
   {
-    return (periodicDomain != nil && volumetricGrid == nil) ? self : nil
+    guard periodicDomain != nil, volumetricGrid == nil else { return nil }
+    energyGrid.owner = self
+    return energyGrid
   }
   
   public override var rkUnitCellSource: RKRenderUnitCellSource?

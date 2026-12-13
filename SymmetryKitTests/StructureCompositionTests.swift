@@ -121,6 +121,22 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertNotNil(cryCyl.unitCellEditor)
     XCTAssertNotNil(cryCyl.rkUnitCellSource)
     
+    // Compiler-enforced separation: Structure and Primitive themselves do NOT statically conform to editor protocols
+    XCTAssertFalse(crystal is SpaceGroupEditor)
+    XCTAssertFalse(crystal is UnitCellEditor)
+    XCTAssertFalse(crystal is VolumetricDataEditor)
+    XCTAssertFalse(protein is ProteinRibbonStructureEditor)
+    XCTAssertFalse(dna is DNARibbonStructureEditor)
+    XCTAssertFalse(ellipsoid is UnitCellEditor)
+    XCTAssertFalse(cryCyl is UnitCellEditor)
+    
+    // Capability views return the underlying components themselves (not the owning Structure)
+    XCTAssertTrue(crystal.spaceGroupEditor === (crystal as? Structure)?.periodicDomain)
+    XCTAssertTrue(crystal.unitCellEditor === (crystal as? Structure)?.periodicDomain)
+    XCTAssertTrue(crystal.volumetricDataEditor === (crystal as? Structure)?.energyGrid)
+    XCTAssertTrue(protein.proteinRibbonEditor === (protein as? Structure)?.proteinRibbon)
+    XCTAssertTrue(dna.dnaRibbonEditor === (dna as? Structure)?.dnaRibbon)
+    
     // Dynamic in-place composition: attaching PeriodicDomain to a Molecule promotes it to a Crystal live
     let dynamic: Structure = Structure.molecule(name: "Dynamic")
     XCTAssertEqual(dynamic.materialType, .molecule)
@@ -176,12 +192,17 @@ final class StructureCompositionTests: XCTestCase
   func testRemovedSymmetryWrapAndSuperCell()
   {
     let crystal: Structure = makeCubicCrystal(hallNumber: 523)
-    let removed = crystal.removedSymmetry
+    guard let spaceGroupEditor: SpaceGroupEditor = crystal.spaceGroupEditor else
+    {
+      XCTFail("Expected SpaceGroupEditor on crystal")
+      return
+    }
+    let removed = spaceGroupEditor.removedSymmetry
     XCTAssertEqual(removed.spaceGroup.spaceGroupSetting.number, 1)
     XCTAssertEqual(removed.atoms.flattenedLeafNodes().count, 4)
     
     crystal.cell.maximumReplica = SIMD3<Int32>(1, 0, 0)
-    let superResult = crystal.superCell
+    let superResult = spaceGroupEditor.superCell
     XCTAssertEqual(superResult.atoms.flattenedLeafNodes().count, 8)
     XCTAssertEqual(crystal.renderAtoms.count, 8)
     XCTAssertEqual(crystal.renderUnitCellSpheres.count, 3 * 2 * 2)
@@ -191,7 +212,7 @@ final class StructureCompositionTests: XCTestCase
     let leaf: SKAsymmetricAtom = crystal.atomTreeController.flattenedLeafNodes()[0].representedObject
     leaf.position = SIMD3<Double>(1.25, -0.25, 2.5)
     leaf.copies[0].position = SIMD3<Double>(1.25, -0.25, 2.5)
-    let wrapped = crystal.wrapAtomsToCell
+    let wrapped = spaceGroupEditor.wrapAtomsToCell
     let wrappedPos: SIMD3<Double> = wrapped.atoms.flattenedLeafNodes()[0].representedObject.position
     XCTAssertEqual(wrappedPos.x, 0.25, accuracy: 1e-9)
     XCTAssertEqual(wrappedPos.y, 0.75, accuracy: 1e-9)

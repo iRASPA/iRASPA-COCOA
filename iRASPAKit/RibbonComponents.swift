@@ -49,6 +49,9 @@ public final class ProteinRibbonComponent
 {
   private static let archiveVersion: Int = 1
   
+  /// Owning structure; wired automatically when assigned to `Structure.proteinRibbon`.
+  public weak var owner: Structure? = nil
+  
   public var backbone: ProteinBackbone = ProteinBackbone()
   public var drawRibbon: Bool = true
   public var ribbonScaleFactor: Double = 1.2
@@ -268,6 +271,9 @@ public final class DNARibbonComponent
   private static let archiveVersion: Int = 1
   public static let defaultRibbonColor: SIMD3<Float> = SIMD3<Float>(0.2, 0.6, 0.9)
   
+  /// Owning structure; wired automatically when assigned to `Structure.dnaRibbon`.
+  public weak var owner: Structure? = nil
+  
   public var backbone: DNABackbone = DNABackbone()
   public var drawRibbon: Bool = true
   public var ribbonScaleFactor: Double = 1.0
@@ -463,14 +469,71 @@ public final class DNARibbonComponent
   }
 }
 
-// MARK: - Composed Ribbon Protocol Conformances on Structure
+// MARK: - Component-Owned Ribbon Editor Conformances
 
-/// Unified `ProteinRibbonStructureEditor`, `DNARibbonStructureEditor`, and `RKRenderRibbonSource`
-/// conformance on `Structure`, dynamically dispatching to `dnaRibbon` or `proteinRibbon`.
+/// `ProteinRibbonComponent` directly conforms to `ProteinRibbonStructureEditor` so `Structure`
+/// itself never statically conforms to protein ribbon editor protocols.
+extension ProteinRibbonComponent: ProteinRibbonStructureEditor
+{
+  public func rebuildBackboneStructure()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildBackboneStructure(from: structure.atomTreeController)
+  }
+  
+  public func rebuildBackbone()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildBackbone(from: structure)
+  }
+  
+  public func rebuildRibbonMesh()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildRibbonMesh(from: structure)
+  }
+  
+  public func rebuildRibbonSecondaryStructureHierarchy()
+  {
+    guard let structure: Structure = owner else { return }
+    let atoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().compactMap { $0.representedObject }
+    structure.atomTreeController.rootNodes = ProteinAtomTreeBuilder.build(from: atoms,
+                                                                          secondaryStructureMethod: ribbonSecondaryStructureMethod)
+    structure.atomTreeController.tag()
+    rebuildBackbone()
+  }
+}
+
+/// `DNARibbonComponent` directly conforms to `DNARibbonStructureEditor` so `Structure`
+/// itself never statically conforms to DNA ribbon editor protocols.
+extension DNARibbonComponent: DNARibbonStructureEditor
+{
+  public func rebuildBackboneStructure()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildBackboneStructure(from: structure.atomTreeController)
+  }
+  
+  public func rebuildBackbone()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildBackbone(from: structure)
+  }
+  
+  public func rebuildRibbonMesh()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildRibbonMesh(from: structure)
+  }
+}
+
+// MARK: - Composed Ribbon Render-Source Conformance on Structure
+
+/// `RKRenderRibbonSource` conformance on `Structure`, dynamically dispatching to `dnaRibbon` or `proteinRibbon`.
 ///
-/// Active UI/rendering capabilities are gated via `Object.proteinRibbonEditor`, `Object.dnaRibbonEditor`,
-/// and `RKRenderObject.rkRibbonSource`.
-extension Structure: ProteinRibbonStructureEditor, DNARibbonStructureEditor, RKRenderRibbonSource
+/// Active UI/rendering capabilities are gated via `Object.proteinRibbonEditor` (returns `proteinRibbon`),
+/// `Object.dnaRibbonEditor` (returns `dnaRibbon`), and `RKRenderObject.rkRibbonSource`.
+extension Structure: RKRenderRibbonSource
 {
   private var activeProteinRibbon: ProteinRibbonComponent
   {
@@ -982,53 +1045,25 @@ extension Structure: ProteinRibbonStructureEditor, DNARibbonStructureEditor, RKR
   
   public func applyFancyRibbonAppearance()
   {
-    if dnaRibbon != nil
+    if let dna: DNARibbonComponent = dnaRibbon
     {
-      applyFancyDnaRibbonAppearanceDefault()
+      dna.applyFancyRibbonAppearance()
     }
-    else if proteinRibbon != nil
+    else if let protein: ProteinRibbonComponent = proteinRibbon
     {
-      ribbonHDR = true
-      ribbonHDRExposure = 2.5
-      ribbonHue = 1.0
-      ribbonSaturation = 1.0
-      ribbonValue = 1.0
-      ribbonAmbientOcclusion = true
-      ribbonAmbientColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-      ribbonDiffuseColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-      ribbonSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-      ribbonAmbientIntensity = 0.2
-      ribbonDiffuseIntensity = 1.0
-      ribbonSpecularIntensity = 1.0
-      ribbonShininess = 4.0
-      ribbonEdgeCueing = .off
-      ribbonRepresentationStyle = .fancy
+      protein.applyFancyRibbonAppearance()
     }
   }
   
   public func applyIllustrativeRibbonAppearance()
   {
-    if dnaRibbon != nil
+    if let dna: DNARibbonComponent = dnaRibbon
     {
-      applyIllustrativeDnaRibbonAppearanceDefault()
+      dna.applyIllustrativeRibbonAppearance()
     }
-    else if proteinRibbon != nil
+    else if let protein: ProteinRibbonComponent = proteinRibbon
     {
-      ribbonHDR = true
-      ribbonHDRExposure = 2.5
-      ribbonHue = 1.0
-      ribbonSaturation = 1.0
-      ribbonValue = 1.0
-      ribbonAmbientOcclusion = true
-      ribbonAmbientColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-      ribbonDiffuseColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-      ribbonSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-      ribbonAmbientIntensity = 0.2
-      ribbonDiffuseIntensity = 1.0
-      ribbonSpecularIntensity = 1.0
-      ribbonShininess = 4.0
-      ribbonEdgeCueing = .contoursAndHalos
-      ribbonRepresentationStyle = .illustrative
+      protein.applyIllustrativeRibbonAppearance()
     }
   }
 }

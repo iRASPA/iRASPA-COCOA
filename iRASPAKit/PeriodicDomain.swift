@@ -59,6 +59,9 @@ public enum CoordinateRepresentation: Int, Sendable
 /// copy-pasted across `Crystal`, `MolecularCrystal`, `ProteinCrystal`, and `DNACrystal`.
 public final class PeriodicDomain
 {
+  /// Owning structure; wired automatically when assigned to `Structure.periodicDomain`.
+  public weak var owner: Structure? = nil
+  
   public var spaceGroup: SKSpacegroup
   public var coordinateRepresentation: CoordinateRepresentation
   /// When true (e.g. `MolecularCrystal`, `ProteinCrystal`, `DNACrystal`), `periodic` follows `drawUnitCell`.
@@ -707,6 +710,9 @@ public final class PeriodicDomain
 /// Composed energy/adsorption volumetric grid state for periodic structures that conform to `RKRenderVolumetricDataSource`.
 public final class EnergyGridComponent
 {
+  /// Owning structure; wired automatically by `Structure`.
+  public weak var owner: Structure? = nil
+  
   public var range: (Double, Double) = (0.0, 0.0)
   public var spacing: SIMD3<Double> = SIMD3<Double>(0.1, 0.1, 0.1)
   public var data: Data = Data()
@@ -835,12 +841,297 @@ public final class EnergyGridComponent
   }
 }
 
-/// Composed crystallographic, unit-cell, and volumetric/energy-grid protocol conformances on `Structure`.
-///
-/// Active capabilities are gated dynamically via `Object`'s capability views (`spaceGroupEditor`,
-/// `unitCellEditor`, `unitCellViewer`, `volumetricDataViewer`, `volumetricDataEditor`,
-/// `rkVolumetricDataSource`) based on whether `periodicDomain` and/or `volumetricGrid` are attached.
-extension Structure: SpaceGroupEditor, UnitCellEditor, VolumetricDataEditor, RKRenderVolumetricDataSource
+// MARK: - Component-Owned Editor Conformances
+
+/// `PeriodicDomain` directly conforms to `SpaceGroupEditor` and `UnitCellEditor` so `Structure`
+/// itself never statically conforms to periodic editor protocols (preventing accidental `as?` casts
+/// on non-periodic molecules).
+extension PeriodicDomain: SpaceGroupEditor, UnitCellEditor
+{
+  public var spaceGroupHallNumber: Int?
+  {
+    get { return spaceGroup.spaceGroupSetting.number }
+    set
+    {
+      guard let newValue: Int = newValue else { return }
+      spaceGroup = SKSpacegroup(HallNumber: newValue)
+      if let structure: Structure = owner
+      {
+        structure.expandSymmetry()
+        structure.reComputeBoundingBox()
+        structure.reComputeBonds()
+        structure.atomTreeController.tag()
+        structure.bondSetController.tag()
+      }
+    }
+  }
+  
+  public var flattenedHierarchy: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
+  {
+    guard let structure: Structure = owner else
+    {
+      return (SKCell(), spaceGroup, SKAtomTreeController(), SKBondSetController())
+    }
+    return flattenedHierarchy(of: structure)
+  }
+  
+  public func primitive(colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
+  {
+    guard let structure: Structure = owner else { return nil }
+    return primitive(of: structure, colorSets: colorSets, forceFieldSets: forceFieldSets)
+  }
+  
+  public func Niggli(colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
+  {
+    guard let structure: Structure = owner else { return nil }
+    return niggli(of: structure, colorSets: colorSets, forceFieldSets: forceFieldSets)
+  }
+  
+  public func imposedSymmetry(colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
+  {
+    guard let structure: Structure = owner else { return nil }
+    return imposedSymmetry(of: structure, colorSets: colorSets, forceFieldSets: forceFieldSets)
+  }
+  
+  public var superCell: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
+  {
+    guard let structure: Structure = owner else
+    {
+      return (SKCell(), spaceGroup, SKAtomTreeController(), SKBondSetController())
+    }
+    return superCell(of: structure)
+  }
+  
+  public var removedSymmetry: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
+  {
+    guard let structure: Structure = owner else
+    {
+      return (SKCell(), spaceGroup, SKAtomTreeController(), SKBondSetController())
+    }
+    return removedSymmetry(of: structure)
+  }
+  
+  public var wrapAtomsToCell: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
+  {
+    guard let structure: Structure = owner else
+    {
+      return (SKCell(), spaceGroup, SKAtomTreeController(), SKBondSetController())
+    }
+    return wrapAtomsToCell(of: structure)
+  }
+  
+  // MARK: UnitCellEditor / UnitCellViewer
+  
+  public var drawUnitCell: Bool
+  {
+    get { return owner?.drawUnitCell ?? false }
+    set { owner?.drawUnitCell = newValue }
+  }
+  
+  public var unitCellScaleFactor: Double
+  {
+    get { return owner?.unitCellScaleFactor ?? 1.0 }
+    set { owner?.unitCellScaleFactor = newValue }
+  }
+  
+  public var unitCellDiffuseColor: NSColor
+  {
+    get { return owner?.unitCellDiffuseColor ?? NSColor.white }
+    set { owner?.unitCellDiffuseColor = newValue }
+  }
+  
+  public var unitCellDiffuseIntensity: Double
+  {
+    get { return owner?.unitCellDiffuseIntensity ?? 1.0 }
+    set { owner?.unitCellDiffuseIntensity = newValue }
+  }
+}
+
+/// Shared forwarding of adsorption-surface appearance properties for structure-owned volumetric components
+/// (`EnergyGridComponent` and `VolumetricGridComponent`).
+internal protocol StructureAdsorptionSurfaceBacked: AnyObject
+{
+  var ownerStructure: Structure? { get }
+}
+
+extension StructureAdsorptionSurfaceBacked
+{
+  public var drawAdsorptionSurface: Bool
+  {
+    get { return ownerStructure?.drawAdsorptionSurface ?? false }
+    set { ownerStructure?.drawAdsorptionSurface = newValue }
+  }
+  public var encompassingPowerOfTwoCubicGridSize: Int
+  {
+    get { return ownerStructure?.encompassingPowerOfTwoCubicGridSize ?? 7 }
+    set { ownerStructure?.encompassingPowerOfTwoCubicGridSize = newValue }
+  }
+  public var adsorptionSurfaceOpacity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceOpacity ?? 1.0 }
+    set { ownerStructure?.adsorptionSurfaceOpacity = newValue }
+  }
+  public var adsorptionTransparencyThreshold: Double
+  {
+    get { return ownerStructure?.adsorptionTransparencyThreshold ?? 0.0 }
+    set { ownerStructure?.adsorptionTransparencyThreshold = newValue }
+  }
+  public var adsorptionSurfaceIsoValue: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceIsoValue ?? 0.0 }
+    set { ownerStructure?.adsorptionSurfaceIsoValue = newValue }
+  }
+  public var adsorptionSurfaceProbeMolecule: Structure.ProbeMolecule
+  {
+    get { return ownerStructure?.adsorptionSurfaceProbeMolecule ?? .helium }
+    set { ownerStructure?.adsorptionSurfaceProbeMolecule = newValue }
+  }
+  public var adsorptionSurfaceProbeEpsilon: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceProbeEpsilon ?? 10.9 }
+    set { ownerStructure?.adsorptionSurfaceProbeEpsilon = newValue }
+  }
+  public var adsorptionSurfaceProbeSigma: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceProbeSigma ?? 2.64 }
+    set { ownerStructure?.adsorptionSurfaceProbeSigma = newValue }
+  }
+  public var adsorptionSurfaceRenderingMethod: RKEnergySurfaceType
+  {
+    get { return ownerStructure?.adsorptionSurfaceRenderingMethod ?? .isoSurface }
+    set { ownerStructure?.adsorptionSurfaceRenderingMethod = newValue }
+  }
+  public var adsorptionVolumeTransferFunction: RKPredefinedVolumeRenderingTransferFunction
+  {
+    get { return ownerStructure?.adsorptionVolumeTransferFunction ?? .CoolWarmDiverging }
+    set { ownerStructure?.adsorptionVolumeTransferFunction = newValue }
+  }
+  public var adsorptionVolumeStepLength: Double
+  {
+    get { return ownerStructure?.adsorptionVolumeStepLength ?? 0.0005 }
+    set { ownerStructure?.adsorptionVolumeStepLength = newValue }
+  }
+  public var adsorptionSurfaceHue: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceHue ?? 1.0 }
+    set { ownerStructure?.adsorptionSurfaceHue = newValue }
+  }
+  public var adsorptionSurfaceSaturation: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceSaturation ?? 1.0 }
+    set { ownerStructure?.adsorptionSurfaceSaturation = newValue }
+  }
+  public var adsorptionSurfaceValue: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceValue ?? 1.0 }
+    set { ownerStructure?.adsorptionSurfaceValue = newValue }
+  }
+  public var adsorptionSurfaceFrontSideHDR: Bool
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideHDR ?? true }
+    set { ownerStructure?.adsorptionSurfaceFrontSideHDR = newValue }
+  }
+  public var adsorptionSurfaceFrontSideHDRExposure: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideHDRExposure ?? 2.0 }
+    set { ownerStructure?.adsorptionSurfaceFrontSideHDRExposure = newValue }
+  }
+  public var adsorptionSurfaceFrontSideAmbientIntensity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideAmbientIntensity ?? 0.0 }
+    set { ownerStructure?.adsorptionSurfaceFrontSideAmbientIntensity = newValue }
+  }
+  public var adsorptionSurfaceFrontSideDiffuseIntensity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideDiffuseIntensity ?? 1.0 }
+    set { ownerStructure?.adsorptionSurfaceFrontSideDiffuseIntensity = newValue }
+  }
+  public var adsorptionSurfaceFrontSideSpecularIntensity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideSpecularIntensity ?? 0.5 }
+    set { ownerStructure?.adsorptionSurfaceFrontSideSpecularIntensity = newValue }
+  }
+  public var adsorptionSurfaceFrontSideShininess: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideShininess ?? 4.0 }
+    set { ownerStructure?.adsorptionSurfaceFrontSideShininess = newValue }
+  }
+  public var adsorptionSurfaceFrontSideAmbientColor: NSColor
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideAmbientColor ?? NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0) }
+    set { ownerStructure?.adsorptionSurfaceFrontSideAmbientColor = newValue }
+  }
+  public var adsorptionSurfaceFrontSideDiffuseColor: NSColor
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideDiffuseColor ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) }
+    set { ownerStructure?.adsorptionSurfaceFrontSideDiffuseColor = newValue }
+  }
+  public var adsorptionSurfaceFrontSideSpecularColor: NSColor
+  {
+    get { return ownerStructure?.adsorptionSurfaceFrontSideSpecularColor ?? NSColor(red: 0.92, green: 0.92, blue: 0.92, alpha: 1.0) }
+    set { ownerStructure?.adsorptionSurfaceFrontSideSpecularColor = newValue }
+  }
+  public var adsorptionSurfaceBackSideHDR: Bool
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideHDR ?? true }
+    set { ownerStructure?.adsorptionSurfaceBackSideHDR = newValue }
+  }
+  public var adsorptionSurfaceBackSideHDRExposure: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideHDRExposure ?? 2.0 }
+    set { ownerStructure?.adsorptionSurfaceBackSideHDRExposure = newValue }
+  }
+  public var adsorptionSurfaceBackSideAmbientIntensity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideAmbientIntensity ?? 0.0 }
+    set { ownerStructure?.adsorptionSurfaceBackSideAmbientIntensity = newValue }
+  }
+  public var adsorptionSurfaceBackSideDiffuseIntensity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideDiffuseIntensity ?? 1.0 }
+    set { ownerStructure?.adsorptionSurfaceBackSideDiffuseIntensity = newValue }
+  }
+  public var adsorptionSurfaceBackSideSpecularIntensity: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideSpecularIntensity ?? 0.5 }
+    set { ownerStructure?.adsorptionSurfaceBackSideSpecularIntensity = newValue }
+  }
+  public var adsorptionSurfaceBackSideShininess: Double
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideShininess ?? 4.0 }
+    set { ownerStructure?.adsorptionSurfaceBackSideShininess = newValue }
+  }
+  public var adsorptionSurfaceBackSideAmbientColor: NSColor
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideAmbientColor ?? NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0) }
+    set { ownerStructure?.adsorptionSurfaceBackSideAmbientColor = newValue }
+  }
+  public var adsorptionSurfaceBackSideDiffuseColor: NSColor
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideDiffuseColor ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) }
+    set { ownerStructure?.adsorptionSurfaceBackSideDiffuseColor = newValue }
+  }
+  public var adsorptionSurfaceBackSideSpecularColor: NSColor
+  {
+    get { return ownerStructure?.adsorptionSurfaceBackSideSpecularColor ?? NSColor(red: 0.92, green: 0.92, blue: 0.92, alpha: 1.0) }
+    set { ownerStructure?.adsorptionSurfaceBackSideSpecularColor = newValue }
+  }
+}
+
+/// `EnergyGridComponent` directly conforms to `VolumetricDataEditor` (and `VolumetricDataViewer`).
+extension EnergyGridComponent: StructureAdsorptionSurfaceBacked, VolumetricDataEditor
+{
+  internal var ownerStructure: Structure? { return owner }
+  
+  public var dimensions: SIMD3<Int32>
+  {
+    guard let structure: Structure = owner else { return SIMD3<Int32>() }
+    return dimensions(for: structure)
+  }
+}
+
+/// Render-source and convenience forwarding on `Structure` (editor protocols live on the components themselves).
+extension Structure: RKRenderVolumetricDataSource
 {
   public var spaceGroup: SKSpacegroup
   {
@@ -856,36 +1147,6 @@ extension Structure: SpaceGroupEditor, UnitCellEditor, VolumetricDataEditor, RKR
         periodicDomain = PeriodicDomain(spaceGroup: newValue)
       }
     }
-  }
-  
-  public var flattenedHierarchy: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
-  {
-    return (periodicDomain ?? PeriodicDomain()).flattenedHierarchy(of: self)
-  }
-  
-  public func primitive(colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
-  {
-    return periodicDomain?.primitive(of: self, colorSets: colorSets, forceFieldSets: forceFieldSets)
-  }
-  
-  public func Niggli(colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
-  {
-    return periodicDomain?.niggli(of: self, colorSets: colorSets, forceFieldSets: forceFieldSets)
-  }
-  
-  public func imposedSymmetry(colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?
-  {
-    return periodicDomain?.imposedSymmetry(of: self, colorSets: colorSets, forceFieldSets: forceFieldSets)
-  }
-  
-  public var removedSymmetry: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
-  {
-    return (periodicDomain ?? PeriodicDomain()).removedSymmetry(of: self)
-  }
-  
-  public var wrapAtomsToCell: (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)
-  {
-    return (periodicDomain ?? PeriodicDomain()).wrapAtomsToCell(of: self)
   }
   
   public var VASPType: SKStructure.VASPType

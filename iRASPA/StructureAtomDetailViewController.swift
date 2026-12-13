@@ -1982,16 +1982,17 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   {
     if let document: iRASPADocument = self.windowController?.currentDocument,
        let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
-       let crystal: Structure & SpaceGroupEditor = (representedObject as? iRASPAObject)?.object as? Structure & SpaceGroupEditor
+       let crystal: Structure = (representedObject as? iRASPAObject)?.object as? Structure,
+       let spaceGroupEditor: SpaceGroupEditor = crystal.spaceGroupEditor
     {
       let oldCell: SKCell = crystal.cell
-      let oldSpaceGroup: SKSpacegroup = crystal.spaceGroup
+      let oldSpaceGroup: SKSpacegroup = spaceGroupEditor.spaceGroup
       let oldAtoms: SKAtomTreeController = crystal.atomTreeController
       let oldBonds: SKBondSetController = crystal.bondSetController
       project.undoManager.registerUndo(withTarget: self, handler: {$0.setStructureState(cell: oldCell, spaceGroup: oldSpaceGroup, atomTreeController: oldAtoms, bondController: oldBonds)})
       
       crystal.cell = cell
-      crystal.spaceGroup = spaceGroup
+      spaceGroupEditor.spaceGroup = spaceGroup
       crystal.atomTreeController = atomTreeController
       crystal.bondSetController = bondController
       

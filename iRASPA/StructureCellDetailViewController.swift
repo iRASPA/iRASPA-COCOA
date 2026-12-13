@@ -1238,7 +1238,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       {
         textFieldRenderStructureHeliumVoidFraction.isEditable = false
         textFieldRenderStructureHeliumVoidFraction.stringValue = ""
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureHeliumVoidFraction.isEnabled = enabled
           if let structureHeliumVoidFraction: Double = self.renderStructureHeliumVoidFraction
@@ -1272,7 +1272,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       {
         textFieldRenderStructureAccessiblePoreVolume.isEditable = false
         textFieldRenderStructureAccessiblePoreVolume.stringValue = ""
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureAccessiblePoreVolume.isEnabled = enabled
           if let structureAccessiblePoreVolume: Double = self.renderStructureAccessiblePoreVolume
@@ -1289,7 +1289,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeHeliumVoidFraction: NSButton = view.viewWithTag(10) as? NSButton
       {
         buttonComputeHeliumVoidFraction.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeHeliumVoidFraction.isEnabled = enabled
         }
@@ -1301,7 +1301,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let popUpbuttonProbeParticle: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
         popUpbuttonProbeParticle.isEditable = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           popUpbuttonProbeParticle.isEditable = enabled
           if let probeMolecule: Structure.ProbeMolecule = self.renderFrameworkProbeMolecule,
@@ -1322,7 +1322,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldFrameworkProbeEpsilon.isEditable = false
         textFieldFrameworkProbeEpsilon.stringValue = ""
         textFieldFrameworkProbeEpsilon.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldFrameworkProbeEpsilon.isEnabled = enabled
           textFieldFrameworkProbeEpsilon.isEditable = enabled
@@ -1341,7 +1341,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldFrameworkProbeSigma.isEditable = false
         textFieldFrameworkProbeSigma.stringValue = ""
         textFieldFrameworkProbeSigma.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldFrameworkProbeSigma.isEnabled = enabled
           textFieldFrameworkProbeSigma.isEditable = enabled
@@ -1361,7 +1361,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureVolumetricNitrogenSurfaceArea.isEditable = false
         textFieldRenderStructureVolumetricNitrogenSurfaceArea.stringValue = ""
         textFieldRenderStructureVolumetricNitrogenSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureVolumetricNitrogenSurfaceArea.isEnabled = enabled
           if let structureVolumetricNitrogenSurfaceArea: Double = self.renderStructureVolumetricNitrogenSurfaceArea
@@ -1379,7 +1379,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureGravimetricNitrogenSurfaceArea.isEditable = false
         textFieldRenderStructureGravimetricNitrogenSurfaceArea.stringValue = ""
         textFieldRenderStructureGravimetricNitrogenSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureGravimetricNitrogenSurfaceArea.isEnabled = enabled
           if let structureGravimetricNitrogenSurfaceArea: Double = self.renderStructureGravimetricNitrogenSurfaceArea
@@ -1398,7 +1398,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureVolumetricVanDerWaalsGeometricSurfaceArea.isEditable = false
         textFieldRenderStructureVolumetricVanDerWaalsGeometricSurfaceArea.stringValue = ""
         textFieldRenderStructureVolumetricVanDerWaalsGeometricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureVolumetricVanDerWaalsGeometricSurfaceArea.isEnabled = enabled
           if let structureVolumetricVanDerWaalsGeometricSurfaceArea: Double = self.renderStructureVolumetricVanDerWaalsGeometricSurfaceArea
@@ -1416,7 +1416,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureGravimetricVanDerWaalsGeometricSurfaceArea.isEditable = false
         textFieldRenderStructureGravimetricVanDerWaalsGeometricSurfaceArea.stringValue = ""
         textFieldRenderStructureGravimetricVanDerWaalsGeometricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureGravimetricVanDerWaalsGeometricSurfaceArea.isEnabled = enabled
           if let structureGravimetricVanDerWaalsGeometricSurfaceArea: Double = self.renderStructureGravimetricVanDerWaalsGeometricSurfaceArea
@@ -1435,7 +1435,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureVolumetricGeometricSurfaceArea.isEditable = false
         textFieldRenderStructureVolumetricGeometricSurfaceArea.stringValue = ""
         textFieldRenderStructureVolumetricGeometricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureVolumetricGeometricSurfaceArea.isEnabled = enabled
           if let structureVolumetricGeometricSurfaceArea: Double = self.renderStructureVolumetricGeometricSurfaceArea
@@ -1453,7 +1453,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureGravimetricGeometricSurfaceArea.isEditable = false
         textFieldRenderStructureGravimetricGeometricSurfaceArea.stringValue = ""
         textFieldRenderStructureGravimetricGeometricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureGravimetricGeometricSurfaceArea.isEnabled = enabled
           if let structureGravimetricGeometricSurfaceArea: Double = self.renderStructureGravimetricGeometricSurfaceArea
@@ -1472,7 +1472,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureVolumetricWellSurfaceArea.isEditable = false
         textFieldRenderStructureVolumetricWellSurfaceArea.stringValue = ""
         textFieldRenderStructureVolumetricWellSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureVolumetricWellSurfaceArea.isEnabled = enabled
           if let structureVolumetricWellSurfaceArea: Double = self.renderStructureVolumetricWellSurfaceArea
@@ -1490,7 +1490,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureGravimetricWellSurfaceArea.isEditable = false
         textFieldRenderStructureGravimetricWellSurfaceArea.stringValue = ""
         textFieldRenderStructureGravimetricWellSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureGravimetricWellSurfaceArea.isEnabled = enabled
           if let structureGravimetricWellSurfaceArea: Double = self.renderStructureGravimetricWellSurfaceArea
@@ -1507,7 +1507,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeVolumetricSurfaceArea: NSButton = view.viewWithTag(10) as? NSButton
       {
         buttonComputeVolumetricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeVolumetricSurfaceArea.isEnabled = enabled
         }
@@ -1516,7 +1516,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeEnergyVolumetricSurfaceArea: NSButton = view.viewWithTag(16) as? NSButton
       {
         buttonComputeEnergyVolumetricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeEnergyVolumetricSurfaceArea.isEnabled = enabled
         }
@@ -1525,7 +1525,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeGeometricVolumetricSurfaceArea: NSButton = view.viewWithTag(18) as? NSButton
       {
         buttonComputeGeometricVolumetricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeGeometricVolumetricSurfaceArea.isEnabled = enabled
         }
@@ -1534,7 +1534,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeVanDerWaalsGeometricSurfaceArea: NSButton = view.viewWithTag(25) as? NSButton
       {
         buttonComputeVanDerWaalsGeometricSurfaceArea.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeVanDerWaalsGeometricSurfaceArea.isEnabled = enabled
         }
@@ -1547,7 +1547,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureLargestCavityDiameter.isEditable = false
         textFieldRenderStructureLargestCavityDiameter.stringValue = ""
         textFieldRenderStructureLargestCavityDiameter.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureLargestCavityDiameter.isEnabled = enabled
           textFieldRenderStructureLargestCavityDiameter.isEditable = enabled
@@ -1566,7 +1566,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureRestrictingPoreLimitingDiameter.isEditable = false
         textFieldRenderStructureRestrictingPoreLimitingDiameter.stringValue = ""
         textFieldRenderStructureRestrictingPoreLimitingDiameter.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureRestrictingPoreLimitingDiameter.isEnabled = enabled
           textFieldRenderStructureRestrictingPoreLimitingDiameter.isEditable = enabled
@@ -1585,7 +1585,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureLargestCavityDiameterAlongAViablePath.isEditable = false
         textFieldRenderStructureLargestCavityDiameterAlongAViablePath.stringValue = ""
         textFieldRenderStructureLargestCavityDiameterAlongAViablePath.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureLargestCavityDiameterAlongAViablePath.isEnabled = enabled
           textFieldRenderStructureLargestCavityDiameterAlongAViablePath.isEditable = enabled
@@ -1604,7 +1604,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureRestrictingPoreLimitingDiameter2.isEditable = false
         textFieldRenderStructureRestrictingPoreLimitingDiameter2.stringValue = ""
         textFieldRenderStructureRestrictingPoreLimitingDiameter2.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureRestrictingPoreLimitingDiameter2.isEnabled = enabled
           textFieldRenderStructureRestrictingPoreLimitingDiameter2.isEditable = enabled
@@ -1623,7 +1623,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureLargestCavityDiameterAlongAViablePath2.isEditable = false
         textFieldRenderStructureLargestCavityDiameterAlongAViablePath2.stringValue = ""
         textFieldRenderStructureLargestCavityDiameterAlongAViablePath2.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureLargestCavityDiameterAlongAViablePath2.isEnabled = enabled
           textFieldRenderStructureLargestCavityDiameterAlongAViablePath2.isEditable = enabled
@@ -1641,7 +1641,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputePoreDiameters: NSButton = view.viewWithTag(11) as? NSButton
       {
         buttonComputePoreDiameters.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputePoreDiameters.isEnabled = enabled
         }
@@ -1649,7 +1649,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputePoreWindows: NSButton = view.viewWithTag(20) as? NSButton
       {
         buttonComputePoreWindows.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputePoreWindows.isEnabled = enabled
         }
@@ -1668,7 +1668,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
           largestField.stringValue = ""
           smallestField.isEnabled = false
           largestField.isEnabled = false
-          if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+          if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
           {
             smallestField.isEnabled = enabled
             largestField.isEnabled = enabled
@@ -1691,7 +1691,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
           ringField.isEditable = false
           ringField.stringValue = ""
           ringField.isEnabled = false
-          if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+          if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
           {
             ringField.isEnabled = enabled
             ringField.isEditable = enabled
@@ -2012,7 +2012,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureNumberOfChannelSystems.isEditable = false
         textFieldRenderStructureNumberOfChannelSystems.stringValue = ""
         textFieldRenderStructureNumberOfChannelSystems.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureNumberOfChannelSystems.isEnabled = enabled
           textFieldRenderStructureNumberOfChannelSystems.isEditable = enabled
@@ -2031,7 +2031,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureDimensionalityOfPoreSystem.isEditable = false
         textFieldRenderStructureDimensionalityOfPoreSystem.stringValue = ""
         textFieldRenderStructureDimensionalityOfPoreSystem.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureDimensionalityOfPoreSystem.isEnabled = enabled
           textFieldRenderStructureDimensionalityOfPoreSystem.isEditable = enabled
@@ -2050,7 +2050,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         textFieldRenderStructureNumberOfInaccessiblePockets.isEditable = false
         textFieldRenderStructureNumberOfInaccessiblePockets.stringValue = ""
         textFieldRenderStructureNumberOfInaccessiblePockets.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           textFieldRenderStructureNumberOfInaccessiblePockets.isEnabled = enabled
           textFieldRenderStructureNumberOfInaccessiblePockets.isEditable = enabled
@@ -2067,7 +2067,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeNumberOfChannelSystems: NSButton = view.viewWithTag(17) as? NSButton
       {
         buttonComputeNumberOfChannelSystems.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeNumberOfChannelSystems.isEnabled = enabled
         }
@@ -2075,7 +2075,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeDimensionalityOfPoreSystem: NSButton = view.viewWithTag(18) as? NSButton
       {
         buttonComputeDimensionalityOfPoreSystem.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeDimensionalityOfPoreSystem.isEnabled = enabled
         }
@@ -2083,7 +2083,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       if let buttonComputeNumberOfInaccessiblePockets: NSButton = view.viewWithTag(19) as? NSButton
       {
         buttonComputeNumberOfInaccessiblePockets.isEnabled = false
-        if !iRASPAObjects.filter({$0.object is StructuralPropertyEditor & VolumetricDataViewer}).isEmpty
+        if !iRASPAObjects.filter({$0.object.volumetricStructuralPropertyEditor != nil}).isEmpty
         {
           buttonComputeNumberOfInaccessiblePockets.isEnabled = enabled
         }
@@ -3869,7 +3869,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     if let ProjectTreeNode: ProjectTreeNode = self.proxyProject, ProjectTreeNode.isEnabled
     {
-      let structures: [Structure & StructuralPropertyEditor & VolumetricDataViewer] = self.iRASPAObjects.compactMap({$0.object as? Structure & StructuralPropertyEditor & VolumetricDataViewer})
+      let structures: [Structure] = self.iRASPAObjects.compactMap { ($0.object as? Structure).flatMap { $0.volumetricDataViewer != nil ? $0 : nil } }
       let results: [(minimumEnergyValue: Double, voidFraction: Double)] = SKVoidFraction.compute(structures: structures.map(SKFrameworkSnapshot.applyingBlockingPockets))
         
       for (i, result) in results.enumerated()
@@ -5234,12 +5234,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureHeliumVoidFraction})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureHeliumVoidFraction})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureHeliumVoidFraction = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureHeliumVoidFraction = newValue ?? 0.0}
     }
   }
   
@@ -5260,12 +5260,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureAccessiblePoreVolume})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureAccessiblePoreVolume})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureAccessiblePoreVolume = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureAccessiblePoreVolume = newValue ?? 0.0}
     }
   }
   
@@ -5312,12 +5312,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricNitrogenSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricNitrogenSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricNitrogenSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricNitrogenSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5325,12 +5325,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricNitrogenSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricNitrogenSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricNitrogenSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricNitrogenSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5338,12 +5338,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricWellSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricWellSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricWellSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricWellSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5351,12 +5351,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricWellSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricWellSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricWellSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricWellSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5364,12 +5364,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricGeometricSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricGeometricSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricGeometricSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricGeometricSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5377,12 +5377,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricGeometricSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricGeometricSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricGeometricSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricGeometricSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5390,12 +5390,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricVanDerWaalsGeometricSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricVanDerWaalsGeometricSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureVolumetricVanDerWaalsGeometricSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureVolumetricVanDerWaalsGeometricSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5403,12 +5403,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricVanDerWaalsGeometricSurfaceArea})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricVanDerWaalsGeometricSurfaceArea})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureGravimetricVanDerWaalsGeometricSurfaceArea = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureGravimetricVanDerWaalsGeometricSurfaceArea = newValue ?? 0.0}
     }
   }
   
@@ -5416,12 +5416,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureNumberOfChannelSystems})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureNumberOfChannelSystems})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureNumberOfChannelSystems = newValue ?? 0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureNumberOfChannelSystems = newValue ?? 0}
     }
   }
   
@@ -5430,12 +5430,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureNumberOfInaccessiblePockets})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureNumberOfInaccessiblePockets})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureNumberOfInaccessiblePockets = newValue ?? 0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureNumberOfInaccessiblePockets = newValue ?? 0}
     }
   }
   
@@ -5443,12 +5443,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureDimensionalityOfPoreSystem})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureDimensionalityOfPoreSystem})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureDimensionalityOfPoreSystem = newValue ?? 0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureDimensionalityOfPoreSystem = newValue ?? 0}
     }
   }
   
@@ -5456,12 +5456,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureLargestCavityDiameter})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureLargestCavityDiameter})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureLargestCavityDiameter = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureLargestCavityDiameter = newValue ?? 0.0}
     }
   }
   
@@ -5470,12 +5470,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureRestrictingPoreLimitingDiameter})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureRestrictingPoreLimitingDiameter})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureRestrictingPoreLimitingDiameter = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureRestrictingPoreLimitingDiameter = newValue ?? 0.0}
     }
   }
   
@@ -5483,12 +5483,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureLargestCavityDiameterAlongAViablePath})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureLargestCavityDiameterAlongAViablePath})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureLargestCavityDiameterAlongAViablePath = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureLargestCavityDiameterAlongAViablePath = newValue ?? 0.0}
     }
   }
   
@@ -5496,12 +5496,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureRestrictingPoreLimitingDiameter2})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureRestrictingPoreLimitingDiameter2})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureRestrictingPoreLimitingDiameter2 = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureRestrictingPoreLimitingDiameter2 = newValue ?? 0.0}
     }
   }
   
@@ -5509,19 +5509,19 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureLargestCavityDiameterAlongAViablePath2})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricStructuralPropertyEditor?.structureLargestCavityDiameterAlongAViablePath2})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? StructuralPropertyEditor & VolumetricDataViewer)?.structureLargestCavityDiameterAlongAViablePath2 = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricStructuralPropertyEditor?.structureLargestCavityDiameterAlongAViablePath2 = newValue ?? 0.0}
     }
   }
   
   public func renderStructureWindowSize(_ index: Int) -> SIMD2<Double>?
   {
     let set: Set<SIMD2<Double>> = Set(self.iRASPAObjects.compactMap {
-      guard let editor = $0.object as? StructuralPropertyEditor & VolumetricDataViewer else { return nil }
+      guard let editor = $0.object.volumetricStructuralPropertyEditor else { return nil }
       switch index
       {
       case 0: return editor.structureWindow1Size
@@ -5535,7 +5535,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   public func renderStructureWindowRingAtoms(_ index: Int) -> Int?
   {
     let set: Set<Int> = Set(self.iRASPAObjects.compactMap {
-      guard let editor = $0.object as? StructuralPropertyEditor & VolumetricDataViewer else { return nil }
+      guard let editor = $0.object.volumetricStructuralPropertyEditor else { return nil }
       switch index
       {
       case 0: return editor.structureWindow1RingAtoms
@@ -5549,7 +5549,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   public func setRenderStructureWindowComponent(windowIndex: Int, isLargest: Bool, value: Double)
   {
     self.iRASPAObjects.forEach {
-      guard let editor = $0.object as? StructuralPropertyEditor & VolumetricDataViewer else { return }
+      guard let editor = $0.object.volumetricStructuralPropertyEditor else { return }
       var size: SIMD2<Double>
       switch windowIndex
       {
@@ -5570,7 +5570,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   public func setRenderStructureWindowRingAtoms(windowIndex: Int, value: Int)
   {
     self.iRASPAObjects.forEach {
-      guard let editor = $0.object as? StructuralPropertyEditor & VolumetricDataViewer else { return }
+      guard let editor = $0.object.volumetricStructuralPropertyEditor else { return }
       switch windowIndex
       {
       case 0: editor.structureWindow1RingAtoms = value

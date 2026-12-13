@@ -3831,7 +3831,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkApplyBlockingPocketsButton.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is Structure & VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object is Structure && $0.object.volumetricDataViewer != nil}).isEmpty
         {
           checkApplyBlockingPocketsButton.isEnabled = enabled && adsorptionSurfaceOn
           
@@ -6721,10 +6721,9 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.renderRibbonSecondaryStructureMethod = secondaryStructureMethod
       for treeNode in self.iRASPAObjects
       {
-        if let structure: Structure = treeNode.object as? Structure,
-           structure.proteinRibbon != nil
+        if let structure: Structure = treeNode.object as? Structure
         {
-          structure.rebuildRibbonSecondaryStructureHierarchy()
+          structure.proteinRibbon?.rebuildRibbonSecondaryStructureHierarchy()
         }
       }
       self.updateOutlineView(identifiers: [self.ribbonsRepresentationStyleCell])

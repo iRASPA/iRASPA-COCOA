@@ -104,6 +104,10 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
   public var dnaRibbonEditor: DNARibbonStructureEditor? { return nil }
   public var volumetricDataViewer: VolumetricDataViewer? { return nil }
   public var volumetricDataEditor: VolumetricDataEditor? { return nil }
+  public var volumetricStructuralPropertyEditor: StructuralPropertyEditor?
+  {
+    return (volumetricDataViewer != nil) ? (self as? StructuralPropertyEditor) : nil
+  }
   
   /// `RKRenderObject` dynamic rendering capability views driven by live composed components.
   public var rkUnitCellSource: RKRenderUnitCellSource? { return nil }

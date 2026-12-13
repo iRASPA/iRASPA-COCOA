@@ -52,6 +52,9 @@ public final class VolumetricGridComponent
 {
   private static let codecVersion: Int = 2
   
+  /// Owning structure (when attached to an atomic+volumetric `Structure`); wired automatically by `Structure.volumetricGrid`.
+  public weak var owner: Structure? = nil
+  
   public var dimensions: SIMD3<Int32> = SIMD3<Int32>()
   public var spacing: SIMD3<Double> = SIMD3<Double>()
   public var range: (Double, Double) = (0.0, 0.0)
@@ -460,4 +463,11 @@ public final class VolumetricGridComponent
                                    vaspType: vaspType,
                                    sourceKind: sourceKind)
   }
+}
+
+/// `VolumetricGridComponent` directly conforms to `VolumetricDataViewer` for structure-owned
+/// volumetric datasets (VASP CHGCAR/LOCPOT/ELFCAR and Gaussian Cube).
+extension VolumetricGridComponent: StructureAdsorptionSurfaceBacked, VolumetricDataViewer
+{
+  internal var ownerStructure: Structure? { return owner }
 }
