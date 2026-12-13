@@ -35,137 +35,53 @@ import LogViewKit
 import CloudKit
 import OperationKit
 
-public class DeleteAllRecordsOperation: FKGroupOperation, @unchecked Sendable
+public class DeleteAllRecordsOperation: CloudKitGroupOperation, @unchecked Sendable
 {
-  let maximumRetryAttempts: Int = 5
-  var retryAttempts: Int = 0
-  
-  
-  public init(type:String)
+  private let query: CKQuery
+
+  public init(type: String)
   {
-    super.init()
-    
     let predicate = NSPredicate(format: "TRUEPREDICATE")
-    let query: CKQuery = CKQuery(recordType: type, predicate: predicate)
-    let queryOperation: CKQueryOperation = CKQueryOperation(query: query)
-    queryOperation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-    queryOperation.desiredKeys = ["displayName", "type"]
-    queryOperation.recordFetchedBlock = { record  in
-      queryOperation.database?.delete(withRecordID: record.recordID, completionHandler: {recordID, error in
-        debugPrint("deleting \(record.recordID)")
-      })
-    }
-    
-    queryOperation.queryCompletionBlock = { [weak self] (cursor: CKQueryOperation.Cursor?, error: Error?) in
-      if let error = error as? CKError
-      {
-        //self.finishWithError(error as NSError)
-        if let cursor = cursor
-        {
-          let retryOperation = CKQueryOperation(cursor: cursor)
-          retryOperation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-          retryOperation.recordFetchedBlock = { record  in
-            queryOperation.database?.delete(withRecordID: record.recordID, completionHandler: {recordID, error in
-              debugPrint("deleting cursor \(record.recordID)")
-            })
-          }
-          self?.handleCloudKitFetchError(error: error, retryOperation: retryOperation)
-        }
-        else
-        {
-          self?.handleCloudKitFetchError(error: error, retryOperation: queryOperation)
-        }
-      }
-      else if let cursor = cursor
-      {
-        // if there are more nodes, then download them further
-        let fetchMoreRecords = CKQueryOperation(cursor: cursor)
-        fetchMoreRecords.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-        fetchMoreRecords.recordFetchedBlock = { record  in
-          queryOperation.database?.delete(withRecordID: record.recordID, completionHandler: {recordID, error in
-            debugPrint("deleting more \(record.recordID)")
-          })
-        }
-        self?.addOperation(fetchMoreRecords)
-      }
-    }
-    
-    self.addOperation(queryOperation)
+    self.query = CKQuery(recordType: type, predicate: predicate)
+
+    super.init()
+
+    self.addOperation(makeQueryOperation(cursor: nil))
   }
-  
-  
-  func handleCloudKitFetchError(error: CKError, retryOperation : Operation)
+
+  private func makeQueryOperation(cursor: CKQueryOperation.Cursor?) -> CKQueryOperation
   {
-    switch (error.code)
-    {
-    case .zoneBusy, .requestRateLimited, .serviceUnavailable, .networkFailure, .networkUnavailable, .resultsTruncated:
-      if self.retryAttempts < self.maximumRetryAttempts
+    let database: CKDatabase = CloudKitGroupOperation.publicDatabase
+    let queryOperation: CKQueryOperation = cursor.map { CKQueryOperation(cursor: $0) } ?? CKQueryOperation(query: self.query)
+    queryOperation.database = database
+    queryOperation.desiredKeys = ["displayName", "type"]
+
+    queryOperation.recordMatchedBlock = { (recordID: CKRecord.ID, result: Result<CKRecord, Error>) in
+      if case .success = result
       {
-        var retrySecondsDouble: Double = 3
-        if let retrySecondsString = error.userInfo[CKErrorRetryAfterKey] as? String
-        {
-          retrySecondsDouble = Double(retrySecondsString)!
-          self.retryAttempts += 1
-          let delayOperation = DelayOperation(interval: retrySecondsDouble)
-          retryOperation.addDependency(delayOperation)
-          self.addOperations([delayOperation,retryOperation])
+        database.delete(withRecordID: recordID) { _, _ in
+          debugPrint("deleting \(recordID)")
         }
-        
       }
-      break
-      //retryFetch(error, retryAfter: parseRetryTime(error), completionHandler: completionHandler)
-      
-    case .badDatabase, .internalError, .badContainer, .missingEntitlement,
-         .constraintViolation, .incompatibleVersion, .assetFileNotFound,
-         .assetFileModified, .invalidArguments,
-         .permissionFailure, .serverRejectedRequest:
-      // Developer issue
-      //completionHandler(error)
-      self.finishWithError(error as NSError)
-      break
-    case .unknownItem:
-      // Developer issue
-      // - Never delete CloudKit Record Types.
-      // - This issue will arise if you created some records of this type
-      //   and then deleted the type. Even if the records were also deleted,
-      //   you must keep the type around because deleted recordIDs are stored
-      //   along with type information. When fetching, this is unfortunately
-      //   checked.
-      // - A possible hack is to save a new record with the missing record type
-      //   name. This works because field information is not saved on deleted
-      //   record IDs. Unfortunately you might accidentally overwrite an existing
-      //   record type which will lead to further errors.
-      //completionHandler(error)
-      break
-    case .quotaExceeded, .operationCancelled:
-      // User issue. Provide alert.
-      //completionHandler(error)
-      LogQueue.shared.warning(destination: nil, message: "iCloud quota exceeded.")
-      break
-    case .limitExceeded, .partialFailure, .serverRecordChanged,
-         .batchRequestFailed:
-      // Not possible in a fetch operation (I think).
-      //completionHandler(error)
-      LogQueue.shared.warning(destination: nil, message: "iCloud limits exceeded.")
-      break
-    case .notAuthenticated:
-      // Handled as condition of sync operation.
-      //completionHandler(error)
-      break
-    case .zoneNotFound, .userDeletedZone:
-      // Handled in PrepareZoneOperation.
-      //completionHandler(error)
-      break
-    case .changeTokenExpired:
-      // TODO: Determine correct handling
-      // CK Docs: The previousServerChangeToken value is too old and the client must re-sync from scratch
-      //completionHandler(error)
-      break
-    default:
-      break
     }
+
+    queryOperation.queryResultBlock = { [weak self] result in
+      guard let self = self else { return }
+      switch result
+      {
+      case .failure(let error):
+        if let ckError = error as? CKError
+        {
+          self.handleCloudKitError(ckError) { self.makeQueryOperation(cursor: cursor) }
+        }
+      case .success(let nextCursor):
+        if let nextCursor = nextCursor
+        {
+          self.addOperation(self.makeQueryOperation(cursor: nextCursor))
+        }
+      }
+    }
+
+    return queryOperation
   }
-  
 }
-
-

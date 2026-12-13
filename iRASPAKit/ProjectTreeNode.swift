@@ -1018,8 +1018,16 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
             self.representedObject = iRASPAProject(group: projectGroupNode)
             self.representedObject.nodeType = .group
             self.representedObject.lazyStatus = .loaded
-          default:
-            fatalError()
+          case .none, .generic, .VASP, .RASPA, .GROMACS, .CP2K, .OPENMM:
+            let projectType: iRASPAProject.ProjectType = self.representedObject.projectType
+            let projectNode: ProjectNode = try BinaryDecoder(data: [UInt8](data)).decode(ProjectNode.self)
+            
+            // legacy for new file-format
+            projectNode.fileName = self.representedObject.fileNameUUID
+            
+            self.representedObject = iRASPAProject(project: projectNode, projectType: projectType)
+            self.representedObject.nodeType = .leaf
+            self.representedObject.lazyStatus = .loaded
           }
         }
         catch let error

@@ -32,6 +32,7 @@
 
 import Foundation
 import CloudKit
+import LogViewKit
 import OperationKit
 
 
@@ -151,7 +152,7 @@ public class Cloud
         case .recordUpdated:
           break
         @unknown default:
-          fatalError()
+          LogQueue.shared.warning(destination: nil, message: "Unhandled CloudKit query notification reason: \(ckqn.queryNotificationReason.rawValue)")
         }
       }
     }

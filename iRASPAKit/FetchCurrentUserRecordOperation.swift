@@ -34,122 +34,58 @@ import Foundation
 import CloudKit
 import OperationKit
 
-public class FetchCurrentUserRecordOperation: FKGroupOperation, @unchecked Sendable
+public class FetchCurrentUserRecordOperation: CloudKitGroupOperation, @unchecked Sendable
 {
-  let maximumRetryAttempts: Int = 5
-  var retryAttempts: Int = 0
-  
   var results: [CKRecord] = []
-  
+
   public override init()
   {
     super.init()
-    
+
+    self.addOperation(makeFetchUserOperation())
+  }
+
+  private func makeFetchUserOperation() -> CKFetchRecordsOperation
+  {
     let userRecordIDOperation: CKFetchRecordsOperation = CKFetchRecordsOperation.fetchCurrentUserRecordOperation()
-    userRecordIDOperation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-    
-    userRecordIDOperation.fetchRecordsCompletionBlock =  {[weak self] (records:[CKRecord.ID: CKRecord]?, error: Error?) -> Void in
-      // Code never reached
-      
-      if let error = error as? CKError
+    userRecordIDOperation.database = CloudKitGroupOperation.publicDatabase
+
+    var fetchedRecords: [CKRecord.ID: CKRecord] = [:]
+
+    userRecordIDOperation.perRecordResultBlock = { (recordID: CKRecord.ID, result: Result<CKRecord, Error>) in
+      if case .success(let record) = result
       {
-        self?.handleCloudKitFetchError(error: error, retryOperation: userRecordIDOperation)
+        fetchedRecords[recordID] = record
       }
-      else
+    }
+
+    userRecordIDOperation.fetchRecordsResultBlock = { [weak self] result in
+      guard let self = self else { return }
+      switch result
       {
+      case .failure(let error):
+        if let ckError = error as? CKError
+        {
+          self.handleCloudKitError(ckError) { self.makeFetchUserOperation() }
+        }
+      case .success:
+        let recordsSnapshot: [CKRecord.ID: CKRecord] = fetchedRecords
         let sharedCloud: Cloud = Cloud.shared
-        DispatchQueue.main.async {[weak sharedCloud] in
-          if let records = records
+        DispatchQueue.main.async { [weak sharedCloud] in
+          for (userRecordID, userRecord) in recordsSnapshot
           {
-            for (userRecordID, userRecord) in records
+            sharedCloud?.userRecordID = userRecordID
+            sharedCloud?.userRecord = userRecord
+
+            if let administratorRole: Int64 = userRecord["administrator"] as? Int64
             {
-              sharedCloud?.userRecordID = userRecordID
-              sharedCloud?.userRecord = userRecord
-            
-              if let administratorRole: Int64 = userRecord["administrator"] as? Int64
-              {
-                sharedCloud?.administratorRole = administratorRole == 0 ? false : true
-                //Cloud.shared.administratorRole = false
-              }
+              sharedCloud?.administratorRole = (administratorRole != 0)
             }
           }
         }
       }
     }
-    
-    self.addOperation(userRecordIDOperation)
-  }
-  
-  
-  func handleCloudKitFetchError(error: CKError, retryOperation : Operation)
-  {
-    switch (error.code)
-    {
-    case .zoneBusy, .requestRateLimited, .serviceUnavailable, .networkFailure, .networkUnavailable, .resultsTruncated:
-      if self.retryAttempts < self.maximumRetryAttempts
-      {
-        var retrySecondsDouble: Double = 3
-        if let retrySecondsString = error.userInfo[CKErrorRetryAfterKey] as? String
-        {
-          retrySecondsDouble = Double(retrySecondsString)!
-          self.retryAttempts += 1
-          let delayOperation = DelayOperation(interval: retrySecondsDouble)
-          retryOperation.addDependency(delayOperation)
-          self.addOperations([delayOperation,retryOperation])
-        }
-        
-      }
-      break
-      //retryFetch(error, retryAfter: parseRetryTime(error), completionHandler: completionHandler)
-      
-    case .badDatabase, .internalError, .badContainer, .missingEntitlement,
-         .constraintViolation, .incompatibleVersion, .assetFileNotFound,
-         .assetFileModified, .invalidArguments,
-         .permissionFailure, .serverRejectedRequest:
-      // Developer issue
-      //completionHandler(error)
-      self.finishWithError(error as NSError)
-      break
-    case .unknownItem:
-      // Developer issue
-      // - Never delete CloudKit Record Types.
-      // - This issue will arise if you created some records of this type
-      //   and then deleted the type. Even if the records were also deleted,
-      //   you must keep the type around because deleted recordIDs are stored
-      //   along with type information. When fetching, this is unfortunately
-      //   checked.
-      // - A possible hack is to save a new record with the missing record type
-      //   name. This works because field information is not saved on deleted
-      //   record IDs. Unfortunately you might accidentally overwrite an existing
-      //   record type which will lead to further errors.
-      //completionHandler(error)
-      break
-    case .quotaExceeded, .operationCancelled:
-      // User issue. Provide alert.
-      //completionHandler(error)
-      break
-    case .limitExceeded, .partialFailure, .serverRecordChanged,
-         .batchRequestFailed:
-      // Not possible in a fetch operation (I think).
-      //completionHandler(error)
-      break
-    case .notAuthenticated:
-      // Handled as condition of sync operation.
-      //completionHandler(error)
-      break
-    case .zoneNotFound, .userDeletedZone:
-      // Handled in PrepareZoneOperation.
-      //completionHandler(error)
-      break
-    case .changeTokenExpired:
-      // TODO: Determine correct handling
-      // CK Docs: The previousServerChangeToken value is too old and the client must re-sync from scratch
-      //completionHandler(error)
-      break
-    default:
-      break
-    }
-  }
-  
-}
 
+    return userRecordIDOperation
+  }
+}

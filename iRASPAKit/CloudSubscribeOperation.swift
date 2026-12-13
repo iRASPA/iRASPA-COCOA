@@ -34,112 +34,47 @@ import Foundation
 import CloudKit
 import OperationKit
 
-public class CloudSubscribeOperation: FKGroupOperation, @unchecked Sendable
+public class CloudSubscribeOperation: CloudKitGroupOperation, @unchecked Sendable
 {
-  let maximumRetryAttempts: Int = 5
-  var retryAttempts: Int = 0
-  
+  private let subscription: CKSubscription
+
   public init(subscriptionID: String)
   {
-    super.init()
-    
-    let projectSubscription : CKSubscription
     let predicate: NSPredicate = NSPredicate(format: "TRUEPREDICATE")
-    
-    projectSubscription = CKQuerySubscription(recordType: "ProjectNode", predicate: predicate, subscriptionID: subscriptionID, options: [CKQuerySubscription.Options.firesOnRecordCreation, CKQuerySubscription.Options.firesOnRecordDeletion, CKQuerySubscription.Options.firesOnRecordUpdate])
-      
+    let projectSubscription: CKQuerySubscription = CKQuerySubscription(
+      recordType: "ProjectNode",
+      predicate: predicate,
+      subscriptionID: subscriptionID,
+      options: [.firesOnRecordCreation, .firesOnRecordDeletion, .firesOnRecordUpdate]
+    )
+
     // silent push notification
     let notificationInfo = CKSubscription.NotificationInfo()
     notificationInfo.shouldSendContentAvailable = true
     notificationInfo.desiredKeys = ["displayName", "parent"] // max 3 keys
     projectSubscription.notificationInfo = notificationInfo
-      
-    let operation = CKModifySubscriptionsOperation(subscriptionsToSave: [projectSubscription], subscriptionIDsToDelete: [])
-    operation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-    operation.modifySubscriptionsCompletionBlock = { [weak self] (subscription: [CKSubscription]?, string: [String]?, error: Error?) in
-      if let error = error as? CKError
-      {
-        switch(error)
-        {
-        case CKError.notAuthenticated:
-          break
-        //self.windowController?.logQueue.verbose(message: "iCloud authentication error: enable iCloud and iCloud-drive ")
-        default:
-          self?.handleCloudKitFetchError(error: error, retryOperation: operation)
-        }
-      }
-    }
-      
-    self.addOperation(operation)
+    self.subscription = projectSubscription
+
+    super.init()
+
+    self.addOperation(makeSubscribeOperation())
   }
-  
-  func handleCloudKitFetchError(error: CKError, retryOperation : Operation)
+
+  private func makeSubscribeOperation() -> CKModifySubscriptionsOperation
   {
-    switch (error.code)
-    {
-    case .zoneBusy, .requestRateLimited, .serviceUnavailable, .networkFailure, .networkUnavailable, .resultsTruncated:
-      if self.retryAttempts < self.maximumRetryAttempts
+    let operation = CKModifySubscriptionsOperation(subscriptionsToSave: [subscription], subscriptionIDsToDelete: [])
+    operation.database = CloudKitGroupOperation.publicDatabase
+    operation.modifySubscriptionsResultBlock = { [weak self] result in
+      guard let self = self else { return }
+      if case .failure(let error) = result, let ckError = error as? CKError
       {
-        var retrySecondsDouble: Double = 3
-        if let retrySecondsString = error.userInfo[CKErrorRetryAfterKey] as? String
+        if ckError.code == .notAuthenticated
         {
-          retrySecondsDouble = Double(retrySecondsString)!
-          self.retryAttempts += 1
-          let delayOperation = DelayOperation(interval: retrySecondsDouble)
-          retryOperation.addDependency(delayOperation)
-          self.addOperations([delayOperation,retryOperation])
+          return
         }
-        
+        self.handleCloudKitError(ckError) { self.makeSubscribeOperation() }
       }
-      break
-      //retryFetch(error, retryAfter: parseRetryTime(error), completionHandler: completionHandler)
-      
-    case .badDatabase, .internalError, .badContainer, .missingEntitlement,
-         .constraintViolation, .incompatibleVersion, .assetFileNotFound,
-         .assetFileModified, .invalidArguments,
-         .permissionFailure, .serverRejectedRequest:
-      // Developer issue
-      //completionHandler(error)
-      self.finishWithError(error as NSError)
-      break
-    case .unknownItem:
-      // Developer issue
-      // - Never delete CloudKit Record Types.
-      // - This issue will arise if you created some records of this type
-      //   and then deleted the type. Even if the records were also deleted,
-      //   you must keep the type around because deleted recordIDs are stored
-      //   along with type information. When fetching, this is unfortunately
-      //   checked.
-      // - A possible hack is to save a new record with the missing record type
-      //   name. This works because field information is not saved on deleted
-      //   record IDs. Unfortunately you might accidentally overwrite an existing
-      //   record type which will lead to further errors.
-      //completionHandler(error)
-      break
-    case .quotaExceeded, .operationCancelled:
-      // User issue. Provide alert.
-      //completionHandler(error)
-      break
-    case .limitExceeded, .partialFailure, .serverRecordChanged,
-         .batchRequestFailed:
-      // Not possible in a fetch operation (I think).
-      //completionHandler(error)
-      break
-    case .notAuthenticated:
-      // Handled as condition of sync operation.
-      //completionHandler(error)
-      break
-    case .zoneNotFound, .userDeletedZone:
-      // Handled in PrepareZoneOperation.
-      //completionHandler(error)
-      break
-    case .changeTokenExpired:
-      // TODO: Determine correct handling
-      // CK Docs: The previousServerChangeToken value is too old and the client must re-sync from scratch
-      //completionHandler(error)
-      break
-    default:
-      break
     }
+    return operation
   }
 }

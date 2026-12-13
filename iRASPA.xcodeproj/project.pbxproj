@@ -83,6 +83,11 @@
 		93C0D0011F00005C00CMP016 /* PasteboardImportHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */; };
 		93C0D0011F00005C00CMP017 /* NumberFormatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP017 /* NumberFormatters.swift */; };
 		93C0D0011F00005C00CMP018 /* StructureComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP018 /* StructureComponents.swift */; };
+		93C0D0011F00005C00CMP019 /* CloudKitGroupOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */; };
+		93C0D0011F00005C00CMP020 /* Structure+Factories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP020 /* Structure+Factories.swift */; };
+		93C0D0011F00005C00CMP021 /* Structure+Measurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */; };
+		93C0D0011F00005C00CMP022 /* Structure+BondTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */; };
+		93C0D0011F00005C00CMP023 /* Structure+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */; };
 		930DD64B1E26BA5D00B8FE9B /* Structure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6441E26BA5D00B8FE9B /* Structure.swift */; };
 		930DD6581E26BAAD00B8FE9B /* ProjectGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */; };
 		930DD65B1E26BAAD00B8FE9B /* ProjectNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */; };
@@ -1674,6 +1679,11 @@
 		93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardImportHelper.swift; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP017 /* NumberFormatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberFormatters.swift; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP018 /* StructureComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureComponents.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitGroupOperation.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP020 /* Structure+Factories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Factories.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Measurements.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BondTyping.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BinaryCodable.swift"; sourceTree = "<group>"; };
 		930DD6441E26BA5D00B8FE9B /* Structure.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Structure.swift; sourceTree = "<group>"; };
 		930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectGroup.swift; sourceTree = "<group>"; };
 		930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectNode.swift; sourceTree = "<group>"; };
@@ -3197,6 +3207,11 @@
 				93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */,
 				93C0D0021F00005C00CMP017 /* NumberFormatters.swift */,
 				93C0D0021F00005C00CMP018 /* StructureComponents.swift */,
+				93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */,
+				93C0D0021F00005C00CMP020 /* Structure+Factories.swift */,
+				93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */,
+				93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */,
+				93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */,
 				93C0CA011F00000100BACK01 /* ProteinBackbone.swift */,
 				93C0CA031F00000200BACK01 /* ProteinBSpline.swift */,
 				93C0CA051F00000300BACK01 /* ProteinRibbonMesh.swift */,
@@ -5774,6 +5789,11 @@
 				93C0D0011F00005C00CMP016 /* PasteboardImportHelper.swift in Sources */,
 				93C0D0011F00005C00CMP017 /* NumberFormatters.swift in Sources */,
 				93C0D0011F00005C00CMP018 /* StructureComponents.swift in Sources */,
+				93C0D0011F00005C00CMP019 /* CloudKitGroupOperation.swift in Sources */,
+				93C0D0011F00005C00CMP020 /* Structure+Factories.swift in Sources */,
+				93C0D0011F00005C00CMP021 /* Structure+Measurements.swift in Sources */,
+				93C0D0011F00005C00CMP022 /* Structure+BondTyping.swift in Sources */,
+				93C0D0011F00005C00CMP023 /* Structure+BinaryCodable.swift in Sources */,
 				93D70EFA274CD40900FBD919 /* AtomStructureEditor.swift in Sources */,
 				93D70EFE274CF1D600FBD919 /* BondStructureEditor.swift in Sources */,
 				93C0CA021F00000100BACK01 /* ProteinBackbone.swift in Sources */,

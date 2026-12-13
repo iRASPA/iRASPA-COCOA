@@ -35,133 +35,54 @@ import LogViewKit
 import CloudKit
 import OperationKit
 
-public class ImportNodesFromCloud: FKGroupOperation, @unchecked Sendable
+public class ImportNodesFromCloud: CloudKitGroupOperation, @unchecked Sendable
 {
-  let maximumRetryAttempts: Int = 5
-  var retryAttempts: Int = 0
-  
+  private let query: CKQuery
   public var results: [CKRecord] = []
-  
-  public init(type:String)
+
+  public init(type: String)
   {
-    super.init()
-    
     let predicate = NSPredicate(format: "TRUEPREDICATE")
     let sortDescriptor = NSSortDescriptor(key: "displayName", ascending: true)
     let query: CKQuery = CKQuery(recordType: type, predicate: predicate)
     query.sortDescriptors = [sortDescriptor]
-    let queryOperation: CKQueryOperation = CKQueryOperation(query: query)
-    //queryOperation.resultsLimit = 1
-    self.configureQueryOperation(queryOperation)
-    
-    self.addOperation(queryOperation)
-  }
-  
-  private func configureQueryOperation(_ queryOperation: CKQueryOperation)
-  {
-    queryOperation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-    queryOperation.desiredKeys = ["displayName", "type"]
-    queryOperation.recordFetchedBlock = { [weak self] record  in
-      self?.results.append(record)
-    }
-    
-    queryOperation.queryCompletionBlock = { [weak self] (cursor: CKQueryOperation.Cursor?, error: Error?) in
-      if let error = error as? CKError
-      {
-        //self.finishWithError(error as NSError)
-        if let cursor = cursor
-        {
-          let retryOperation = CKQueryOperation(cursor: cursor)
-          self?.configureQueryOperation(retryOperation)
-          self?.handleCloudKitFetchError(error: error, retryOperation: retryOperation)
-        }
-        else
-        {
-          self?.handleCloudKitFetchError(error: error, retryOperation: queryOperation)
-        }
-      }
-      else if let cursor = cursor
-      {
-        // if there are more nodes, then download them further
-        let fetchMoreRecords = CKQueryOperation(cursor: cursor)
-        self?.configureQueryOperation(fetchMoreRecords)
-        self?.addOperation(fetchMoreRecords)
-      }
-    }
-  }
-  
-  
-  func handleCloudKitFetchError(error: CKError, retryOperation : Operation)
-  {
-    switch (error.code)
-    {
-    case .zoneBusy, .requestRateLimited, .serviceUnavailable, .networkFailure, .networkUnavailable, .resultsTruncated:
-      if self.retryAttempts < self.maximumRetryAttempts
-      {
-        var retrySecondsDouble: Double = 3
-        if let retrySecondsString = error.userInfo[CKErrorRetryAfterKey] as? String
-        {
-          retrySecondsDouble = Double(retrySecondsString)!
-          self.retryAttempts += 1
-          let delayOperation = DelayOperation(interval: retrySecondsDouble)
-          retryOperation.addDependency(delayOperation)
-          self.addOperations([delayOperation,retryOperation])
-        }
-        
-      }
-      break
-      //retryFetch(error, retryAfter: parseRetryTime(error), completionHandler: completionHandler)
-      
-    case .badDatabase, .internalError, .badContainer, .missingEntitlement,
-         .constraintViolation, .incompatibleVersion, .assetFileNotFound,
-         .assetFileModified, .invalidArguments,
-         .permissionFailure, .serverRejectedRequest:
-      // Developer issue
-      //completionHandler(error)
-      self.finishWithError(error as NSError)
-      break
-    case .unknownItem:
-      // Developer issue
-      // - Never delete CloudKit Record Types.
-      // - This issue will arise if you created some records of this type
-      //   and then deleted the type. Even if the records were also deleted,
-      //   you must keep the type around because deleted recordIDs are stored
-      //   along with type information. When fetching, this is unfortunately
-      //   checked.
-      // - A possible hack is to save a new record with the missing record type
-      //   name. This works because field information is not saved on deleted
-      //   record IDs. Unfortunately you might accidentally overwrite an existing
-      //   record type which will lead to further errors.
-      //completionHandler(error)
-      break
-    case .quotaExceeded, .operationCancelled:
-      // User issue. Provide alert.
-      //completionHandler(error)
-      LogQueue.shared.warning(destination: nil, message: "iCloud quota exceeded.")
-      break
-    case .limitExceeded, .partialFailure, .serverRecordChanged,
-         .batchRequestFailed:
-      // Not possible in a fetch operation (I think).
-      //completionHandler(error)
-      LogQueue.shared.warning(destination: nil, message: "iCloud limits exceeded.")
-      break
-    case .notAuthenticated:
-      // Handled as condition of sync operation.
-      //completionHandler(error)
-      break
-    case .zoneNotFound, .userDeletedZone:
-      // Handled in PrepareZoneOperation.
-      //completionHandler(error)
-      break
-    case .changeTokenExpired:
-      // TODO: Determine correct handling
-      // CK Docs: The previousServerChangeToken value is too old and the client must re-sync from scratch
-      //completionHandler(error)
-      break
-    default:
-      break
-    }
-  }
-  
-}
+    self.query = query
 
+    super.init()
+
+    self.addOperation(makeQueryOperation(cursor: nil))
+  }
+
+  private func makeQueryOperation(cursor: CKQueryOperation.Cursor?) -> CKQueryOperation
+  {
+    let queryOperation: CKQueryOperation = cursor.map { CKQueryOperation(cursor: $0) } ?? CKQueryOperation(query: self.query)
+    queryOperation.database = CloudKitGroupOperation.publicDatabase
+    queryOperation.desiredKeys = ["displayName", "type"]
+
+    queryOperation.recordMatchedBlock = { [weak self] (_: CKRecord.ID, result: Result<CKRecord, Error>) in
+      if case .success(let record) = result
+      {
+        self?.results.append(record)
+      }
+    }
+
+    queryOperation.queryResultBlock = { [weak self] result in
+      guard let self = self else { return }
+      switch result
+      {
+      case .failure(let error):
+        if let ckError = error as? CKError
+        {
+          self.handleCloudKitError(ckError) { self.makeQueryOperation(cursor: cursor) }
+        }
+      case .success(let nextCursor):
+        if let nextCursor = nextCursor
+        {
+          self.addOperation(self.makeQueryOperation(cursor: nextCursor))
+        }
+      }
+    }
+
+    return queryOperation
+  }
+}

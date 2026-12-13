@@ -36,21 +36,15 @@ import Compression
 import OperationKit
 import BinaryCodable
 
-public class SaveProjectToCloudOperation: FKGroupOperation, @unchecked Sendable
+public class SaveProjectToCloudOperation: CloudKitGroupOperation, @unchecked Sendable
 {
-  let maximumRetryAttempts: Int = 5
-  var retryAttempts: Int = 0
-  
+  private var recordsToSave: [CKRecord] = []
+
   public init(proxyProjects: [ProjectTreeNode], parentNode: ProjectTreeNode?)
   {
     super.init()
-    
-    let saveOperation: CKModifyRecordsOperation = CKModifyRecordsOperation(recordsToSave: [], recordIDsToDelete: [])
-    saveOperation.recordsToSave = []
-    saveOperation.recordIDsToDelete = nil
-    saveOperation.isAtomic = false
-    saveOperation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-    if let parentNode = parentNode?.recordID
+
+    if let parentRecordID = parentNode?.recordID
     {
       for proxyProject in proxyProjects
       {
@@ -58,115 +52,46 @@ public class SaveProjectToCloudOperation: FKGroupOperation, @unchecked Sendable
         let record: CKRecord = CKRecord(recordType: "ProjectNode", recordID: recordID)
         record["displayName"] = proxyProject.displayName as CKRecordValue
         record["type"] = 3 as CKRecordValue
-        record["parent"] = CKRecord.Reference(recordID: parentNode, action: CKRecord.ReferenceAction.none)
-        
+        record["parent"] = CKRecord.Reference(recordID: parentRecordID, action: .none)
+
         do
         {
           let representedObjectInfoData: Data = try NSKeyedArchiver.archivedData(withRootObject: proxyProject.representedObjectInfo, requiringSecureCoding: false)
           record["representedObjectInfo"] = representedObjectInfoData as CKRecordValue
-        
+
           record["type"] = proxyProject.representedObject.projectType.rawValue as CKRecordValue
-          
+
           let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(proxyProject.representedObject.fileNameUUID)
-        
           let data: Data = proxyProject.representedObject.projectData()
-          
+
           try data.write(to: url, options: .atomicWrite)
           record["representedObject"] = CKAsset(fileURL: url)
         }
         catch
         {
-            
         }
-        
-        saveOperation.recordsToSave?.append(record)
+
+        recordsToSave.append(record)
       }
-      
-      self.addOperation(saveOperation)
-    }
-    
-    saveOperation.modifyRecordsCompletionBlock = { [weak self] (savedRecords: [CKRecord]?, deletedRecords: [CKRecord.ID]?, error: Error?) -> Void in
-      if let error = error as? CKError
-      {
-        self?.handleCloudKitFetchError(error: error, retryOperation: saveOperation)
-      }
-      else
-      {
-      }
+
+      self.addOperation(makeSaveOperation())
     }
   }
-  
-  func handleCloudKitFetchError(error: CKError, retryOperation : Operation)
+
+  private func makeSaveOperation() -> CKModifyRecordsOperation
   {
-    switch (error.code)
-    {
-    case .zoneBusy, .requestRateLimited, .serviceUnavailable, .networkFailure, .networkUnavailable, .resultsTruncated:
-      if self.retryAttempts < self.maximumRetryAttempts
+    let saveOperation: CKModifyRecordsOperation = CKModifyRecordsOperation(recordsToSave: recordsToSave, recordIDsToDelete: nil)
+    saveOperation.isAtomic = false
+    saveOperation.database = CloudKitGroupOperation.publicDatabase
+
+    saveOperation.modifyRecordsResultBlock = { [weak self] result in
+      guard let self = self else { return }
+      if case .failure(let error) = result, let ckError = error as? CKError
       {
-        var retrySecondsDouble: Double = 3
-        if let retrySecondsString = error.userInfo[CKErrorRetryAfterKey] as? String
-        {
-          retrySecondsDouble = Double(retrySecondsString)!
-          self.retryAttempts += 1
-          let delayOperation = DelayOperation(interval: retrySecondsDouble)
-          retryOperation.addDependency(delayOperation)
-          self.addOperations([delayOperation,retryOperation])
-        }
-        
+        self.handleCloudKitError(ckError) { self.makeSaveOperation() }
       }
-      break
-      //retryFetch(error, retryAfter: parseRetryTime(error), completionHandler: completionHandler)
-      
-    case .badDatabase, .internalError, .badContainer, .missingEntitlement,
-         .constraintViolation, .incompatibleVersion, .assetFileNotFound,
-         .assetFileModified, .invalidArguments,
-         .permissionFailure, .serverRejectedRequest:
-      // Developer issue
-      //completionHandler(error)
-      self.finishWithError(error as NSError)
-      break
-    case .unknownItem:
-      // Developer issue
-      // - Never delete CloudKit Record Types.
-      // - This issue will arise if you created some records of this type
-      //   and then deleted the type. Even if the records were also deleted,
-      //   you must keep the type around because deleted recordIDs are stored
-      //   along with type information. When fetching, this is unfortunately
-      //   checked.
-      // - A possible hack is to save a new record with the missing record type
-      //   name. This works because field information is not saved on deleted
-      //   record IDs. Unfortunately you might accidentally overwrite an existing
-      //   record type which will lead to further errors.
-      //completionHandler(error)
-      break
-    case .quotaExceeded, .operationCancelled:
-      // User issue. Provide alert.
-      //completionHandler(error)
-      break
-    case .limitExceeded, .partialFailure, .serverRecordChanged,
-         .batchRequestFailed:
-      // Not possible in a fetch operation (I think).
-      //completionHandler(error)
-      break
-    case .notAuthenticated:
-      // Handled as condition of sync operation.
-      //completionHandler(error)
-      break
-    case .zoneNotFound, .userDeletedZone:
-      // Handled in PrepareZoneOperation.
-      //completionHandler(error)
-      break
-    case .changeTokenExpired:
-      // TODO: Determine correct handling
-      // CK Docs: The previousServerChangeToken value is too old and the client must re-sync from scratch
-      //completionHandler(error)
-      break
-    default:
-      break
     }
+
+    return saveOperation
   }
-  
 }
-
-
-

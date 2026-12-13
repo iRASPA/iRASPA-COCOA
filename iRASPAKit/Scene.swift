@@ -214,7 +214,8 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           iRASPAstructure = iRASPAObject(structure: GaussianCubeVolume)
           expectsFractionalCoordinates = true
         default:
-          fatalError()
+          LogQueue.shared.warning(destination: nil, message: "\(displayName): unrecognized structure kind \(frame.kind); importing as generic structure")
+          iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
         }
         
         if let wantsFractional: Bool = expectsFractionalCoordinates
@@ -233,16 +234,6 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         }
-        
-        /*
-        if let chemicalFormulaSum: String = frame.chemicalFormulaSum
-        {
-          iRASPAstructure.structure.chemicalFormulaSum = chemicalFormulaSum
-        }
-        if let chemicalFormulaStructural: String = frame.chemicalFormulaStructural
-        {
-          iRASPAstructure.structure.chemicalFormulaMoiety = chemicalFormulaStructural
-        }*/
         
         for unknownAtom in frame.unknownAtoms
         {
@@ -715,18 +706,6 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
     self.movies  = try decoder.decode([Movie].self)
   }
 }
-
-// MARK: -
-// MARK: CellViewer protocol implementation
-
-/*
-extension Scene: CellViewer
-{
-  public var cellViewerObjects: [CellViewer]
-  {
-    return self.movies.flatMap{$0.cellViewerObjects}
-  }
-}*/
 
 fileprivate func rebuildImportedProteinBackbone(_ object: Object)
 {

@@ -439,18 +439,19 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
   {
     var data: [RKInPerInstanceAttributesAtoms] = [RKInPerInstanceAttributesAtoms]()
     
-    let boundingBoxWidths: SIMD3<Double> = self.renderBoundingBox.widths
+    let boundingBox: SKBoundingBox = self.renderBoundingBox
+    let boundingBoxWidths: SIMD3<Double> = boundingBox.widths
     
-    let scale: Double = 0.0025 * max(boundingBoxWidths.x,boundingBoxWidths.y,boundingBoxWidths.z)
+    let scale: Double = 0.0025 * max(boundingBoxWidths.x, boundingBoxWidths.y, boundingBoxWidths.z)
     
-    for corner in self.renderBoundingBox.corners
+    for corner in boundingBox.corners
     {
-        let spherePosition: SIMD4<Float> = SIMD4<Float>(x: Float(corner.x), y: Float(corner.y), z: Float(corner.z), w: 1.0)
-          
-        let ambient: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-        let diffuse: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-        let specular: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-          
+      let spherePosition: SIMD4<Float> = SIMD4<Float>(x: Float(corner.x), y: Float(corner.y), z: Float(corner.z), w: 1.0)
+      
+      let ambient: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+      let diffuse: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+      let specular: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+      
       data.append(RKInPerInstanceAttributesAtoms(position: spherePosition, ambient: SIMD4<Float>(color: ambient), diffuse: SIMD4<Float>(color: diffuse), specular: SIMD4<Float>(color: specular), scale: Float(scale), tag: UInt32(0)))
     }
     

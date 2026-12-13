@@ -60,7 +60,7 @@ class CloudAccountAvailableOperation: Operation, @unchecked Sendable
         case .temporarilyUnavailable:
           LogQueue.shared.warning(destination: nil, message: NSLocalizedString("Temporarily unavailable", bundle: bundle, comment: ""))
         @unknown default:
-           fatalError()
+          LogQueue.shared.warning(destination: nil, message: "Unknown iCloud account status: \(accountStatus.rawValue)")
         }
       }
     }

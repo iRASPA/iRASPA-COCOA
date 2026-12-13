@@ -35,92 +35,59 @@ import CloudKit
 import OperationKit
 import LogViewKit
 
-public class FetchRecordFromCloudOperation: FKGroupOperation, @unchecked Sendable
+public class FetchRecordFromCloudOperation: CloudKitGroupOperation, @unchecked Sendable
 {
-  let maximumRetryAttempts: Int = 5
-  var retryAttempts: Int = 0
-  
+  private let recordID: CKRecord.ID
+
   public var parentReference: CKRecord.Reference? = nil
   public var identifier: String? = nil
   public var displayName: String? = nil
   public var record: CKRecord? = nil
-  
+
   public init(recordID: CKRecord.ID)
   {
+    self.recordID = recordID
     super.init()
-    
-    let operation: CKFetchRecordsOperation = CKFetchRecordsOperation(recordIDs: [recordID])
-    operation.database = CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").publicCloudDatabase
-    operation.recordIDs = [recordID]
-    operation.desiredKeys = ["displayName", "parent"]
-    
-    operation.fetchRecordsCompletionBlock = {[weak self] (dict: [CKRecord.ID : CKRecord]?, error: Error?) -> Void in
-      
-      if let error = error as? CKError
-      {
-        LogQueue.shared.warning(destination: nil, message: "CloudKit fetch record \(recordID.recordName): \(error.localizedDescription) (\(error.code.rawValue))")
-        self?.handleCloudKitFetchError(error: error, retryOperation: operation)
-      }
-      else
-      {
-        if let record: CKRecord = dict?[recordID]
-        {
-          self?.record = record
-          self?.displayName = record["displayName"] as? String
-          self?.parentReference = record["parent"] as? CKRecord.Reference
-        }
-        
-      }
-    }
-    
-    self.addOperation(operation)
+
+    self.addOperation(makeFetchOperation())
   }
-  
-  func handleCloudKitFetchError(error: CKError, retryOperation : Operation)
+
+  private func makeFetchOperation() -> CKFetchRecordsOperation
   {
-    switch (error.code)
-    {
-    case .zoneBusy, .requestRateLimited, .serviceUnavailable, .networkFailure, .networkUnavailable, .resultsTruncated:
-      if self.retryAttempts < self.maximumRetryAttempts,
-         let retrySecondsString = error.userInfo[CKErrorRetryAfterKey] as? String,
-         let retrySecondsDouble = Double(retrySecondsString)
+    let targetID: CKRecord.ID = self.recordID
+    let operation: CKFetchRecordsOperation = CKFetchRecordsOperation(recordIDs: [targetID])
+    operation.database = CloudKitGroupOperation.publicDatabase
+    operation.desiredKeys = ["displayName", "parent"]
+
+    var fetchedRecord: CKRecord? = nil
+
+    operation.perRecordResultBlock = { (id: CKRecord.ID, result: Result<CKRecord, Error>) in
+      if id == targetID, case .success(let record) = result
       {
-        self.retryAttempts += 1
-        let delayOperation = DelayOperation(interval: retrySecondsDouble)
-        retryOperation.addDependency(delayOperation)
-        self.addOperations([delayOperation, retryOperation])
+        fetchedRecord = record
       }
-      else
-      {
-        self.finishWithError(error as NSError)
-      }
-      
-    case .badDatabase, .internalError, .badContainer, .missingEntitlement,
-         .constraintViolation, .incompatibleVersion, .assetFileNotFound,
-         .assetFileModified, .invalidArguments,
-         .permissionFailure, .serverRejectedRequest:
-      // Developer issue
-      //completionHandler(error)
-      self.finishWithError(error as NSError)
-      break
-    case .unknownItem:
-      LogQueue.shared.warning(destination: nil, message: "CloudKit unknownItem — record missing in this environment (Debug uses Development DB).")
-      self.finishWithError(error as NSError)
-    case .quotaExceeded, .operationCancelled:
-      self.finishWithError(error as NSError)
-    case .limitExceeded, .partialFailure, .serverRecordChanged,
-         .batchRequestFailed:
-      self.finishWithError(error as NSError)
-    case .notAuthenticated:
-      LogQueue.shared.warning(destination: nil, message: "CloudKit notAuthenticated — sign into iCloud on the Simulator.")
-      self.finishWithError(error as NSError)
-    case .zoneNotFound, .userDeletedZone:
-      self.finishWithError(error as NSError)
-    case .changeTokenExpired:
-      self.finishWithError(error as NSError)
-    default:
-      self.finishWithError(error as NSError)
     }
+
+    operation.fetchRecordsResultBlock = { [weak self] result in
+      guard let self = self else { return }
+      switch result
+      {
+      case .failure(let error):
+        if let ckError = error as? CKError
+        {
+          LogQueue.shared.warning(destination: nil, message: "CloudKit fetch record \(targetID.recordName): \(ckError.localizedDescription) (\(ckError.code.rawValue))")
+          self.handleCloudKitError(ckError, finishPolicy: .always) { self.makeFetchOperation() }
+        }
+      case .success:
+        if let record: CKRecord = fetchedRecord
+        {
+          self.record = record
+          self.displayName = record["displayName"] as? String
+          self.parentReference = record["parent"] as? CKRecord.Reference
+        }
+      }
+    }
+
+    return operation
   }
-  
 }

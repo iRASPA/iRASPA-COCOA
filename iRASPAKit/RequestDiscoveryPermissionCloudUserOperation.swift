@@ -69,7 +69,7 @@ public class RequestDiscoveryPermissionCloudUserOperation: Operation, @unchecked
           LogQueue.shared.warning(destination: nil, message: NSLocalizedString("iCloud Public Discoverability Denied", bundle: bundle, comment: ""))
           // NSWorkspace.shared().openFile("/System/Library/PreferencePanes/iCloudPref.prefPane")
         @unknown default:
-          fatalError()
+          LogQueue.shared.warning(destination: nil, message: "Unknown iCloud discovery permission status: \(status.rawValue)")
         }
       }
     }
