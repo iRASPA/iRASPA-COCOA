@@ -178,6 +178,16 @@ public final class ProjectTreeNode: NSObject, NSPasteboardReading, NSPasteboardW
   {
     self.init(displayName: treeNode.displayName, representedObject: treeNode.representedObject)
 
+    self.owner = treeNode.owner
+    self.isDropEnabled = treeNode.isDropEnabled
+    self.isEditable = treeNode.isEditable
+    self.isVisuallyCustomizable = treeNode.isVisuallyCustomizable
+    self.lockedChildren = treeNode.lockedChildren
+    self.isExpanded = treeNode.isExpanded
+    self.disallowDrag = treeNode.disallowDrag
+    self.recordID = treeNode.recordID
+    self.thumbnail = treeNode.thumbnail
+    self.representedObjectInfo = treeNode.representedObjectInfo
     self.childNodes = treeNode.childNodes
 
     // Let the children point to `self` as the parent.
@@ -443,9 +453,37 @@ public final class ProjectTreeNode: NSObject, NSPasteboardReading, NSPasteboardW
     return localRoots
   }
 
+  private func copySingleNode() -> ProjectTreeNode
+  {
+    if let cloned: ProjectTreeNode = self.shallowCopy
+    {
+      cloned.owner = self.owner
+      cloned.isDropEnabled = self.isDropEnabled
+      cloned.isVisuallyCustomizable = self.isVisuallyCustomizable
+      cloned.isExpanded = self.isExpanded
+      cloned.disallowDrag = self.disallowDrag
+      cloned.recordID = self.recordID
+      cloned.thumbnail = self.thumbnail
+      cloned.representedObjectInfo = self.representedObjectInfo
+      return cloned
+    }
+    let fallback: ProjectTreeNode = ProjectTreeNode(displayName: self.displayName, representedObject: self.representedObject)
+    fallback.owner = self.owner
+    fallback.isDropEnabled = self.isDropEnabled
+    fallback.isEditable = self.isEditable
+    fallback.isVisuallyCustomizable = self.isVisuallyCustomizable
+    fallback.lockedChildren = self.lockedChildren
+    fallback.isExpanded = self.isExpanded
+    fallback.disallowDrag = self.disallowDrag
+    fallback.recordID = self.recordID
+    fallback.thumbnail = self.thumbnail
+    fallback.representedObjectInfo = self.representedObjectInfo
+    return fallback
+  }
+
   public func copyOfSelectionOfSubTree(selection: Set<ProjectTreeNode>, recursive: Bool) -> ProjectTreeNode
   {
-    let copy: ProjectTreeNode = ProjectTreeNode(displayName: self.displayName, representedObject: self.representedObject)
+    let copy: ProjectTreeNode = self.copySingleNode()
 
     if selection.contains(self)
     {
@@ -470,7 +508,7 @@ public final class ProjectTreeNode: NSObject, NSPasteboardReading, NSPasteboardW
 
   public func copyOfSubTree() -> ProjectTreeNode
   {
-    let copy: ProjectTreeNode = ProjectTreeNode(displayName: self.displayName, representedObject: self.representedObject)
+    let copy: ProjectTreeNode = self.copySingleNode()
     for child in childNodes
     {
       let childCopy: ProjectTreeNode = child.copyOfSubTree()

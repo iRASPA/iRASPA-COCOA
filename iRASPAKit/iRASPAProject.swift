@@ -88,6 +88,7 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
   }
   
   static let classVersionNumber: Int64 = 1
+  private static let recursiveClassVersionNumber: Int64 = 2
   public var projectType: ProjectType
   public var fileNameUUID: String
   public var nodeType: NodeType
@@ -263,14 +264,13 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
   // used for saving the document and all projects as separate files that can can be lazily loaded
   public func projectData() -> Data
   {
-    let binaryEncoder: BinaryEncoder = BinaryEncoder()
-    
-    if let data = data, lazyStatus == .lazy
+    if lazyStatus != .loaded
     {
-      // project unwrapped, write out the untouched data
-      return data
+      // project not yet loaded, preserve the untouched lazy data
+      return data ?? Data()
     }
     
+    let binaryEncoder: BinaryEncoder = BinaryEncoder()
     binaryEncoder.encode(project)
     
     let encoded: Data = Data(binaryEncoder.data)
@@ -355,22 +355,40 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
   
   public func binaryEncode(to encoder: BinaryEncoder, encodeRepresentedObject: Bool)
   {
-    encoder.encode(iRASPAProject.classVersionNumber)
+    encoder.encode(iRASPAProject.recursiveClassVersionNumber)
     encoder.encode(projectType.rawValue)
     encoder.encode(fileNameUUID)
     encoder.encode(nodeType.rawValue)
     encoder.encode(storageType.rawValue)
     encoder.encode(lazyStatus.rawValue)
+
+    if storageType == .publicCloud && projectType == .material
+    {
+      encoder.encode(volumetricSurfaceArea)
+      encoder.encode(gravimetricSurfaceArea)
+      encoder.encode(heliumVoidFraction)
+      encoder.encode(largestOverallCavityDiameter)
+      encoder.encode(restrictingPoreDiameter)
+      encoder.encode(largestDiameterAlongViablePath)
+      encoder.encode(density)
+      encoder.encode(mass)
+      encoder.encode(specificVolume)
+      encoder.encode(accessiblePoreVolume)
+      encoder.encode(numberOfChannelSystems)
+      encoder.encode(numberOfInaccesiblePockets)
+      encoder.encode(dimensionalityPoreSystem)
+      encoder.encode(materialType)
+    }
     
     if encodeRepresentedObject
     {
-      if lazyStatus == .lazy
+      if lazyStatus == .loaded
       {
-        encoder.encode(data ?? Data())
+        encoder.encode(project)
       }
       else
       {
-        encoder.encode(project)
+        encoder.encode(data ?? Data())
       }
     }
   }
@@ -378,8 +396,8 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
   
   public init(fromBinary decoder: BinaryDecoder, decodeRepresentedObject: Bool) throws
   {
-    let versionNumber: Int = try decoder.decode(Int.self)
-    if versionNumber > iRASPAProject.classVersionNumber
+    let versionNumber: Int64 = try decoder.decode(Int64.self)
+    if versionNumber > iRASPAProject.recursiveClassVersionNumber
     {
       throw iRASPAError.invalidArchiveVersion
     }
@@ -395,13 +413,28 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
     self.projectType = readProjectType
     self.lazyStatus = readLazyStatus
     self.project = ProjectNode(name: "")
+
+    if versionNumber >= 2 && readStorageType == .publicCloud && readProjectType == .material
+    {
+      volumetricSurfaceArea = try decoder.decode(Double.self)
+      gravimetricSurfaceArea = try decoder.decode(Double.self)
+      heliumVoidFraction = try decoder.decode(Double.self)
+      largestOverallCavityDiameter = try decoder.decode(Double.self)
+      restrictingPoreDiameter = try decoder.decode(Double.self)
+      largestDiameterAlongViablePath = try decoder.decode(Double.self)
+      density = try decoder.decode(Double.self)
+      mass = try decoder.decode(Double.self)
+      specificVolume = try decoder.decode(Double.self)
+      accessiblePoreVolume = try decoder.decode(Double.self)
+      numberOfChannelSystems = try decoder.decode(Int.self)
+      numberOfInaccesiblePockets = try decoder.decode(Int.self)
+      dimensionalityPoreSystem = try decoder.decode(Int.self)
+      materialType = try decoder.decode(String.self)
+    }
+
     if decodeRepresentedObject
     {
-      if readLazyStatus == .lazy
-      {
-        self.data = try decoder.decode(Data.self)
-      }
-      else
+      if readLazyStatus == .loaded
       {
         switch(readProjectType)
         {
@@ -412,6 +445,10 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
         case .none, .generic, .VASP, .RASPA, .GROMACS, .CP2K, .OPENMM:
           self.project = try decoder.decode(ProjectNode.self)
         }
+      }
+      else
+      {
+        self.data = try decoder.decode(Data.self)
       }
     }
   }

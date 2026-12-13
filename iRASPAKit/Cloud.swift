@@ -129,18 +129,17 @@ public class Cloud
           {
             let operation: FetchRecordFromCloudOperation = FetchRecordFromCloudOperation(recordID: recordID)
             operation.completionBlock = { [weak self, weak operation] in
-              guard let self = self, let operation = operation else { return }
-              if let parentRecordID: CKRecord.ID = operation.parentReference?.recordID,
-                 let displayName: String = operation.displayName,
-                 let parent: ProjectTreeNode = Cloud.shared.projectData.FindParent(recordID: parentRecordID)
-              {
+              guard let self = self,
+                    let operation = operation,
+                    let parentRecordID: CKRecord.ID = operation.parentReference?.recordID,
+                    let displayName: String = operation.displayName else { return }
+              DispatchQueue.main.async {
+                guard let parent: ProjectTreeNode = Cloud.shared.projectData.FindParent(recordID: parentRecordID) else { return }
                 let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, recordID: recordID)
-                DispatchQueue.main.async {
-                  let index: Int = parent.childNodes.binarySearch { $0.displayName.lowercased() < proxyProject.displayName.lowercased() }
-                  Cloud.shared.projectData.insertNode(proxyProject, inItem: parent, atIndex: index)
-                  let notification: Notification = Notification(name: NSNotification.Name(rawValue: NotificationStrings.iCloudAddNodeNotification), object: self, userInfo: ["node": proxyProject, "parent": parent, "index": index])
-                  NotificationCenter.default.post(notification)
-                }
+                let index: Int = parent.childNodes.binarySearch { $0.displayName.lowercased() < proxyProject.displayName.lowercased() }
+                Cloud.shared.projectData.insertNode(proxyProject, inItem: parent, atIndex: index)
+                let notification: Notification = Notification(name: NSNotification.Name(rawValue: NotificationStrings.iCloudAddNodeNotification), object: self, userInfo: ["node": proxyProject, "parent": parent, "index": index])
+                NotificationCenter.default.post(notification)
               }
             }
             

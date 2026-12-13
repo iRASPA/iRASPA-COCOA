@@ -60,6 +60,7 @@ open class DualPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
     }
   }
   
+  private let config: Configuration
   private let shortFormatter: NumberFormatter
   private let longFormatter: NumberFormatter
   
@@ -77,7 +78,6 @@ open class DualPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
       formatter.paddingPosition = .beforePrefix
     }
     formatter.minimumIntegerDigits = 1
-    formatter.maximumIntegerDigits = config.maximumIntegerDigits
     formatter.minimumFractionDigits = config.fractionDigits
     formatter.maximumFractionDigits = config.fractionDigits
     if let suffix: String = config.suffix
@@ -111,6 +111,7 @@ open class DualPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
   public override init()
   {
     let config: Configuration = type(of: self).configuration
+    self.config = config
     self.shortFormatter = DualPrecisionNumberFormatter.makeShortFormatter(from: config)
     self.longFormatter = DualPrecisionNumberFormatter.makeLongFormatter(from: config)
     super.init()
@@ -120,6 +121,7 @@ open class DualPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
   public required init?(coder aDecoder: NSCoder)
   {
     let config: Configuration = type(of: self).configuration
+    self.config = config
     self.shortFormatter = DualPrecisionNumberFormatter.makeShortFormatter(from: config)
     self.longFormatter = DualPrecisionNumberFormatter.makeLongFormatter(from: config)
     super.init(coder: aDecoder)
@@ -142,6 +144,33 @@ open class DualPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
       return longFormatter.string(from: number)
     }
     return nil
+  }
+
+  public override func getObjectValue(_ obj: AutoreleasingUnsafeMutablePointer<AnyObject?>?,
+                                      for string: String,
+                                      errorDescription error: AutoreleasingUnsafeMutablePointer<NSString?>?) -> Bool
+  {
+    if super.getObjectValue(obj, for: string, errorDescription: nil)
+    {
+      return true
+    }
+
+    var normalized: String = string.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let suffix: String = config.suffix, !suffix.isEmpty, normalized.hasSuffix(suffix)
+    {
+      normalized = String(normalized.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+    }
+    let plus: String = self.plusSign ?? "+"
+    if !plus.isEmpty && normalized.hasPrefix(plus)
+    {
+      normalized = String(normalized.dropFirst(plus.count)).trimmingCharacters(in: .whitespaces)
+    }
+
+    if normalized != string, super.getObjectValue(obj, for: normalized, errorDescription: nil)
+    {
+      return true
+    }
+    return super.getObjectValue(obj, for: string, errorDescription: error)
   }
 }
 
@@ -192,6 +221,7 @@ public class FullPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
     super.init()
     self.numberStyle = .decimal
     self.usesSignificantDigits = true
+    self.maximumSignificantDigits = 16
   }
   
   public required init?(coder aDecoder: NSCoder)
@@ -199,5 +229,6 @@ public class FullPrecisionNumberFormatter: NumberFormatter, @unchecked Sendable
     super.init(coder: aDecoder)
     self.numberStyle = .decimal
     self.usesSignificantDigits = true
+    self.maximumSignificantDigits = 16
   }
 }

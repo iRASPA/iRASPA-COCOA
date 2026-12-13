@@ -177,15 +177,24 @@ public enum ProteinAminoAcidResidueReplacer
                                                                                                           actualC: backbonePositions.c) else {return false}
     
     guard let templateAtom: SKAsymmetricAtom = atomNodes.first?.representedObject else { return false }
-    let preservedProperties: [String: SKAsymmetricAtom] = Dictionary(uniqueKeysWithValues: atomNodes.map
+    let preservedProperties: [String: SKAsymmetricAtom] = Dictionary(atomNodes.map
     {
       ($0.representedObject.displayName.uppercased().trimmingCharacters(in: .whitespaces), $0.representedObject)
-    })
+    }, uniquingKeysWith: { first, _ in first })
     
-    let newAtomNodes: [SKAtomTreeNode] = alignedCoordinates.keys.sorted().compactMap
+    var finalCoordinates: [String: SIMD3<Double>] = alignedCoordinates
+    for backboneName in ["N", "CA", "C", "O", "OXT"]
+    {
+      if let preservedBackboneAtom: SKAsymmetricAtom = preservedProperties[backboneName]
+      {
+        finalCoordinates[backboneName] = preservedBackboneAtom.position
+      }
+    }
+    
+    let newAtomNodes: [SKAtomTreeNode] = finalCoordinates.keys.sorted().compactMap
     {
       atomName -> SKAtomTreeNode? in
-      guard let position: SIMD3<Double> = alignedCoordinates[atomName] else {return nil}
+      guard let position: SIMD3<Double> = finalCoordinates[atomName] else {return nil}
       return makeAtomTreeNode(atomName: atomName,
                               residueCode: trimmedNewCode,
                               position: position,
@@ -222,7 +231,7 @@ public enum ProteinAminoAcidResidueReplacer
     else
     {
       parentNode = atomNodes.first?.parentNode
-      let insertionIndex: Int = atomNodes.first?.indexPath.last ?? 0
+      let minRemovalIndex: Int = atomNodes.compactMap{$0.indexPath.last}.min() ?? 0
       for atomNode in atomNodes.sorted(by: {$0.indexPath > $1.indexPath})
       {
         let descendants: [SKAtomTreeNode] = atomNode.flattenedNodes()
@@ -230,6 +239,8 @@ public enum ProteinAminoAcidResidueReplacer
         removedAtoms += descendants.map{$0.representedObject}
         structure.atomTreeController.removeNode(atomNode)
       }
+      let siblingCount: Int = parentNode?.childNodes.count ?? structure.atomTreeController.rootNodes.count
+      let insertionIndex: Int = min(minRemovalIndex, siblingCount)
       for (offset, atomNode) in newAtomNodes.enumerated()
       {
         structure.atomTreeController.insertNode(atomNode, inItem: parentNode, atIndex: insertionIndex + offset)

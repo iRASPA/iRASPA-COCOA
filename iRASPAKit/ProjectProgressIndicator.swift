@@ -85,6 +85,10 @@ public class ProjectProgressIndicator: NSProgressIndicator
     {
       if oldValue != isHidden
       {
+        if isHidden
+        {
+          stopAnimation(nil)
+        }
         invalidateIntrinsicContentSize()
         superview?.needsLayout = true
       }
@@ -106,7 +110,6 @@ public class ProjectProgressIndicator: NSProgressIndicator
     isIndeterminate = false
     maxValue = 1.0
     doubleValue = min(max(fraction, 0.0), 1.0)
-    startAnimation(nil)
   }
 }
 #endif

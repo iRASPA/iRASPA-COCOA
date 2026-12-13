@@ -94,7 +94,7 @@ public enum PrimitiveRenderBuilder
       {
         for copy in asymmetricAtom.copies where copy.type == .copy
         {
-          let pos: SIMD3<Double> = copy.position
+          let pos: SIMD3<Double> = SIMD3<Double>.flip(v: copy.position, flip: primitive.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
           let w: Float = (copy.asymmetricParentAtom.isVisible && copy.asymmetricParentAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
           let tag: UInt32 = selectedOnly ? UInt32(copy.asymmetricIndex) : 0
           
@@ -104,7 +104,7 @@ public enum PrimitiveRenderBuilder
             {
               for k3 in Int(minR.z)...Int(maxR.z)
               {
-                let fractionalPosition: SIMD3<Double> = SIMD3<Double>(x: pos.x + Double(k1), y: pos.y + Double(k2), z: pos.z + Double(k3))
+                let fractionalPosition: SIMD3<Double> = SIMD3<Double>(x: pos.x + Double(k1), y: pos.y + Double(k2), z: pos.z + Double(k3)) + primitive.cell.contentShift
                 let cartesianPosition: SIMD3<Double> = primitive.cell.convertToCartesian(fractionalPosition)
                 let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: w)
                 let instanceTag: UInt32 = selectedOnly ? tag : UInt32(index)
@@ -126,7 +126,7 @@ public enum PrimitiveRenderBuilder
       {
         for copy in asymmetricAtom.copies where copy.type == .copy
         {
-          let pos: SIMD3<Double> = copy.position
+          let pos: SIMD3<Double> = copy.position + primitive.cell.contentShift
           let w: Float = (copy.asymmetricParentAtom.isVisible && copy.asymmetricParentAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
           let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(pos.x), y: Float(pos.y), z: Float(pos.z), w: w)
           let instanceTag: UInt32 = selectedOnly ? UInt32(copy.asymmetricIndex) : UInt32(index)
@@ -222,7 +222,13 @@ public enum PrimitiveRenderBuilder
     }
     else
     {
-      let modelMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: primitive.orientation), aroundPoint: SIMD3<Double>(0, 0, 0), withTranslation: SIMD3<Double>(0, 0, 0))
+      let asymmetricAtoms: [SKAsymmetricAtom] = primitive.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
+      let copies: [SKAtomCopy] = asymmetricAtoms.flatMap { $0.copies }.filter { $0.type == .copy }
+      guard !copies.isEmpty else
+      {
+        return SKBoundingBox(minimum: SIMD3<Double>(0.0, 0.0, 0.0), maximum: SIMD3<Double>(0.0, 0.0, 0.0))
+      }
+
       let transformationMatrix: double4x4 = double4x4(Double3x3: primitive.primitiveTransformationMatrix)
       let primitiveModelMatrix: double4x4 = double4x4(simd_quatd: primitive.primitiveOrientation)
       let combinedShapeMatrix: double4x4 = primitiveModelMatrix * transformationMatrix
@@ -238,23 +244,20 @@ public enum PrimitiveRenderBuilder
         vertices = MetalNSidedPrismGeometry(r: 1.0, s: primitive.primitiveNumberOfSides).vertices
       }
       
-      let asymmetricAtoms: [SKAsymmetricAtom] = primitive.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
       var minimum: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
       var maximum: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
       
-      for asymmetricAtom in asymmetricAtoms
+      for copy in copies
       {
-        for copy in asymmetricAtom.copies where copy.type == .copy
+        let shifted: SIMD3<Double> = copy.position + primitive.cell.contentShift
+        let offset: SIMD4<Double> = SIMD4<Double>(shifted.x, shifted.y, shifted.z, 1.0)
+        for vertex in vertices
         {
-          let offset: SIMD4<Double> = SIMD4<Double>(copy.position.x, copy.position.y, copy.position.z, 1.0)
-          for vertex in vertices
-          {
-            let vertexPosition: SIMD4<Double> = SIMD4<Double>(Double(vertex.position.x), Double(vertex.position.y), Double(vertex.position.z), Double(vertex.position.w))
-            let pos: SIMD4<Double> = modelMatrix * (combinedShapeMatrix * vertexPosition + offset)
-            let p: SIMD3<Double> = SIMD3<Double>(pos.x, pos.y, pos.z)
-            minimum = min(minimum, p)
-            maximum = max(maximum, p)
-          }
+          let vertexPosition: SIMD4<Double> = SIMD4<Double>(Double(vertex.position.x), Double(vertex.position.y), Double(vertex.position.z), Double(vertex.position.w))
+          let pos: SIMD4<Double> = combinedShapeMatrix * vertexPosition + offset
+          let p: SIMD3<Double> = SIMD3<Double>(pos.x, pos.y, pos.z)
+          minimum = min(minimum, p)
+          maximum = max(maximum, p)
         }
       }
       return SKBoundingBox(minimum: minimum, maximum: maximum)
@@ -302,9 +305,9 @@ public enum PrimitiveRenderBuilder
   public static func matrixOfInertia(for primitive: Primitive, atoms: [SKAtomCopy]) -> double3x3
   {
     var inertiaMatrix: double3x3 = double3x3()
+    let com: SIMD3<Double> = centerOfMassOfSelection(for: primitive, atoms: atoms)
     if primitive.isPeriodicPrimitive
     {
-      let com: SIMD3<Double> = centerOfMassOfSelection(for: primitive, atoms: atoms)
       let fracCom: SIMD3<Double> = primitive.cell.convertToFractional(com)
       for atom in atoms
       {
@@ -316,7 +319,6 @@ public enum PrimitiveRenderBuilder
     }
     else
     {
-      let com: SIMD3<Double> = primitive.selectionCOMTranslation
       for atom in atoms
       {
         let dr: SIMD3<Double> = atom.position - com
@@ -351,7 +353,7 @@ public enum PrimitiveRenderBuilder
   
   public static func translatedBodyFramePositionsSelectionCartesian(for primitive: Primitive, atoms: [SKAsymmetricAtom], by shift: SIMD3<Double>) -> [SIMD3<Double>]
   {
-    let translation: SIMD3<Double> = primitive.selectionBodyFixedBasis.inverse * shift
+    let translation: SIMD3<Double> = primitive.selectionBodyFixedBasis * shift
     return translatedPositionsSelectionCartesian(for: primitive, atoms: atoms, by: translation)
   }
   
@@ -397,7 +399,7 @@ public enum PrimitiveRenderBuilder
       let fractionalPosition: SIMD3<Double> = SIMD3<Double>(x: pos.x + Double(replicaPosition.x), y: pos.y + Double(replicaPosition.y), z: pos.z + Double(replicaPosition.z)) + primitive.cell.contentShift
       return primitive.cell.convertToCartesian(fractionalPosition)
     }
-    return position
+    return position + primitive.cell.contentShift
   }
   
   public static func absoluteCartesianScenePosition(for primitive: Primitive, position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
@@ -410,7 +412,7 @@ public enum PrimitiveRenderBuilder
   
   public static func expandSymmetry(asymmetricAtom: SKAsymmetricAtom)
   {
-    if asymmetricAtom.copies.isEmpty
+    if asymmetricAtom.copies.count != 1
     {
       let newAtom: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: asymmetricAtom, position: asymmetricAtom.position)
       newAtom.type = .copy

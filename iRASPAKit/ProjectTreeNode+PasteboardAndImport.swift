@@ -238,7 +238,7 @@ extension ProjectTreeNode
     case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFilePromiseContent):
       return NSPasteboardTypeProjectTreeNode.rawValue
     case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFileURLPromise):
-      return PasteboardImportHelper.promisedDragFileURLString(for: self, encodeChildren: false)
+      return PasteboardImportHelper.promisedDragFileURLString(for: self, encodeChildren: true)
     default:
       return nil
     }
@@ -330,6 +330,7 @@ extension ProjectTreeNode
       decodedProject.lazyStatus = .loaded
     }
 
+    decodedProject.fileNameUUID = fileNameUUID
     return decodedProject
   }
 
@@ -356,7 +357,8 @@ extension ProjectTreeNode
       }
       else if self.representedObject.storageType == .publicCloud
       {
-        let loadingStatus: iRASPAProject = iRASPAProject(projectType: .material, fileName: self.representedObject.fileNameUUID, nodeType: self.representedObject.nodeType, storageType: self.representedObject.storageType, lazyStatus: .loading)
+        guard let projectQueue: OperationQueue = projectQueue else { return }
+        let loadingStatus: iRASPAProject = iRASPAProject(projectType: self.representedObject.projectType, fileName: self.representedObject.fileNameUUID, nodeType: self.representedObject.nodeType, storageType: self.representedObject.storageType, lazyStatus: .loading)
         loadingStatus.volumetricSurfaceArea = self.representedObject.volumetricSurfaceArea
         loadingStatus.gravimetricSurfaceArea = self.representedObject.gravimetricSurfaceArea
         loadingStatus.heliumVoidFraction = self.representedObject.heliumVoidFraction
@@ -374,7 +376,8 @@ extension ProjectTreeNode
 
         self.representedObject = loadingStatus
         let operation: ImportProjectFromCloudOperation = ImportProjectFromCloudOperation(projectTreeNode: self, outlineView: outlineView, forceFieldSets: forceFieldSets, reloadCompletionBlock: reloadCompletionBlock)
-        projectQueue?.addOperation(operation)
+        self.importOperation = operation
+        projectQueue.addOperation(operation)
       }
     default:
       break
@@ -388,7 +391,8 @@ extension ProjectTreeNode
   /// Unwraps a lazily-stored local project synchronously (used e.g. for undo/pasteboard export).
   public func unwrapLazyLocalPresentedObjectIfNeeded()
   {
-    guard self.representedObject.lazyStatus == .lazy,
+    guard self.representedObject.storageType == .local,
+          self.representedObject.lazyStatus == .lazy,
           let rawData = self.representedObject.data,
           !rawData.isEmpty else
     {

@@ -13,10 +13,29 @@ public enum DNAAtomTreeBuilder
 {
   private typealias ResidueKey = PolymerResidueKey
 
+  private struct BucketKey: Hashable, Comparable
+  {
+    let residueKey: ResidueKey
+    let unnumberedName: String
+
+    static func < (lhs: BucketKey, rhs: BucketKey) -> Bool
+    {
+      if lhs.residueKey != rhs.residueKey { return lhs.residueKey < rhs.residueKey }
+      return lhs.unnumberedName < rhs.unnumberedName
+    }
+  }
+
   private struct ResidueBucket
   {
     var residueName: String
     var atoms: [SKAsymmetricAtom]
+  }
+
+  private struct GroupVisualState
+  {
+    let isVisible: Bool
+    let isRibbonVisible: Bool
+    let colorOverride: NSColor?
   }
 
   public static func applyHierarchyIfNeeded(to controller: SKAtomTreeController) -> Bool
@@ -25,8 +44,142 @@ public enum DNAAtomTreeBuilder
     guard !atoms.isEmpty else {return false}
     guard !DNABackbone.build(from: atoms).chains.isEmpty else {return false}
     guard !hasChainHelixHierarchy(controller.rootNodes) else {return false}
+
+    let previousGroupState: [String: GroupVisualState] = collectGroupState(controller.rootNodes, prefix: "")
+    let selectedAtomIDs: Set<ObjectIdentifier> = Set(controller.selectedTreeNodes.filter{!$0.isGroup}.map{ObjectIdentifier($0.representedObject)})
+    let selectedGroupPaths: Set<String> = collectSelectedGroupPaths(controller.rootNodes, prefix: "", selectedNodes: controller.selectedTreeNodes)
+    let primarySelectedAtomID: ObjectIdentifier? = controller.selectedTreeNode.flatMap{!$0.isGroup ? ObjectIdentifier($0.representedObject) : nil}
+    let primarySelectedGroupPath: String? = controller.selectedTreeNode.flatMap{$0.isGroup ? pathOfNode($0, in: controller.rootNodes, prefix: "") : nil}
+
     controller.rootNodes = build(from: atoms)
+
+    if !previousGroupState.isEmpty
+    {
+      applyGroupState(controller.rootNodes, prefix: "", stateByPath: previousGroupState)
+    }
+
+    var remappedSelection: Set<SKAtomTreeNode> = []
+    var remappedPrimary: SKAtomTreeNode? = nil
+    remapSelection(in: controller.rootNodes,
+                   prefix: "",
+                   selectedAtomIDs: selectedAtomIDs,
+                   selectedGroupPaths: selectedGroupPaths,
+                   primaryAtomID: primarySelectedAtomID,
+                   primaryGroupPath: primarySelectedGroupPath,
+                   remappedSelection: &remappedSelection,
+                   remappedPrimary: &remappedPrimary)
+    controller.selectedTreeNodes = remappedSelection
+    controller.selectedTreeNode = remappedPrimary
+    controller.updateFilteredNodes()
+    controller.tag()
     return true
+  }
+
+  private static func collectGroupState(_ nodes: [SKAtomTreeNode], prefix: String) -> [String: GroupVisualState]
+  {
+    var result: [String: GroupVisualState] = [:]
+    for node in nodes where node.isGroup
+    {
+      let path: String = prefix + "/" + node.displayName
+      result[path] = GroupVisualState(isVisible: node.representedObject.isVisible,
+                                      isRibbonVisible: node.representedObject.isRibbonVisible,
+                                      colorOverride: node.representedObject.colorOverride)
+      for (childPath, childState) in collectGroupState(node.childNodes, prefix: path)
+      {
+        result[childPath] = childState
+      }
+    }
+    return result
+  }
+
+  private static func applyGroupState(_ nodes: [SKAtomTreeNode], prefix: String, stateByPath: [String: GroupVisualState])
+  {
+    for node in nodes where node.isGroup
+    {
+      let path: String = prefix + "/" + node.displayName
+      if let state: GroupVisualState = stateByPath[path]
+      {
+        node.representedObject.isVisible = state.isVisible
+        node.representedObject.isRibbonVisible = state.isRibbonVisible
+        node.representedObject.colorOverride = state.colorOverride
+      }
+      applyGroupState(node.childNodes, prefix: path, stateByPath: stateByPath)
+    }
+  }
+
+  private static func collectSelectedGroupPaths(_ nodes: [SKAtomTreeNode], prefix: String, selectedNodes: Set<SKAtomTreeNode>) -> Set<String>
+  {
+    var result: Set<String> = []
+    for node in nodes where node.isGroup
+    {
+      let path: String = prefix + "/" + node.displayName
+      if selectedNodes.contains(node)
+      {
+        result.insert(path)
+      }
+      result.formUnion(collectSelectedGroupPaths(node.childNodes, prefix: path, selectedNodes: selectedNodes))
+    }
+    return result
+  }
+
+  private static func pathOfNode(_ target: SKAtomTreeNode, in nodes: [SKAtomTreeNode], prefix: String) -> String?
+  {
+    for node in nodes where node.isGroup
+    {
+      let path: String = prefix + "/" + node.displayName
+      if node === target { return path }
+      if let found: String = pathOfNode(target, in: node.childNodes, prefix: path)
+      {
+        return found
+      }
+    }
+    return nil
+  }
+
+  private static func remapSelection(in nodes: [SKAtomTreeNode],
+                                     prefix: String,
+                                     selectedAtomIDs: Set<ObjectIdentifier>,
+                                     selectedGroupPaths: Set<String>,
+                                     primaryAtomID: ObjectIdentifier?,
+                                     primaryGroupPath: String?,
+                                     remappedSelection: inout Set<SKAtomTreeNode>,
+                                     remappedPrimary: inout SKAtomTreeNode?)
+  {
+    for node in nodes
+    {
+      if node.isGroup
+      {
+        let path: String = prefix + "/" + node.displayName
+        if selectedGroupPaths.contains(path)
+        {
+          remappedSelection.insert(node)
+        }
+        if primaryGroupPath == path
+        {
+          remappedPrimary = node
+        }
+        remapSelection(in: node.childNodes,
+                       prefix: path,
+                       selectedAtomIDs: selectedAtomIDs,
+                       selectedGroupPaths: selectedGroupPaths,
+                       primaryAtomID: primaryAtomID,
+                       primaryGroupPath: primaryGroupPath,
+                       remappedSelection: &remappedSelection,
+                       remappedPrimary: &remappedPrimary)
+      }
+      else
+      {
+        let atomID: ObjectIdentifier = ObjectIdentifier(node.representedObject)
+        if selectedAtomIDs.contains(atomID)
+        {
+          remappedSelection.insert(node)
+        }
+        if primaryAtomID == atomID
+        {
+          remappedPrimary = node
+        }
+      }
+    }
   }
 
   private static func hasChainHelixHierarchy(_ rootNodes: [SKAtomTreeNode]) -> Bool
@@ -68,7 +221,7 @@ public enum DNAAtomTreeBuilder
   {
     let backbone: DNABackbone = DNABackbone.build(from: atoms)
 
-    var residuesByKey: [ResidueKey: ResidueBucket] = [:]
+    var residuesByKey: [BucketKey: ResidueBucket] = [:]
     var orphanAtoms: [SKAsymmetricAtom] = []
 
     for atom in atoms
@@ -78,7 +231,7 @@ public enum DNAAtomTreeBuilder
         orphanAtoms.append(atom)
         continue
       }
-      let key: ResidueKey = residueKey(for: atom)
+      let key: BucketKey = bucketKey(for: atom)
       var bucket: ResidueBucket = residuesByKey[key] ?? ResidueBucket(residueName: atom.residueName, atoms: [])
       bucket.atoms.append(atom)
       residuesByKey[key] = bucket
@@ -86,6 +239,8 @@ public enum DNAAtomTreeBuilder
 
     let useChainLevel: Bool = backbone.chains.count > 1
     var rootNodes: [SKAtomTreeNode] = []
+    var assignedKeys: Set<BucketKey> = []
+    var placedAtomIDs: Set<ObjectIdentifier> = []
 
     for chain in backbone.chains
     {
@@ -100,12 +255,14 @@ public enum DNAAtomTreeBuilder
       let helixNode: SKAtomTreeNode = makeGroupNode(displayName: helixDisplayName(for: chain, residuesByKey: residuesByKey), groupKind: .dnaHelix)
       for residue in chain.residues
       {
-        let key: ResidueKey = residueKey(for: chain.chainIdentifier, residue: residue)
+        let key: BucketKey = bucketKey(for: chain.chainIdentifier, residue: residue)
         guard let bucket: ResidueBucket = residuesByKey[key] else {continue}
+        assignedKeys.insert(key)
 
-        let residueNode: SKAtomTreeNode = makeGroupNode(displayName: residueDisplayName(for: key, bucket: bucket), groupKind: .residue)
+        let residueNode: SKAtomTreeNode = makeGroupNode(displayName: residueDisplayName(for: key.residueKey, bucket: bucket), groupKind: .residue)
         for atom in bucket.atoms.sorted(by: atomSortOrder)
         {
+          placedAtomIDs.insert(ObjectIdentifier(atom))
           SKAtomTreeNode(representedObject: atom).append(inParent: residueNode)
         }
         residueNode.append(inParent: helixNode)
@@ -121,29 +278,22 @@ public enum DNAAtomTreeBuilder
       }
     }
 
-    var assignedKeys: Set<ResidueKey> = []
-    for chain in backbone.chains
-    {
-      for residue in chain.residues
-      {
-        assignedKeys.insert(residueKey(for: chain.chainIdentifier, residue: residue))
-      }
-    }
-
-    let unassignedKeys: [ResidueKey] = residuesByKey.keys.filter
+    let unassignedNucleotideKeys: [BucketKey] = residuesByKey.keys.filter
     { key in
       guard !assignedKeys.contains(key), let bucket: ResidueBucket = residuesByKey[key] else { return false }
       return SKNucleotide.isNucleotideResidueName(bucket.residueName)
     }.sorted()
-    if !unassignedKeys.isEmpty
+    if !unassignedNucleotideKeys.isEmpty
     {
       let otherNode: SKAtomTreeNode = makeGroupNode(displayName: "Other nucleotides", groupKind: .otherNucleotides)
-      for key in unassignedKeys
+      for key in unassignedNucleotideKeys
       {
         guard let bucket: ResidueBucket = residuesByKey[key] else { continue }
-        let residueNode: SKAtomTreeNode = makeGroupNode(displayName: residueDisplayName(for: key, bucket: bucket), groupKind: .residue)
+        assignedKeys.insert(key)
+        let residueNode: SKAtomTreeNode = makeGroupNode(displayName: residueDisplayName(for: key.residueKey, bucket: bucket), groupKind: .residue)
         for atom in bucket.atoms.sorted(by: atomSortOrder)
         {
+          placedAtomIDs.insert(ObjectIdentifier(atom))
           SKAtomTreeNode(representedObject: atom).append(inParent: residueNode)
         }
         residueNode.append(inParent: otherNode)
@@ -151,16 +301,39 @@ public enum DNAAtomTreeBuilder
       rootNodes.append(otherNode)
     }
 
-    if !orphanAtoms.isEmpty
+    let unassignedNonNucleotideKeys: [BucketKey] = residuesByKey.keys.filter
+    { key in
+      return !assignedKeys.contains(key)
+    }.sorted()
+    if !unassignedNonNucleotideKeys.isEmpty
+    {
+      let hetatmNode: SKAtomTreeNode = makeGroupNode(displayName: "HETATM", groupKind: .hetatm)
+      for key in unassignedNonNucleotideKeys
+      {
+        guard let bucket: ResidueBucket = residuesByKey[key] else { continue }
+        let residueNode: SKAtomTreeNode = makeGroupNode(displayName: residueDisplayName(for: key.residueKey, bucket: bucket), groupKind: .residue)
+        for atom in bucket.atoms.sorted(by: atomSortOrder)
+        {
+          placedAtomIDs.insert(ObjectIdentifier(atom))
+          SKAtomTreeNode(representedObject: atom).append(inParent: residueNode)
+        }
+        residueNode.append(inParent: hetatmNode)
+      }
+      rootNodes.append(hetatmNode)
+    }
+
+    let leftoverAtoms: [SKAsymmetricAtom] = atoms.filter { !placedAtomIDs.contains(ObjectIdentifier($0)) }
+    if !leftoverAtoms.isEmpty
     {
       let otherNode: SKAtomTreeNode = makeGroupNode(displayName: "Other", groupKind: .other)
-      for atom in orphanAtoms.sorted(by: atomSortOrder)
+      for atom in leftoverAtoms.sorted(by: atomSortOrder)
       {
         SKAtomTreeNode(representedObject: atom).append(inParent: otherNode)
       }
       rootNodes.append(otherNode)
     }
 
+    _ = orphanAtoms
     return rootNodes
   }
 
@@ -169,18 +342,26 @@ public enum DNAAtomTreeBuilder
     return !atom.residueName.trimmingCharacters(in: .whitespaces).isEmpty || atom.residueSequenceNumber != 0
   }
 
-  private static func residueKey(for atom: SKAsymmetricAtom) -> ResidueKey
+  private static func bucketKey(for atom: SKAsymmetricAtom) -> BucketKey
   {
-    return ResidueKey(chainIdentifier: atom.chainIdentifier,
-                      residueSequenceNumber: atom.residueSequenceNumber,
-                      codeForInsertionOfResidues: atom.codeForInsertionOfResidues)
+    let key: ResidueKey = ResidueKey(chainIdentifier: atom.chainIdentifier,
+                                     residueSequenceNumber: atom.residueSequenceNumber,
+                                     codeForInsertionOfResidues: atom.codeForInsertionOfResidues)
+    let disambiguator: String = atom.residueSequenceNumber == 0
+      ? atom.residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+      : ""
+    return BucketKey(residueKey: key, unnumberedName: disambiguator)
   }
 
-  private static func residueKey(for chainIdentifier: Character, residue: DNABackboneResidue) -> ResidueKey
+  private static func bucketKey(for chainIdentifier: Character, residue: DNABackboneResidue) -> BucketKey
   {
-    return ResidueKey(chainIdentifier: chainIdentifier,
-                      residueSequenceNumber: residue.residueSequenceNumber,
-                      codeForInsertionOfResidues: residue.codeForInsertionOfResidues)
+    let key: ResidueKey = ResidueKey(chainIdentifier: chainIdentifier,
+                                     residueSequenceNumber: residue.residueSequenceNumber,
+                                     codeForInsertionOfResidues: residue.codeForInsertionOfResidues)
+    let disambiguator: String = residue.residueSequenceNumber == 0
+      ? residue.residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+      : ""
+    return BucketKey(residueKey: key, unnumberedName: disambiguator)
   }
 
   private static func chainDisplayName(for chainIdentifier: Character) -> String
@@ -192,22 +373,22 @@ public enum DNAAtomTreeBuilder
     return "Chain"
   }
 
-  private static func helixDisplayName(for chain: DNABackboneChain, residuesByKey: [ResidueKey: ResidueBucket]) -> String
+  private static func helixDisplayName(for chain: DNABackboneChain, residuesByKey: [BucketKey: ResidueBucket]) -> String
   {
     guard let firstResidue: DNABackboneResidue = chain.residues.first,
           let lastResidue: DNABackboneResidue = chain.residues.last else
     {
       return "DNA helix"
     }
-    let firstKey: ResidueKey = residueKey(for: chain.chainIdentifier, residue: firstResidue)
-    let lastKey: ResidueKey = residueKey(for: chain.chainIdentifier, residue: lastResidue)
+    let firstKey: BucketKey = bucketKey(for: chain.chainIdentifier, residue: firstResidue)
+    let lastKey: BucketKey = bucketKey(for: chain.chainIdentifier, residue: lastResidue)
     let firstName: String = trimmedResidueName(residuesByKey[firstKey]?.residueName)
     let lastName: String = trimmedResidueName(residuesByKey[lastKey]?.residueName)
-    if firstKey == lastKey
+    if firstKey.residueKey == lastKey.residueKey
     {
-      return "DNA helix (\(firstName) \(firstKey.residueSequenceNumber))"
+      return "DNA helix (\(firstName) \(firstKey.residueKey.residueSequenceNumber))"
     }
-    return "DNA helix (\(firstName) \(firstKey.residueSequenceNumber)–\(lastName) \(lastKey.residueSequenceNumber))"
+    return "DNA helix (\(firstName) \(firstKey.residueKey.residueSequenceNumber)–\(lastName) \(lastKey.residueKey.residueSequenceNumber))"
   }
 
   private static func trimmedResidueName(_ residueName: String?) -> String

@@ -56,6 +56,7 @@ public enum ComposedStructureArchive
     case structure = 0
     case primitive = 1
     case volumetric = 2
+    case object = 3
   }
   
   public struct ComponentFlags: OptionSet, Sendable
@@ -95,7 +96,7 @@ public enum ComposedStructureArchive
     }
     else
     {
-      encoder.encode(PayloadCategory.volumetric.rawValue)
+      encoder.encode(PayloadCategory.object.rawValue)
       encoder.encode(object)
     }
   }
@@ -188,6 +189,9 @@ public enum ComposedStructureArchive
     case .volumetric:
       let volumetric: Object = try decodeVolumetricPayload(kind: kind, from: decoder)
       return (kind: kind, object: volumetric)
+    case .object:
+      let plainObject: Object = try Object(fromBinary: decoder)
+      return (kind: kind, object: plainObject)
     }
   }
   
@@ -226,13 +230,13 @@ public enum ComposedStructureArchive
       volumetricGrid = try VolumetricGridComponent.decode(from: decoder)
     }
     
-    let base: Structure = try Structure(fromBinary: decoder)
+    let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     return hydrateStructure(for: kind,
-                                      fromBase: base,
-                                      periodicDomain: periodicDomain,
-                                      proteinRibbon: proteinRibbon,
-                                      dnaRibbon: dnaRibbon,
-                                      volumetricGrid: volumetricGrid)
+                            fromBase: base,
+                            periodicDomain: periodicDomain,
+                            proteinRibbon: proteinRibbon,
+                            dnaRibbon: dnaRibbon,
+                            volumetricGrid: volumetricGrid)
   }
   
   private static func decodePrimitivePayload(kind: SKStructure.Kind, from decoder: BinaryDecoder) throws -> Primitive
@@ -286,7 +290,9 @@ public enum ComposedStructureArchive
       }
     case .protein:
       if base.proteinRibbon == nil { base.proteinRibbon = ProteinRibbonComponent() }
+      base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
       base.rebuildBackbone()
+      return base
     case .proteinCrystal:
       if base.periodicDomain == nil
       {
@@ -296,11 +302,15 @@ public enum ComposedStructureArchive
                                              hasExternalPeriodicBonds: false)
       }
       if base.proteinRibbon == nil { base.proteinRibbon = ProteinRibbonComponent() }
+      base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
       base.rebuildBackbone()
+      return base
     case .dna:
       if base.dnaRibbon == nil { base.dnaRibbon = DNARibbonComponent() }
+      base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
       _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController)
       base.rebuildBackbone()
+      return base
     case .dnaCrystal:
       if base.periodicDomain == nil
       {
@@ -310,8 +320,10 @@ public enum ComposedStructureArchive
                                              hasExternalPeriodicBonds: false)
       }
       if base.dnaRibbon == nil { base.dnaRibbon = DNARibbonComponent() }
+      base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
       _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController)
       base.rebuildBackbone()
+      return base
     case .VASPDensityVolume:
       if base.periodicDomain == nil
       {
@@ -338,6 +350,7 @@ public enum ComposedStructureArchive
       break
     }
     
+    base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
     return base
   }
   

@@ -66,20 +66,30 @@ public enum ProteinStripSupport
   public static let aminoAcidLetters: [String: String] = [
     "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
     "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
-    "SEC": "U", "PYL": "O", "MSE": "M", "HID": "H", "HIE": "H", "HIP": "H", "CYX": "C", "ASX": "B", "GLX": "Z"]
+    "SEC": "U", "PYL": "O", "MSE": "M", "HID": "H", "HIE": "H", "HIP": "H", "HSD": "H", "HSE": "H", "HSP": "H",
+    "CYX": "C", "CYM": "C", "ASH": "D", "GLH": "E", "ASX": "B", "GLX": "Z"]
 
   public static let nucleotideLetters: [String: String] = [
-    "DA": "A", "DT": "T", "DG": "G", "DC": "C", "DU": "U", "A": "A", "T": "T", "G": "G", "C": "C", "U": "U",
-    "ADE": "A", "THY": "T", "GUA": "G", "CYT": "C", "URA": "U"]
+    "DA": "A", "DT": "T", "DG": "G", "DC": "C", "DU": "U",
+    "DA5": "A", "DT5": "T", "DG5": "G", "DC5": "C", "DU5": "U",
+    "DA3": "A", "DT3": "T", "DG3": "G", "DC3": "C", "DU3": "U",
+    "RA": "A", "RC": "C", "RG": "G", "RU": "U",
+    "RA5": "A", "RC5": "C", "RG5": "G", "RU5": "U",
+    "RA3": "A", "RC3": "C", "RG3": "G", "RU3": "U",
+    "A": "A", "T": "T", "G": "G", "C": "C", "U": "U",
+    "A5": "A", "C5": "C", "G5": "G", "U5": "U",
+    "A3": "A", "C3": "C", "G3": "G", "U3": "U",
+    "ADE": "A", "THY": "T", "GUA": "G", "CYT": "C", "URA": "U", "URI": "U"]
 
   private static let knownIonResidueNames: Set<String> = [
     "ZN", "MG", "CA", "FE", "FE2", "MN", "CU", "CU1", "NA", "K", "CL", "BR", "IOD", "I", "F",
     "CO", "3CO", "NI", "3NI", "CD", "HG", "AU", "AG", "PT", "SR", "BA", "CS", "RB", "LI", "AL", "PB", "YB", "GD", "EU", "SM"]
 
   private static let kyteDoolittleHydrophobicity: [String: Double] = [
-    "ILE": 4.5, "VAL": 4.2, "LEU": 3.8, "PHE": 2.8, "CYS": 2.5, "CYX": 2.5, "MET": 1.9, "MSE": 1.9, "ALA": 1.8,
-    "GLY": -0.4, "THR": -0.7, "SER": -0.8, "TRP": -0.9, "TYR": -1.3, "PRO": -1.6, "HIS": -3.2, "HID": -3.2, "HIE": -3.2, "HIP": -3.2,
-    "GLU": -3.5, "GLN": -3.5, "ASP": -3.5, "ASN": -3.5, "LYS": -3.9, "ARG": -4.5]
+    "ILE": 4.5, "VAL": 4.2, "LEU": 3.8, "PHE": 2.8, "CYS": 2.5, "CYX": 2.5, "CYM": 2.5, "MET": 1.9, "MSE": 1.9, "ALA": 1.8,
+    "GLY": -0.4, "THR": -0.7, "SER": -0.8, "TRP": -0.9, "TYR": -1.3, "PRO": -1.6,
+    "HIS": -3.2, "HID": -3.2, "HIE": -3.2, "HIP": -3.2, "HSD": -3.2, "HSE": -3.2, "HSP": -3.2,
+    "GLU": -3.5, "GLH": -3.5, "GLN": -3.5, "ASP": -3.5, "ASH": -3.5, "ASN": -3.5, "LYS": -3.9, "ARG": -4.5]
 
   private static let peptideBackboneHideNames: Set<String> = [
     "N", "C", "O", "OXT", "H", "HN", "H1", "H2", "H3", "HA", "HA2", "HA3", "1H", "2H", "3H", "1HA", "2HA"]
@@ -141,20 +151,49 @@ public enum ProteinStripSupport
     return structure.isFractional ? structure.cell.convertToCartesian(atom.position) : atom.position
   }
 
+  private static func cartesianPositions(of atom: SKAsymmetricAtom, in structure: Structure?) -> [SIMD3<Double>]
+  {
+    let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+    if !copies.isEmpty
+    {
+      guard let structure: Structure = structure else { return copies.map { $0.position } }
+      return copies.map { structure.isFractional ? structure.cell.convertToCartesian($0.position) : $0.position }
+    }
+    return [cartesianPosition(of: atom, in: structure)]
+  }
+
+  private static func squaredDistance(_ a: SIMD3<Double>, _ b: SIMD3<Double>, in structure: Structure?) -> Double
+  {
+    let delta: SIMD3<Double>
+    if let structure: Structure = structure, structure.periodic
+    {
+      var frac: SIMD3<Double> = structure.cell.convertToFractional(a - b)
+      frac -= rint(frac)
+      delta = structure.cell.convertToCartesian(frac)
+    }
+    else
+    {
+      delta = a - b
+    }
+    return delta.x * delta.x + delta.y * delta.y + delta.z * delta.z
+  }
+
   /// Detects covalent disulfide bridges (CYS/CYX SG–SG distance in 1.5...2.6 Å).
   public static func detectDisulfideBridges(
     in residues: [(node: SKAtomTreeNode, residueName: String, displayName: String, chainLabel: String)],
     structure: Structure?) -> DisulfideResult
   {
-    var cysSulfurs: [(index: Int, position: SIMD3<Double>)] = []
-    for (idx, r) in residues.enumerated() where r.residueName == "CYS" || r.residueName == "CYX"
+    var cysSulfurs: [(index: Int, positions: [SIMD3<Double>])] = []
+    for (idx, r) in residues.enumerated()
     {
+      let normalizedName: String = r.residueName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+      guard normalizedName == "CYS" || normalizedName == "CYX" else {continue}
       if let sg: SKAtomTreeNode = r.node.descendantLeafNodes().first(where: {
         let atom: SKAsymmetricAtom = $0.representedObject
         return atom.elementIdentifier == 16 && atom.displayName.trimmingCharacters(in: .whitespaces).uppercased() == "SG"
       })
       {
-        cysSulfurs.append((idx, cartesianPosition(of: sg.representedObject, in: structure)))
+        cysSulfurs.append((idx, cartesianPositions(of: sg.representedObject, in: structure)))
       }
     }
 
@@ -168,9 +207,21 @@ public enum ProteinStripSupport
       for j in (i + 1)..<cysSulfurs.count
       {
         let b = cysSulfurs[j]
-        let d: SIMD3<Double> = a.position - b.position
-        let distSq: Double = d.x * d.x + d.y * d.y + d.z * d.z
-        if distSq >= 2.25 && distSq <= 6.76 // 1.5 Å ... 2.6 Å
+        var bonded: Bool = false
+        for posA in a.positions
+        {
+          for posB in b.positions
+          {
+            let distSq: Double = squaredDistance(posA, posB, in: structure)
+            if distSq >= 2.25 && distSq <= 6.76 // 1.5 Å ... 2.6 Å
+            {
+              bonded = true
+              break
+            }
+          }
+          if bonded {break}
+        }
+        if bonded
         {
           let ra = residues[a.index]
           let rb = residues[b.index]
@@ -197,20 +248,24 @@ public enum ProteinStripSupport
     {
       for leaf in node.flattenedLeafNodes()
       {
-        sourcePositions.append(cartesianPosition(of: leaf.representedObject, in: structure))
+        sourcePositions.append(contentsOf: cartesianPositions(of: leaf.representedObject, in: structure))
       }
     }
     guard !sourcePositions.isEmpty else {return []}
 
+    let isPeriodic: Bool = structure?.periodic ?? false
     var minBound: SIMD3<Double> = sourcePositions[0]
     var maxBound: SIMD3<Double> = sourcePositions[0]
-    for p in sourcePositions
+    if !isPeriodic
     {
-      minBound = SIMD3<Double>(min(minBound.x, p.x), min(minBound.y, p.y), min(minBound.z, p.z))
-      maxBound = SIMD3<Double>(max(maxBound.x, p.x), max(maxBound.y, p.y), max(maxBound.z, p.z))
+      for p in sourcePositions
+      {
+        minBound = SIMD3<Double>(min(minBound.x, p.x), min(minBound.y, p.y), min(minBound.z, p.z))
+        maxBound = SIMD3<Double>(max(maxBound.x, p.x), max(maxBound.y, p.y), max(maxBound.z, p.z))
+      }
+      minBound -= SIMD3<Double>(repeating: cutoff)
+      maxBound += SIMD3<Double>(repeating: cutoff)
     }
-    minBound -= SIMD3<Double>(repeating: cutoff)
-    maxBound += SIMD3<Double>(repeating: cutoff)
     let cutoffSq: Double = cutoff * cutoff
 
     var pocket: [SKAtomTreeNode] = []
@@ -219,19 +274,21 @@ public enum ProteinStripSupport
       var inPocket: Bool = false
       for leaf in resNode.flattenedLeafNodes()
       {
-        let p: SIMD3<Double> = cartesianPosition(of: leaf.representedObject, in: structure)
-        if p.x < minBound.x || p.x > maxBound.x || p.y < minBound.y || p.y > maxBound.y || p.z < minBound.z || p.z > maxBound.z
+        for p in cartesianPositions(of: leaf.representedObject, in: structure)
         {
-          continue
-        }
-        for sp in sourcePositions
-        {
-          let d: SIMD3<Double> = p - sp
-          if d.x * d.x + d.y * d.y + d.z * d.z <= cutoffSq
+          if !isPeriodic && (p.x < minBound.x || p.x > maxBound.x || p.y < minBound.y || p.y > maxBound.y || p.z < minBound.z || p.z > maxBound.z)
           {
-            inPocket = true
-            break
+            continue
           }
+          for sp in sourcePositions
+          {
+            if squaredDistance(p, sp, in: structure) <= cutoffSq
+            {
+              inPocket = true
+              break
+            }
+          }
+          if inPocket {break}
         }
         if inPocket {break}
       }
@@ -358,6 +415,7 @@ public enum ProteinStripSupport
     }
 
     // 6. Contiguous 1-letter sequence motif within a chain (with 'X' / '?' wildcards)
+    guard !body.contains(where: {$0.isNumber}) else {return []}
     let motif: [Character] = Array(body.filter{$0.isLetter || $0 == "?"})
     guard !motif.isEmpty else {return []}
     var matched: Set<Int> = []
@@ -374,6 +432,18 @@ public enum ProteinStripSupport
         {
           let e: ResidueDescriptor = entries[start + offset]
           if e.chainIndex != chainIdx {ok = false; break}
+          if offset > 0
+          {
+            let prev: ResidueDescriptor = entries[start + offset - 1]
+            if hasSequenceBreak(previousChainIndex: prev.chainIndex,
+                                previousResSeq: prev.residueSequenceNumber,
+                                currentChainIndex: e.chainIndex,
+                                currentResSeq: e.residueSequenceNumber)
+            {
+              ok = false
+              break
+            }
+          }
           let pat: Character = motif[offset]
           if pat == "X" || pat == "?" {continue}
           if e.letter.uppercased() != String(pat) {ok = false; break}

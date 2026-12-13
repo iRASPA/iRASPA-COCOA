@@ -55,9 +55,15 @@ enum ProteinNucleicAcidRibbonMeshSupport
                                                  alongWidthDirection: inout Double,
                                                  alongFaceNormal: inout Double)
   {
-    let edgeLength: Double = 2.0 * halfLength
-    let edgeWidth: Double = 2.0 * halfWidth
+    let edgeLength: Double = max(0.0, 2.0 * halfLength)
+    let edgeWidth: Double = max(0.0, 2.0 * halfWidth)
     let perimeter: Double = 2.0 * (edgeLength + edgeWidth)
+    guard perimeter > 1.0e-12 else
+    {
+      alongWidthDirection = 0.0
+      alongFaceNormal = 0.0
+      return
+    }
     var distance: Double = perimeterFraction * perimeter
     if distance < 0.0
     {
@@ -97,11 +103,23 @@ enum ProteinNucleicAcidRibbonMeshSupport
                                                 alongWidthDirection: inout Double,
                                                 alongFaceNormal: inout Double)
   {
+    guard bulbRadius > 1.0e-12 else
+    {
+      alongWidthDirection = 0.0
+      alongFaceNormal = 0.0
+      return
+    }
     let centerOffset: Double = max(halfLength - bulbRadius, bulbRadius * 0.25)
     let arcLength: Double = Double.pi * bulbRadius
     let connectorLength: Double = 2.0 * centerOffset
     let bridgeWidth: Double = halfWidth
-    let perimeter: Double = 2.0 * arcLength + 2.0 * connectorLength + 2.0 * bridgeWidth
+    let perimeter: Double = 2.0 * arcLength + 2.0 * connectorLength
+    guard perimeter > 1.0e-12 else
+    {
+      alongWidthDirection = 0.0
+      alongFaceNormal = 0.0
+      return
+    }
     var distance: Double = perimeterFraction * perimeter
     if distance < 0.0
     {
@@ -400,6 +418,7 @@ extension ProteinRibbonMeshBuilder
       }
       orientations.append(orientation)
     }
+    fillZeroOrientations(&orientations)
     return orientations
   }
   
@@ -410,13 +429,13 @@ extension ProteinRibbonMeshBuilder
     guard count >= 2 else {return SIMD3<Double>(0.0, 0.0, 1.0)}
     if clampedIndex == 0
     {
-      return normalize(samples[1].center - samples[0].center)
+      return safeNormalize(samples[1].center - samples[0].center, fallback: SIMD3<Double>(0.0, 0.0, 1.0))
     }
     if clampedIndex == count - 1
     {
-      return normalize(samples[clampedIndex].center - samples[clampedIndex - 1].center)
+      return safeNormalize(samples[clampedIndex].center - samples[clampedIndex - 1].center, fallback: SIMD3<Double>(0.0, 0.0, 1.0))
     }
-    return normalize(samples[clampedIndex + 1].center - samples[clampedIndex - 1].center)
+    return safeNormalize(samples[clampedIndex + 1].center - samples[clampedIndex - 1].center, fallback: SIMD3<Double>(0.0, 0.0, 1.0))
   }
   
   private static func ribbonStationsFromNucleicAcid(samples: [NucleicAcidBackboneSample],

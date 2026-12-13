@@ -116,7 +116,24 @@ public class VolumetricData: Object, AdsorptionSurfaceAppearanceBacked, Volumetr
     self.adsorptionSurfaceRenderingMethod = .volumeRendering
     self.adsorptionVolumeTransferFunction = .CoolWarmDiverging
     self.drawAdsorptionSurface = true
+    self.reComputeBoundingBox()
   }
+
+  public override var unitCell: double3x3 { return self.cell.unitCell }
+  public override var cellLengthA: Double?
+  {
+    get { return self.cell.a }
+    set(newValue) { self.cell.a = newValue ?? 0.0 }
+  }
+  public override var cellLengthB: Double { return self.cell.b }
+  public override var cellLengthC: Double { return self.cell.c }
+  public override var cellAngleAlpha: Double { return self.cell.alpha }
+  public override var cellAngleBeta: Double { return self.cell.beta }
+  public override var cellAngleGamma: Double { return self.cell.gamma }
+  public override var cellVolume: Double { return self.cell.volume }
+  public override var cellPerpendicularWidthsX: Double { return self.cell.perpendicularWidths.x }
+  public override var cellPerpendicularWidthsY: Double { return self.cell.perpendicularWidths.y }
+  public override var cellPerpendicularWidthsZ: Double { return self.cell.perpendicularWidths.z }
   
   public required init(copy gridVolume: VolumetricData)
   {

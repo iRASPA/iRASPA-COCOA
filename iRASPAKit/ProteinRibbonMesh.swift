@@ -341,17 +341,22 @@ public struct ProteinRibbonMeshBuilder
     for residueIndex in 0..<residueCount
     {
       guard let startRing: Int = residueStarts[residueIndex],
-            let endRing: Int = residueEnds[residueIndex],
-            endRing > startRing else {continue}
+            let endRing: Int = residueEnds[residueIndex] else {continue}
       
+      var drawStartRing: Int = startRing
       var drawEndRing: Int = endRing
       if residueIndex + 1 < residueCount
       {
         drawEndRing = min(stations.count - 1, endRing + 1)
       }
+      else if drawEndRing == drawStartRing && drawStartRing > 0
+      {
+        drawStartRing -= 1
+      }
+      guard drawEndRing > drawStartRing else {continue}
       
-      mesh.residueDrawRanges.append(RKRibbonChainDrawRange(indexStart: chainIndexStart + startRing * indicesPerRingPair,
-                                                           indexCount: (drawEndRing - startRing) * indicesPerRingPair))
+      mesh.residueDrawRanges.append(RKRibbonChainDrawRange(indexStart: chainIndexStart + drawStartRing * indicesPerRingPair,
+                                                           indexCount: (drawEndRing - drawStartRing) * indicesPerRingPair))
       mesh.residueAlphaCarbonTags.append(alphaCarbonTag(alphaCarbons, residueIndex: residueIndex))
     }
   }
@@ -400,17 +405,22 @@ public struct ProteinRibbonMeshBuilder
     for (segmentIndex, segment) in residueSegments.enumerated()
     {
       guard let startRing: Int = segmentStarts[segmentIndex],
-            let endRing: Int = segmentEnds[segmentIndex],
-            endRing > startRing else {continue}
+            let endRing: Int = segmentEnds[segmentIndex] else {continue}
       
+      var drawStartRing: Int = startRing
       var drawEndRing: Int = endRing
       if segmentIndex + 1 < residueSegments.count
       {
         drawEndRing = min(stations.count - 1, endRing + 1)
       }
+      else if drawEndRing == drawStartRing && drawStartRing > 0
+      {
+        drawStartRing -= 1
+      }
+      guard drawEndRing > drawStartRing else {continue}
       
-      mesh.segmentDrawRanges.append(RKRibbonChainDrawRange(indexStart: chainIndexStart + startRing * indicesPerRingPair,
-                                                           indexCount: (drawEndRing - startRing) * indicesPerRingPair))
+      mesh.segmentDrawRanges.append(RKRibbonChainDrawRange(indexStart: chainIndexStart + drawStartRing * indicesPerRingPair,
+                                                           indexCount: (drawEndRing - drawStartRing) * indicesPerRingPair))
       mesh.segmentAlphaCarbonTags.append(alphaCarbonTag(alphaCarbons, residueIndex: segment.firstResidueIndex))
     }
   }
@@ -902,7 +912,38 @@ public struct ProteinRibbonMeshBuilder
       }
       orientations.append(orientation)
     }
+    fillZeroOrientations(&orientations)
     return orientations
+  }
+
+  static func fillZeroOrientations(_ orientations: inout [SIMD3<Double>])
+  {
+    let count: Int = orientations.count
+    guard count > 1 else {return}
+    var lastValid: SIMD3<Double>? = nil
+    for index in 0..<count
+    {
+      if length_squared(orientations[index]) >= 1.0e-12
+      {
+        lastValid = orientations[index]
+      }
+      else if let valid: SIMD3<Double> = lastValid
+      {
+        orientations[index] = valid
+      }
+    }
+    var nextValid: SIMD3<Double>? = nil
+    for index in stride(from: count - 1, through: 0, by: -1)
+    {
+      if length_squared(orientations[index]) >= 1.0e-12
+      {
+        nextValid = orientations[index]
+      }
+      else if let valid: SIMD3<Double> = nextValid
+      {
+        orientations[index] = valid
+      }
+    }
   }
   
   // PyMOL RepCartoonComputeDifferencesAndNormals (chain direction normals).
@@ -1063,9 +1104,16 @@ public struct ProteinRibbonMeshBuilder
     let count: Int = orientations.count
     guard count >= 2, tangents.count == count, secondaryStructure.count == count else {return}
     
-    for index in 1..<count
+    for index in 0..<count
     {
-      orientations[index] = orientationOrthogonalToTangent(orientations[index], tangent: tangents[index])
+      if length_squared(orientations[index]) < 1.0e-12
+      {
+        orientations[index] = perpendicularVector(to: tangents[index])
+      }
+      else
+      {
+        orientations[index] = orientationOrthogonalToTangent(orientations[index], tangent: tangents[index])
+      }
     }
     
     var alternatives: [SIMD3<Double>] = Array(repeating: SIMD3<Double>(0.0, 0.0, 0.0), count: count * 2)
@@ -1105,12 +1153,14 @@ public struct ProteinRibbonMeshBuilder
         var blended: SIMD3<Double> = orientations[nextIndex] + orientations[previousIndex]
         blended += orientations[index] * 0.001
         blended = orientationOrthogonalToTangent(blended, tangent: tangents[index])
-        let adjusted: SIMD3<Double> = normalize(dot(orientations[index], blended) < 0.0
-                                                ? orientations[index] - blended
-                                                : orientations[index] + blended)
+        let adjusted: SIMD3<Double> = safeNormalize(dot(orientations[index], blended) < 0.0
+                                                    ? orientations[index] - blended
+                                                    : orientations[index] + blended,
+                                                    fallback: orientations[index])
         var mixAmount: Double = 2.0 * (-0.10 - kinkMetric)
         mixAmount = min(mixAmount, 1.0)
-        softenedAlternatives[index * 2] = normalize(orientations[index] * (1.0 - mixAmount) + adjusted * mixAmount)
+        softenedAlternatives[index * 2] = safeNormalize(orientations[index] * (1.0 - mixAmount) + adjusted * mixAmount,
+                                                        fallback: orientations[index])
         softenedAlternatives[index * 2 + 1] = -softenedAlternatives[index * 2]
       }
       else
@@ -1196,15 +1246,18 @@ public struct ProteinRibbonMeshBuilder
   
   private static func tangentAt(centers: [SIMD3<Double>], index: Int) -> SIMD3<Double>
   {
-    if index == 0
+    let count: Int = centers.count
+    guard count >= 2 else {return SIMD3<Double>(0.0, 0.0, 1.0)}
+    let clampedIndex: Int = max(0, min(index, count - 1))
+    if clampedIndex == 0
     {
-      return normalize(centers[1] - centers[0])
+      return safeNormalize(centers[1] - centers[0], fallback: SIMD3<Double>(0.0, 0.0, 1.0))
     }
-    if index == centers.count - 1
+    if clampedIndex == count - 1
     {
-      return normalize(centers[index] - centers[index - 1])
+      return safeNormalize(centers[clampedIndex] - centers[clampedIndex - 1], fallback: SIMD3<Double>(0.0, 0.0, 1.0))
     }
-    return normalize(centers[index + 1] - centers[index - 1])
+    return safeNormalize(centers[clampedIndex + 1] - centers[clampedIndex - 1], fallback: SIMD3<Double>(0.0, 0.0, 1.0))
   }
   
   static func safeNormalize(_ vector: SIMD3<Double>, fallback: SIMD3<Double>) -> SIMD3<Double>
@@ -1218,11 +1271,8 @@ public struct ProteinRibbonMeshBuilder
   
   static func perpendicularVector(to tangent: SIMD3<Double>) -> SIMD3<Double>
   {
-    if abs(tangent.x) > abs(tangent.z)
-    {
-      return normalize(cross(tangent, SIMD3<Double>(0.0, 0.0, 1.0)))
-    }
-    return normalize(cross(tangent, SIMD3<Double>(0.0, 1.0, 0.0)))
+    let reference: SIMD3<Double> = abs(tangent.y) < 0.9 ? SIMD3<Double>(0.0, 1.0, 0.0) : SIMD3<Double>(1.0, 0.0, 0.0)
+    return safeNormalize(cross(tangent, reference), fallback: SIMD3<Double>(1.0, 0.0, 0.0))
   }
   
   static func structureTypeCode(_ structure: ProteinRibbonSecondaryStructure) -> Float

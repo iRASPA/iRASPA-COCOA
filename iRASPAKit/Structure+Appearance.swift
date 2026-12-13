@@ -221,7 +221,7 @@ extension Structure
     switch(self.atomForceFieldOrder)
     {
     case .elementOnly:
-      return forceFieldSet[atom.uniqueForceFieldName] ?? forceFieldSet[elementString] ?? SKForceFieldSet.defaultType(symbol: elementString)
+      return forceFieldSet[elementString] ?? SKForceFieldSet.defaultType(symbol: elementString)
     case .forceFieldOnly:
       return forceFieldSet[atom.uniqueForceFieldName] ?? SKForceFieldSet.defaultType(symbol: elementString)
     case .forceFieldFirst:
@@ -231,24 +231,27 @@ extension Structure
   
   private func assignAluminosilicateOxygenTypes(to asymmetricAtoms: [SKAsymmetricAtom])
   {
-    func fractionalPositions(atomicNumbers: Set<Int>) -> [SIMD3<Double>]
+    let useFractional: Bool = self.isFractional
+    func toFractional(_ position: SIMD3<Double>) -> SIMD3<Double>
     {
-      var result: [SIMD3<Double>] = []
-      for atom in asymmetricAtoms where atomicNumbers.contains(atom.elementIdentifier)
-      {
-        if atom.copies.isEmpty
-        {
-          result.append(atom.position)
-        }
-        else
-        {
-          result.append(contentsOf: atom.copies.map(\.position))
-        }
-      }
-      return result
+      return useFractional ? position : cell.convertToFractional(position)
     }
-    
-    let tPositions: [SIMD3<Double>] = fractionalPositions(atomicNumbers: SKForceFieldSet.trivalentTAtomAtomicNumbers)
+
+    let allAsymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap { $0.representedObject }
+    var tPositions: [SIMD3<Double>] = []
+    for atom in allAsymmetricAtoms where SKForceFieldSet.trivalentTAtomAtomicNumbers.contains(atom.elementIdentifier)
+    {
+      let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+      if copies.isEmpty
+      {
+        tPositions.append(toFractional(atom.position))
+      }
+      else
+      {
+        tPositions.append(contentsOf: copies.map { toFractional($0.position) })
+      }
+    }
+
     let unitCell: double3x3 = cell.unitCell
     for atom in asymmetricAtoms where atom.elementIdentifier == 8
     {
@@ -256,7 +259,8 @@ extension Structure
       {
         continue
       }
-      let oxygenPositions: [SIMD3<Double>] = atom.copies.isEmpty ? [atom.position] : atom.copies.map(\.position)
+      let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+      let oxygenPositions: [SIMD3<Double>] = copies.isEmpty ? [toFractional(atom.position)] : copies.map { toFractional($0.position) }
       let bridgesAluminum: Bool = oxygenPositions.contains {
         SKForceFieldSet.isBridgingAluminumOxygen(oxygenFractional: $0, tAtomFractionals: tPositions, unitCell: unitCell)
       }
@@ -290,22 +294,26 @@ extension Structure
   
   public func setRepresentationForceFieldOrder(order: SKForceFieldSets.ForceFieldOrder?, forceFieldSet: SKForceFieldSet)
   {
-    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-        
-    switch(self.atomForceFieldOrder)
+    if let order = order
     {
-      case .elementOnly:
-        asymmetricAtoms.forEach{$0.potentialParameters = forceFieldSet[PredefinedElements.sharedInstance.elementSet[$0.elementIdentifier].chemicalSymbol]?.potentialParameters ?? SIMD2<Double>(0.0,0.0)}
-      case .forceFieldOnly:
-        asymmetricAtoms.forEach{$0.potentialParameters = forceFieldSet[$0.uniqueForceFieldName]?.potentialParameters ?? SIMD2<Double>(0.0,0.0)}
-      case .forceFieldFirst:
-        asymmetricAtoms.forEach{$0.potentialParameters = forceFieldSet[$0.uniqueForceFieldName]?.potentialParameters ?? forceFieldSet[PredefinedElements.sharedInstance.elementSet[$0.elementIdentifier].chemicalSymbol]?.potentialParameters ?? SIMD2<Double>(0.0,0.0)}
+      self.atomForceFieldOrder = order
     }
-    asymmetricAtoms.forEach { atom in
-      if SKForceFieldSet.isAluminosilicateFamily(forceFieldSet.displayName),
-         let type = resolvedForceFieldType(for: atom, in: forceFieldSet)
+    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
+    let isAluminosilicate: Bool = SKForceFieldSet.isAluminosilicateFamily(forceFieldSet.displayName)
+    for atom in asymmetricAtoms
+    {
+      if let type: SKForceFieldType = resolvedForceFieldType(for: atom, in: forceFieldSet)
       {
-        atom.charge = type.charge
+        atom.potentialParameters = type.potentialParameters
+        atom.bondDistanceCriteria = type.userDefinedRadius
+        if isAluminosilicate
+        {
+          atom.charge = type.charge
+        }
+      }
+      else
+      {
+        atom.potentialParameters = SIMD2<Double>(0.0, 0.0)
       }
     }
     if atomRepresentationType == .forcefield
@@ -607,8 +615,17 @@ extension Structure
   public func recheckRepresentationStyle()
   {
     // every branch of the setter leaves atom and bond visibility alone for proteins, which are
+    func colorMatches(_ color: NSColor, r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) -> Bool
+    {
+      guard let rgb: NSColor = color.usingColorSpace(.sRGB) ?? color.usingColorSpace(.genericRGB) else { return false }
+      return abs(rgb.redComponent - r) < 1e-3 &&
+             abs(rgb.greenComponent - g) < 1e-3 &&
+             abs(rgb.blueComponent - b) < 1e-3 &&
+             abs(rgb.alphaComponent - a) < 1e-3
+    }
+
     // normally shown as ribbons rather than as atoms, so the check must not insist on it either
-    let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil)
+    let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil || self.dnaRibbon != nil)
     let atomsDrawn: Bool = preserveAtomBondVisibility || self.drawAtoms == true
     let bondsDrawn: Bool = preserveAtomBondVisibility || self.drawBonds == true
     let bondsHidden: Bool = preserveAtomBondVisibility || self.drawBonds == false
@@ -617,14 +634,8 @@ extension Structure
        (self.atomHue ==~ 1.0) &&
        (self.atomSaturation ==~ 1.0) &&
        (self.atomValue ==~ 1.0) &&
-       (abs(self.atomAmbientColor.redComponent - 1.0) < 1e-3) &&
-       (abs(self.atomAmbientColor.greenComponent - 1.0) < 1e-3) &&
-       (abs(self.atomAmbientColor.blueComponent - 1.0) < 1e-3) &&
-       (abs(self.atomAmbientColor.alphaComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.redComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.greenComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.blueComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.alphaComponent - 1.0) < 1e-3) &&
+       colorMatches(self.atomAmbientColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
+       colorMatches(self.atomSpecularColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
        self.atomHDR == true &&
        (self.atomHDRExposure ==~ 1.5) &&
        self.atomAmbientOcclusion == false &&
@@ -642,18 +653,9 @@ extension Structure
        self.bondAmbientOcclusion == false &&
        self.bondHDR == true &&
        (self.bondHDRExposure ==~ 1.5) &&
-      (abs(self.bondAmbientColor.redComponent - 1.0) < 1e-3) &&
-      (abs(self.bondAmbientColor.greenComponent - 1.0) < 1e-3) &&
-      (abs(self.bondAmbientColor.blueComponent - 1.0) < 1e-3) &&
-      (abs(self.bondAmbientColor.alphaComponent - 1.0) < 1e-3) &&
-      (abs(self.bondDiffuseColor.redComponent - 0.8) < 1e-3) &&
-      (abs(self.bondDiffuseColor.greenComponent - 0.8) < 1e-3) &&
-      (abs(self.bondDiffuseColor.blueComponent - 0.8) < 1e-3) &&
-      (abs(self.bondDiffuseColor.alphaComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.redComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.greenComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.blueComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.alphaComponent - 1.0) < 1e-3) &&
+       colorMatches(self.bondAmbientColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
+       colorMatches(self.bondDiffuseColor, r: 0.8, g: 0.8, b: 0.8, a: 1.0) &&
+       colorMatches(self.bondSpecularColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
        (self.bondAmbientIntensity ==~  0.35) &&
        (self.bondDiffuseIntensity ==~  1.0) &&
        (self.bondSpecularIntensity ==~  1.0) &&
@@ -678,14 +680,8 @@ extension Structure
     else if (self.atomHue ==~ 1.0) &&
        (self.atomSaturation ==~ 0.5) &&
        (self.atomValue ==~ 1.0) &&
-       (abs(self.atomAmbientColor.redComponent - 1.0) < 1e-3) &&
-       (abs(self.atomAmbientColor.greenComponent - 1.0) < 1e-3) &&
-       (abs(self.atomAmbientColor.blueComponent - 1.0) < 1e-3) &&
-       (abs(self.atomAmbientColor.alphaComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.redComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.greenComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.blueComponent - 1.0) < 1e-3) &&
-       (abs(self.atomSpecularColor.alphaComponent - 1.0) < 1e-3) &&
+       colorMatches(self.atomAmbientColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
+       colorMatches(self.atomSpecularColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
        atomsDrawn &&
        bondsHidden &&
        self.atomHDR == false &&
@@ -736,18 +732,9 @@ extension Structure
       self.bondAmbientOcclusion == false &&
       self.bondHDR == true &&
       (self.bondHDRExposure ==~ 1.5) &&
-      (abs(self.bondAmbientColor.redComponent - 1.0) < 1e-3) &&
-      (abs(self.bondAmbientColor.greenComponent - 1.0) < 1e-3) &&
-      (abs(self.bondAmbientColor.blueComponent - 1.0) < 1e-3) &&
-      (abs(self.bondAmbientColor.alphaComponent - 1.0) < 1e-3) &&
-      (abs(self.bondDiffuseColor.redComponent - 0.8) < 1e-3) &&
-      (abs(self.bondDiffuseColor.greenComponent - 0.8) < 1e-3) &&
-      (abs(self.bondDiffuseColor.blueComponent - 0.8) < 1e-3) &&
-      (abs(self.bondDiffuseColor.alphaComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.redComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.greenComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.blueComponent - 1.0) < 1e-3) &&
-      (abs(self.bondSpecularColor.alphaComponent - 1.0) < 1e-3) &&
+      colorMatches(self.bondAmbientColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
+      colorMatches(self.bondDiffuseColor, r: 0.8, g: 0.8, b: 0.8, a: 1.0) &&
+      colorMatches(self.bondSpecularColor, r: 1.0, g: 1.0, b: 1.0, a: 1.0) &&
       (self.bondAmbientIntensity ==~  0.1) &&
       (self.bondDiffuseIntensity ==~  1.0) &&
       (self.bondSpecularIntensity ==~  1.0) &&

@@ -259,10 +259,8 @@ extension ProteinRibbonStructureEditor where Self: AtomViewer
 {
   public func rebuildRibbonSecondaryStructureHierarchy()
   {
-    let atoms: [SKAsymmetricAtom] = atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    atomTreeController.rootNodes = ProteinAtomTreeBuilder.build(from: atoms,
-                                                                  secondaryStructureMethod: ribbonSecondaryStructureMethod)
-    atomTreeController.tag()
+    ProteinAtomTreeBuilder.rebuildHierarchy(in: atomTreeController,
+                                            secondaryStructureMethod: ribbonSecondaryStructureMethod)
     rebuildBackbone()
   }
 }

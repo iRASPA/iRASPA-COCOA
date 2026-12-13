@@ -43,6 +43,7 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
   weak var projectTreeNode: ProjectTreeNode?
   weak var outlineView: NSOutlineView?
   weak var treeController: ProjectTreeController?
+  private var importedProject: iRASPAProject? = nil
 
   // urls are in order of selection in import panel.
   public init(projectTreeNode: ProjectTreeNode, outlineView: NSOutlineView?, treeController: ProjectTreeController, colorSets: SKColorSets, forceFieldSets: SKForceFieldSets, urls: [URL], onlyAsymmetricUnit: Bool, asMolecule: Bool, separatePolymerChains: Bool = false, asMovie: Bool) throws
@@ -50,6 +51,7 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
     self.outlineView = outlineView
     self.projectTreeNode = projectTreeNode
     self.treeController = treeController
+    let displayName: String = projectTreeNode.displayName
     let windowController: NSWindowController? = outlineView?.window?.windowController
 
     super.init()
@@ -73,10 +75,10 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
 
     self.addOperation(readStructureOperation)
 
-    let adapterOperation = BlockOperation(block: { [weak self, weak readStructureOperation, weak projectTreeNode] in
+    let adapterOperation = BlockOperation(block: { [weak self, weak readStructureOperation] in
       guard let self = self,
-            let readStructureOperation = readStructureOperation,
-            let projectTreeNode = projectTreeNode else { return }
+            !self.isCancelled,
+            let readStructureOperation = readStructureOperation else { return }
 
       let sceneList: SceneList
       if asMovie
@@ -88,8 +90,8 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
         sceneList = SceneList(scenes: readStructureOperation.scenes)
       }
 
-      let projectStructureNode: ProjectStructureNode = ProjectStructureNode(name: projectTreeNode.displayName, sceneList: sceneList)
-      projectTreeNode.representedObject = iRASPAProject(structureProject: projectStructureNode)
+      let projectStructureNode: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
+      self.importedProject = iRASPAProject(structureProject: projectStructureNode)
 
       // Non-ribbon structures get the default ball-and-stick look. Proteins/DNA already got
       // licorice + ribbon defaults during Scene import (same order as WINUI).
@@ -100,6 +102,7 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
         $0.setRepresentationForceField(forceField: SKForceFieldSets.suggestedDisplayName(forMaterialTypeName: $0.structureMaterialType), forceFieldSets: forceFieldSets)
       }
 
+      guard !self.isCancelled else { return }
       let computeBondsGroupOperation: ComputeBondsGroupOperation = ComputeBondsGroupOperation(structures: projectStructureNode.sceneList.allObjects, windowController: windowController)
       self.progress.addChild(computeBondsGroupOperation.progress, withPendingUnitCount: 80)
 
@@ -130,27 +133,40 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
       self.progressObservation = nil
 
       let wasCancelled: Bool = self.isCancelled
-      DispatchQueue.main.async { [weak self] in
-        guard let self = self, let projectTreeNode = self.projectTreeNode else { return }
+      let node: ProjectTreeNode? = self.projectTreeNode
+      let outlineView: NSOutlineView? = self.outlineView
+      let treeController: ProjectTreeController? = self.treeController
+      let importedProject: iRASPAProject? = self.importedProject
+
+      DispatchQueue.main.async {
+        guard let node: ProjectTreeNode = node else { return }
         if wasCancelled
         {
-          if let row = self.outlineView?.row(forItem: projectTreeNode), row >= 0
+          if let outlineView: NSOutlineView = outlineView
           {
-            self.outlineView?.beginUpdates()
-            self.treeController?.removeNode(projectTreeNode)
-
-            let fromItem: Any? = self.outlineView?.parent(forItem: projectTreeNode)
-            if let childIndex: Int = self.outlineView?.childIndex(forItem: projectTreeNode)
+            let fromItem: Any? = outlineView.parent(forItem: node)
+            let childIndex: Int = outlineView.childIndex(forItem: node)
+            outlineView.beginUpdates()
+            treeController?.removeNode(node)
+            if childIndex >= 0
             {
-              self.outlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
+              outlineView.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
             }
-            self.outlineView?.endUpdates()
+            outlineView.endUpdates()
+          }
+          else
+          {
+            treeController?.removeNode(node)
           }
         }
         else
         {
-          projectTreeNode.representedObject.isEdited = true
-          projectTreeNode.finishImportProgressUI(in: self.outlineView)
+          if let importedProject: iRASPAProject = importedProject
+          {
+            node.representedObject = importedProject
+          }
+          node.representedObject.isEdited = true
+          node.finishImportProgressUI(in: outlineView)
         }
       }
     }

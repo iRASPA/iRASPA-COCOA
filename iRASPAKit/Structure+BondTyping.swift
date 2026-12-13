@@ -43,19 +43,18 @@ extension Structure
     let groupBySecondAtom = Dictionary(grouping: bonds, by: { $0.atom2 })
     var groupByAtom = groupByFirstAtom.merging(groupBySecondAtom, uniquingKeysWith: +)
 
-    for atom in groupByAtom
+    for atomI in Array(groupByAtom.keys)
     {
-      let atomI: SKAtomCopy = atom.key
-
       // check for atom type C, N, P, or S
-      if Set<Int>([6, 7, 15, 16]).contains(atomI.asymmetricParentAtom.elementIdentifier)
+      if Set<Int>([6, 7, 15, 16]).contains(atomI.asymmetricParentAtom.elementIdentifier),
+         let currentBonds: [SKBondNode] = groupByAtom[atomI]
       {
-        let connectivity: Int = atom.value.count
-        let maximumConnectivity: Int = PredefinedElements.sharedInstance.elementSet[atom.key.asymmetricParentAtom.elementIdentifier].maximumUFFCoordination
+        let connectivity: Int = currentBonds.count
+        let maximumConnectivity: Int = PredefinedElements.sharedInstance.elementSet[atomI.asymmetricParentAtom.elementIdentifier].maximumUFFCoordination
 
         if connectivity > maximumConnectivity
         {
-          let sorted: [SKBondNode] = atom.value.sorted(by: { self.bondLength($0) < self.bondLength($1) })
+          let sorted: [SKBondNode] = currentBonds.sorted(by: { self.bondLength($0) < self.bondLength($1) })
           for bond in sorted[maximumConnectivity..<sorted.count]
           {
             groupByAtom[bond.atom1]?.removeObject(bond)
@@ -70,9 +69,8 @@ extension Structure
 
   public func typeBonds()
   {
+    self.bondSetController.bonds.forEach { $0.bondOrder = 0 }
     let allBonds: [SKBondNode] = removeOverConnections(self.bondSetController.bonds)
-
-    allBonds.forEach { $0.bondOrder = 0 }
 
     let groupByFirstAtom = Dictionary(grouping: allBonds, by: { $0.atom1 })
     let groupBySecondAtom = Dictionary(grouping: allBonds, by: { $0.atom2 })
@@ -115,49 +113,81 @@ extension Structure
     for atom in groupByAtom
     {
       let atomI: SKAtomCopy = atom.key
+      let elementI: Int = atomI.asymmetricParentAtom.elementIdentifier
       if atom.value.count == 2
       {
-        if atom.key.asymmetricParentAtom.elementIdentifier == 6
+        if elementI == 6
         {
-          atom.key.valence = 1
+          atomI.valence = 1
         }
 
-        if atom.key.asymmetricParentAtom.elementIdentifier == 16
+        if elementI == 16
         {
-          atom.key.valence = 2
+          atomI.valence = 2
         }
 
-        // loop over all bonds that start with this atom-type
-        for (j, firstBond) in atom.value.enumerated()
+        // Only C, N, P, S with connectivity 2 can form multiple bonds here (avoid marking O in Si-O-Si / C-O-H as double)
+        guard Set<Int>([6, 7, 15, 16]).contains(elementI) else { continue }
+
+        let firstBond: SKBondNode = atom.value[0]
+        let secondBond: SKBondNode = atom.value[1]
+        let atomJ: SKAtomCopy = firstBond.otherAtom(atomI)
+        let atomK: SKAtomCopy = secondBond.otherAtom(atomI)
+        let degJ: Int = groupByAtom[atomJ]?.count ?? 0
+        let degK: Int = groupByAtom[atomK]?.count ?? 0
+        let maxDeg: Int = max(degJ, degK)
+        let elementJ: Int = atomJ.asymmetricParentAtom.elementIdentifier
+        let elementK: Int = atomK.asymmetricParentAtom.elementIdentifier
+
+        let isLinear: Bool = {
+          let angle: Double = (180.0 / Double.pi) * self.bendAngle(atomJ, atomI, atomK)
+          return (angle > 175.0) && (angle < 185.0)
+        }()
+
+        if firstBond.bondOrder == 1 && secondBond.bondOrder == 0
         {
-          for (k, secondBond) in atom.value.enumerated()
+          secondBond.bondOrder = (elementI == 6 && isLinear) ? 3 : 2
+        }
+        else if secondBond.bondOrder == 1 && firstBond.bondOrder == 0
+        {
+          firstBond.bondOrder = (elementI == 6 && isLinear) ? 3 : 2
+        }
+        else if maxDeg != 1
+        {
+          let jIsCN: Bool = (elementJ == 6 || elementJ == 7)
+          let kIsCN: Bool = (elementK == 6 || elementK == 7)
+          if (maxDeg == 2) && isLinear
           {
-            if j < k
+            if degJ < degK
             {
-              let atomJ = firstBond.otherAtom(atomI)
-              let atomK = secondBond.otherAtom(atomI)
-              let Cj: Int = max(groupByAtom[atomJ]?.count ?? 0, groupByAtom[atomK]?.count ?? 0)
-
-              if Cj != 1
-              {
-                let angle = (180.0 / Double.pi) * self.bendAngle(atomJ, atomI, atomK)
-                if (Cj == 2) && (angle > 175.0) && (angle < 185.0)
-                {
-                  firstBond.bondOrder = 3
-                  secondBond.bondOrder = 1
-                }
-                else if Set<Int>([6, 7]).contains(atomK.asymmetricParentAtom.elementIdentifier) // atom is C or N
-                {
-                  firstBond.bondOrder = 1
-                  secondBond.bondOrder = 2
-                }
-                else
-                {
-                  firstBond.bondOrder = 2
-                  secondBond.bondOrder = 2
-                }
-              }
+              firstBond.bondOrder = 3
+              secondBond.bondOrder = 1
             }
+            else if degK < degJ
+            {
+              firstBond.bondOrder = 1
+              secondBond.bondOrder = 3
+            }
+            else
+            {
+              firstBond.bondOrder = 2
+              secondBond.bondOrder = 2
+            }
+          }
+          else if jIsCN && !kIsCN
+          {
+            firstBond.bondOrder = 2
+            secondBond.bondOrder = 1
+          }
+          else if kIsCN && !jIsCN
+          {
+            firstBond.bondOrder = 1
+            secondBond.bondOrder = 2
+          }
+          else
+          {
+            firstBond.bondOrder = 2
+            secondBond.bondOrder = 2
           }
         }
       }

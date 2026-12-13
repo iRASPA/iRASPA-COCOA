@@ -90,6 +90,11 @@ public final class Reachability: @unchecked Sendable
     return currentReachabilityStatus == .reachableViaWWAN
   }
   
+  private var isRunning: Bool
+  {
+    return queue.sync { notifierRunning }
+  }
+
   public init() {}
   
   deinit
@@ -99,45 +104,51 @@ public final class Reachability: @unchecked Sendable
   
   public func startNotifier() throws
   {
-    guard !notifierRunning else { return }
-    let pathMonitor: NWPathMonitor = NWPathMonitor()
-    pathMonitor.pathUpdateHandler = { [weak self] path in
-      guard let self: Reachability = self else { return }
-      let newStatus: NetworkStatus
-      if path.status == .satisfied
-      {
-        newStatus = path.usesInterfaceType(.cellular) ? .reachableViaWWAN : .reachableViaWiFi
-      }
-      else
-      {
-        newStatus = .notReachable
-      }
-      let changed: Bool = (newStatus != self.currentStatus)
-      self.currentStatus = newStatus
-      if changed
-      {
-        DispatchQueue.main.async {
-          if newStatus != .notReachable
-          {
-            self.whenReachable?(self)
+    queue.sync {
+      guard !notifierRunning else { return }
+      let pathMonitor: NWPathMonitor = NWPathMonitor()
+      pathMonitor.pathUpdateHandler = { [weak self] path in
+        guard let self: Reachability = self, self.notifierRunning else { return }
+        let newStatus: NetworkStatus
+        if path.status == .satisfied
+        {
+          newStatus = path.usesInterfaceType(.cellular) ? .reachableViaWWAN : .reachableViaWiFi
+        }
+        else
+        {
+          newStatus = .notReachable
+        }
+        let changed: Bool = (newStatus != self.currentStatus)
+        self.currentStatus = newStatus
+        if changed
+        {
+          DispatchQueue.main.async { [weak self] in
+            guard let self: Reachability = self, self.isRunning else { return }
+            if newStatus != .notReachable
+            {
+              self.whenReachable?(self)
+            }
+            else
+            {
+              self.whenUnreachable?(self)
+            }
+            self.notificationCenter.post(name: ReachabilityChangedNotification, object: self)
           }
-          else
-          {
-            self.whenUnreachable?(self)
-          }
-          self.notificationCenter.post(name: ReachabilityChangedNotification, object: self)
         }
       }
+      self.monitor = pathMonitor
+      self.notifierRunning = true
+      pathMonitor.start(queue: queue)
     }
-    self.monitor = pathMonitor
-    self.notifierRunning = true
-    pathMonitor.start(queue: queue)
   }
   
   public func stopNotifier()
   {
-    monitor?.cancel()
-    monitor = nil
-    notifierRunning = false
+    queue.sync {
+      monitor?.cancel()
+      monitor = nil
+      notifierRunning = false
+      currentStatus = .notReachable
+    }
   }
 }

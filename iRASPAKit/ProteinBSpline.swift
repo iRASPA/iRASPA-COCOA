@@ -53,7 +53,7 @@ public final class ProteinBSpline
     
     self.controlPoints = controlPoints
     self.orientationVectors = orientationVectors
-    self.degree = min(degree, controlPoints.count - 1)
+    self.degree = max(1, min(degree, controlPoints.count - 1))
     self.knots = ProteinBSpline.computeKnots(numberOfControlPoints: controlPoints.count, degree: self.degree)
     (self.derivativeControlPoints, self.derivativeKnots) = ProteinBSpline.computeDerivativeCurve(controlPoints: controlPoints,
                                                                                                  degree: self.degree,

@@ -313,7 +313,7 @@ extension Structure
                                                        vaspType: VASPType,
                                                        sourceKind: .VASPVolumetricData)
     structure.minimumGridEnergyValue = Float(range.0)
-    structure.maximumGridEnergyValue = Float(0.0)
+    structure.maximumGridEnergyValue = Float(range.1)
     structure.adsorptionSurfaceIsoValue = average
     structure.adsorptionSurfaceRenderingMethod = .isoSurface
     structure.adsorptionVolumeTransferFunction = .CoolWarmDiverging
@@ -321,6 +321,7 @@ extension Structure
     let k: Int = VolumetricGridComponent.powerOfTwoCubicGridExponent(for: dimensions)
     structure.encompassingPowerOfTwoCubicGridSize = k
     structure.adsorptionVolumeStepLength = VolumetricGridComponent.defaultVolumeStepLength(forPowerOfTwoExponent: k)
+    structure.reComputeBoundingBox()
     return structure
   }
 
@@ -339,6 +340,8 @@ extension Structure
         grid.vaspType = sourceStructure.volumetricGrid?.vaspType ?? .CHGCAR
       }
       structure.volumetricGrid = grid
+      structure.minimumGridEnergyValue = Float(grid.range.0)
+      structure.maximumGridEnergyValue = Float(grid.range.1)
     }
     else
     {
@@ -346,6 +349,18 @@ extension Structure
       grid.sourceKind = .VASPVolumetricData
       structure.volumetricGrid = grid
     }
+    if let atomViewer: AtomViewer = object as? AtomViewer, !atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = fract(structure.cell.convertToFractional(pos))
+      }
+    }
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
     return structure
   }
 
@@ -372,7 +387,7 @@ extension Structure
                                                        variance: variance,
                                                        sourceKind: .GaussianCubeVolumetricData)
     structure.minimumGridEnergyValue = Float(range.0)
-    structure.maximumGridEnergyValue = Float(0.0)
+    structure.maximumGridEnergyValue = Float(range.1)
     structure.adsorptionSurfaceIsoValue = average
     structure.adsorptionSurfaceRenderingMethod = .isoSurface
     structure.adsorptionVolumeTransferFunction = .CoolWarmDiverging
@@ -380,6 +395,7 @@ extension Structure
     let k: Int = VolumetricGridComponent.powerOfTwoCubicGridExponent(for: dimensions)
     structure.encompassingPowerOfTwoCubicGridSize = k
     structure.adsorptionVolumeStepLength = VolumetricGridComponent.defaultVolumeStepLength(forPowerOfTwoExponent: k)
+    structure.reComputeBoundingBox()
     return structure
   }
 
@@ -392,7 +408,10 @@ extension Structure
                                               hasExternalPeriodicBonds: true)
     if let viewer: VolumetricDataViewer = object.volumetricDataViewer
     {
-      structure.volumetricGrid = VolumetricGridComponent(copying: viewer, sourceKind: .GaussianCubeVolumetricData)
+      let grid: VolumetricGridComponent = VolumetricGridComponent(copying: viewer, sourceKind: .GaussianCubeVolumetricData)
+      structure.volumetricGrid = grid
+      structure.minimumGridEnergyValue = Float(grid.range.0)
+      structure.maximumGridEnergyValue = Float(grid.range.1)
     }
     else
     {
@@ -400,6 +419,18 @@ extension Structure
       grid.sourceKind = .GaussianCubeVolumetricData
       structure.volumetricGrid = grid
     }
+    if let atomViewer: AtomViewer = object as? AtomViewer, !atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = fract(structure.cell.convertToFractional(pos))
+      }
+    }
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
     return structure
   }
 }

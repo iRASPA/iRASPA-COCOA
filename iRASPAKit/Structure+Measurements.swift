@@ -61,17 +61,14 @@ extension Structure
 
   public func bendAngle(_ atomA: SKAtomCopy, _ atomB: SKAtomCopy, _ atomC: SKAtomCopy) -> Double
   {
-    let posA: SIMD3<Double> = atomA.position
-    let posB: SIMD3<Double> = atomB.position
-    let posC: SIMD3<Double> = atomC.position
+    let dr1: SIMD3<Double> = StructureRenderBuilder.bondVector(for: self, pos1: atomB.position, pos2: atomA.position)
+    let dr2: SIMD3<Double> = StructureRenderBuilder.bondVector(for: self, pos1: atomB.position, pos2: atomC.position)
+    let len1: Double = length(dr1)
+    let len2: Double = length(dr2)
+    guard len1 > 1.0e-12 && len2 > 1.0e-12 else { return 0.0 }
 
-    let dr1: SIMD3<Double> = posA - posB
-    let dr2: SIMD3<Double> = posC - posB
-
-    let vectorAB: SIMD3<Double> = normalize(dr1)
-    let vectorBC: SIMD3<Double> = normalize(dr2)
-
-    return acos(dot(vectorAB, vectorBC))
+    let cosAngle: Double = max(-1.0, min(1.0, dot(dr1 / len1, dr2 / len2)))
+    return acos(cosAngle)
   }
 
   public static func distance(_ atom1: (structure: RKRenderObject, copy: SKAtomCopy, replicaPosition: SIMD3<Int32>), _ atom2: (structure: RKRenderObject, copy: SKAtomCopy, replicaPosition: SIMD3<Int32>)) -> (Double, Double?)
@@ -104,11 +101,16 @@ extension Structure
       let cartesianPositionC: SIMD3<Double> = atomC.structure.absoluteCartesianModelPosition(for: atomC.copy.position, replicaPosition: atomC.replicaPosition)
       let dr1: SIMD3<Double> = atomA.structure.cell.applyFullCellBoundaryCondition(cartesianPositionA - cartesianPositionB)
       let dr2: SIMD3<Double> = atomA.structure.cell.applyFullCellBoundaryCondition(cartesianPositionC - cartesianPositionB)
-
-      let vectorAB: SIMD3<Double> = normalize(dr1)
-      let vectorBC: SIMD3<Double> = normalize(dr2)
-
-      periodicAngle = acos(dot(vectorAB, vectorBC))
+      let len1: Double = length(dr1)
+      let len2: Double = length(dr2)
+      if len1 > 1.0e-12 && len2 > 1.0e-12
+      {
+        periodicAngle = acos(max(-1.0, min(1.0, dot(dr1 / len1, dr2 / len2))))
+      }
+      else
+      {
+        periodicAngle = 0.0
+      }
     }
 
     let cartesianPositionA: SIMD3<Double> = atomA.structure.absoluteCartesianScenePosition(for: atomA.copy.position, replicaPosition: atomA.replicaPosition)
@@ -116,11 +118,11 @@ extension Structure
     let cartesianPositionC: SIMD3<Double> = atomC.structure.absoluteCartesianScenePosition(for: atomC.copy.position, replicaPosition: atomC.replicaPosition)
     let dr1: SIMD3<Double> = cartesianPositionA - cartesianPositionB
     let dr2: SIMD3<Double> = cartesianPositionC - cartesianPositionB
+    let len1: Double = length(dr1)
+    let len2: Double = length(dr2)
+    let directAngle: Double = (len1 > 1.0e-12 && len2 > 1.0e-12) ? acos(max(-1.0, min(1.0, dot(dr1 / len1, dr2 / len2)))) : 0.0
 
-    let vectorAB: SIMD3<Double> = normalize(dr1)
-    let vectorBC: SIMD3<Double> = normalize(dr2)
-
-    return (acos(dot(vectorAB, vectorBC)), periodicAngle)
+    return (directAngle, periodicAngle)
   }
 
   public static func dihedralAngle(_ atomA: (structure: RKRenderObject, copy: SKAtomCopy, replicaPosition: SIMD3<Int32>), _ atomB: (structure: RKRenderObject, copy: SKAtomCopy, replicaPosition: SIMD3<Int32>), _ atomC: (structure: RKRenderObject, copy: SKAtomCopy, replicaPosition: SIMD3<Int32>), _ atomD: (structure: RKRenderObject, copy: SKAtomCopy, replicaPosition: SIMD3<Int32>)) -> (Double, Double?)

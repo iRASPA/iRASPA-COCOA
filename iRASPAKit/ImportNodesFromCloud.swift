@@ -59,15 +59,17 @@ public class ImportNodesFromCloud: CloudKitGroupOperation, @unchecked Sendable
     queryOperation.database = CloudKitGroupOperation.publicDatabase
     queryOperation.desiredKeys = ["displayName", "type"]
 
-    queryOperation.recordMatchedBlock = { [weak self] (_: CKRecord.ID, result: Result<CKRecord, Error>) in
+    var pageRecords: [CKRecord] = []
+
+    queryOperation.recordMatchedBlock = { (_: CKRecord.ID, result: Result<CKRecord, Error>) in
       if case .success(let record) = result
       {
-        self?.results.append(record)
+        pageRecords.append(record)
       }
     }
 
     queryOperation.queryResultBlock = { [weak self] result in
-      guard let self = self else { return }
+      guard let self = self, !self.isCancelled else { return }
       switch result
       {
       case .failure(let error):
@@ -76,7 +78,8 @@ public class ImportNodesFromCloud: CloudKitGroupOperation, @unchecked Sendable
           self.handleCloudKitError(ckError) { self.makeQueryOperation(cursor: cursor) }
         }
       case .success(let nextCursor):
-        if let nextCursor = nextCursor
+        self.results.append(contentsOf: pageRecords)
+        if let nextCursor = nextCursor, !self.isCancelled
         {
           self.addOperation(self.makeQueryOperation(cursor: nextCursor))
         }

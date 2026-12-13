@@ -35,13 +35,18 @@ import LogViewKit
 import CloudKit
 import OperationKit
 
-public class RequestDiscoveryPermissionCloudUserOperation: Operation, @unchecked Sendable
+public class RequestDiscoveryPermissionCloudUserOperation: FKOperation, @unchecked Sendable
 {
   
-  public override func main()
+  public override func execute()
   {
-    CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").requestApplicationPermission(CKContainer.ApplicationPermissions.userDiscoverability) { (status: CKContainer.ApplicationPermissionStatus, error: Error?) in
-      
+    guard !isCancelled else
+    {
+      finishWithError(nil)
+      return
+    }
+    CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").requestApplicationPermission(CKContainer.ApplicationPermissions.userDiscoverability) { [weak self] (status: CKContainer.ApplicationPermissionStatus, error: Error?) in
+      defer { self?.finishWithError(nil) }
       if let error: CKError = error as? CKError
       {
         switch(error)
@@ -56,10 +61,10 @@ public class RequestDiscoveryPermissionCloudUserOperation: Operation, @unchecked
       }
       else
       {
-        let bundle: Bundle = Bundle(for:  RequestDiscoveryPermissionCloudUserOperation.self)
+        let bundle: Bundle = Bundle(for: RequestDiscoveryPermissionCloudUserOperation.self)
         switch(status)
         {
-        case.initialState:
+        case .initialState:
           break
         case .couldNotComplete:
           break
@@ -67,12 +72,10 @@ public class RequestDiscoveryPermissionCloudUserOperation: Operation, @unchecked
           LogQueue.shared.info(destination: nil, message: NSLocalizedString("iCloud Public Discoverability Granted", bundle: bundle, comment: ""))
         case .denied:
           LogQueue.shared.warning(destination: nil, message: NSLocalizedString("iCloud Public Discoverability Denied", bundle: bundle, comment: ""))
-          // NSWorkspace.shared().openFile("/System/Library/PreferencePanes/iCloudPref.prefPane")
         @unknown default:
           LogQueue.shared.warning(destination: nil, message: "Unknown iCloud discovery permission status: \(status.rawValue)")
         }
       }
     }
-
   }
 }

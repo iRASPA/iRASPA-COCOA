@@ -62,7 +62,7 @@ public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPastebo
   
   public var filteredAndSortedObjects: [iRASPAObject] = [iRASPAObject]()
   
-  public var selectedFrame: iRASPAObject? = nil
+  public weak var selectedFrame: iRASPAObject? = nil
   public var selectedFrames: Set< iRASPAObject > = Set()
   
   public var filterPredicate: (iRASPAObject) -> Bool = {_ in return true}
@@ -138,6 +138,7 @@ public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPastebo
   {
     let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
     guard let projectTreeNode: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false) else {return nil}
+    projectTreeNode.unwrapLazyLocalPresentedObjectIfNeeded()
     guard let project: ProjectStructureNode = projectTreeNode.representedObject.project as? ProjectStructureNode else {return nil}
     guard let movie: Movie = project.sceneList.scenes.first?.movies.first else {return nil}
     self.init(movie: movie)

@@ -96,27 +96,38 @@ public class ImportProjectFromCloudOperation: CloudKitGroupOperation, @unchecked
     }
 
     self.completionBlock = { [weak self] in
-      DispatchQueue.main.async { [weak self] in
-        guard let self = self else { return }
-        self.progress.completedUnitCount = 10
-        self.progressObservation?.invalidate()
-        self.progressObservation = nil
+      guard let self = self else { return }
+      self.progress.completedUnitCount = 10
+      self.progressObservation?.invalidate()
+      self.progressObservation = nil
 
-        self.projectTreeNode?.recordID = nil
+      let node: ProjectTreeNode? = self.projectTreeNode
+      let outlineView: NSOutlineView? = self.outlineView
+      let fetchedProject: iRASPAProject? = self.representedObject
+      let wasCancelled: Bool = self.isCancelled
 
-        if let representedObject = self.representedObject
+      DispatchQueue.main.async {
+        if let node: ProjectTreeNode = node
         {
-          let fileName = projectTreeNode.representedObject.fileNameUUID
-          projectTreeNode.representedObject = representedObject
-          projectTreeNode.representedObject.fileNameUUID = fileName
+          if let fetchedProject: iRASPAProject = fetchedProject
+          {
+            node.recordID = nil
+            let fileName: String = node.representedObject.fileNameUUID
+            node.representedObject = fetchedProject
+            node.representedObject.fileNameUUID = fileName
 
-          representedObject.loadedProjectStructureNode?.allObjects.compactMap({ $0 as? Structure }).forEach { $0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: forceFieldSets) }
-          representedObject.loadedProjectStructureNode?.allObjects.compactMap({ $0 as? Structure }).forEach { $0.reComputeBoundingBox() }
+            fetchedProject.loadedProjectStructureNode?.allObjects.compactMap({ $0 as? Structure }).forEach { $0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: forceFieldSets) }
+            fetchedProject.loadedProjectStructureNode?.allObjects.compactMap({ $0 as? Structure }).forEach { $0.reComputeBoundingBox() }
+          }
+          else
+          {
+            node.representedObject.lazyStatus = wasCancelled ? .lazy : .error
+          }
+
+          outlineView?.makeItemVisible(item: node)
+          outlineView?.reloadItem(node)
+          node.finishImportProgressUI(in: outlineView)
         }
-
-        self.outlineView?.makeItemVisible(item: projectTreeNode)
-        self.outlineView?.reloadItem(self.projectTreeNode)
-        self.projectTreeNode?.finishImportProgressUI(in: self.outlineView)
 
         reloadCompletionBlock()
       }
@@ -142,7 +153,7 @@ public class ImportProjectFromCloudOperation: CloudKitGroupOperation, @unchecked
     }
 
     operation.fetchRecordsResultBlock = { [weak self] result in
-      guard let self = self else { return }
+      guard let self = self, !self.isCancelled else { return }
       switch result
       {
       case .failure(let error):

@@ -128,7 +128,7 @@ public struct DocumentData: BinaryDecodable, BinaryEncodable
     let magicNumber = try decoder.decode(Int.self)
     if magicNumber != Int(0x6f6b6179)
     {
-      debugPrint("Inconsistency error (bug)")
+      throw BinaryDecodableError.invalidMagicNumber
     }
   }
 

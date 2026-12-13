@@ -42,8 +42,8 @@ public class NSAlphaColorWell: NSColorWell
 {
   public override func activate(_ exclusive: Bool)
   {
-    NSColorPanel.shared.showsAlpha = true
     super.activate(exclusive)
+    NSColorPanel.shared.showsAlpha = true
   }
   
   public override func deactivate()

@@ -326,8 +326,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     didSet
     {
-      self.structureGravimetricNitrogenSurfaceArea = structureNitrogenSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass
-      self.structureVolumetricNitrogenSurfaceArea = structureNitrogenSurfaceArea * 1e4 / self.cell.volume
+      self.structureGravimetricNitrogenSurfaceArea = self.structureMass > 0.0 ? (structureNitrogenSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass) : 0.0
+      self.structureVolumetricNitrogenSurfaceArea = self.cell.volume > 0.0 ? (structureNitrogenSurfaceArea * 1e4 / self.cell.volume) : 0.0
     }
   }
   
@@ -335,8 +335,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     didSet
     {
-      self.structureGravimetricWellSurfaceArea = structureWellSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass
-      self.structureVolumetricWellSurfaceArea = structureWellSurfaceArea * 1e4 / self.cell.volume
+      self.structureGravimetricWellSurfaceArea = self.structureMass > 0.0 ? (structureWellSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass) : 0.0
+      self.structureVolumetricWellSurfaceArea = self.cell.volume > 0.0 ? (structureWellSurfaceArea * 1e4 / self.cell.volume) : 0.0
     }
   }
   
@@ -344,8 +344,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     didSet
     {
-      self.structureGravimetricGeometricSurfaceArea = structureGeometricSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass
-      self.structureVolumetricGeometricSurfaceArea = structureGeometricSurfaceArea * 1e4 / self.cell.volume
+      self.structureGravimetricGeometricSurfaceArea = self.structureMass > 0.0 ? (structureGeometricSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass) : 0.0
+      self.structureVolumetricGeometricSurfaceArea = self.cell.volume > 0.0 ? (structureGeometricSurfaceArea * 1e4 / self.cell.volume) : 0.0
     }
   }
   
@@ -353,8 +353,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     didSet
     {
-      self.structureGravimetricVanDerWaalsGeometricSurfaceArea = structureVanDerWaalsGeometricSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass
-      self.structureVolumetricVanDerWaalsGeometricSurfaceArea = structureVanDerWaalsGeometricSurfaceArea * 1e4 / self.cell.volume
+      self.structureGravimetricVanDerWaalsGeometricSurfaceArea = self.structureMass > 0.0 ? (structureVanDerWaalsGeometricSurfaceArea * SKConstant.AvogadroConstantPerAngstromSquared / self.structureMass) : 0.0
+      self.structureVolumetricVanDerWaalsGeometricSurfaceArea = self.cell.volume > 0.0 ? (structureVanDerWaalsGeometricSurfaceArea * 1e4 / self.cell.volume) : 0.0
     }
   }
   
@@ -415,7 +415,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     get
     {
-      guard let domain: PeriodicDomain = periodicDomain else { return super.periodic }
+      guard let domain: PeriodicDomain = periodicDomain else { return false }
       return domain.periodicFollowsDrawUnitCell ? self.drawUnitCell : true
     }
     set(newValue)
@@ -806,12 +806,19 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     self.isVisible = other.isVisible
     self.cell = other.cell
     self.minimumGridEnergyValue = other.minimumGridEnergyValue
+    self.maximumGridEnergyValue = other.maximumGridEnergyValue
     self.periodicDomain = other.periodicDomain?.copy()
     self.proteinRibbon = other.proteinRibbon?.copy()
     self.dnaRibbon = other.dnaRibbon?.copy()
     self.energyGrid = other.energyGrid.copy()
     self.volumetricGrid = other.volumetricGrid?.copy()
     self.isMolecule = other.isMolecule
+    self.drawPolyhedra = other.drawPolyhedra
+    self.polyhedraOpacity = other.polyhedraOpacity
+    self.polyhedraClipToUnitCell = other.polyhedraClipToUnitCell
+    self.polyhedraEdgeStrength = other.polyhedraEdgeStrength
+    self.polyhedraSavedColors = other.polyhedraSavedColors
+    self.polyhedraSavedVisibleIndices = other.polyhedraSavedVisibleIndices
     
     self.selectionCOMTranslation = other.selectionCOMTranslation
     self.selectionRotationIndex = other.selectionRotationIndex
@@ -923,6 +930,11 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       self.bondSelectionStripesFrequency = structure.bondSelectionStripesFrequency
       self.bondSelectionWorleyNoise3DFrequency = structure.bondSelectionWorleyNoise3DFrequency
       self.bondSelectionWorleyNoise3DJitter = structure.bondSelectionWorleyNoise3DJitter
+      self.blockingPocketsState = structure.blockingPocketsState
+      self.citationJournalPageNumbers = structure.citationJournalPageNumbers
+      self.cellFormulaUnitsZ = structure.cellFormulaUnitsZ
+      self.minimumGridEnergyValue = structure.minimumGridEnergyValue
+      self.maximumGridEnergyValue = structure.maximumGridEnergyValue
     }
     
     if let bondAppearanceViewer: BondStructureEditor = object as? BondStructureEditor
@@ -1098,10 +1110,13 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       debugPrint("Error")
     }
     
-    //restore selection
-    let tags: Set<Int> = Set(clone.atomTreeController.selectedTreeNodes.map{$0.representedObject.tag})
-    let atomTreeNodes: [SKAtomTreeNode] = self.atomTreeController.flattenedLeafNodes()
-    self.atomTreeController.selectedTreeNodes = Set(atomTreeNodes.filter{tags.contains($0.representedObject.tag)})
+    // restore selection by indexPath so both group and leaf selections map accurately
+    let selectedPaths: [IndexPath] = clone.atomTreeController.selectedTreeNodes.map { $0.indexPath }
+    self.atomTreeController.selectedTreeNodes = Set(selectedPaths.compactMap { self.atomTreeController.nodeAtIndexPath($0) })
+    if let selectedPath: IndexPath = clone.atomTreeController.selectedTreeNode?.indexPath
+    {
+      self.atomTreeController.selectedTreeNode = self.atomTreeController.nodeAtIndexPath(selectedPath)
+    }
     self.bondSetController.selectedObjects = clone.bondSetController.selectedObjects
     
     if self.proteinRibbon != nil || self.dnaRibbon != nil
@@ -1135,10 +1150,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       let atoms: [SKAtomCopy] = structure.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
       let computedBonds: [SKBondNode] = structure.computeBonds(cell: structure.cell, atomList: atoms)
       
-      if structure.periodicDomain?.isFractional == true
-      {
-        structure.bondSetController.bonds = Array(computedBonds)
-      }
+      structure.bondSetController.bonds = Array(computedBonds)
       structure.recomputeDensityProperties()
       
       let numberOfComputedBonds: Int = computedBonds.filter{$0.atom1.type == .copy && $0.atom2.type == .copy}.count
@@ -1432,8 +1444,9 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       self.structureMass += PredefinedElements.sharedInstance.elementSet[elementId].mass
     }
     
-    self.structureDensity = 1.0e-3 * self.structureMass / (SKConstant.AvogadroConstantPerAngstromCubed * self.cell.volume)
-    self.structureSpecificVolume = 1.0e3 / self.structureDensity
+    let volume: Double = self.cell.volume
+    self.structureDensity = (volume > 0.0) ? (1.0e-3 * self.structureMass / (SKConstant.AvogadroConstantPerAngstromCubed * volume)) : 0.0
+    self.structureSpecificVolume = (self.structureDensity > 0.0) ? (1.0e3 / self.structureDensity) : 0.0
     self.structureAccessiblePoreVolume = self.structureHeliumVoidFraction * self.structureSpecificVolume
   }
   
@@ -1502,6 +1515,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       self.reComputeBonds()
       self.atomTreeController.tag()
       self.bondSetController.tag()
+      self.invalidatePolyhedraCache()
     }
   }
   
@@ -1552,7 +1566,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   // update when index changes, so when a new direction of rotation has been chosen
   public func recomputeSelectionBodyFixedBasis(index: Int)
   {
-    let atoms: [SKAtomCopy] = self.atomTreeController.selectedTreeNodes.flatMap{$0.representedObject.copies}.filter{$0.type == .copy}
+    let atoms: [SKAtomCopy] = self.atomTreeController.selectedTreeNodes.flatMap { $0.flattenedLeafNodes() }.flatMap { $0.representedObject.copies }.filter { $0.type == .copy }
     if index < 0 || self.selectionRotationIndex != index
     {
       self.selectionRotationIndex = index
@@ -1617,15 +1631,23 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   
   // MARK: -
   // MARK: Binary Encodable & Decodable support
+
+  internal var decodedArchiveVersionNumber: Int = Structure.classVersionNumber
   
   public override func binaryEncode(to encoder: BinaryEncoder)
   {
     encodeBaseStructure(to: encoder)
   }
   
-  public required init(fromBinary decoder: BinaryDecoder) throws
+  public required convenience init(fromBinary decoder: BinaryDecoder) throws
+  {
+    try self.init(fromBinary: decoder, deferFinalization: false)
+  }
+
+  internal init(fromBinary decoder: BinaryDecoder, deferFinalization: Bool) throws
   {
     let decoded: DecodedBinaryStructure = try Structure.decodeBinaryStructure(from: decoder)
+    self.decodedArchiveVersionNumber = decoded.versionNumber
     
     if let legacySpaceGroup = decoded.legacySpaceGroup
     {
@@ -1653,7 +1675,10 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       self.applyLegacyObjectFields(decoded.legacyObjectFields)
     }
     
-    self.finalizeBinaryDecode(versionNumber: decoded.versionNumber)
+    if !deferFinalization
+    {
+      self.finalizeBinaryDecode(versionNumber: decoded.versionNumber)
+    }
   }
   
 }

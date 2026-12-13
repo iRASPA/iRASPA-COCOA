@@ -216,11 +216,34 @@ public final class SceneList:  ObjectViewer, BinaryDecodable, BinaryEncodable
     }
     set(indexPaths)
     {
+      self.selectedScene = nil
+      for scene in self.scenes
+      {
+        scene.selectedMovie = nil
+        scene.selectedMovies = []
+        for movie in scene.movies
+        {
+          movie.selectedFrame = nil
+          movie.selectedFrames = []
+        }
+      }
       for indexPath in indexPaths
       {
-        let scene: Scene = scenes[indexPath[0]]
-        let movie: Movie = scene.movies[indexPath[1]]
-        movie.selectedFrames.insert(movie.frames[indexPath[2]])
+        guard indexPath.count >= 3 else { continue }
+        let sceneIndex: Int = indexPath[0]
+        let movieIndex: Int = indexPath[1]
+        let frameIndex: Int = indexPath[2]
+        guard sceneIndex >= 0 && sceneIndex < scenes.count else { continue }
+        let scene: Scene = scenes[sceneIndex]
+        guard movieIndex >= 0 && movieIndex < scene.movies.count else { continue }
+        let movie: Movie = scene.movies[movieIndex]
+        guard frameIndex >= 0 && frameIndex < movie.frames.count else { continue }
+        let frame: iRASPAObject = movie.frames[frameIndex]
+        movie.selectedFrames.insert(frame)
+        if movie.selectedFrame == nil { movie.selectedFrame = frame }
+        scene.selectedMovies.insert(movie)
+        if scene.selectedMovie == nil { scene.selectedMovie = movie }
+        if self.selectedScene == nil { self.selectedScene = scene }
       }
     }
   }
@@ -237,6 +260,10 @@ public final class SceneList:  ObjectViewer, BinaryDecodable, BinaryEncodable
         {
           movie.selectedFrames = [selectedFrame]
         }
+        else
+        {
+          movie.selectedFrames = []
+        }
       }
     }
   }
@@ -251,6 +278,10 @@ public final class SceneList:  ObjectViewer, BinaryDecodable, BinaryEncodable
         if let selectedFrame = movie.selectedFrame
         {
           movie.selectedFrames = [selectedFrame]
+        }
+        else
+        {
+          movie.selectedFrames = []
         }
       }
     }
@@ -287,6 +318,11 @@ public final class SceneList:  ObjectViewer, BinaryDecodable, BinaryEncodable
           movie.selectedFrame = frame
           movie.selectedFrames = [frame]
         }
+        else
+        {
+          movie.selectedFrame = nil
+          movie.selectedFrames = []
+        }
       }
     }
   }
@@ -314,13 +350,14 @@ public final class SceneList:  ObjectViewer, BinaryDecodable, BinaryEncodable
   
   public func rowForSectionTuple(_ sceneIndex: Int, movieIndex: Int) -> Int
   {
-    var count: Int  = 0
+    guard sceneIndex >= 0 && sceneIndex < self.scenes.count else { return 0 }
+    var count: Int = 0
     
     for i in 0..<sceneIndex
     {
       count += self.scenes[i].movies.count
     }
-    count += movieIndex
+    count += max(0, movieIndex)
     return count
   }
   

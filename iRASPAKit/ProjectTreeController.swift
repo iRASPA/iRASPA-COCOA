@@ -221,12 +221,7 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
   {
     let parentNode: ProjectTreeNode = parentItem ?? hiddenRootNode
     
-    if index == 0
-    {
-     // return index
-    }
-    
-    if index < parentNode.filteredAndSortedNodes.count
+    if index >= 0 && index < parentNode.filteredAndSortedNodes.count
     {
       let node: ProjectTreeNode = parentNode.filteredAndSortedNodes[index]
       
@@ -282,11 +277,19 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
   
   public func removeNode(_ node: ProjectTreeNode)
   {
+    let removedSubtree: Set<ProjectTreeNode> = Set(node.flattenedNodes())
     if let parentNode: ProjectTreeNode = node.parentNode
     {
       node.removeFromParent()
-      
       parentNode.updateFilteredChildren(filterPredicate)
+    }
+    if !selectedTreeNodes.isDisjoint(with: removedSubtree)
+    {
+      selectedTreeNodes.subtract(removedSubtree)
+    }
+    if let current: ProjectTreeNode = selectedTreeNode, removedSubtree.contains(current)
+    {
+      selectedTreeNode = nil
     }
   }
   
@@ -321,6 +324,8 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
     guard let parent: ProjectTreeNode = hiddenRootNode.descendantNodeAtIndexPath(indexPath.dropLast()) else { return }
     
     node.insert(inParent: parent, atIndex: index)
+    node.isImplicitelySelected = (parent === hiddenRootNode) ? false : parent.isImplicitelySelected
+    parent.updateFilteredChildren(filterPredicate)
   }
   
   public func appendNode(_ node: ProjectTreeNode, atArrangedObjectIndexPath indexPath: IndexPath)
@@ -328,6 +333,8 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
     guard let parent: ProjectTreeNode = hiddenRootNode.descendantNodeAtIndexPath(indexPath) else { return }
     
     node.append(inParent: parent)
+    node.isImplicitelySelected = (parent === hiddenRootNode) ? false : parent.isImplicitelySelected
+    parent.updateFilteredChildren(filterPredicate)
   }
   
   public func removeNodeAtArrangedObjectIndexPath(_ indexPath: IndexPath)
@@ -338,9 +345,18 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
   
   public func moveNode(_ atIndexPath: IndexPath, toIndexPath indexPath: IndexPath)
   {
-    guard let node: ProjectTreeNode = self.hiddenRootNode.descendantNodeAtIndexPath(atIndexPath) else { return }
-    self.removeNodeAtArrangedObjectIndexPath(atIndexPath)
+    guard let node: ProjectTreeNode = self.hiddenRootNode.descendantNodeAtIndexPath(atIndexPath),
+          let targetParent: ProjectTreeNode = self.hiddenRootNode.descendantNodeAtIndexPath(indexPath.dropLast()),
+          !targetParent.isDescendantOfNode(node) else
+    {
+      return
+    }
+    let wasSelected: Bool = self.selectedTreeNodes.contains(node)
+    let wasPrimary: Bool = (self.selectedTreeNode === node)
+    self.removeNode(node)
     self.insertNode(node, atArrangedObjectIndexPath: indexPath)
+    if wasSelected { self.selectedTreeNodes.insert(node) }
+    if wasPrimary { self.selectedTreeNode = node }
   }
   
   // MARK: Selection
@@ -348,19 +364,18 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
   
   public func clearSelection()
   {
+    self.selectedTreeNode = nil
     self.selectedTreeNodes = Set()
   }
   
-  
-  
   public func removeSelection()
   {
-    
-    for node in selectedNodes
+    let topLevelNodes: [ProjectTreeNode] = self.selectedNodesTopLevelItems()
+    for node in topLevelNodes
     {
-      //node.selected = false
-      node.removeFromParent()
+      self.removeNode(node)
     }
+    self.selectedTreeNode = nil
     self.selectedTreeNodes = Set()
   }
   
@@ -443,7 +458,7 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
   // Will create an IndexPath after the selection, or as for the top of the children of a group node
   public func indexPathForInsertion() -> IndexPath
   {
-    let currentSelection: [ProjectTreeNode] = selectedNodes
+    let currentSelection: [ProjectTreeNode] = selectedNodes.sorted { $0.indexPath < $1.indexPath }
     guard let firstSelected: ProjectTreeNode = currentSelection.first else
     {
       // if the selection is empty, insert in the root as the last element
@@ -525,7 +540,15 @@ public final class ProjectTreeController: BinaryDecodable, BinaryEncodable
   public func binaryEncode(to encoder: BinaryEncoder)
   {
     encoder.encode(ProjectTreeController.classVersionNumber)
-    let projectLocalRootNode: ProjectTreeNode = rootNodes[1].childNodes[0]
+    let projectLocalRootNode: ProjectTreeNode
+    if rootNodes.count > 1 && !rootNodes[1].childNodes.isEmpty
+    {
+      projectLocalRootNode = rootNodes[1].childNodes[0]
+    }
+    else
+    {
+      projectLocalRootNode = hiddenRootNode
+    }
     encoder.encode(projectLocalRootNode)
   }
   

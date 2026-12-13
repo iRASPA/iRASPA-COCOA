@@ -674,7 +674,9 @@ public final class PeriodicDomain
             }
             else
             {
-              pos = fract(structure.cell.inverseUnitCell * atom.position + structure.cell.contentShift)
+              let fractionalAtom: SIMD3<Double> = structure.cell.inverseUnitCell * (atom.position + structure.cell.contentShift)
+              let flippedPosition: SIMD3<Double> = SIMD3<Double>.flip(v: fract(fractionalAtom), flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+              pos = fract(flippedPosition)
             }
             let fractionalPosition: SIMD3<Double> = SIMD3<Double>(x: (pos.x + Double(k1)) / Double(dx + 1),
                                                                   y: (pos.y + Double(k2)) / Double(dy + 1),
@@ -780,6 +782,7 @@ public final class EnergyGridComponent
     if let minValue: Float = gridValues.min(), let maxValue: Float = gridValues.max()
     {
       structure.minimumGridEnergyValue = minValue
+      structure.maximumGridEnergyValue = maxValue
       self.range = (Double(minValue), Double(maxValue))
     }
     structure.adsorptionVolumeStepLength = 0.25 / Double(context.size)
@@ -809,40 +812,50 @@ public final class EnergyGridComponent
     }
     
     let dims: SIMD3<Int32> = dimensions(for: structure)
-    let encompassingCubicGridSize: Int32 = Int32(pow(2.0, Double(structure.encompassingPowerOfTwoCubicGridSize)))
-    let numberOfValues: Int32 = encompassingCubicGridSize * encompassingCubicGridSize * encompassingCubicGridSize
-    var newdata: [SIMD4<Float>] = Array<SIMD4<Float>>(repeating: SIMD4<Float>(0.0, 0.0, 0.0, 0.0), count: Int(numberOfValues))
+    let dimX: Int = Int(dims.x)
+    let dimY: Int = Int(dims.y)
+    let dimZ: Int = Int(dims.z)
+    guard structure.encompassingPowerOfTwoCubicGridSize >= 0 else { return [] }
+    let encompassingCubicGridSize: Int = 1 << structure.encompassingPowerOfTwoCubicGridSize
+    let numberOfValues: Int = encompassingCubicGridSize * encompassingCubicGridSize * encompassingCubicGridSize
+    var newdata: [SIMD4<Float>] = Array<SIMD4<Float>>(repeating: SIMD4<Float>(0.0, 0.0, 0.0, 0.0), count: numberOfValues)
     
-    guard copiedData.count >= Int(dims.x * dims.y * dims.z) else { return newdata }
+    guard dimX > 0, dimY > 0, dimZ > 0,
+          dimX <= encompassingCubicGridSize,
+          dimY <= encompassingCubicGridSize,
+          dimZ <= encompassingCubicGridSize,
+          copiedData.count >= dimX * dimY * dimZ else { return newdata }
     
-    for x: Int32 in 0..<dims.x
+    let dstPlaneStride: Int = encompassingCubicGridSize * encompassingCubicGridSize
+    let srcPlaneStride: Int = dimX * dimY
+    for x in 0..<dimX
     {
-      for y: Int32 in 0..<dims.y
+      for y in 0..<dimY
       {
-        for z: Int32 in 0..<dims.z
+        for z in 0..<dimZ
         {
-          let index: Int = Int(x + encompassingCubicGridSize * y + z * encompassingCubicGridSize * encompassingCubicGridSize)
-          let value: Float = copiedData[Int(x + dims.x * y + z * dims.x * dims.y)]
+          let index: Int = x + encompassingCubicGridSize * y + z * dstPlaneStride
+          let value: Float = copiedData[x + dimX * y + z * srcPlaneStride]
           
-          let xi: Int32 = Int32(Float(x) + 0.5)
+          let xi: Int = Int(Float(x) + 0.5)
           let xf: Float = Float(x) + 0.5 - Float(xi)
-          let xd0: Float = copiedData[Int(((xi - 1 + dims.x) % dims.x) + y * dims.x + z * dims.x * dims.y)]
-          let xd1: Float = copiedData[Int(xi + y * dims.x + z * dims.x * dims.y)]
-          let xd2: Float = copiedData[Int(((xi + 1 + dims.x) % dims.x) + y * dims.x + z * dims.x * dims.y)]
+          let xd0: Float = copiedData[((xi - 1 + dimX) % dimX) + y * dimX + z * srcPlaneStride]
+          let xd1: Float = copiedData[xi + y * dimX + z * srcPlaneStride]
+          let xd2: Float = copiedData[((xi + 1 + dimX) % dimX) + y * dimX + z * srcPlaneStride]
           let gx: Float = (xd1 - xd0) * (1.0 - xf) + (xd2 - xd1) * xf
           
-          let yi: Int32 = Int32(Float(y) + 0.5)
+          let yi: Int = Int(Float(y) + 0.5)
           let yf: Float = Float(y) + 0.5 - Float(yi)
-          let yd0: Float = copiedData[Int(x + ((yi - 1 + dims.y) % dims.y) * dims.x + z * dims.x * dims.y)]
-          let yd1: Float = copiedData[Int(x + yi * dims.x + z * dims.x * dims.y)]
-          let yd2: Float = copiedData[Int(x + ((yi + 1 + dims.y) % dims.y) * dims.x + z * dims.x * dims.y)]
+          let yd0: Float = copiedData[x + ((yi - 1 + dimY) % dimY) * dimX + z * srcPlaneStride]
+          let yd1: Float = copiedData[x + yi * dimX + z * srcPlaneStride]
+          let yd2: Float = copiedData[x + ((yi + 1 + dimY) % dimY) * dimX + z * srcPlaneStride]
           let gy: Float = (yd1 - yd0) * (1.0 - yf) + (yd2 - yd1) * yf
           
-          let zi: Int32 = Int32(Float(z) + 0.5)
+          let zi: Int = Int(Float(z) + 0.5)
           let zf: Float = Float(z) + 0.5 - Float(zi)
-          let zd0: Float = copiedData[Int(x + y * dims.x + ((zi - 1 + dims.z) % dims.z) * dims.x * dims.y)]
-          let zd1: Float = copiedData[Int(x + y * dims.x + zi * dims.x * dims.y)]
-          let zd2: Float = copiedData[Int(x + y * dims.x + ((zi + 1 + dims.z) % dims.z) * dims.x * dims.y)]
+          let zd0: Float = copiedData[x + y * dimX + ((zi - 1 + dimZ) % dimZ) * srcPlaneStride]
+          let zd1: Float = copiedData[x + y * dimX + zi * srcPlaneStride]
+          let zd2: Float = copiedData[x + y * dimX + ((zi + 1 + dimZ) % dimZ) * srcPlaneStride]
           let gz: Float = (zd1 - zd0) * (1.0 - zf) + (zd2 - zd1) * zf
           
           newdata[index] = SIMD4<Float>(value, gx, gy, gz)
@@ -874,6 +887,7 @@ extension PeriodicDomain: SpaceGroupEditor, UnitCellEditor
         structure.reComputeBonds()
         structure.atomTreeController.tag()
         structure.bondSetController.tag()
+        structure.invalidatePolyhedraCache()
       }
     }
   }

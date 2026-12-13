@@ -35,11 +35,17 @@ import LogViewKit
 import CloudKit
 import OperationKit
 
-class CloudAccountAvailableOperation: Operation, @unchecked Sendable
+class CloudAccountAvailableOperation: FKOperation, @unchecked Sendable
 {
-  override func main()
+  override func execute()
   {
-    CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").accountStatus{ (accountStatus, error) -> Void in
+    guard !isCancelled else
+    {
+      finishWithError(nil)
+      return
+    }
+    CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").accountStatus { [weak self] (accountStatus, error) -> Void in
+      defer { self?.finishWithError(nil) }
       if let error = error as? CKError
       {
         LogQueue.shared.warning(destination: nil, message: "iCloud account status error: \(error.localizedDescription)")

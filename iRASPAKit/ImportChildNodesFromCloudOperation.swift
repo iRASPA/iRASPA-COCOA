@@ -47,16 +47,18 @@ public class ImportChildNodesOfParentRecordIDOperation: FKGroupOperation, @unche
     
     // pass data from fetch to query-operation
     let adapterOperation = BlockOperation(block: { [weak self, weak fetchRecordOperation] in
+      guard let self = self, !self.isCancelled else { return }
       if let record = fetchRecordOperation?.record
       {
         let fetchChildNodesOperation = ChildrenOfParentQueryOperation(parentRecord: record)
-        self?.addOperation(fetchChildNodesOperation)
+        self.addOperation(fetchChildNodesOperation)
         
-        let copyOperation = BlockOperation(block: {[weak self] in
-          self?.childNodes = fetchChildNodesOperation.childNodes
+        let copyOperation = BlockOperation(block: { [weak self] in
+          guard let self = self, !self.isCancelled else { return }
+          self.childNodes = fetchChildNodesOperation.childNodes
         })
         copyOperation.addDependency(fetchChildNodesOperation)
-        self?.addOperation(copyOperation)
+        self.addOperation(copyOperation)
       }
       else
       {

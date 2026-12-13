@@ -144,7 +144,7 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSou
   
   public override var periodic: Bool
   {
-    get { return isPeriodicPrimitive ? true : super.periodic }
+    get { return isPeriodicPrimitive }
     set(newValue) { super.periodic = newValue }
   }
   
@@ -310,9 +310,12 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSou
       self.atomTreeController.tag()
       if restoreSelection
       {
-        let tags: Set<Int> = Set(other.atomTreeController.selectedTreeNodes.map{$0.representedObject.tag})
-        let atomTreeNodes: [SKAtomTreeNode] = self.atomTreeController.flattenedLeafNodes()
-        self.atomTreeController.selectedTreeNodes = Set(atomTreeNodes.filter{tags.contains($0.representedObject.tag)})
+        let selectedPaths: [IndexPath] = other.atomTreeController.selectedTreeNodes.map { $0.indexPath }
+        self.atomTreeController.selectedTreeNodes = Set(selectedPaths.compactMap { self.atomTreeController.nodeAtIndexPath($0) })
+        if let selectedPath: IndexPath = other.atomTreeController.selectedTreeNode?.indexPath
+        {
+          self.atomTreeController.selectedTreeNode = self.atomTreeController.nodeAtIndexPath(selectedPath)
+        }
       }
     }
     catch
@@ -361,6 +364,17 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSou
     self.primitiveBackSideDiffuseIntensity = other.primitiveBackSideDiffuseIntensity
     self.primitiveBackSideSpecularIntensity = other.primitiveBackSideSpecularIntensity
     self.primitiveBackSideShininess = other.primitiveBackSideShininess
+
+    self.selectionCOMTranslation = other.selectionCOMTranslation
+    self.selectionRotationIndex = other.selectionRotationIndex
+    self.selectionBodyFixedBasis = other.selectionBodyFixedBasis
+    self.atomSelectionStyle = other.atomSelectionStyle
+    self.atomSelectionScaling = other.atomSelectionScaling
+    self.atomSelectionStripesDensity = other.atomSelectionStripesDensity
+    self.atomSelectionStripesFrequency = other.atomSelectionStripesFrequency
+    self.atomSelectionWorleyNoise3DFrequency = other.atomSelectionWorleyNoise3DFrequency
+    self.atomSelectionWorleyNoise3DJitter = other.atomSelectionWorleyNoise3DJitter
+    self.atomSelectionIntensity = other.atomSelectionIntensity
   }
   
   public required init(clone: Primitive)
@@ -381,7 +395,10 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSou
   
   public var renderDrawAtoms: Bool?
   
-  public var numberOfAtoms: Int = 0
+  public var numberOfAtoms: Int
+  {
+    return self.atomTreeController.flattenedLeafNodes().count
+  }
   public var atomSelectionStyle: RKSelectionStyle = .WorleyNoise3D
   public var atomSelectionScaling: Double = 1.2
   public var atomSelectionStripesDensity: Double = 0.25
@@ -535,7 +552,7 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSou
   // update when index changes, so when a new direction of rotation has been chosen
   public func recomputeSelectionBodyFixedBasis(index: Int)
   {
-    let atoms: [SKAtomCopy] = self.atomTreeController.selectedTreeNodes.flatMap{$0.representedObject.copies}.filter{$0.type == .copy}
+    let atoms: [SKAtomCopy] = self.atomTreeController.selectedTreeNodes.flatMap { $0.flattenedLeafNodes() }.flatMap { $0.representedObject.copies }.filter { $0.type == .copy }
     if index < 0 || self.selectionRotationIndex != index
     {
       self.selectionRotationIndex = index

@@ -70,18 +70,27 @@ public class FetchCurrentUserRecordOperation: CloudKitGroupOperation, @unchecked
         }
       case .success:
         let recordsSnapshot: [CKRecord.ID: CKRecord] = fetchedRecords
-        let sharedCloud: Cloud = Cloud.shared
-        DispatchQueue.main.async { [weak sharedCloud] in
+        self.results = Array(recordsSnapshot.values)
+        let applyToCloud: () -> Void = {
+          let sharedCloud: Cloud = Cloud.shared
           for (userRecordID, userRecord) in recordsSnapshot
           {
-            sharedCloud?.userRecordID = userRecordID
-            sharedCloud?.userRecord = userRecord
+            sharedCloud.userRecordID = userRecordID
+            sharedCloud.userRecord = userRecord
 
             if let administratorRole: Int64 = userRecord["administrator"] as? Int64
             {
-              sharedCloud?.administratorRole = (administratorRole != 0)
+              sharedCloud.administratorRole = (administratorRole != 0)
             }
           }
+        }
+        if Thread.isMainThread
+        {
+          applyToCloud()
+        }
+        else
+        {
+          DispatchQueue.main.sync(execute: applyToCloud)
         }
       }
     }

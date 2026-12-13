@@ -126,6 +126,39 @@ public struct ProteinBackbone
       var carbonylCarbon: SKAsymmetricAtom?
       var carbonylOxygen: SKAsymmetricAtom?
     }
+
+    // Bucket atoms by residue first so HETATM ligands, waters, and metal ions (e.g. Ca2+ named "CA")
+    // without a complete peptide triad (N, CA, C) are excluded, matching ProteinAtomTreeBuilder.
+    var atomsByResidue: [PolymerResidueKey: [SKAsymmetricAtom]] = [:]
+    for atom in atoms
+    {
+      let key: PolymerResidueKey = PolymerResidueKey(atom: atom)
+      atomsByResidue[key, default: []].append(atom)
+    }
+
+    var excludedHetatmKeys: Set<PolymerResidueKey> = []
+    for (key, residueAtoms) in atomsByResidue
+    {
+      let residueName: String = (residueAtoms.first?.residueName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+      let namedSolvent: Bool = SKElement.isWaterResidueName(residueName) || SKElement.isSolventAgentResidueName(residueName)
+      let allSolvent: Bool = residueAtoms.allSatisfy { $0.solvent }
+      guard allSolvent || namedSolvent else { continue }
+
+      var hasN: Bool = false
+      var hasCA: Bool = false
+      var hasC: Bool = false
+      for atom in residueAtoms
+      {
+        let atomName: String = atom.displayName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if atomName == "N" { hasN = true }
+        else if atomName == "CA" { hasCA = true }
+        else if atomName == "C" { hasC = true }
+      }
+      if !(hasN && hasCA && hasC)
+      {
+        excludedHetatmKeys.insert(key)
+      }
+    }
     
     var chainOrder: [Character] = []
     var residuesByChain: [Character: [PolymerResidueKey: MutableResidue]] = [:]
@@ -133,11 +166,12 @@ public struct ProteinBackbone
     
     for atom in atoms
     {
+      let key: PolymerResidueKey = PolymerResidueKey(atom: atom)
+      if excludedHetatmKeys.contains(key) { continue }
       guard let role: SKElement.SKBackboneAtomRole = atom.backboneAtomRole else { continue }
       atom.backBoneAtom = true
       
       let chainID: Character = atom.chainIdentifier
-      let key: PolymerResidueKey = PolymerResidueKey(atom: atom)
       
       if residuesByChain[chainID] == nil
       {

@@ -223,18 +223,19 @@ public enum StructureRenderBuilder
                 else
                 {
                   let cellOffset: SIMD3<Double> = structure.cell.unitCell * replica + structure.cell.contentShift
-                  pos1 = atomPos1 + cellOffset
-                  pos2 = atomPos2 + cellOffset
+                  pos1 = atomPos1 + cellOffset + asymmetricAtom1.displacement
+                  pos2 = atomPos2 + cellOffset + asymmetricAtom2.displacement
                 }
                 let bondLength: Double = length(pos2 - pos1)
-                let drawRadius1: Double = asymmetricAtom1.drawRadius / bondLength
-                let drawRadius2: Double = asymmetricAtom2.drawRadius / bondLength
+                let drawRadius1: Double = bondLength > 1.0e-12 ? (asymmetricAtom1.drawRadius / bondLength) : 0.0
+                let drawRadius2: Double = bondLength > 1.0e-12 ? (asymmetricAtom2.drawRadius / bondLength) : 0.0
+                let radiusRatio: Double = drawRadius2 > 1.0e-12 ? (drawRadius1 / drawRadius2) : 1.0
                 
                 data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(xyz: pos1, w: w),
                                                            position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: w),
                                                            color1: SIMD4<Float>(color: color1),
                                                            color2: SIMD4<Float>(color: color2),
-                                                           scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: drawRadius1 / drawRadius2),
+                                                           scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: radiusRatio),
                                                            tag: UInt32(asymmetricBondIndex),
                                                            type: UInt32(asymmetricBond.bondType.rawValue)))
               }
@@ -243,17 +244,18 @@ public enum StructureRenderBuilder
         }
         else
         {
-          let pos1: SIMD3<Double> = atom1.position + structure.cell.contentShift
-          let pos2: SIMD3<Double> = atom2.position + structure.cell.contentShift
+          let pos1: SIMD3<Double> = atom1.position + structure.cell.contentShift + asymmetricAtom1.displacement
+          let pos2: SIMD3<Double> = atom2.position + structure.cell.contentShift + asymmetricAtom2.displacement
           let bondLength: Double = length(pos2 - pos1)
-          let drawRadius1: Double = asymmetricAtom1.drawRadius / bondLength
-          let drawRadius2: Double = asymmetricAtom2.drawRadius / bondLength
+          let drawRadius1: Double = bondLength > 1.0e-12 ? (asymmetricAtom1.drawRadius / bondLength) : 0.0
+          let drawRadius2: Double = bondLength > 1.0e-12 ? (asymmetricAtom2.drawRadius / bondLength) : 0.0
+          let radiusRatio: Double = drawRadius2 > 1.0e-12 ? (drawRadius1 / drawRadius2) : 1.0
           
           data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(x: pos1.x, y: pos1.y, z: pos1.z, w: w),
                                                      position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: w),
                                                      color1: SIMD4<Float>(color: color1),
                                                      color2: SIMD4<Float>(color: color2),
-                                                     scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: drawRadius1 / drawRadius2),
+                                                     scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: radiusRatio),
                                                      tag: UInt32(asymmetricBondIndex),
                                                      type: UInt32(asymmetricBond.bondType.rawValue)))
         }
@@ -329,21 +331,23 @@ public enum StructureRenderBuilder
               
               dr = structure.cell.convertToCartesian(dr)
               let bondLength: Double = length(dr)
-              let drawRadius1: Double = asymmetricAtom1.drawRadius / bondLength
-              let drawRadius2: Double = asymmetricAtom2.drawRadius / bondLength
+              let drawRadius1: Double = bondLength > 1.0e-12 ? (asymmetricAtom1.drawRadius / bondLength) : 0.0
+              let drawRadius2: Double = bondLength > 1.0e-12 ? (asymmetricAtom2.drawRadius / bondLength) : 0.0
+              let ratio12: Double = drawRadius2 > 1.0e-12 ? (drawRadius1 / drawRadius2) : 1.0
+              let ratio21: Double = drawRadius1 > 1.0e-12 ? (drawRadius2 / drawRadius1) : 1.0
               
               data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(xyz: pos1, w: w),
                                                          position2: SIMD4<Float>(x: pos1.x + dr.x, y: pos1.y + dr.y, z: pos1.z + dr.z, w: w),
                                                          color1: SIMD4<Float>(color: color1),
                                                          color2: SIMD4<Float>(color: color2),
-                                                         scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: drawRadius1 / drawRadius2),
+                                                         scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: ratio12),
                                                          tag: UInt32(asymmetricBondIndex),
                                                          type: UInt32(asymmetricBond.bondType.rawValue)))
               data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(xyz: pos2, w: w),
                                                          position2: SIMD4<Float>(x: pos2.x - dr.x, y: pos2.y - dr.y, z: pos2.z - dr.z, w: w),
                                                          color1: SIMD4<Float>(color: color2),
                                                          color2: SIMD4<Float>(color: color1),
-                                                         scale: SIMD4<Float>(x: drawRadius2, y: 1.0, z: drawRadius1, w: drawRadius2 / drawRadius1),
+                                                         scale: SIMD4<Float>(x: drawRadius2, y: 1.0, z: drawRadius1, w: ratio21),
                                                          tag: UInt32(asymmetricBondIndex),
                                                          type: UInt32(asymmetricBond.bondType.rawValue)))
             }
@@ -560,18 +564,24 @@ public enum StructureRenderBuilder
       }
     }
     
-    if let periodic: PeriodicDomain = structure.periodicDomain, periodic.isFractional
+    let forceFieldSets: SKForceFieldSets? = DocumentContext.forceFieldSets
+    let forceFieldSet: SKForceFieldSet? = forceFieldSets?[structure.atomForceFieldIdentifier]
+    
+    if let periodic: PeriodicDomain = structure.periodicDomain
     {
       let minR: SIMD3<Int32> = structure.cell.minimumReplica
       let maxR: SIMD3<Int32> = structure.cell.maximumReplica
       
       for asymmetricAtom in asymmetricAtoms
       {
+        let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
         for copy in asymmetricAtom.copies where copy.type == .copy
         {
-          let pos: SIMD3<Double> = SIMD3<Double>.flip(v: copy.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
-          let w: Float = (copy.asymmetricParentAtom.isVisible && copy.asymmetricParentAtom.isVisibleEnabled) ? 1.0 : -1.0
-          let radius: Float = Float(copy.asymmetricParentAtom.drawRadius)
+          let pos: SIMD3<Double> = periodic.isFractional
+            ? SIMD3<Double>.flip(v: copy.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+            : copy.position
+          let w: Float = (typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+          let radius: Float = Float(asymmetricAtom.drawRadius)
           let text: String = labelText(for: copy)
           
           for k1 in Int(minR.x)...Int(maxR.x)
@@ -580,8 +590,10 @@ public enum StructureRenderBuilder
             {
               for k3 in Int(minR.z)...Int(maxR.z)
               {
-                let fractionalPosition: SIMD3<Double> = SIMD3<Double>(x: pos.x + Double(k1), y: pos.y + Double(k2), z: pos.z + Double(k3)) + structure.cell.contentShift
-                let cartesianPosition: SIMD3<Double> = structure.cell.convertToCartesian(fractionalPosition)
+                let replica: SIMD3<Double> = SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3))
+                let cartesianPosition: SIMD3<Double> = periodic.isFractional
+                  ? structure.cell.convertToCartesian(pos + replica + structure.cell.contentShift)
+                  : pos + structure.cell.unitCell * replica + structure.cell.contentShift
                 let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: w)
                 data += fontAtlas.buildMeshWithString(position: atomPosition, scale: SIMD4<Float>(radius, radius, radius, 1.0), text: text, alignment: structure.atomTextAlignment)
               }
@@ -592,15 +604,18 @@ public enum StructureRenderBuilder
     }
     else
     {
-      let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
-      for copy in atoms
+      for asymmetricAtom in asymmetricAtoms
       {
-        let pos: SIMD3<Double> = copy.position
-        let w: Float = (copy.asymmetricParentAtom.isVisible && copy.asymmetricParentAtom.isVisibleEnabled) ? 1.0 : -1.0
-        let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(pos.x), y: Float(pos.y), z: Float(pos.z), w: w)
-        let radius: Float = Float(copy.asymmetricParentAtom.drawRadius)
-        let text: String = labelText(for: copy)
-        data += fontAtlas.buildMeshWithString(position: atomPosition, scale: SIMD4<Float>(radius, radius, radius, 1.0), text: text, alignment: structure.atomTextAlignment)
+        let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
+        for copy in asymmetricAtom.copies where copy.type == .copy
+        {
+          let pos: SIMD3<Double> = copy.position + structure.cell.contentShift
+          let w: Float = (typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+          let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(pos.x), y: Float(pos.y), z: Float(pos.z), w: w)
+          let radius: Float = Float(asymmetricAtom.drawRadius)
+          let text: String = labelText(for: copy)
+          data += fontAtlas.buildMeshWithString(position: atomPosition, scale: SIMD4<Float>(radius, radius, radius, 1.0), text: text, alignment: structure.atomTextAlignment)
+        }
       }
     }
     return data
@@ -681,8 +696,17 @@ public enum StructureRenderBuilder
   
   public static func filterCartesianBondPositions(for structure: Structure, _ filter: (SIMD3<Double>) -> Bool) -> IndexSet
   {
+    let forceFieldSets: SKForceFieldSets? = DocumentContext.forceFieldSets
+    let forceFieldSet: SKForceFieldSet? = forceFieldSets?[structure.atomForceFieldIdentifier]
     let rotationMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: structure.orientation), aroundPoint: structure.cell.boundingBox.center)
     var data: IndexSet = IndexSet()
+    
+    func testCartesianPoint(_ cartesianPosition: SIMD3<Double>) -> Bool
+    {
+      let rotated: SIMD4<Double> = rotationMatrix * SIMD4<Double>(x: cartesianPosition.x, y: cartesianPosition.y, z: cartesianPosition.z, w: 1.0)
+      let absoluteCartesianPosition: SIMD3<Double> = SIMD3<Double>(rotated.x, rotated.y, rotated.z) + structure.origin
+      return filter(absoluteCartesianPosition)
+    }
     
     if let periodic: PeriodicDomain = structure.periodicDomain
     {
@@ -693,38 +717,68 @@ public enum StructureRenderBuilder
       {
         let a1: SKAsymmetricAtom = asymmetricBond.atom1
         let a2: SKAsymmetricAtom = asymmetricBond.atom2
-        guard asymmetricBond.isVisible && a1.isVisible && a1.isVisibleEnabled && a2.isVisible && a2.isVisibleEnabled else { continue }
+        let typeIsVisible1: Bool = forceFieldSet?[a1.uniqueForceFieldName]?.isVisible ?? true
+        let typeIsVisible2: Bool = forceFieldSet?[a2.uniqueForceFieldName]?.isVisible ?? true
+        guard asymmetricBond.isVisible && typeIsVisible1 && typeIsVisible2 && a1.isVisible && a1.isVisibleEnabled && a2.isVisible && a2.isVisibleEnabled else { continue }
         
         for bond in asymmetricBond.copies
         {
-          let pos: SIMD3<Double>
-          if periodic.isFractional
+          if periodic.isFractional && bond.boundaryType == .external
           {
             let p1: SIMD3<Double> = SIMD3<Double>.flip(v: bond.atom1.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
             let p2: SIMD3<Double> = SIMD3<Double>.flip(v: bond.atom2.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
-            pos = 0.5 * (p1 + p2)
+            var dr: SIMD3<Double> = p2 - p1
+            dr.x -= rint(dr.x)
+            dr.y -= rint(dr.y)
+            dr.z -= rint(dr.z)
+            let mid1: SIMD3<Double> = p1 + 0.5 * dr
+            let mid2: SIMD3<Double> = p2 - 0.5 * dr
+            
+            for k1 in Int(minR.x)...Int(maxR.x)
+            {
+              for k2 in Int(minR.y)...Int(maxR.y)
+              {
+                for k3 in Int(minR.z)...Int(maxR.z)
+                {
+                  let replica: SIMD3<Double> = SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3))
+                  let c1: SIMD3<Double> = structure.cell.convertToCartesian(mid1 + replica + structure.cell.contentShift)
+                  let c2: SIMD3<Double> = structure.cell.convertToCartesian(mid2 + replica + structure.cell.contentShift)
+                  if testCartesianPoint(c1) || testCartesianPoint(c2)
+                  {
+                    data.insert(asymmetricBondIndex)
+                  }
+                }
+              }
+            }
           }
           else
           {
-            pos = 0.5 * (bond.atom1.position + bond.atom2.position)
-          }
-          
-          for k1 in Int(minR.x)...Int(maxR.x)
-          {
-            for k2 in Int(minR.y)...Int(maxR.y)
+            let pos: SIMD3<Double>
+            if periodic.isFractional
             {
-              for k3 in Int(minR.z)...Int(maxR.z)
+              let p1: SIMD3<Double> = SIMD3<Double>.flip(v: bond.atom1.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+              let p2: SIMD3<Double> = SIMD3<Double>.flip(v: bond.atom2.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+              pos = 0.5 * (p1 + p2)
+            }
+            else
+            {
+              pos = 0.5 * (bond.atom1.position + bond.atom2.position)
+            }
+            
+            for k1 in Int(minR.x)...Int(maxR.x)
+            {
+              for k2 in Int(minR.y)...Int(maxR.y)
               {
-                let replica: SIMD3<Double> = SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3))
-                let cartesianPosition: SIMD3<Double> = periodic.isFractional
-                  ? structure.cell.convertToCartesian(pos + replica + structure.cell.contentShift)
-                  : pos + structure.cell.unitCell * replica + structure.cell.contentShift
-                let rotated: SIMD4<Double> = rotationMatrix * SIMD4<Double>(x: cartesianPosition.x, y: cartesianPosition.y, z: cartesianPosition.z, w: 1.0)
-                let absoluteCartesianPosition: SIMD3<Double> = SIMD3<Double>(rotated.x, rotated.y, rotated.z) + structure.origin
-                
-                if filter(absoluteCartesianPosition)
+                for k3 in Int(minR.z)...Int(maxR.z)
                 {
-                  data.insert(asymmetricBondIndex)
+                  let replica: SIMD3<Double> = SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3))
+                  let cartesianPosition: SIMD3<Double> = periodic.isFractional
+                    ? structure.cell.convertToCartesian(pos + replica + structure.cell.contentShift)
+                    : pos + structure.cell.unitCell * replica + structure.cell.contentShift
+                  if testCartesianPoint(cartesianPosition)
+                  {
+                    data.insert(asymmetricBondIndex)
+                  }
                 }
               }
             }
@@ -738,15 +792,14 @@ public enum StructureRenderBuilder
       {
         let a1: SKAsymmetricAtom = asymmetricBond.atom1
         let a2: SKAsymmetricAtom = asymmetricBond.atom2
-        guard asymmetricBond.isVisible && a1.isVisible && a1.isVisibleEnabled && a2.isVisible && a2.isVisibleEnabled else { continue }
+        let typeIsVisible1: Bool = forceFieldSet?[a1.uniqueForceFieldName]?.isVisible ?? true
+        let typeIsVisible2: Bool = forceFieldSet?[a2.uniqueForceFieldName]?.isVisible ?? true
+        guard asymmetricBond.isVisible && typeIsVisible1 && typeIsVisible2 && a1.isVisible && a1.isVisibleEnabled && a2.isVisible && a2.isVisibleEnabled else { continue }
         
         for bond in asymmetricBond.copies
         {
-          let pos: SIMD3<Double> = 0.5 * (bond.atom1.position + bond.atom2.position)
-          let rotated: SIMD4<Double> = rotationMatrix * SIMD4<Double>(x: pos.x, y: pos.y, z: pos.z, w: 1.0)
-          let absoluteCartesianPosition: SIMD3<Double> = SIMD3<Double>(rotated.x, rotated.y, rotated.z) + structure.origin
-          
-          if filter(absoluteCartesianPosition)
+          let pos: SIMD3<Double> = 0.5 * (bond.atom1.position + bond.atom2.position) + structure.cell.contentShift
+          if testCartesianPoint(pos)
           {
             data.insert(asymmetricBondIndex)
           }
@@ -810,7 +863,7 @@ public enum StructureRenderBuilder
             {
               for k3 in Int(minR.z)...Int(maxR.z)
               {
-                let cartesianPosition: SIMD3<Double> = pos + structure.cell.unitCell * SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3))
+                let cartesianPosition: SIMD3<Double> = pos + structure.cell.unitCell * SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)) + structure.cell.contentShift
                 minimum = min(minimum, cartesianPosition - SIMD3<Double>(repeating: radius))
                 maximum = max(maximum, cartesianPosition + SIMD3<Double>(repeating: radius))
               }
@@ -845,8 +898,9 @@ public enum StructureRenderBuilder
       for atom in atoms
       {
         let radius: Double = (atom.asymmetricParentAtom?.drawRadius ?? 0.0) * structure.atomScaleFactor
-        minimum = min(minimum, atom.position - SIMD3<Double>(repeating: radius))
-        maximum = max(maximum, atom.position + SIMD3<Double>(repeating: radius))
+        let shiftedPosition: SIMD3<Double> = atom.position + structure.cell.contentShift
+        minimum = min(minimum, shiftedPosition - SIMD3<Double>(repeating: radius))
+        maximum = max(maximum, shiftedPosition + SIMD3<Double>(repeating: radius))
       }
       return SKBoundingBox(minimum: minimum, maximum: maximum)
     }
@@ -893,7 +947,8 @@ public enum StructureRenderBuilder
   {
     let rawVector: SIMD3<Double> = bondVector(for: structure, pos1: pos1, pos2: pos2)
     let oldBondLength: Double = length(rawVector)
-    let unitBondVector: SIMD3<Double> = normalize(rawVector)
+    guard oldBondLength > 1.0e-12 else { return (pos1, pos2) }
+    let unitBondVector: SIMD3<Double> = rawVector / oldBondLength
     
     let isAllFixed1: Bool = isFixed1.x && isFixed1.y && isFixed1.z
     let isAllFixed2: Bool = isFixed2.x && isFixed2.y && isFixed2.z
@@ -954,7 +1009,7 @@ public enum StructureRenderBuilder
         return position + structure.cell.unitCell * replica + structure.cell.contentShift
       }
     }
-    return position
+    return position + structure.cell.contentShift
   }
   
   public static func absoluteCartesianScenePosition(for structure: Structure, position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
@@ -1022,12 +1077,10 @@ public enum StructureRenderBuilder
   public static func matrixOfInertia(for structure: Structure, atoms: [SKAtomCopy]) -> double3x3
   {
     var inertiaMatrix: double3x3 = double3x3()
+    let com: SIMD3<Double> = centerOfMassOfSelection(for: structure, atoms: atoms)
     
     if let periodic: PeriodicDomain = structure.periodicDomain
     {
-      let com: SIMD3<Double> = periodic.isFractional
-        ? centerOfMassOfSelection(for: structure, atoms: atoms)
-        : structure.selectionCOMTranslation
       let fracCom: SIMD3<Double> = structure.cell.convertToFractional(com)
       
       for atom in atoms
@@ -1042,7 +1095,6 @@ public enum StructureRenderBuilder
     }
     else
     {
-      let com: SIMD3<Double> = structure.selectionCOMTranslation
       for atom in atoms
       {
         let mass: Double = PredefinedElements.sharedInstance.elementSet[atom.asymmetricParentAtom.elementIdentifier].mass
@@ -1079,7 +1131,7 @@ public enum StructureRenderBuilder
   public static func translatedBodyFramePositionsSelectionCartesian(for structure: Structure, atoms: [SKAsymmetricAtom], by shift: SIMD3<Double>) -> [SIMD3<Double>]
   {
     let basis: double3x3 = structure.selectionBodyFixedBasis
-    let translation: SIMD3<Double> = basis.inverse * shift
+    let translation: SIMD3<Double> = basis * shift
     return translatedPositionsSelectionCartesian(for: structure, atoms: atoms, by: translation)
   }
   
@@ -1170,7 +1222,7 @@ public enum StructureRenderBuilder
   
   public static func bonds(for structure: Structure, newAtoms: [SKAtomTreeNode]) -> [SKBondNode]
   {
-    let primaryAtoms: [SKAtomCopy] = newAtoms.compactMap{$0.representedObject}.flatMap{$0.copies}
+    let primaryAtoms: [SKAtomCopy] = newAtoms.flatMap { $0.flattenedLeafNodes() }.compactMap { $0.representedObject }.flatMap { $0.copies }
     let existingAtoms: [SKAtomCopy] = structure.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}.flatMap{$0.copies}
     let isFractional: Bool = structure.periodicDomain?.isFractional == true
     return computeIncrementalBonds(for: structure, primaryAtoms: primaryAtoms, existingAtoms: existingAtoms, resetPrimaryCopyType: isFractional, checkPartialOccupancyOnDuplicate: isFractional)
@@ -1214,8 +1266,10 @@ public enum StructureRenderBuilder
           {
             if isFractional
             {
-              if primaryAtoms[i].asymmetricIndex != primaryAtoms[j].asymmetricIndex ||
-                 primaryAtoms[i].asymmetricParentAtom.elementIdentifier != primaryAtoms[j].asymmetricParentAtom.elementIdentifier
+              let partialOccupancy: Bool = primaryAtoms[i].asymmetricParentAtom.occupancy < 1.0 || primaryAtoms[j].asymmetricParentAtom.occupancy < 1.0
+              if !partialOccupancy &&
+                 (primaryAtoms[i].asymmetricIndex != primaryAtoms[j].asymmetricIndex ||
+                  primaryAtoms[i].asymmetricParentAtom.elementIdentifier != primaryAtoms[j].asymmetricParentAtom.elementIdentifier)
               {
                 primaryAtoms[i].type = .duplicate
               }
@@ -1229,7 +1283,7 @@ public enum StructureRenderBuilder
           {
             // discard as being a bond
           }
-          else if periodic != nil && length(separationVector) > bondCriteria
+          else if periodic?.hasExternalPeriodicBonds == true && length(separationVector) > bondCriteria
           {
             computedBonds.append(SKBondNode(atom1: primaryAtoms[i], atom2: primaryAtoms[j], boundaryType: .external))
           }
@@ -1269,7 +1323,7 @@ public enum StructureRenderBuilder
           {
             // discard as being a bond
           }
-          else if periodic != nil && length(separationVector) > bondCriteria
+          else if periodic?.hasExternalPeriodicBonds == true && length(separationVector) > bondCriteria
           {
             computedBonds.append(SKBondNode(atom1: primaryAtoms[i], atom2: existingAtoms[j], boundaryType: .external))
           }

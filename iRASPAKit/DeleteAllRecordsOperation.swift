@@ -56,17 +56,17 @@ public class DeleteAllRecordsOperation: CloudKitGroupOperation, @unchecked Senda
     queryOperation.database = database
     queryOperation.desiredKeys = ["displayName", "type"]
 
+    var pageRecordIDs: [CKRecord.ID] = []
+
     queryOperation.recordMatchedBlock = { (recordID: CKRecord.ID, result: Result<CKRecord, Error>) in
       if case .success = result
       {
-        database.delete(withRecordID: recordID) { _, _ in
-          debugPrint("deleting \(recordID)")
-        }
+        pageRecordIDs.append(recordID)
       }
     }
 
     queryOperation.queryResultBlock = { [weak self] result in
-      guard let self = self else { return }
+      guard let self = self, !self.isCancelled else { return }
       switch result
       {
       case .failure(let error):
@@ -75,7 +75,12 @@ public class DeleteAllRecordsOperation: CloudKitGroupOperation, @unchecked Senda
           self.handleCloudKitError(ckError) { self.makeQueryOperation(cursor: cursor) }
         }
       case .success(let nextCursor):
-        if let nextCursor = nextCursor
+        for batch in pageRecordIDs.chunked(by: 400) where !batch.isEmpty
+        {
+          guard !self.isCancelled else { return }
+          self.addOperation(self.makeDeleteOperation(recordIDs: batch))
+        }
+        if let nextCursor = nextCursor, !self.isCancelled
         {
           self.addOperation(self.makeQueryOperation(cursor: nextCursor))
         }
@@ -83,5 +88,22 @@ public class DeleteAllRecordsOperation: CloudKitGroupOperation, @unchecked Senda
     }
 
     return queryOperation
+  }
+
+  private func makeDeleteOperation(recordIDs: [CKRecord.ID]) -> CKModifyRecordsOperation
+  {
+    let deleteOperation: CKModifyRecordsOperation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: recordIDs)
+    deleteOperation.isAtomic = false
+    deleteOperation.database = CloudKitGroupOperation.publicDatabase
+
+    deleteOperation.modifyRecordsResultBlock = { [weak self] result in
+      guard let self = self, !self.isCancelled else { return }
+      if case .failure(let error) = result, let ckError = error as? CKError
+      {
+        self.handleCloudKitError(ckError, partialRecordIDs: recordIDs) { self.makeDeleteOperation(recordIDs: recordIDs) }
+      }
+    }
+
+    return deleteOperation
   }
 }

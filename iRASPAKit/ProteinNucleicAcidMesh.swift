@@ -141,6 +141,7 @@ public struct ProteinNucleicAcidMeshBuilder
     }
     mesh.chainDrawRanges.append(RKRibbonChainDrawRange(indexStart: indexStart,
                                                        indexCount: mesh.indices.count - indexStart))
+    mesh.chainSplineSampleCounts.append(1)
   }
   
   private static func safeNormalize(_ vector: SIMD3<Double>, fallback: SIMD3<Double>) -> SIMD3<Double>
@@ -241,8 +242,8 @@ public struct ProteinNucleicAcidMeshBuilder
       vertices.append(makeVertex(position: ringPoints[index] + bottomOffset, normal: sideNormal, residuePickIndex: residuePickIndex, structureType: structureType))
       let side3: UInt32 = UInt32(vertices.count)
       vertices.append(makeVertex(position: ringPoints[next] + bottomOffset, normal: sideNormal, residuePickIndex: residuePickIndex, structureType: structureType))
-      pushTriangle(&indices, side0, side1, side3)
-      pushTriangle(&indices, side0, side3, side2)
+      pushTriangle(&indices, side0, side3, side1)
+      pushTriangle(&indices, side0, side2, side3)
     }
   }
   

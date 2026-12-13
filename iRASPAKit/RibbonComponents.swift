@@ -358,13 +358,25 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
   
   public func rebuildBackbone(from structure: Structure)
   {
-    guard drawRibbon else { return }
+    guard drawRibbon else
+    {
+      backbone = ProteinBackbone()
+      ribbonMesh = RKRibbonMesh()
+      ribbonVisibilityCache.invalidate()
+      return
+    }
     rebuildRibbonMesh(from: structure)
   }
   
   public func rebuildRibbonMesh(from structure: Structure)
   {
-    guard drawRibbon else { return }
+    guard drawRibbon else
+    {
+      backbone = ProteinBackbone()
+      ribbonMesh = RKRibbonMesh()
+      ribbonVisibilityCache.invalidate()
+      return
+    }
     rebuildBackboneStructure(from: structure.atomTreeController)
     migrateLegacySheetArrowDefaultsIfNeeded()
     let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
@@ -508,13 +520,23 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
   
   public func rebuildBackbone(from structure: Structure)
   {
-    guard drawRibbon else { return }
+    guard drawRibbon else
+    {
+      backbone = DNABackbone()
+      ribbonMesh = RKRibbonMesh()
+      return
+    }
     rebuildRibbonMesh(from: structure)
   }
   
   public func rebuildRibbonMesh(from structure: Structure)
   {
-    guard drawRibbon else { return }
+    guard drawRibbon else
+    {
+      backbone = DNABackbone()
+      ribbonMesh = RKRibbonMesh()
+      return
+    }
     rebuildBackboneStructure(from: structure.atomTreeController)
     let atoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map{$0.representedObject}
     let atomCount: Int = atoms.count
@@ -647,10 +669,8 @@ extension ProteinRibbonComponent: ProteinRibbonStructureEditor, RKRenderRibbonSo
   public func rebuildRibbonSecondaryStructureHierarchy()
   {
     guard let structure: Structure = owner else { return }
-    let atoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().compactMap { $0.representedObject }
-    structure.atomTreeController.rootNodes = ProteinAtomTreeBuilder.build(from: atoms,
-                                                                          secondaryStructureMethod: ribbonSecondaryStructureMethod)
-    structure.atomTreeController.tag()
+    ProteinAtomTreeBuilder.rebuildHierarchy(in: structure.atomTreeController,
+                                            secondaryStructureMethod: ribbonSecondaryStructureMethod)
     rebuildBackbone()
   }
 }

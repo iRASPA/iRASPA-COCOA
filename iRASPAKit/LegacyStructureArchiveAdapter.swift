@@ -200,7 +200,7 @@ public enum LegacyStructureArchiveAdapter
       }
     }
     
-    let base: Structure = try Structure(fromBinary: decoder)
+    let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     let resolvedSpaceGroup: SKSpacegroup = (readVersionNumber <= 1) ? base.legacySpaceGroup : (headerSpaceGroup ?? SKSpacegroup(HallNumber: 1))
     let domain: PeriodicDomain = PeriodicDomain(spaceGroup: resolvedSpaceGroup,
                                                 coordinateRepresentation: coordinateRepresentation,
@@ -228,7 +228,7 @@ public enum LegacyStructureArchiveAdapter
         throw BinaryDecodableError.invalidMagicNumber
       }
     }
-    let base: Structure = try Structure(fromBinary: decoder)
+    let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     return ComposedStructureArchive.hydrateStructure(for: .molecule,
                                                                fromBase: base,
                                                                periodicDomain: nil,
@@ -261,7 +261,7 @@ public enum LegacyStructureArchiveAdapter
     }
     
     let ribbon: ProteinRibbonComponent = try decodeLegacyProteinRibbonFields(from: decoder, version: readVersionNumber)
-    let base: Structure = try Structure(fromBinary: decoder)
+    let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     
     let domain: PeriodicDomain?
     if isPeriodic
@@ -312,7 +312,7 @@ public enum LegacyStructureArchiveAdapter
     }
     
     let ribbon: DNARibbonComponent = try decodeLegacyDNARibbonFields(from: decoder, version: readVersionNumber)
-    let base: Structure = try Structure(fromBinary: decoder)
+    let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     
     let domain: PeriodicDomain? = isPeriodic
       ? PeriodicDomain(spaceGroup: headerSpaceGroup ?? SKSpacegroup(HallNumber: 1),
@@ -485,7 +485,7 @@ public enum LegacyStructureArchiveAdapter
   
   private static func decodeLegacyPrimitiveV1(from decoder: BinaryDecoder, into primitive: Primitive) throws
   {
-    let structure: Structure = try Structure(fromBinary: decoder)
+    let structure: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     
     primitive.displayName = structure.displayName
     primitive.isVisible = structure.isVisible
@@ -502,6 +502,18 @@ public enum LegacyStructureArchiveAdapter
     primitive.unitCellDiffuseColor = structure.unitCellDiffuseColor
     primitive.unitCellDiffuseIntensity = structure.unitCellDiffuseIntensity
     primitive.renderLocalAxis = structure.renderLocalAxis
+
+    primitive.authorFirstName = structure.authorFirstName
+    primitive.authorMiddleName = structure.authorMiddleName
+    primitive.authorLastName = structure.authorLastName
+    primitive.authorOrchidID = structure.authorOrchidID
+    primitive.authorResearcherID = structure.authorResearcherID
+    primitive.authorAffiliationUniversityName = structure.authorAffiliationUniversityName
+    primitive.authorAffiliationFacultyName = structure.authorAffiliationFacultyName
+    primitive.authorAffiliationInstituteName = structure.authorAffiliationInstituteName
+    primitive.authorAffiliationCityName = structure.authorAffiliationCityName
+    primitive.authorAffiliationCountryName = structure.authorAffiliationCountryName
+    primitive.creationDate = structure.creationDate
     
     primitive.drawAtoms = structure.drawAtoms
     primitive.atomTreeController = structure.atomTreeController
@@ -595,7 +607,7 @@ public enum LegacyStructureArchiveAdapter
       throw BinaryDecodableError.invalidMagicNumber
     }
     
-    let base: Structure = try Structure(fromBinary: decoder)
+    let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     let domain: PeriodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
                                                 coordinateRepresentation: .fractional,
                                                 periodicFollowsDrawUnitCell: false,

@@ -96,7 +96,7 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
     case let volumetric as VolumetricData:
       self.object = VolumetricData(copy: volumetric)
     default:
-      self.object = Object()
+      self.object = Object(copy: copy.object)
     }
   }
   
@@ -104,6 +104,7 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
   {
     let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
     guard let node: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false) else {return nil}
+    node.unwrapLazyLocalPresentedObjectIfNeeded()
     guard let project: ProjectStructureNode = node.representedObject.project as? ProjectStructureNode else {return nil}
     guard let firstFrame: iRASPAObject = project.sceneList.scenes.first?.movies.first?.frames.first else {return nil}
     self.init(frame: firstFrame)
@@ -356,6 +357,17 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
   
   public static func == (lhs: iRASPAObject, rhs: iRASPAObject) -> Bool
   {
-    return lhs.object === rhs.object
+    return lhs === rhs || lhs.object === rhs.object
+  }
+
+  public override func isEqual(_ object: Any?) -> Bool
+  {
+    guard let other: iRASPAObject = object as? iRASPAObject else { return false }
+    return self === other || self.object === other.object
+  }
+
+  public override var hash: Int
+  {
+    return ObjectIdentifier(self.object).hashValue
   }
 }

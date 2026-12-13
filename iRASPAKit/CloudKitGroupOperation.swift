@@ -85,7 +85,8 @@ open class CloudKitGroupOperation: FKGroupOperation, @unchecked Sendable
       {
         LogQueue.shared.error(destination: nil, message: prefix + "iCloud busy, retrying....")
       }
-      if self.retryAttempts < self.maximumRetryAttempts,
+      if !self.isCancelled,
+         self.retryAttempts < self.maximumRetryAttempts,
          let retryOperation: Operation = retryOperationFactory?()
       {
         let retrySeconds: TimeInterval = error.retryAfterSeconds ?? defaultRetryDelay

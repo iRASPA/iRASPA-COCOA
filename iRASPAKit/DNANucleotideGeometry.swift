@@ -141,6 +141,10 @@ public struct DNANucleotideGeometry
   public static func assignGlobalResidueIndicesFromBackbone(_ geometry: inout DNANucleotideGeometry,
                                                             backbone: DNABackbone)
   {
+    for index in 0..<geometry.residues.count
+    {
+      geometry.residues[index].globalResidueIndex = -1
+    }
     var globalIndex: Int = 0
     for chain in backbone.chains
     {
@@ -160,21 +164,21 @@ public struct DNANucleotideGeometry
     }
   }
   
-  /// Nearest complementary base on another chain, within the glycosidic-anchor distance of a Watson-Crick pair.
+  /// Greedy 1-to-1 nearest complementary base pairs across chains within Watson-Crick N1–N9 anchor distance.
   public static func detectWatsonCrickPairs(_ geometry: DNANucleotideGeometry) -> [DNANucleotideBasePair]
   {
-    var pairs: [DNANucleotideBasePair] = []
     let minPairDistance: Double = 7.0
-    let maxPairDistance: Double = 16.5
-    
+    let maxPairDistance: Double = 11.5
+    let minPairDistanceSquared: Double = minPairDistance * minPairDistance
+    let maxPairDistanceSquared: Double = maxPairDistance * maxPairDistance
+
+    var candidates: [(indexA: Int, indexB: Int, distanceSquared: Double)] = []
     for indexA in 0..<geometry.residues.count
     {
       let residueA: DNANucleotideResidueGeometry = geometry.residues[indexA]
       guard let anchorAtomA: SKAsymmetricAtom = residueA.baseAnchor else {continue}
       let anchorA: SIMD3<Double> = anchorAtomA.position
-      var bestPartner: Int? = nil
-      var bestDistanceSquared: Double = maxPairDistance * maxPairDistance
-      
+
       for indexB in (indexA + 1)..<geometry.residues.count
       {
         let residueB: DNANucleotideResidueGeometry = geometry.residues[indexB]
@@ -184,19 +188,24 @@ public struct DNANucleotideGeometry
                                                            residueNameB: residueB.residueName) else {continue}
         let delta: SIMD3<Double> = anchorAtomB.position - anchorA
         let distanceSquared: Double = length_squared(delta)
-        let distance: Double = sqrt(distanceSquared)
-        if distance < minPairDistance || distance > maxPairDistance {continue}
-        if distanceSquared < bestDistanceSquared
+        if distanceSquared >= minPairDistanceSquared && distanceSquared <= maxPairDistanceSquared
         {
-          bestDistanceSquared = distanceSquared
-          bestPartner = indexB
+          candidates.append((indexA: indexA, indexB: indexB, distanceSquared: distanceSquared))
         }
       }
-      
-      if let partner: Int = bestPartner
-      {
-        pairs.append(DNANucleotideBasePair(residueGeometryIndexA: indexA, residueGeometryIndexB: partner))
-      }
+    }
+
+    candidates.sort { $0.distanceSquared < $1.distanceSquared }
+
+    var paired: Set<Int> = []
+    var pairs: [DNANucleotideBasePair] = []
+    for candidate in candidates
+    {
+      if paired.contains(candidate.indexA) || paired.contains(candidate.indexB) {continue}
+      paired.insert(candidate.indexA)
+      paired.insert(candidate.indexB)
+      pairs.append(DNANucleotideBasePair(residueGeometryIndexA: candidate.indexA,
+                                         residueGeometryIndexB: candidate.indexB))
     }
     return pairs
   }

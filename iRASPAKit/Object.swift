@@ -284,7 +284,8 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
   {
     get
     {
-      return cell.a
+      let boundaryBoxCell = SKCell(boundingBox: self.cell.enclosingBoundingBox)
+      return boundaryBoxCell.a
     }
     set(newValue)
     {

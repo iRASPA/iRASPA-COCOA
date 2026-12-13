@@ -46,7 +46,6 @@ public class MyNSClipView: NSClipView
     super.init(frame: frameRect)
     
     self.wantsLayer = true
-    self.layer = CAScrollLayer()
     self.layerContentsRedrawPolicy = .never
   }
   
@@ -59,9 +58,7 @@ public class MyNSClipView: NSClipView
   {
     super.init(coder: coder)
     
-    //
     self.wantsLayer = true
-    self.layer = CAScrollLayer()
     self.layerContentsRedrawPolicy = .never
   }
   

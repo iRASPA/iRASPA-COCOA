@@ -120,7 +120,11 @@ public final class VolumetricGridComponent
                                  dataType: SKStructure.DataType,
                                  sourceKind: Object.ObjectType = .volumetricData) -> VolumetricGridComponent
   {
-    let totalCount: Int = max(0, Int(dimensions.x) * Int(dimensions.y) * Int(dimensions.z))
+    let dimX: Int = Int(dimensions.x)
+    let dimY: Int = Int(dimensions.y)
+    let dimZ: Int = Int(dimensions.z)
+    let hasValidDimensions: Bool = dimX > 0 && dimY > 0 && dimZ > 0
+    let totalCount: Int = hasValidDimensions ? (dimX * dimY * dimZ) : 0
     var densityData: [Float] = Array<Float>(repeating: Float(0.0), count: totalCount)
     
     let convertedFloats: [Float]
@@ -170,14 +174,11 @@ public final class VolumetricGridComponent
     
     var maximum: Float = -Float.greatestFiniteMagnitude
     var minimum: Float = Float.greatestFiniteMagnitude
-    var sum: Float = 0.0
-    var sumSquared: Float = 0.0
+    var mean: Double = 0.0
+    var m2: Double = 0.0
+    var sampleCount: Int = 0
     
-    let dimX: Int = Int(dimensions.x)
-    let dimY: Int = Int(dimensions.y)
-    let dimZ: Int = Int(dimensions.z)
-    
-    if totalCount > 0 && convertedFloats.count >= totalCount
+    if hasValidDimensions && totalCount > 0 && convertedFloats.count >= totalCount
     {
       for x in 0..<dimX
       {
@@ -187,8 +188,12 @@ public final class VolumetricGridComponent
           {
             let flatIndex: Int = x + dimX * y + z * dimX * dimY
             let value: Float = convertedFloats[flatIndex]
-            sum += value
-            sumSquared += value * value
+            let doubleValue: Double = Double(value)
+            sampleCount += 1
+            let delta: Double = doubleValue - mean
+            mean += delta / Double(sampleCount)
+            let delta2: Double = doubleValue - mean
+            m2 += delta * delta2
             if value > maximum { maximum = value }
             if value < minimum { minimum = value }
             densityData[flatIndex] = value
@@ -202,8 +207,8 @@ public final class VolumetricGridComponent
       maximum = 0.0
     }
     
-    let average: Double = totalCount > 0 ? Double(sum) / Double(totalCount) : 0.0
-    let variance: Double = totalCount > 1 ? Double(sumSquared) / Double(totalCount - 1) : 0.0
+    let average: Double = sampleCount > 0 ? mean : 0.0
+    let variance: Double = sampleCount > 1 ? m2 / Double(sampleCount - 1) : 0.0
     let floatBufferData: Data = densityData.withUnsafeBufferPointer { Data(buffer: $0) }
     
     return VolumetricGridComponent(dimensions: dimensions,
@@ -237,33 +242,43 @@ public final class VolumetricGridComponent
   {
     let floatCount: Int = data.count / MemoryLayout<Float>.stride
     var copiedData: [Float] = [Float](repeating: Float(0.0), count: floatCount)
-    if data.count > 0
+    if floatCount > 0
     {
-      _ = copiedData.withUnsafeMutableBytes { data.copyBytes(to: $0, from: 0..<data.count) }
+      let byteCount: Int = floatCount * MemoryLayout<Float>.stride
+      _ = copiedData.withUnsafeMutableBytes { data.copyBytes(to: $0, from: 0..<byteCount) }
     }
     
-    let encompassingCubicGridSize: Int32 = Int32(pow(2.0, Double(encompassingPowerOfTwoCubicGridSize)))
-    let numberOfValues: Int = Int(encompassingCubicGridSize) * Int(encompassingCubicGridSize) * Int(encompassingCubicGridSize)
+    guard encompassingPowerOfTwoCubicGridSize >= 0 else { return [] }
+    let encompassingCubicGridSize: Int = 1 << encompassingPowerOfTwoCubicGridSize
+    let numberOfValues: Int = encompassingCubicGridSize * encompassingCubicGridSize * encompassingCubicGridSize
     var newdata: [Float] = Array<Float>(repeating: 0.0, count: numberOfValues)
     
-    guard dimensions.x > 0, dimensions.y > 0, dimensions.z > 0 else
+    let dimX: Int = Int(dimensions.x)
+    let dimY: Int = Int(dimensions.y)
+    let dimZ: Int = Int(dimensions.z)
+    guard dimX > 0, dimY > 0, dimZ > 0,
+          dimX <= encompassingCubicGridSize,
+          dimY <= encompassingCubicGridSize,
+          dimZ <= encompassingCubicGridSize else
     {
       return newdata
     }
-    let requiredCount: Int = Int(dimensions.x) * Int(dimensions.y) * Int(dimensions.z)
+    let requiredCount: Int = dimX * dimY * dimZ
     guard copiedData.count >= requiredCount else
     {
       return newdata
     }
     
-    for x: Int32 in 0..<dimensions.x
+    let dstPlaneStride: Int = encompassingCubicGridSize * encompassingCubicGridSize
+    let srcPlaneStride: Int = dimX * dimY
+    for x in 0..<dimX
     {
-      for y: Int32 in 0..<dimensions.y
+      for y in 0..<dimY
       {
-        for z: Int32 in 0..<dimensions.z
+        for z in 0..<dimZ
         {
-          let index: Int = Int(x + encompassingCubicGridSize * y + z * encompassingCubicGridSize * encompassingCubicGridSize)
-          newdata[index] = copiedData[Int(x + dimensions.x * y + z * dimensions.x * dimensions.y)]
+          let index: Int = x + encompassingCubicGridSize * y + z * dstPlaneStride
+          newdata[index] = copiedData[x + dimX * y + z * srcPlaneStride]
         }
       }
     }
@@ -275,9 +290,10 @@ public final class VolumetricGridComponent
   {
     let floatCount: Int = data.count / MemoryLayout<Float>.stride
     var copiedData: [Float] = [Float](repeating: Float(0.0), count: floatCount)
-    if data.count > 0
+    if floatCount > 0
     {
-      _ = copiedData.withUnsafeMutableBytes { data.copyBytes(to: $0, from: 0..<data.count) }
+      let byteCount: Int = floatCount * MemoryLayout<Float>.stride
+      _ = copiedData.withUnsafeMutableBytes { data.copyBytes(to: $0, from: 0..<byteCount) }
     }
     
     let span: Double = range.1 - range.0
@@ -297,48 +313,57 @@ public final class VolumetricGridComponent
       }
     }
     
-    let encompassingCubicGridSize: Int32 = Int32(pow(2.0, Double(encompassingPowerOfTwoCubicGridSize)))
-    let numberOfValues: Int = Int(encompassingCubicGridSize) * Int(encompassingCubicGridSize) * Int(encompassingCubicGridSize)
+    guard encompassingPowerOfTwoCubicGridSize >= 0 else { return [] }
+    let encompassingCubicGridSize: Int = 1 << encompassingPowerOfTwoCubicGridSize
+    let numberOfValues: Int = encompassingCubicGridSize * encompassingCubicGridSize * encompassingCubicGridSize
     var newdata: [SIMD4<Float>] = Array<SIMD4<Float>>(repeating: SIMD4<Float>(0.0, 0.0, 0.0, 0.0), count: numberOfValues)
     
-    guard dimensions.x > 0, dimensions.y > 0, dimensions.z > 0 else
+    let dimX: Int = Int(dimensions.x)
+    let dimY: Int = Int(dimensions.y)
+    let dimZ: Int = Int(dimensions.z)
+    guard dimX > 0, dimY > 0, dimZ > 0,
+          dimX <= encompassingCubicGridSize,
+          dimY <= encompassingCubicGridSize,
+          dimZ <= encompassingCubicGridSize else
     {
       return newdata
     }
-    let requiredCount: Int = Int(dimensions.x) * Int(dimensions.y) * Int(dimensions.z)
+    let requiredCount: Int = dimX * dimY * dimZ
     guard copiedData.count >= requiredCount else
     {
       return newdata
     }
     
-    for x: Int32 in 0..<dimensions.x
+    let dstPlaneStride: Int = encompassingCubicGridSize * encompassingCubicGridSize
+    let srcPlaneStride: Int = dimX * dimY
+    for x in 0..<dimX
     {
-      for y: Int32 in 0..<dimensions.y
+      for y in 0..<dimY
       {
-        for z: Int32 in 0..<dimensions.z
+        for z in 0..<dimZ
         {
-          let index: Int = Int(x + encompassingCubicGridSize * y + z * encompassingCubicGridSize * encompassingCubicGridSize)
-          let value: Float = copiedData[Int(x + dimensions.x * y + z * dimensions.x * dimensions.y)]
+          let index: Int = x + encompassingCubicGridSize * y + z * dstPlaneStride
+          let value: Float = copiedData[x + dimX * y + z * srcPlaneStride]
           
-          let xi: Int32 = Int32(Float(x) + 0.5)
+          let xi: Int = Int(Float(x) + 0.5)
           let xf: Float = Float(x) + 0.5 - Float(xi)
-          let xd0: Float = copiedData[Int(((xi - 1 + dimensions.x) % dimensions.x) + y * dimensions.x + z * dimensions.x * dimensions.y)]
-          let xd1: Float = copiedData[Int(xi + y * dimensions.x + z * dimensions.x * dimensions.y)]
-          let xd2: Float = copiedData[Int(((xi + 1 + dimensions.x) % dimensions.x) + y * dimensions.x + z * dimensions.x * dimensions.y)]
+          let xd0: Float = copiedData[((xi - 1 + dimX) % dimX) + y * dimX + z * srcPlaneStride]
+          let xd1: Float = copiedData[xi + y * dimX + z * srcPlaneStride]
+          let xd2: Float = copiedData[((xi + 1 + dimX) % dimX) + y * dimX + z * srcPlaneStride]
           let gx: Float = (xd1 - xd0) * (1.0 - xf) + (xd2 - xd1) * xf
           
-          let yi: Int32 = Int32(Float(y) + 0.5)
+          let yi: Int = Int(Float(y) + 0.5)
           let yf: Float = Float(y) + 0.5 - Float(yi)
-          let yd0: Float = copiedData[Int(x + ((yi - 1 + dimensions.y) % dimensions.y) * dimensions.x + z * dimensions.x * dimensions.y)]
-          let yd1: Float = copiedData[Int(x + yi * dimensions.x + z * dimensions.x * dimensions.y)]
-          let yd2: Float = copiedData[Int(x + ((yi + 1 + dimensions.y) % dimensions.y) * dimensions.x + z * dimensions.x * dimensions.y)]
+          let yd0: Float = copiedData[x + ((yi - 1 + dimY) % dimY) * dimX + z * srcPlaneStride]
+          let yd1: Float = copiedData[x + yi * dimX + z * srcPlaneStride]
+          let yd2: Float = copiedData[x + ((yi + 1 + dimY) % dimY) * dimX + z * srcPlaneStride]
           let gy: Float = (yd1 - yd0) * (1.0 - yf) + (yd2 - yd1) * yf
           
-          let zi: Int32 = Int32(Float(z) + 0.5)
+          let zi: Int = Int(Float(z) + 0.5)
           let zf: Float = Float(z) + 0.5 - Float(zi)
-          let zd0: Float = copiedData[Int(x + y * dimensions.x + ((zi - 1 + dimensions.z) % dimensions.z) * dimensions.x * dimensions.y)]
-          let zd1: Float = copiedData[Int(x + y * dimensions.x + zi * dimensions.x * dimensions.y)]
-          let zd2: Float = copiedData[Int(x + y * dimensions.x + ((zi + 1 + dimensions.z) % dimensions.z) * dimensions.x * dimensions.y)]
+          let zd0: Float = copiedData[x + y * dimX + ((zi - 1 + dimZ) % dimZ) * srcPlaneStride]
+          let zd1: Float = copiedData[x + y * dimX + zi * srcPlaneStride]
+          let zd2: Float = copiedData[x + y * dimX + ((zi + 1 + dimZ) % dimZ) * srcPlaneStride]
           let gz: Float = (zd1 - zd0) * (1.0 - zf) + (zd2 - zd1) * zf
           
           newdata[index] = SIMD4<Float>(value, gx, gy, gz)
@@ -379,11 +404,15 @@ public final class VolumetricGridComponent
   /// Bounding box enclosing only replicated fractional atoms (used by `GaussianCubeVolumetricData` when `drawUnitCell == false`).
   public static func fractionalAtomBoundingBox(for structure: Structure) -> SKBoundingBox
   {
-    var minimum: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
-    var maximum: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
-    
     let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().compactMap { $0.representedObject }
     let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap { $0.copies }.filter { $0.type == .copy }
+    guard !atoms.isEmpty else
+    {
+      return SKBoundingBox(minimum: SIMD3<Double>(0.0, 0.0, 0.0), maximum: SIMD3<Double>(0.0, 0.0, 0.0))
+    }
+
+    var minimum: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
+    var maximum: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
     
     let minimumReplicaX: Int = Int(structure.cell.minimumReplica.x)
     let minimumReplicaY: Int = Int(structure.cell.minimumReplica.y)
@@ -395,13 +424,15 @@ public final class VolumetricGridComponent
     for atom in atoms
     {
       let radius: Double = (atom.asymmetricParentAtom?.drawRadius ?? 0.0) * structure.atomScaleFactor
+      let flipped: SIMD3<Double> = SIMD3<Double>.flip(v: atom.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+      let pos: SIMD3<Double> = fract(flipped + structure.cell.contentShift)
       for k1 in minimumReplicaX...maximumReplicaX
       {
         for k2 in minimumReplicaY...maximumReplicaY
         {
           for k3 in minimumReplicaZ...maximumReplicaZ
           {
-            let cartesianPosition: SIMD3<Double> = structure.cell.unitCell * (atom.position + SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)))
+            let cartesianPosition: SIMD3<Double> = structure.cell.unitCell * (pos + SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3)))
             minimum = min(minimum, cartesianPosition - SIMD3<Double>(repeating: radius))
             maximum = max(maximum, cartesianPosition + SIMD3<Double>(repeating: radius))
           }

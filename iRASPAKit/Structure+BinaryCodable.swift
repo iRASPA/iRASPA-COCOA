@@ -913,12 +913,15 @@ extension Structure
       self.blockingPocketProbeSigma = parameters.y
     }
 
-    // Reapplying the style resets the cueing along with the rest of the material, the style owning it
-    // at the moment it is chosen but not afterwards, so what the document recorded is put back. A
-    // document from before it was recorded keeps what the style derives, which leaves an old Fancy
-    // structure without cues, the way it was drawn when it was written.
+    // Reapplying the style resets the cueing and visibility toggles along with the rest of the material,
+    // so what the document explicitly recorded is put back. A document from before cueing was recorded
+    // keeps what the style derives, which leaves an old Fancy structure without cues.
+    let archivedDrawAtoms: Bool = self.drawAtoms
+    let archivedDrawBonds: Bool = self.drawBonds
     let archivedAtomEdgeCueing: RKEdgeCueing = self.atomEdgeCueing
     self.setRepresentationStyle(style: self.atomRepresentationStyle)
+    self.drawAtoms = archivedDrawAtoms
+    self.drawBonds = archivedDrawBonds
     if readVersionNumber >= 11
     {
       self.atomEdgeCueing = archivedAtomEdgeCueing

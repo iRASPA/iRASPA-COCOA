@@ -33,12 +33,14 @@
 import Foundation
 import CloudKit
 import Compression
+import LogViewKit
 import OperationKit
 import BinaryCodable
 
 public class SaveProjectToCloudOperation: CloudKitGroupOperation, @unchecked Sendable
 {
   private var recordsToSave: [CKRecord] = []
+  private var temporaryFileURLs: [URL] = []
 
   public init(proxyProjects: [ProjectTreeNode], parentNode: ProjectTreeNode?)
   {
@@ -65,16 +67,28 @@ public class SaveProjectToCloudOperation: CloudKitGroupOperation, @unchecked Sen
           let data: Data = proxyProject.representedObject.projectData()
 
           try data.write(to: url, options: .atomicWrite)
+          temporaryFileURLs.append(url)
           record["representedObject"] = CKAsset(fileURL: url)
+          recordsToSave.append(record)
         }
-        catch
+        catch let error
         {
+          LogQueue.shared.error(destination: nil, message: "Could not prepare CloudKit record for \(proxyProject.displayName): \(error.localizedDescription)")
         }
-
-        recordsToSave.append(record)
       }
 
-      self.addOperation(makeSaveOperation())
+      if !recordsToSave.isEmpty
+      {
+        self.addOperation(makeSaveOperation())
+      }
+    }
+
+    let urlsToClean: [URL] = temporaryFileURLs
+    self.completionBlock = {
+      for url in urlsToClean
+      {
+        try? FileManager.default.removeItem(at: url)
+      }
     }
   }
 

@@ -55,12 +55,17 @@ internal enum PasteboardImportHelper
   internal static func fileURL(from pasteboardData: Data) -> URL?
   {
     guard let string: String = String(data: pasteboardData, encoding: .utf8),
-          let url: URL = URL(string: string),
-          FileManager.default.fileExists(atPath: url.path) else
+          let url: URL = URL(string: string) else
     {
       return nil
     }
-    return url
+    let resolvedURL: URL = (url as NSURL).filePathURL ?? url
+    guard resolvedURL.isFileURL,
+          FileManager.default.fileExists(atPath: resolvedURL.path) else
+    {
+      return nil
+    }
+    return resolvedURL
   }
   
   internal static func decodeCompressedProjectNode(from data: Data) -> ProjectTreeNode?
@@ -184,7 +189,15 @@ internal enum PasteboardImportHelper
   private static func parse(_ parser: SKParser?) -> [[SKStructure]]?
   {
     guard let parser: SKParser = parser else { return nil }
-    try? parser.startParsing()
+    do
+    {
+      try parser.startParsing()
+    }
+    catch
+    {
+      return nil
+    }
+    guard !parser.scene.isEmpty else { return nil }
     return parser.scene
   }
   
@@ -215,7 +228,11 @@ internal enum PasteboardImportHelper
                                               encodeChildren: Bool,
                                               to directoryURL: URL) -> URL?
   {
-    let displayName: String = node.displayName
+    let rawDisplayName: String = node.displayName
+      .replacingOccurrences(of: "/", with: "-")
+      .replacingOccurrences(of: ":", with: "-")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let displayName: String = rawDisplayName.isEmpty ? "Untitled" : rawDisplayName
     let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension
     let url: URL = directoryURL.appendingPathComponent(displayName).appendingPathExtension(pathExtension)
     

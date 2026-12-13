@@ -194,16 +194,17 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
   public func setInitialSelectionIfNeeded()
   {
     if sceneList.selectedScene == nil,
-       let selectedScene = sceneList.scenes.first
+       let firstScene: Scene = sceneList.scenes.first
     {
-      sceneList.selectedScene = selectedScene
-      
-      if selectedScene.selectedMovie == nil,
-        let selectedMovie = selectedScene.movies.first
-      {
-        selectedScene.selectedMovie = selectedMovie
-        selectedScene.selectedMovies.insert(selectedMovie)
-      }
+      sceneList.selectedScene = firstScene
+    }
+
+    if let selectedScene: Scene = sceneList.selectedScene,
+       selectedScene.selectedMovie == nil,
+       let firstMovie: Movie = selectedScene.selectedMovies.first ?? selectedScene.movies.first
+    {
+      selectedScene.selectedMovie = firstMovie
+      selectedScene.selectedMovies.insert(firstMovie)
     }
     
     for scene in sceneList.scenes
@@ -212,8 +213,7 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
       {
         if movie.selectedFrame == nil
         {
-          movie.selectedFrame = movie.frames.first
-          
+          movie.selectedFrame = movie.selectedFrames.first ?? movie.frames.first
         }
         if let selectedFrame = movie.selectedFrame
         {
@@ -337,6 +337,7 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
   
   public func numberOfMovies(sceneIndex: Int) -> Int
   {
+    guard sceneIndex >= 0 && sceneIndex < self.sceneList.scenes.count else { return 0 }
     return self.sceneList.scenes[sceneIndex].movies.flatMap{$0.selectedFrames}.count
   }
   
@@ -646,13 +647,13 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
     
     // read picture from PNG-data
     let dataLength: UInt32 = try decoder.decode(UInt32.self)
-    if(dataLength != UInt32(0xffffffff))
+    if dataLength > 0 && dataLength != UInt32(0xffffffff)
     {
-      //var data: [UInt8] = Array<UInt8>(repeating: 0, count: Int(dataLength))
       var imageData: Data = Data(count: Int(dataLength))
       
       try imageData.withUnsafeMutableBytes { (rawPtr: UnsafeMutableRawBufferPointer) in
-        try decoder.read(Int(dataLength), into: rawPtr.baseAddress!)
+        guard let baseAddress: UnsafeMutableRawPointer = rawPtr.baseAddress else { return }
+        try decoder.read(Int(dataLength), into: baseAddress)
       }
       if let dataProvider: CGDataProvider = CGDataProvider(data: imageData as CFData)
       {
@@ -717,6 +718,7 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
     {
       // the count is stored rather than assumed, so the number of roles can change without a version bump
       let numberOfLights: Int = try decoder.decode(Int.self)
+      guard numberOfLights >= 0 else { throw BinaryCodableError.invalidArchiveData }
       var lights: [RKRenderLight] = []
       for _ in 0..<numberOfLights
       {
@@ -794,7 +796,7 @@ public final class ProjectStructureNode: ProjectNode, RKRenderDataSource, RKRend
       let magicNumber = try decoder.decode(Int.self)
       if magicNumber != Int(0x6f6b6180)
       {
-        debugPrint("ProjectStructureNode Inconsistency error (bug)")
+        throw BinaryDecodableError.invalidMagicNumber
       }
     }
     
