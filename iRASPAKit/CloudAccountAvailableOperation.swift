@@ -42,7 +42,7 @@ class CloudAccountAvailableOperation: Operation, @unchecked Sendable
     CKContainer(identifier: "iCloud.nl.darkwing.iRASPA").accountStatus{ (accountStatus, error) -> Void in
       if let error = error as? CKError
       {
-        print("\(error)")
+        LogQueue.shared.warning(destination: nil, message: "iCloud account status error: \(error.localizedDescription)")
       }
       else
       {

@@ -57,8 +57,9 @@ class ComputeBondsGroupOperation: FKGroupOperation, @unchecked Sendable
     }
     self.addOperations(operations)
     
-    completionBlock = {
-      self.progress.completedUnitCount = Int64(structures.count)
+    let totalCount: Int64 = Int64(structures.count)
+    completionBlock = { [weak self] in
+      self?.progress.completedUnitCount = totalCount
     }
   }
 }

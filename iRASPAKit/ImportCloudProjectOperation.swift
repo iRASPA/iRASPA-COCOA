@@ -54,7 +54,7 @@ extension NSOutlineView
 // ImportProjectFromCloud
 public class ImportProjectFromCloudOperation: CloudKitGroupOperation, @unchecked Sendable
 {
-  private var progressViewKVOContext = 0
+  private var progressObservation: NSKeyValueObservation?
 
   weak var projectTreeNode: ProjectTreeNode?
   var recordIDs: [CKRecord.ID] = []
@@ -81,12 +81,26 @@ public class ImportProjectFromCloudOperation: CloudKitGroupOperation, @unchecked
       outlineView?.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
     }
 
-    progress.addObserver(self, forKeyPath: #keyPath(Progress.fractionCompleted), options: [.new], context: &progressViewKVOContext)
+    progressObservation = progress.observe(\.fractionCompleted, options: [.new]) { [weak self] observedProgress, _ in
+      let fraction: Double = observedProgress.fractionCompleted
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self,
+              let projectTreeNode = self.projectTreeNode,
+              let row = self.outlineView?.row(forItem: projectTreeNode), row >= 0,
+              let view: ProgressIndicator = self.outlineView?.view(atColumn: 0, row: row, makeIfNecessary: false) as? ProgressIndicator else
+        {
+          return
+        }
+        view.syncImportProgress(with: projectTreeNode, fraction: fraction)
+      }
+    }
 
-    self.completionBlock = {
-      DispatchQueue.main.async {
+    self.completionBlock = { [weak self] in
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
         self.progress.completedUnitCount = 10
-        self.progress.removeObserver(self, forKeyPath: #keyPath(Progress.fractionCompleted))
+        self.progressObservation?.invalidate()
+        self.progressObservation = nil
 
         self.projectTreeNode?.recordID = nil
 
@@ -182,30 +196,5 @@ public class ImportProjectFromCloudOperation: CloudKitGroupOperation, @unchecked
     }
 
     return operation
-  }
-
-  override public func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?)
-  {
-    if context == &progressViewKVOContext,
-       keyPath == "fractionCompleted",
-       let newProgress = object as? Progress,
-       newProgress == progress
-    {
-      DispatchQueue.main.async(execute: {
-        // Check that the node still exists (it does not when closing the app, while this background process is still running)
-        if let row = self.outlineView?.row(forItem: self.projectTreeNode), row >= 0
-        {
-          if let view: ProgressIndicator = self.outlineView?.view(atColumn: 0, row: row, makeIfNecessary: false) as? ProgressIndicator,
-             let projectTreeNode = self.projectTreeNode
-          {
-            view.syncImportProgress(with: projectTreeNode, fraction: newProgress.fractionCompleted)
-          }
-        }
-      })
-    }
-    else
-    {
-      super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
-    }
   }
 }

@@ -77,6 +77,81 @@ internal enum PasteboardImportHelper
     return node
   }
   
+  /// Creates the appropriate `SKParser` for a structure/volumetric file URL.
+  ///
+  /// When `onlyAsymmetricUnit` is `nil`, format defaults apply (`false` for CIF/mmCIF, `true` for PDB).
+  internal static func makeParser(
+    for url: URL,
+    data: Data,
+    onlyAsymmetricUnit: Bool? = nil,
+    asMolecule: Bool = false,
+    separatePolymerChains: Bool = false,
+    preview: Bool = false
+  ) throws -> SKParser
+  {
+    let displayName: String = url.deletingPathExtension().lastPathComponent
+    let upperName: String = url.lastPathComponent.uppercased()
+    let ext: String = url.pathExtension.lowercased()
+    let contentType: UTType? = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
+    
+    if contentType?.conforms(to: .poscar) == true || ext == "poscar" || ext == "contcar" || (ext.isEmpty && (upperName == "POSCAR" || upperName == "CONTCAR"))
+    {
+      return try SKVASPPOSCARParser(displayName: displayName, data: data)
+    }
+    if ext.isEmpty && upperName == "XDATCAR"
+    {
+      return try SKVASPXDATCARParser(displayName: displayName, data: data)
+    }
+    if ext.isEmpty && upperName == "CHGCAR"
+    {
+      return try SKVASPCHGCARParser(displayName: displayName, data: data)
+    }
+    if ext.isEmpty && upperName == "LOCPOT"
+    {
+      return try SKVASPLOCPOTParser(displayName: displayName, data: data)
+    }
+    if ext.isEmpty && upperName == "ELFCAR"
+    {
+      return try SKVASPELFCARParser(displayName: displayName, data: data)
+    }
+    if contentType?.conforms(to: .cif) == true || ext == "cif" || ext == "mmcif"
+    {
+      return try SKCIFParser(
+        displayName: displayName,
+        data: data,
+        onlyAsymmetricUnit: onlyAsymmetricUnit ?? false,
+        asMolecule: asMolecule,
+        asProtein: !asMolecule,
+        separatePolymerChains: separatePolymerChains
+      )
+    }
+    if contentType?.conforms(to: .pdb) == true || ext == "pdb" || ext == "ent"
+    {
+      return try SKPDBParser(
+        displayName: displayName,
+        data: data,
+        onlyAsymmetricUnitMolecule: onlyAsymmetricUnit ?? true,
+        asMolecule: asMolecule,
+        asProtein: !asMolecule,
+        preview: preview,
+        separatePolymerChains: separatePolymerChains
+      )
+    }
+    if contentType?.conforms(to: .xyz) == true || ext == "xyz"
+    {
+      return try SKXYZParser(displayName: displayName, data: data)
+    }
+    if contentType?.conforms(to: .cube) == true || ext == "cube" || ext == "cub"
+    {
+      return try SKGaussianCubeParser(displayName: displayName, data: data)
+    }
+    if contentType?.conforms(to: .vtk) == true || ext == "vtk"
+    {
+      return try SKVTKParser(displayName: displayName, data: data)
+    }
+    throw BinaryCodableError.unsupportedFileType
+  }
+  
   internal static func importFile(at url: URL, preview: Bool = false) -> ImportedFilePayload?
   {
     guard FileManager.default.fileExists(atPath: url.path),
@@ -86,7 +161,6 @@ internal enum PasteboardImportHelper
     }
     
     let displayName: String = url.deletingPathExtension().lastPathComponent
-    let upperName: String = url.lastPathComponent.uppercased()
     let ext: String = url.pathExtension.lowercased()
     let contentType: UTType? = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
     
@@ -99,45 +173,11 @@ internal enum PasteboardImportHelper
       return .iraspa(data)
     }
     
-    let parsedScene: [[SKStructure]]?
-    if contentType?.conforms(to: .poscar) == true || ext == "poscar" || (ext.isEmpty && (upperName == "POSCAR" || upperName == "CONTCAR"))
-    {
-      parsedScene = parse(try? SKVASPPOSCARParser(displayName: displayName, data: data))
-    }
-    else if ext.isEmpty && upperName == "XDATCAR"
-    {
-      parsedScene = parse(try? SKVASPXDATCARParser(displayName: displayName, data: data))
-    }
-    else if contentType?.conforms(to: .cif) == true || ext == "cif"
-    {
-      parsedScene = parse(try? SKCIFParser(displayName: displayName, data: data))
-    }
-    else if contentType?.conforms(to: .pdb) == true || ext == "pdb" || ext == "ent"
-    {
-      parsedScene = parse(try? SKPDBParser(displayName: displayName, data: data, onlyAsymmetricUnitMolecule: true, asMolecule: false, asProtein: true, preview: preview))
-    }
-    else if contentType?.conforms(to: .xyz) == true || ext == "xyz"
-    {
-      parsedScene = parse(try? SKXYZParser(displayName: displayName, data: data))
-    }
-    else if contentType?.conforms(to: .cube) == true || ext == "cube" || ext == "cub"
-    {
-      parsedScene = parse(try? SKGaussianCubeParser(displayName: displayName, data: data))
-    }
-    else if contentType?.conforms(to: .vtk) == true || ext == "vtk"
-    {
-      parsedScene = parse(try? SKVTKParser(displayName: displayName, data: data))
-    }
-    else if upperName == "CHGCAR" || upperName == "LOCPOT" || upperName == "ELFCAR"
-    {
-      parsedScene = parse(try? SKVASPCHGCARParser(displayName: displayName, data: data))
-    }
-    else
+    guard let parser: SKParser = try? makeParser(for: url, data: data, preview: preview),
+          let rawScene: [[SKStructure]] = parse(parser) else
     {
       return nil
     }
-    
-    guard let rawScene: [[SKStructure]] = parsedScene else { return nil }
     return .scene(Scene(parser: rawScene), displayName: displayName)
   }
   

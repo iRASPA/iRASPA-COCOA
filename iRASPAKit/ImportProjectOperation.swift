@@ -38,14 +38,12 @@ import MathKit
 
 public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
 {
-  private var lock: NSLock = NSLock()
-  private var progressViewKVOContext = 0
-  
-  unowned var projectTreeNode : ProjectTreeNode
+  private var progressObservation: NSKeyValueObservation?
+
+  weak var projectTreeNode: ProjectTreeNode?
   weak var outlineView: NSOutlineView?
-  
-  unowned let treeController: ProjectTreeController
-  
+  weak var treeController: ProjectTreeController?
+
   // urls are in order of selection in import panel.
   public init(projectTreeNode: ProjectTreeNode, outlineView: NSOutlineView?, treeController: ProjectTreeController, colorSets: SKColorSets, forceFieldSets: SKForceFieldSets, urls: [URL], onlyAsymmetricUnit: Bool, asMolecule: Bool, separatePolymerChains: Bool = false, asMovie: Bool) throws
   {
@@ -53,117 +51,108 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
     self.projectTreeNode = projectTreeNode
     self.treeController = treeController
     let windowController: NSWindowController? = outlineView?.window?.windowController
-    
-    super.init()
-    
 
-    // create a new Progress-object (Progress-objects can not be resused)
-    // Do this in init, so that our NSProgress instance is parented to the current one in the thread that created the operation
-    // This progress's children are weighted, the reading takes 20% and the computation of the bonds takes the remaining portion
+    super.init()
+
+    // Create a new Progress-object (Progress-objects cannot be reused)
+    // This progress's children are weighted: reading takes 20% and bond computation takes 80%.
     progress = Progress.discreteProgress(totalUnitCount: 100)
     progress.completedUnitCount = 0
-        
-    let readStructureOperation: ReadStructureGroupOperation = try ReadStructureGroupOperation(projectTreeNode: projectTreeNode, urls: urls, windowController: windowController, colorSets: colorSets, forceFieldSets: forceFieldSets, onlyAsymmetricUnit: onlyAsymmetricUnit, asMolecule: asMolecule, separatePolymerChains: separatePolymerChains)
+
+    let readStructureOperation: ReadStructureGroupOperation = try ReadStructureGroupOperation(
+      projectTreeNode: projectTreeNode,
+      urls: urls,
+      windowController: windowController,
+      colorSets: colorSets,
+      forceFieldSets: forceFieldSets,
+      onlyAsymmetricUnit: onlyAsymmetricUnit,
+      asMolecule: asMolecule,
+      separatePolymerChains: separatePolymerChains
+    )
     progress.addChild(readStructureOperation.progress, withPendingUnitCount: 20)
-    
+
     self.addOperation(readStructureOperation)
-    
-    let adapterOperation = BlockOperation(block: {[weak self, unowned readStructureOperation] in
+
+    let adapterOperation = BlockOperation(block: { [weak self, weak readStructureOperation, weak projectTreeNode] in
+      guard let self = self,
+            let readStructureOperation = readStructureOperation,
+            let projectTreeNode = projectTreeNode else { return }
+
       let sceneList: SceneList
       if asMovie
       {
-        sceneList = SceneList(frames: readStructureOperation.scenes.flatMap{$0.allIRASPObjects})
+        sceneList = SceneList(frames: readStructureOperation.scenes.flatMap { $0.allIRASPObjects })
       }
       else
       {
         sceneList = SceneList(scenes: readStructureOperation.scenes)
       }
-      
+
       let projectStructureNode: ProjectStructureNode = ProjectStructureNode(name: projectTreeNode.displayName, sceneList: sceneList)
       projectTreeNode.representedObject = iRASPAProject(structureProject: projectStructureNode)
-      
-      
+
       // Non-ribbon structures get the default ball-and-stick look. Proteins/DNA already got
       // licorice + ribbon defaults during Scene import (same order as WINUI).
-      projectStructureNode.sceneList.allObjects.compactMap({$0 as? Structure}).forEach
+      projectStructureNode.sceneList.allObjects.compactMap({ $0 as? Structure }).forEach
       {
-        if $0.rkRibbonSource != nil {return}
+        if $0.rkRibbonSource != nil { return }
         $0.setRepresentationStyle(style: .default, colorSets: colorSets)
         $0.setRepresentationForceField(forceField: SKForceFieldSets.suggestedDisplayName(forMaterialTypeName: $0.structureMaterialType), forceFieldSets: forceFieldSets)
       }
-      
+
       let computeBondsGroupOperation: ComputeBondsGroupOperation = ComputeBondsGroupOperation(structures: projectStructureNode.sceneList.allObjects, windowController: windowController)
-      self?.progress.addChild(computeBondsGroupOperation.progress, withPendingUnitCount: 80)
-      
-      self?.addOperation(computeBondsGroupOperation)
+      self.progress.addChild(computeBondsGroupOperation.progress, withPendingUnitCount: 80)
+
+      self.addOperation(computeBondsGroupOperation)
     })
-    
+
     adapterOperation.addDependency(readStructureOperation)
     self.addOperation(adapterOperation)
- 
-    
-    progress.addObserver(self, forKeyPath: #keyPath(Progress.fractionCompleted), options: [.new], context: &progressViewKVOContext)
-    
-    completionBlock = {
+
+    progressObservation = progress.observe(\.fractionCompleted, options: [.new]) { [weak self] observedProgress, _ in
+      let fraction: Double = observedProgress.fractionCompleted
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self,
+              let projectTreeNode = self.projectTreeNode,
+              let row = self.outlineView?.row(forItem: projectTreeNode), row >= 0,
+              let view: ProgressIndicator = self.outlineView?.view(atColumn: 0, row: row, makeIfNecessary: false) as? ProgressIndicator else
+        {
+          return
+        }
+        view.syncImportProgress(with: projectTreeNode, fraction: fraction)
+      }
+    }
+
+    completionBlock = { [weak self] in
+      guard let self = self else { return }
       self.progress.completedUnitCount = 100
-      self.progress.removeObserver(self, forKeyPath: #keyPath(Progress.fractionCompleted))
-      if (self.isCancelled)
-      {
-        DispatchQueue.main.async {
-          if let row=self.outlineView?.row(forItem: self.projectTreeNode), row >= 0
+      self.progressObservation?.invalidate()
+      self.progressObservation = nil
+
+      let wasCancelled: Bool = self.isCancelled
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self, let projectTreeNode = self.projectTreeNode else { return }
+        if wasCancelled
+        {
+          if let row = self.outlineView?.row(forItem: projectTreeNode), row >= 0
           {
             self.outlineView?.beginUpdates()
-            self.treeController.removeNode(self.projectTreeNode)
-            
-            let fromItem: Any? = self.outlineView?.parent(forItem: self.projectTreeNode)
-            if let childIndex: Int = self.outlineView?.childIndex(forItem: self.projectTreeNode)
+            self.treeController?.removeNode(projectTreeNode)
+
+            let fromItem: Any? = self.outlineView?.parent(forItem: projectTreeNode)
+            if let childIndex: Int = self.outlineView?.childIndex(forItem: projectTreeNode)
             {
               self.outlineView?.removeItems(at: IndexSet(integer: childIndex), inParent: fromItem, withAnimation: .slideLeft)
             }
             self.outlineView?.endUpdates()
-            
-            
           }
         }
-      }
-      else
-      {
-        DispatchQueue.main.async {
-          self.projectTreeNode.representedObject.isEdited = true
-          self.projectTreeNode.finishImportProgressUI(in: self.outlineView)
-        }
-      }
-    }
-  }
-  
-  
-  
-  
-  override public func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?)
-  {
-    if context == &progressViewKVOContext,
-      keyPath == "fractionCompleted",
-      let newProgress = object as? Progress,
-      newProgress == progress
-    {
-      //call my delegate here that updates the UI
-      DispatchQueue.main.async(execute: {
-        // check that the node still exists (it does not when closing the app, but this background process is still running)
-        if let row = self.outlineView?.row(forItem: self.projectTreeNode), row >= 0
+        else
         {
-          if let view: ProgressIndicator = self.outlineView?.view(atColumn: 0, row: row, makeIfNecessary: false) as? ProgressIndicator
-          {
-            view.syncImportProgress(with: self.projectTreeNode, fraction: newProgress.fractionCompleted)
-          }
+          projectTreeNode.representedObject.isEdited = true
+          projectTreeNode.finishImportProgressUI(in: self.outlineView)
         }
-      })
+      }
     }
-    else
-    {
-      super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
-    }
-    
   }
-  
 }
-

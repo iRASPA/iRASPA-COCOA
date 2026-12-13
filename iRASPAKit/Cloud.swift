@@ -84,9 +84,10 @@ public class Cloud
     let queryOperation = ImportNodesFromCloud(type: "RootNode")
     // get the root-nodes after the user-id is known
     queryOperation.addDependency(userRecordIDOperation)
-    queryOperation.completionBlock = {
+    queryOperation.completionBlock = { [weak queryOperation] in
+      let records: [CKRecord] = queryOperation?.results ?? []
       DispatchQueue.main.async {
-        for record in queryOperation.results
+        for record in records
         {
           let proxyProject = ProjectTreeNode(record: record)
           proxyProject.owner = "root"
@@ -103,10 +104,10 @@ public class Cloud
     }
     cloudQueue.addOperation(queryOperation)
     
-    cloudKitObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name(rawValue: NotificationStrings.iCloudRemoteNotificationReceived), object: nil, queue: OperationQueue.main, using: { notification in
+    cloudKitObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name(rawValue: NotificationStrings.iCloudRemoteNotificationReceived), object: nil, queue: OperationQueue.main, using: { [weak self] notification in
       if let ckqn = notification.userInfo?["Records"] as? CKQueryNotification
       {
-        self.iCloudHandleSubscriptionNotification(ckqn)
+        self?.iCloudHandleSubscriptionNotification(ckqn)
       }
     })
 
@@ -127,16 +128,14 @@ public class Cloud
           if let recordID: CKRecord.ID = ckqn.recordID
           {
             let operation: FetchRecordFromCloudOperation = FetchRecordFromCloudOperation(recordID: recordID)
-            operation.completionBlock = {
-                            
+            operation.completionBlock = { [weak self, weak operation] in
+              guard let self = self, let operation = operation else { return }
               if let parentRecordID: CKRecord.ID = operation.parentReference?.recordID,
-                let displayName: String = operation.displayName,
-                let parent: ProjectTreeNode = Cloud.shared.projectData.FindParent(recordID: parentRecordID) //,parent.status == .ready
+                 let displayName: String = operation.displayName,
+                 let parent: ProjectTreeNode = Cloud.shared.projectData.FindParent(recordID: parentRecordID)
               {
                 let proxyProject: ProjectTreeNode = ProjectTreeNode(displayName: displayName, recordID: recordID)
                 DispatchQueue.main.async {
-                  
-                  //self.addNode(proxyProject, inItem: parent, atIndex: 0)
                   let notification: Notification = Notification(name: NSNotification.Name(rawValue: NotificationStrings.iCloudAddNodeNotification), object: self, userInfo: ["node": proxyProject, "parent": parent])
                   NotificationCenter.default.post(notification)
                 }

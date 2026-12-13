@@ -84,15 +84,6 @@ extension Structure
 
   public func typeBondsHardRules(_ groupByAtom: Dictionary<SKAtomCopy, [SKBondNode]>)
   {
-    for atom in groupByAtom
-    {
-      debugPrint("atom: \(atom.key.asymmetricParentAtom.displayName)")
-      for bond in atom.value
-      {
-        debugPrint("bond: \(bond.atom1.asymmetricParentAtom.displayName) - \(bond.atom2.asymmetricParentAtom.displayName)")
-      }
-    }
-
     // loop over atoms when the connectivity is 1
     for atom in groupByAtom
     {

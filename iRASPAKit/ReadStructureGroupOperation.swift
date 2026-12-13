@@ -40,18 +40,12 @@ import MathKit
 class ReadStructureGroupOperation: FKGroupOperation, @unchecked Sendable
 {
   var scenes: [Scene] = []
-  unowned var projectTreeNode : ProjectTreeNode
-  unowned var colorSets: SKColorSets
-  unowned var forceFieldSets: SKForceFieldSets
     
-  public init(projectTreeNode : ProjectTreeNode, urls: [URL], windowController: NSWindowController?, colorSets: SKColorSets, forceFieldSets: SKForceFieldSets, onlyAsymmetricUnit: Bool, asMolecule: Bool, separatePolymerChains: Bool = false) throws
+  public init(projectTreeNode: ProjectTreeNode, urls: [URL], windowController: NSWindowController?, colorSets: SKColorSets, forceFieldSets: SKForceFieldSets, onlyAsymmetricUnit: Bool, asMolecule: Bool, separatePolymerChains: Bool = false) throws
   {
-    self.projectTreeNode = projectTreeNode
-    self.colorSets = colorSets
-    self.forceFieldSets = forceFieldSets
     super.init()
     
-    // create a new Progress-object (Progress-objects can not be resused)
+    // create a new Progress-object (Progress-objects cannot be reused)
     progress = Progress.discreteProgress(totalUnitCount: Int64(urls.count))
     progress.completedUnitCount = 0
     
@@ -64,22 +58,19 @@ class ReadStructureGroupOperation: FKGroupOperation, @unchecked Sendable
     }
     
     // after all reading is done, process the urls 'in order'.
-    let gatherOperation = BlockOperation(block: {[weak self] in
-        if let self = self
+    let gatherOperation = BlockOperation(block: { [weak self] in
+      if let self = self, !self.isCancelled
+      {
+        for operation in operations
         {
-          if !self.isCancelled
+          if let parserScene = operation.parser?.scene
           {
-            for operation in operations
-            {
-              if let parserScene = operation.parser?.scene
-              {
-                let scene: Scene = Scene(parser: parserScene)
-                self.scenes.append(scene)
-              }
-            }
+            let scene: Scene = Scene(parser: parserScene)
+            self.scenes.append(scene)
           }
         }
-      })
+      }
+    })
     
     // make sure all reading operations are finished
     for operation in operations
@@ -89,8 +80,9 @@ class ReadStructureGroupOperation: FKGroupOperation, @unchecked Sendable
     
     self.addOperations(operations + [gatherOperation])
     
-    completionBlock = {
-      self.progress.completedUnitCount = Int64(urls.count)
+    let totalCount: Int64 = Int64(urls.count)
+    completionBlock = { [weak self] in
+      self?.progress.completedUnitCount = totalCount
     }
   }
 }

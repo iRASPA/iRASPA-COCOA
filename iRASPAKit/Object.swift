@@ -284,7 +284,6 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
   {
     get
     {
-      debugPrint("reading \(displayName) \(cell.a)")
       return cell.a
     }
     set(newValue)

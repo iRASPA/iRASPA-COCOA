@@ -163,9 +163,9 @@ public enum ProteinAminoAcidResidueReplacer
                                     colorSets: SKColorSets,
                                     forceFieldSets: SKForceFieldSets) -> Bool
   {
-    guard isProteinStructure(structure),
-          let atomEditor: AtomEditor = structure as? AtomEditor,
-          let bondEditor: BondEditor = structure as? BondEditor else {return false}
+    guard isProteinStructure(structure) else {return false}
+    let atomEditor: AtomEditor = structure
+    let bondEditor: BondEditor = structure
     
     let trimmedNewCode: String = newResidueCode.uppercased().trimmingCharacters(in: .whitespaces)
     guard SKAminoAcidIdealGeometry.idealCoordinates(for: trimmedNewCode) != nil else {return false}

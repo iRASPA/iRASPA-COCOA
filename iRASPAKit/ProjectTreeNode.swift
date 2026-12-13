@@ -33,34 +33,20 @@
 import Foundation
 import BinaryCodable
 import CloudKit
-import OperationKit
-import SimulationKit
-import Compression
-import RenderKit
-import SymmetryKit
 import LogViewKit
-import ZIPFoundation
-import MathKit
-#if os(macOS)
-import CoreServices
-#else
-import MobileCoreServices
-#endif
 
 public let NSPasteboardTypeProjectTreeNode: NSPasteboard.PasteboardType = NSPasteboard.PasteboardType(rawValue: "nl.darkwing.iraspa.iraspa")
 
-public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, BinaryEncodableRecursive, BinaryDecodableRecursive
+public final class ProjectTreeNode: NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, BinaryEncodableRecursive, BinaryDecodableRecursive
 {
-  private static var classVersionNumber: Int = 2
-  
+  internal static var classVersionNumber: Int = 2
+
   @objc dynamic public var displayName: String = "Empty"
-  
+
   public var owner: String = "" // used at runtime
-  
-  //public var data: Data? = nil
-  
+
   public weak var importOperation: Foundation.Operation? = nil
-  
+
   public var showsImportProgress: Bool
   {
     if representedObject.lazyStatus == .loading || representedObject.lazyStatus == .error
@@ -73,63 +59,75 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
     }
     return false
   }
-  
+
   public weak var projectFileWrapper: FileWrapper? = nil
-  
-  /// The parent of a ProjectTreeNode
+
+  /// The parent of a ProjectTreeNode.
   ///
-  /// The parent of a node should always exists except for the single root-node which should be hidden and inaccesible from a tree-controller.
-  /// The (hidden) root-node and just created nodes are the only nodes with a non-existing parent
+  /// The parent of a node always exists except for the hidden root node and freshly detached nodes.
   public weak var parentNode: ProjectTreeNode? = nil
-  
-  /// The children of a ProjectTreeNode
-  ///
-  /// An array of tree-nodes. A "leaf"-node has no children (an empty childrens-array).
+
+  /// The children of a ProjectTreeNode. A leaf node has an empty children array.
   public var childNodes: [ProjectTreeNode] = [ProjectTreeNode]()
-  
+
   public var filteredAndSortedNodes: [ProjectTreeNode] = [ProjectTreeNode]()
-  
-  // must be true to allow insert/deletions in the table with animations
+
+  // Must be true to allow insert/deletions in the table with animations.
   public var matchesFilter: Bool = true
-  
-  public var isImplicitelySelected: Bool = false // used at run-time for AtomTableRowView-implicit selection
-  
-  public var isDropEnabled: Bool = false;
+
+  public var isImplicitelySelected: Bool = false // used at run-time for implicit selection
+
+  public var isDropEnabled: Bool = false
   public var isEditable: Bool = true
   public var isVisuallyCustomizable: Bool = true
   public var lockedChildren: Bool = false
-  
+
   public var isTemporarilyLocked: Bool = false
-  
+
   public var isEnabled: Bool
   {
     return isEditable && (!isTemporarilyLocked)
   }
-  
+
   public var isExpanded: Bool = false
   public var disallowDrag: Bool = false
-    
+
   /// The object the tree node represents.
-  ///
   public var representedObject: iRASPAProject
 
-  
   public var recordID: CKRecord.ID? = nil
-    
+
   public var thumbnail: Data? = nil
-  
+
+  public var representedObjectInfo: [String: AnyObject] = [
+    "vsa": NSNumber(value: 0.0),
+    "gsa": NSNumber(value: 0.0),
+    "voidfraction": NSNumber(value: 0.0),
+    "di": NSNumber(value: 0.0),
+    "df": NSNumber(value: 0.0),
+    "dif": NSNumber(value: 0.0),
+    "density": NSNumber(value: 0.0),
+    "mass": NSNumber(value: 0.0),
+    "specific_v": NSNumber(value: 0.0),
+    "accesible_v": NSNumber(value: 0.0),
+    "n_channels": NSNumber(value: 0.0),
+    "n_pockets": NSNumber(value: 0.0),
+    "dim": NSNumber(value: 0.0),
+    "type": NSString(string: "Unspecified")
+  ]
+
   public convenience init(representedObject modelObject: iRASPAProject)
   {
     self.init(displayName: "new project", representedObject: modelObject)
   }
-  
+
   public init(displayName: String, representedObject: iRASPAProject)
   {
     self.displayName = displayName
     self.representedObject = representedObject
     super.init()
   }
-  
+
   public init(record: CKRecord)
   {
     if let name = record["displayName"] as? String
@@ -140,33 +138,26 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
     {
       do
       {
-        //self.representedObjectInfo = try NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(data) as? [String: AnyObject] ?? [:]
         self.representedObjectInfo = try NSKeyedUnarchiver.unarchivedObject(ofClass: NSDictionary.self, from: data) as? [String: AnyObject] ?? [:]
       }
       catch let error
       {
-        debugPrint("error: \(error)")
+        LogQueue.shared.warning(destination: nil, message: "Could not decode CloudKit representedObjectInfo: \(error.localizedDescription)")
       }
     }
     self.recordID = record.recordID
-    
-    self.representedObject = iRASPAProject.init(projectType: .material, fileName: record.recordID.recordName, nodeType: .leaf, storageType: .publicCloud, lazyStatus: .lazy)
-      
-      
-      //.projectProjectLazy(iRASPAProject.ProjectStatus(fileWrapper: nil, fileName: record.recordID.recordName, nodeType: .leaf, storageType: .publicCloud, lazyStatus: .lazy, projectType: 3))
+    self.representedObject = iRASPAProject(projectType: .material, fileName: record.recordID.recordName, nodeType: .leaf, storageType: .publicCloud, lazyStatus: .lazy)
     super.init()
   }
-  
+
   public init(displayName: String, recordID: CKRecord.ID)
   {
     self.displayName = displayName
     self.recordID = recordID
-    self.representedObject = iRASPAProject.init(projectType: .material, fileName: recordID.recordName, nodeType: .leaf, storageType: .publicCloud, lazyStatus: .lazy)
-      
-      //.projectProjectLazy(iRASPAProject.ProjectStatus(fileWrapper: nil, fileName: recordID.recordName, nodeType: .leaf, storageType: .publicCloud, lazyStatus: .lazy, projectType: iRASPAProject.structure))
+    self.representedObject = iRASPAProject(projectType: .material, fileName: recordID.recordName, nodeType: .leaf, storageType: .publicCloud, lazyStatus: .lazy)
     super.init()
   }
-  
+
   public init(groupName: String, recordID: CKRecord.ID)
   {
     self.displayName = groupName
@@ -174,7 +165,7 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
     self.representedObject = iRASPAProject(group: ProjectGroup(displayName: groupName, recordID: recordID))
     super.init()
   }
-  
+
   public init(displayName: String, recordID: CKRecord.ID, representedObject: iRASPAProject)
   {
     self.displayName = displayName
@@ -182,300 +173,25 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
     self.recordID = recordID
     super.init()
   }
-  
+
   public required convenience init(treeNode: ProjectTreeNode)
   {
     self.init(displayName: treeNode.displayName, representedObject: treeNode.representedObject)
-    
+
     self.childNodes = treeNode.childNodes
-    
-    // let the children now point to 'self' as the parent
+
+    // Let the children point to `self` as the parent.
     for child in childNodes
     {
       child.parentNode = self
     }
   }
-  
-  private convenience init?(treeNode data: Data)
-  {
-    let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
-    guard let node: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: true) else {return nil}
-    self.init(treeNode: node)
-    self.isEditable = true
-  }
-  
-  private convenience init?(movie data: Data)
-  {
-    let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
-    guard let movie: Movie = try? binaryDecoder.decode(Movie.self) else {return nil}
-    let scene: Scene = Scene.init(name: movie.displayName, movies: [movie])
-    let sceneList: SceneList = SceneList(name: movie.displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: movie.displayName, sceneList: sceneList)
-    let node: ProjectTreeNode = ProjectTreeNode(displayName: movie.displayName, representedObject: iRASPAProject(structureProject: project))
-    self.init(treeNode: node)
-    self.isEditable = true
-  }
-  
-  private convenience init?(frame data: Data)
-  {
-    let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
-    guard let iraspaStructure: iRASPAObject = try? binaryDecoder.decode(iRASPAObject.self) else {return nil}
-    let displayName: String = iraspaStructure.object.displayName
-    let movie: Movie = Movie.init(name: displayName, structure: iraspaStructure)
-    let scene: Scene = Scene.init(name: displayName, movies: [movie])
-    let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    let node: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-    self.init(treeNode: node)
-    self.isEditable = true
-  }
-  
-  private convenience init?(iraspa data: Data)
-  {
-    guard let data = data.decompress(withAlgorithm: .lzma) else {return nil}
-    let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
-    guard let node: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: true) else {return nil}
-    self.init(treeNode: node)
-    self.isEditable = true
-  }
-  
-  private convenience init?(irspdoc data: Data)
-  {
-    var documentData: DocumentData = DocumentData()
-    if let archive = Archive(data: data, accessMode: .read, preferredEncoding: .utf8)
-    {
-      // create dictionary to create an order of magntitude speed up in reading the entries.
-      let dictionary = Dictionary(grouping: archive, by: { $0.path})
-    
-      if let projectEntry = archive["nl.darkwing.iRASPA_projectData"]
-      {
-        var readData: Data = Data(capacity: projectEntry.uncompressedSize)
-        let _ = try? archive.extract(projectEntry, consumer: { (data: Data) in
-          readData.append(data)
-        })
-        do
-        {
-          documentData = try BinaryDecoder(data: [UInt8](readData)).decode(DocumentData.self)
-        }
-        catch
-        {
-          return nil
-        }
-      }
-    
-      let roots: [ProjectTreeNode] = Array(documentData.projectLocalRootNode.childNodes)
-      guard !roots.isEmpty else { return nil }
 
-      for projectTreeNode in documentData.projectLocalRootNode.flattenedNodes()
-      {
-        if let entry: Entry = dictionary["nl.darkwing.iRASPA_Project_" + projectTreeNode.representedObject.fileNameUUID]?.first
-        {
-          do
-          {
-            var readData: Data = Data(capacity: entry.uncompressedSize)
-            let _ = try archive.extract(entry, consumer: { (data: Data) in
-              readData.append(data)
-            })
-            projectTreeNode.representedObject.data = readData
-          }
-          catch
-          {
-            return nil
-          }
-        }
-      }
-
-      if roots.count == 1, let only = roots.first
-      {
-        only.unwrapLazyLocalPresentedObjectIfNeeded()
-        self.init(treeNode: only)
-        return
-      }
-
-      let wrapper = ProjectTreeNode(displayName: "Imported", representedObject: iRASPAProject(group: ProjectGroup(name: "Imported")))
-      wrapper.isDropEnabled = true
-      wrapper.isExpanded = true
-      for child in roots
-      {
-        child.parentNode = nil
-        wrapper.childNodes.append(child)
-        child.parentNode = wrapper
-      }
-      self.init(treeNode: wrapper)
-      return
-    }
-    return nil
-  }
-  
-  public convenience init?(url: URL, preview: Bool)
-  {
-    guard let payload: PasteboardImportHelper.ImportedFilePayload = PasteboardImportHelper.importFile(at: url, preview: preview) else
-    {
-      return nil
-    }
-    switch payload
-    {
-    case .irspdoc(let data):
-      self.init(irspdoc: data)
-    case .iraspa(let data):
-      self.init(iraspa: data)
-    case .scene(let scene, let displayName):
-      let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-      let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-      self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-      self.isEditable = true
-    }
-  }
-  
-  public var infoPanelIcon: NSImage
-  {
-    return representedObject.infoPanelIcon
-  }
-  
-  public var infoPanelString: String
-  {
-    return self.representedObject.infoPanelString
-  }
-  
-  // MARK: -
-  // MARK: Encodable support
-  
-  public var representedObjectInfo: [ String : AnyObject] = [
-    "vsa": NSNumber(value: 0.0),
-    "gsa": NSNumber(value: 0.0),
-    "voidfraction" : NSNumber(value: 0.0),
-    "di" : NSNumber(value: 0.0),
-    "df" : NSNumber(value: 0.0),
-    "dif" : NSNumber(value: 0.0),
-    "density" : NSNumber(value: 0.0),
-    "mass" : NSNumber(value: 0.0),
-    "specific_v" : NSNumber(value: 0.0),
-    "accesible_v" : NSNumber(value: 0.0),
-    "n_channels" : NSNumber(value: 0.0),
-    "n_pockets" : NSNumber(value: 0.0),
-    "dim" : NSNumber(value: 0.0),
-    "type" : NSString(string: "Unspecified")
-  ]
-  
-  // MARK: -
-  // MARK: NSPasteboardWriting support
-  
-  // 1) an object added to the pasteboard will first be sent an 'writableTypesForPasteboard' message
-  // 2) the object will then receive an 'pasteboardPropertyListForType' for each of these types
-  
-  // kPasteboardTypeFilePromiseContent: used for dragging to the Finder
-  // fileURL: used for paste into the Finder
-  
-  // NSFilesPromisePboardType expects filename extensions;
-  // kPasteboardTypeFileURLPromise expects file URLs; replaces NSFilesPromisePboardType
-  // kPasteboardTypeFilePromiseContent (only mentioned in Pasteboard.h, AFAIK) expects UTIs.
- 
-  // drag & drop: Promise the data on the pasteboard, so all types of data can be promised.
-  // copy & paste: Write data immediately, so choose which data to put on the pasteboard. The Finder copy 'fileURL' can always be added (URLs is a small amount of data).
-  public func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType]
-  {
-    switch(pasteboard.name)
-    {
-    case NSPasteboard.Name.drag:
-      return [NSPasteboardTypeProjectTreeNode,
-              NSPasteboardTypeFrame,
-              NSPasteboardTypeMovie,
-              NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFilePromiseContent),
-              NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFileURLPromise)]
-    case NSPasteboard.Name.general:
-      return [NSPasteboardTypeProjectTreeNode, NSPasteboard.PasteboardType.fileURL]
-    default:
-      return [NSPasteboardTypeProjectTreeNode]
-    }
-  }
-  
-  
-  // copy & paste: data will be written to the pasteboard immediately.
-  // drag & drop: promise the data on the pasteboard
-  // Finder requires that the file actually be present on disk for the paste action to be enabled for a file URL. 
-  public func writingOptions(forType type: NSPasteboard.PasteboardType, pasteboard: NSPasteboard) -> NSPasteboard.WritingOptions
-  {
-    switch(pasteboard.name)
-    {
-    case NSPasteboard.Name.drag:
-      return NSPasteboard.WritingOptions.promised
-    case NSPasteboard.Name.general:
-      return NSPasteboard.WritingOptions()
-    default:
-      return NSPasteboard.WritingOptions.promised
-    }
-  }
-  
-  public func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any?
-  {
-    switch(type)
-    {
-    case NSPasteboardTypeProjectTreeNode:
-      // Used for copy&paste and drag&drop between documents
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(self, encodeRepresentedObject: true, encodeChildren: true)
-      return Data(binaryEncoder.data)
-    case NSPasteboardTypeFrame:
-      unwrapLazyLocalPresentedObjectIfNeeded()
-      guard let project: ProjectStructureNode = representedObject.project as? ProjectStructureNode else {return nil}
-      guard let movie: Movie = project.sceneList.scenes.first?.movies.first else {return nil}
-      guard let frame: iRASPAObject = movie.frames.first else {return nil}
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(frame)
-      return Data(binaryEncoder.data)
-    case NSPasteboardTypeMovie:
-      unwrapLazyLocalPresentedObjectIfNeeded()
-      guard let project: ProjectStructureNode = representedObject.project as? ProjectStructureNode,
-            let movie: Movie = project.sceneList.scenes.first?.movies.first else {return nil}
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(movie)
-      return Data(binaryEncoder.data)
-    case NSPasteboard.PasteboardType.fileURL:
-      // Copy projects command-c
-      // Used for (1) writing to NSSharingService (email-attachment)
-      //          (2) used to 'paste' into the Finder
-      return PasteboardImportHelper.temporaryFilePasteboardPropertyList(for: self, encodeChildren: true, ofType: type)
-    case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFilePromiseContent):
-      // used for dragging to the Finder
-      // write the ProjectTreeNodePasteboardType UTI that will be asked next by calling
-      // outlineView(_:namesOfPromisedFilesDroppedAtDestination:forDraggedItems:)
-      return NSPasteboardTypeProjectTreeNode.rawValue
-    case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFileURLPromise):
-      // used for dragging to the Finder if 'kPasteboardTypeFilePromiseContent' is not available
-      return PasteboardImportHelper.promisedDragFileURLString(for: self, encodeChildren: false)
-    default:
-      return nil
-    }
-  }
-  
-  
-  // MARK: -
-  // MARK: NSPasteboardReading support
-  
-  // 1) the pasteboard will try to find a class that can read pasteboard data, sending it an 'readableTypesForPasteboard' message
-  // 2) once such a class had been found, it will sent the class an 'init' message
-  
-  
-  public class func readingOptions(forType type: NSPasteboard.PasteboardType, pasteboard: NSPasteboard) -> NSPasteboard.ReadingOptions
-  {
-    return [.asData]
-  }
-  
-  
-  public class func readableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType]
-  {
-    return [NSPasteboardTypeProjectTreeNode,
-            NSPasteboardTypeMovie,
-            NSPasteboardTypeFrame,
-            NSPasteboard.PasteboardType.fileURL]
-  }
-  
-  
   public convenience required init?(pasteboardPropertyList propertyList: Any, ofType type: NSPasteboard.PasteboardType)
   {
-    guard let data = propertyList as? Data else {return nil}
-    
-    switch(type)
+    guard let data = propertyList as? Data else { return nil }
+
+    switch type
     {
     case NSPasteboardTypeProjectTreeNode:
       self.init(treeNode: data)
@@ -490,369 +206,229 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
       return nil
     }
   }
-  
-  // MARK: -
-  // MARK: Copy support
-  
-  public var shallowCopy: ProjectTreeNode?
+
+  public var infoPanelIcon: NSImage
   {
-    do
-    {
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(self, encodeRepresentedObject: true, encodeChildren: false)
-      let data = Data(binaryEncoder.data)
-      let copy: ProjectTreeNode = try BinaryDecoder(data: [UInt8](data)).decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false)
-      copy.isEditable = self.isEditable
-      copy.lockedChildren = self.lockedChildren
-      return copy
-    }
-    catch
-    {
-      return nil
-    }
+    return representedObject.infoPanelIcon
   }
-  
-  
-  // Needed?
-  public var deepCopy: ProjectTreeNode?
+
+  public var infoPanelString: String
   {
-    do
-    {
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(self, encodeRepresentedObject: true, encodeChildren: true)
-      let data = Data(binaryEncoder.data)
-      
-      let copy: ProjectTreeNode = try BinaryDecoder(data: [UInt8](data)).decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: true)
-      copy.isEditable = self.isEditable
-      copy.lockedChildren = self.lockedChildren
-      return copy
-    }
-    catch
-    {
-      debugPrint("Deepcopy error: \(error)")
-      return nil
-    }
+    return self.representedObject.infoPanelString
   }
-  
+
   public var path: String
   {
-    if (parentNode == nil)
+    if let parentPath = self.parentNode?.path
     {
-      return "Projects"
+      return parentPath
     }
-    else
-    {
-      if let parentPath = self.parentNode?.path
-      {
-        /* FIX 11-07-2017
-        if let representedString = self.representedObject.description
-        {
-          return parentPath + "/" + representedString
-        }
- */
-        return parentPath
-      }
-      return ""
-    }
+    return "Projects"
   }
-  
-  
-  /// Whether the node is a root-node or not
-  ///
-  /// - returns: true if the node is a root-node, otherwise false
+
+  // MARK: - Tree Structure & Traversal
+
+  /// Whether the node is a root node.
   public func isRootNode() -> Bool
   {
     assert(self.parentNode != nil, "isRootNode: Should not ask information about the hidden root-node")
-    
-    if (self.parentNode?.parentNode == nil)
-    {
-      return true
-    }
-    else
-    {
-      return false
-    }
+    return self.parentNode?.parentNode == nil
   }
-  
+
   /// Returns the position of the receiver relative to its root parent.
   ///
-  /// Note: the Index path is empty for isolated tree nodes
-  ///
-  /// - returns: An index path that represents the receiver’s position relative to the tree’s root node.
+  /// The index path is empty for isolated tree nodes.
   public var indexPath: IndexPath
   {
-    get
+    guard let parentNode = parentNode,
+          let index: Int = parentNode.childNodes.firstIndex(of: self) else
     {
-      if let parentNode = parentNode
-      {
-        let path: IndexPath = parentNode.indexPath
-        let index: Int = parentNode.childNodes.firstIndex(of: self)!
-        
-        if (path.count > 0)
-        {
-          return path.appending(index)
-        }
-        else
-        {
-          return [index]
-        }
-      }
-      else
-      {
-        return []
-      }
+      return []
     }
+    let path: IndexPath = parentNode.indexPath
+    return path.isEmpty ? [index] : path.appending(index)
   }
-  
+
   public var isLeaf: Bool
   {
     return !self.representedObject.isProjectGroup
   }
-  
-  /// Inserts the node into another (parent) node at a specified index
-  ///
-  /// - parameter inParent: The parent where the node will be inserted into.
-  /// - parameter atIndex: The index of insertion
+
+  /// Inserts the node into another (parent) node at a specified index.
   public func insert(inParent parent: ProjectTreeNode, atIndex index: Int)
   {
-    assert(index<=parent.childNodes.count, "ProjectTreeNode insert: \(index) not in range children \(parent.childNodes.count)")
-    
-    self.parentNode=parent
-    parent.childNodes.insert(self, at: index)
-    
+    assert(index <= parent.childNodes.count, "ProjectTreeNode insert: \(index) not in range children \(parent.childNodes.count)")
+    self.parentNode = parent
+    parent.childNodes.insert(self, at: min(max(0, index), parent.childNodes.count))
   }
-  
-  /// Appends the node into another (parent) node
-  ///
-  /// - parameter inParent: The parent where the node will be inserted into.
+
+  /// Appends the node into another (parent) node.
   public func append(inParent parent: ProjectTreeNode)
   {
     self.parentNode = parent
-    parent.childNodes.insert(self, at: parent.childNodes.count)
-    
+    parent.childNodes.append(self)
   }
-  
-  /// Removes the node from its parent
-  // Note: this takes 5 seconds for MIL-101 for removing a large set
+
+  /// Removes the node from its parent.
   public func removeFromParent()
   {
-    if let parentNode = parentNode,
-      let index: Int = parentNode.childNodes.firstIndex(of: self)
+    guard let parentNode = parentNode,
+          let index: Int = parentNode.childNodes.firstIndex(of: self) else
     {
-      parentNode.childNodes.remove(at: index)
+      LogQueue.shared.warning(destination: nil, message: "ProjectTreeNode removeFromParent: node '\(self.displayName)' not present in parent's children")
       self.parentNode = nil
+      return
     }
-    else
-    {
-      fatalError("ProjectTreeNode removeFromParent: node not present in the children of the parent")
-    }
+    parentNode.childNodes.remove(at: index)
+    self.parentNode = nil
   }
-  
-  
-  
-  /// Returns the receiver’s descendent at the specified index path.
-  ///
-  /// Note: an error occurs if the indexPath is not valid
-  ///
-  /// - parameter indexPath: An index path specifying a descendent of the receiver.
-  /// - returns: The tree node at the specified index path.
+
+  /// Returns the receiver's descendant at the specified index path, or `nil` if invalid.
   public func descendantNodeAtIndexPath(_ indexPath: IndexPath) -> ProjectTreeNode?
   {
-    let length: Int = indexPath.count
     var node: ProjectTreeNode = self
-    
-    for i in 0..<length
+    for i in 0..<indexPath.count
     {
       let index: Int = indexPath[i]
-      if(index>=node.childNodes.count)
-      {
-        return nil
-      }
-      
-      node=node.childNodes[index]
+      guard index >= 0 && index < node.childNodes.count else { return nil }
+      node = node.childNodes[index]
     }
-    
     return node
   }
-  
+
   public func adjacentIndexPath() -> IndexPath
   {
-    if (self.indexPath.isEmpty)
-    {
-      return [0]
-    }
-    else
-    {
-      return self.indexPath.dropLast() + [self.indexPath.last! + 1]
-    }
+    let currentPath: IndexPath = self.indexPath
+    guard let lastIndex: Int = currentPath.last else { return [0] }
+    return currentPath.dropLast() + [lastIndex + 1]
   }
-  
-  
-  public func sortWithSortDescriptors(_ sortDescriptors: [AnyObject], recursively: Bool)
-  {
-    
-  }
-  
+
   public func flattenedNodes() -> [ProjectTreeNode]
   {
     return [self] + self.descendantNodes()
   }
-  
+
   public func flattenedLeafNodes() -> [ProjectTreeNode]
   {
-    if self.isLeaf
-    {
-      return [self]
-    }
-    else
-    {
-      return self.descendantLeafNodes()
-    }
+    return self.isLeaf ? [self] : self.descendantLeafNodes()
   }
-  
+
   public func flattenedGroupNodes() -> [ProjectTreeNode]
   {
-    if self.isLeaf
-    {
-      return []
-    }
-    else
-    {
-      return [self] + self.descendantGroupNodes()
-    }
+    return self.isLeaf ? [] : [self] + self.descendantGroupNodes()
   }
-  
-  // includes hiddenRootNode
+
+  // Includes hiddenRootNode.
   public func ancestors() -> [ProjectTreeNode]
   {
     var parents = [ProjectTreeNode]()
-    
     if let parentNode = parentNode
     {
       parents.append(parentNode)
       parents += parentNode.ancestors()
     }
-    
     return parents
   }
-  
-  
-  /// Returns an array of AtomTreeNodes descending from self using recursion.
+
+  /// Returns an array of leaf ProjectTreeNodes descending from self.
   public func descendants() -> [ProjectTreeNode]
   {
-    var descendants=[ProjectTreeNode]()
-    
-    for  child in self.childNodes
-    {
-      if (child.isLeaf)
-      {
-        descendants.append(child)
-      }
-      else
-      {
-        descendants+=child.descendants()
-      }
-    }
-    
-    return descendants
-  }
-  
-  public func descendantNodes() -> [ProjectTreeNode]
-  {
-    var descendants=[ProjectTreeNode]()
-    
-    for  child in self.childNodes
-    {
-      descendants.append(child)
-      if (!child.isLeaf)
-      {
-        descendants += child.descendantNodes()
-      }
-    }
-    
-    return descendants
-  }
-  
-  public func descendantLeafNodes() -> [ProjectTreeNode]
-  {
-    var descendants=[ProjectTreeNode]()
-    
-    for  child in self.childNodes
+    var descendants = [ProjectTreeNode]()
+    for child in self.childNodes
     {
       if child.isLeaf
       {
         descendants.append(child)
       }
-      if (!child.isLeaf)
+      else
+      {
+        descendants += child.descendants()
+      }
+    }
+    return descendants
+  }
+
+  public func descendantNodes() -> [ProjectTreeNode]
+  {
+    var descendants = [ProjectTreeNode]()
+    for child in self.childNodes
+    {
+      descendants.append(child)
+      if !child.isLeaf
+      {
+        descendants += child.descendantNodes()
+      }
+    }
+    return descendants
+  }
+
+  public func descendantLeafNodes() -> [ProjectTreeNode]
+  {
+    var descendants = [ProjectTreeNode]()
+    for child in self.childNodes
+    {
+      if child.isLeaf
+      {
+        descendants.append(child)
+      }
+      else
       {
         descendants += child.descendantLeafNodes()
       }
     }
-    
     return descendants
   }
-  
+
   public func descendantGroupNodes() -> [ProjectTreeNode]
   {
     var descendants: [ProjectTreeNode] = []
-    
-    for  child in self.childNodes
+    for child in self.childNodes
     {
-      if (!child.isLeaf)
+      if !child.isLeaf
       {
         descendants.append(child)
         descendants += child.descendantGroupNodes()
       }
     }
-    
     return descendants
   }
-  
+
   public func flattenedObjects() -> [iRASPAProject]
   {
     return [representedObject] + self.descendantObjects()
   }
-  
-  
+
   public func descendantObjects() -> [iRASPAProject]
   {
     var descendants: [iRASPAProject] = []
-    
-    for  child in self.childNodes
+    for child in self.childNodes
     {
       descendants.append(child.representedObject)
-      if (!child.isLeaf)
+      if !child.isLeaf
       {
         descendants += child.descendantObjects()
       }
     }
-    
     return descendants
   }
-  
-  
+
   public func isDescendantOfNode(_ parentNode: ProjectTreeNode) -> Bool
   {
     var treeNode: ProjectTreeNode? = self
-    while(treeNode != nil)
+    while let current = treeNode
     {
-      if (treeNode! == parentNode)
+      if current == parentNode
       {
         return true
       }
-      else
-      {
-        treeNode=treeNode?.parentNode
-      }
+      treeNode = current.parentNode
     }
     return false
   }
-  
+
   public func findLocalRootsOfSelectedSubTrees(selection: Set<ProjectTreeNode>) -> [ProjectTreeNode]
   {
     var localRoots: [ProjectTreeNode] = []
-    
-    // if not selected, then potentially all childNodes can be roots
     for child in self.childNodes
     {
       if !selection.contains(self) && selection.contains(child)
@@ -864,110 +440,88 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
         localRoots += child.findLocalRootsOfSelectedSubTrees(selection: selection)
       }
     }
-    
     return localRoots
   }
-  
+
   public func copyOfSelectionOfSubTree(selection: Set<ProjectTreeNode>, recursive: Bool) -> ProjectTreeNode
   {
-    let copy: ProjectTreeNode = ProjectTreeNode.init(displayName: self.displayName, representedObject: self.representedObject)
-    
+    let copy: ProjectTreeNode = ProjectTreeNode(displayName: self.displayName, representedObject: self.representedObject)
+
     if selection.contains(self)
     {
       for child in childNodes
       {
-        if recursive && selection.contains(self)
+        if recursive
         {
           let childCopy: ProjectTreeNode = child.copyOfSubTree()
           childCopy.parentNode = copy
           copy.childNodes.append(childCopy)
         }
-        else
+        else if selection.contains(child)
         {
-          if selection.contains(child)
-          {
-            let childCopy: ProjectTreeNode = child.copyOfSelectionOfSubTree(selection: selection, recursive: recursive)
-            childCopy.parentNode = copy
-            copy.childNodes.append(childCopy)
-          }
+          let childCopy: ProjectTreeNode = child.copyOfSelectionOfSubTree(selection: selection, recursive: recursive)
+          childCopy.parentNode = copy
+          copy.childNodes.append(childCopy)
         }
       }
-      
-      return copy
     }
     return copy
   }
-  
+
   public func copyOfSubTree() -> ProjectTreeNode
   {
-    let copy: ProjectTreeNode = ProjectTreeNode.init(displayName: self.displayName, representedObject: self.representedObject)
-    
+    let copy: ProjectTreeNode = ProjectTreeNode(displayName: self.displayName, representedObject: self.representedObject)
     for child in childNodes
     {
       let childCopy: ProjectTreeNode = child.copyOfSubTree()
       childCopy.parentNode = copy
       copy.childNodes.append(childCopy)
     }
-    
     return copy
   }
-  
-  // MARK: -
-  // MARK: Filtering support
-  
-  
+
+  // MARK: - Filtering Support
+
   public func updateFilteredAndSortedNodes()
   {
-    self.filteredAndSortedNodes = self.childNodes.filter{$0.matchesFilter}
-    // if we have filtered nodes, then all parents of this node needs to be included
-    if (self.filteredAndSortedNodes.count > 0)
+    self.filteredAndSortedNodes = self.childNodes.filter { $0.matchesFilter }
+    if !self.filteredAndSortedNodes.isEmpty
     {
       self.matchesFilter = true
     }
   }
-  
-  
+
   public func updateFilteredChildren(_ predicate: (ProjectTreeNode) -> Bool)
   {
     for node in self.childNodes
     {
-      node.matchesFilter = true
       node.matchesFilter = predicate(node)
     }
-    
-    self.filteredAndSortedNodes = self.childNodes.filter{$0.matchesFilter}
-    
-    // if we have filtered nodes, then all parents of this node needs to be included
-    if (self.filteredAndSortedNodes.count > 0)
+
+    self.filteredAndSortedNodes = self.childNodes.filter { $0.matchesFilter }
+    if !self.filteredAndSortedNodes.isEmpty
     {
       self.matchesFilter = true
     }
   }
-  
+
   public func updateFilteredChildrenRecursively(_ predicate: (ProjectTreeNode) -> Bool)
   {
-    self.matchesFilter = false
-    
     self.matchesFilter = predicate(self)
-    
+
     for node in childNodes
     {
       node.updateFilteredChildrenRecursively(predicate)
     }
-    
-    // if we have filtered nodes, then all parents of this node needs to be included
-    if (self.matchesFilter)
+
+    if self.matchesFilter, let parentNode = parentNode
     {
-      if let parentNode = parentNode
-      {
-        parentNode.matchesFilter = true
-      }
+      parentNode.matchesFilter = true
     }
-    
-    filteredAndSortedNodes = childNodes.filter{$0.matchesFilter}
-    
+
+    filteredAndSortedNodes = childNodes.filter { $0.matchesFilter }
   }
-  
+
   public func setFilteredNodesAsMatching()
   {
     self.matchesFilter = true
@@ -977,267 +531,9 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
       node.setFilteredNodesAsMatching()
     }
   }
-  
+
   enum ProjectTreeError: Error
   {
     case corruptedData
   }
-  
-  
-  public  func unwrapProject(outlineView: NSOutlineView?, queue projectQueue: OperationQueue?, colorSets: SKColorSets, forceFieldSets: SKForceFieldSets, reloadCompletionBlock: @escaping () -> ()) throws
-  {
-    switch(self.representedObject.lazyStatus)
-    {
-    case .lazy:
-      if self.representedObject.storageType == iRASPAProject.StorageType.local
-      {
-        guard let rawData = self.representedObject.data, !rawData.isEmpty else {
-          throw ProjectTreeError.corruptedData
-        }
-        let data = rawData.decompress(withAlgorithm: .lzma) ?? rawData
-        do
-        {
-          switch(self.representedObject.projectType)
-          {
-          case .material:
-            let projectStructureNode: ProjectStructureNode = try BinaryDecoder(data: [UInt8](data)).decode(ProjectStructureNode.self)
-            
-            // legacy for new file-format
-            projectStructureNode.fileName = self.representedObject.fileNameUUID
-            
-            self.representedObject = iRASPAProject(structureProject: projectStructureNode)
-            self.representedObject.nodeType = .leaf
-            self.representedObject.lazyStatus = .loaded
-            self.representedObject.loadedProjectStructureNode?.allObjects.compactMap({$0 as? Structure}).forEach{$0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: forceFieldSets)}
-          case .group:
-            let projectGroupNode: ProjectGroup = try BinaryDecoder(data: [UInt8](data)).decode(ProjectGroup.self)
-            
-            // legacy for new file-format
-            projectGroupNode.fileName = self.representedObject.fileNameUUID
-            
-            self.representedObject = iRASPAProject(group: projectGroupNode)
-            self.representedObject.nodeType = .group
-            self.representedObject.lazyStatus = .loaded
-          case .none, .generic, .VASP, .RASPA, .GROMACS, .CP2K, .OPENMM:
-            let projectType: iRASPAProject.ProjectType = self.representedObject.projectType
-            let projectNode: ProjectNode = try BinaryDecoder(data: [UInt8](data)).decode(ProjectNode.self)
-            
-            // legacy for new file-format
-            projectNode.fileName = self.representedObject.fileNameUUID
-            
-            self.representedObject = iRASPAProject(project: projectNode, projectType: projectType)
-            self.representedObject.nodeType = .leaf
-            self.representedObject.lazyStatus = .loaded
-          }
-        }
-        catch let error
-        {
-          LogQueue.shared.error(destination: nil, message: error.localizedDescription)
-          throw error
-        }
-      }
-      else if self.representedObject.storageType == iRASPAProject.StorageType.publicCloud
-      {
-        let loadingStatus: iRASPAProject = iRASPAProject(projectType: .material, fileName: self.representedObject.fileNameUUID, nodeType: self.representedObject.nodeType, storageType: self.representedObject.storageType, lazyStatus: iRASPAProject.LazyStatus.loading)
-        loadingStatus.volumetricSurfaceArea = self.representedObject.volumetricSurfaceArea
-        loadingStatus.gravimetricSurfaceArea = self.representedObject.gravimetricSurfaceArea
-        loadingStatus.heliumVoidFraction = self.representedObject.heliumVoidFraction
-        loadingStatus.largestOverallCavityDiameter = self.representedObject.largestOverallCavityDiameter
-        loadingStatus.restrictingPoreDiameter = self.representedObject.restrictingPoreDiameter
-        loadingStatus.largestDiameterAlongViablePath = self.representedObject.largestDiameterAlongViablePath
-        loadingStatus.density = self.representedObject.density
-        loadingStatus.mass = self.representedObject.mass
-        loadingStatus.specificVolume = self.representedObject.specificVolume
-        loadingStatus.accessiblePoreVolume = self.representedObject.accessiblePoreVolume
-        loadingStatus.numberOfChannelSystems = self.representedObject.numberOfChannelSystems
-        loadingStatus.numberOfInaccesiblePockets = self.representedObject.numberOfInaccesiblePockets
-        loadingStatus.dimensionalityPoreSystem = self.representedObject.dimensionalityPoreSystem
-        loadingStatus.materialType = self.representedObject.materialType
-          
-        self.representedObject = loadingStatus
-        let operation: ImportProjectFromCloudOperation = ImportProjectFromCloudOperation(projectTreeNode: self, outlineView:  outlineView, forceFieldSets: forceFieldSets, reloadCompletionBlock: reloadCompletionBlock)
-        projectQueue?.addOperation(operation)
-      }
-    default:
-      break
-    }
-    
-    self.representedObject.loadedProjectStructureNode?.allObjects.compactMap({$0 as? Structure}).forEach{$0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: forceFieldSets)}
-  }
-  
-  // used to unwrap when deleting for undo
-  public func unwrapLazyLocalPresentedObjectIfNeeded()
-  {
-    debugPrint("unwrapLazyLocalPresentedObjectIfNeeded")
-    if let data = self.representedObject.data?.decompress(withAlgorithm: .lzma), self.representedObject.lazyStatus == .lazy
-    {
-      do
-      {
-        switch(self.representedObject.projectType)
-        {
-        case .material:
-          let projectStructureNode: ProjectStructureNode = try BinaryDecoder(data: [UInt8](data)).decode(ProjectStructureNode.self)
-          
-          self.representedObject = iRASPAProject(structureProject: projectStructureNode)
-          self.representedObject.lazyStatus = .loaded
-        case .group:
-          let projectGroupNode: ProjectGroup = try BinaryDecoder(data: [UInt8](data)).decode(ProjectGroup.self)
-          
-          self.representedObject = iRASPAProject(group: projectGroupNode)
-          self.representedObject.lazyStatus = .loaded
-        default:
-          break
-        }
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: nil, message: "Unable to unwrap \(self.representedObject.project.displayName)")
-      }
-    }
-  }
-  
-  // MARK: -
-  // MARK: Binary Encodable support
-  
-  public func binaryEncode(to encoder: BinaryEncoder)
-  {
-    encoder.encode(ProjectTreeNode.classVersionNumber)
-    
-    encoder.encode(self.displayName)
-    
-    encoder.encode(self.isEditable)
-    encoder.encode(self.isDropEnabled)
-    
-    encoder.encode(self.representedObject)
-    
-    
-    if let pngData = thumbnail
-    {
-      encoder.encode(pngData)
-    }
-    else
-    {
-      encoder.encode(Data())
-    }
-    
-    encoder.encode(self.childNodes)
-  }
-  
-  public func binaryEncode(to encoder: BinaryEncoder, encodeRepresentedObject: Bool, encodeChildren: Bool)
-  {
-    encoder.encode(ProjectTreeNode.classVersionNumber)
-    
-    encoder.encode(self.displayName)
-    
-    encoder.encode(self.isEditable)
-    encoder.encode(self.isDropEnabled)
-    
-    encoder.encode(self.representedObject, encodeRepresentedObject: encodeRepresentedObject)
-    
-    if let pngData = thumbnail
-    {
-      encoder.encode(pngData)
-    }
-    else
-    {
-      encoder.encode(Data())
-    }
-    
-    if encodeChildren
-    {
-      encoder.encode(self.childNodes.filter{$0.representedObject.lazyStatus != .loading}, encodeRepresentedObject: encodeRepresentedObject, encodeChildren: encodeChildren)
-    }
-    else
-    {
-      encoder.encode(Array<ProjectTreeNode>())
-    }
-  }
-  
-  
-  // MARK: -
-  // MARK: Binary Decodable support
-  
-  public  init(fromBinary decoder: BinaryDecoder) throws
-  {
-    let readVersionNumber: Int = try decoder.decode(Int.self)
-    if readVersionNumber > ProjectTreeNode.classVersionNumber
-    {
-      throw iRASPAError.invalidArchiveVersion
-    }
-    
-    displayName = try decoder.decode(String.self)
-    isEditable = try decoder.decode(Bool.self)
-    isDropEnabled = try decoder.decode(Bool.self)
-    
-    representedObject = try decoder.decode(iRASPAProject.self)
-    
-    if readVersionNumber >= 2 // introduced in version 2
-    {
-      // read picture from PNG-data
-      let dataLength: UInt32 = try decoder.decode(UInt32.self)
-      if(dataLength != UInt32(0xffffffff))
-      {
-        var imageData: Data = Data(count: Int(dataLength))
-      
-        try imageData.withUnsafeMutableBytes { (rawPtr: UnsafeMutableRawBufferPointer) in
-          try decoder.read(Int(dataLength), into: rawPtr.baseAddress!)
-        }
-     
-        self.thumbnail = imageData
-      }
-    }
-    
-    childNodes = try decoder.decode([ProjectTreeNode].self)
-    
-    super.init()
-    
-    for child in childNodes
-    {
-      child.parentNode = self
-    }
-  }
-  
-  public init(fromBinary decoder: BinaryDecoder, decodeRepresentedObject: Bool, decodeChildren: Bool) throws
-  {
-    let readVersionNumber: Int = try decoder.decode(Int.self)
-    if readVersionNumber > ProjectTreeNode.classVersionNumber
-    {
-      throw iRASPAError.invalidArchiveVersion
-    }
-  
-    displayName = try decoder.decode(String.self)
-    isEditable = try decoder.decode(Bool.self)
-    isDropEnabled = try decoder.decode(Bool.self)
-  
-    representedObject = try decoder.decode(iRASPAProject.self, decodeRepresentedObject: decodeRepresentedObject)
-    
-    if readVersionNumber >= 2 // introduced in version 2
-    {
-      // read picture from PNG-data
-      let dataLength: UInt32 = try decoder.decode(UInt32.self)
-      if(dataLength != UInt32(0xffffffff))
-      {
-        var imageData: Data = Data(count: Int(dataLength))
-      
-        try imageData.withUnsafeMutableBytes { (rawPtr: UnsafeMutableRawBufferPointer) in
-          try decoder.read(Int(dataLength), into: rawPtr.baseAddress!)
-        }
-     
-        self.thumbnail = imageData
-      }
-    }
-  
-    super.init()
-    //if decodeChildren
-    //{
-      childNodes = try decoder.decode([ProjectTreeNode].self,  decodeRepresentedObject: decodeRepresentedObject, decodeChildren: decodeChildren)
-  
-      for child in childNodes
-      {
-        child.parentNode = self
-      }
-    //}
-  }
-  
 }
-

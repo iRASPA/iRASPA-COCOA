@@ -41,69 +41,26 @@ class ReadStructureOperation: FKOperation, @unchecked Sendable
 {
   let url: URL
   var parser: SKParser? = nil
-  unowned var projectTreeNode : ProjectTreeNode
-  let windowController: NSWindowController?
-  
-  public init(ProjectTreeNode : ProjectTreeNode, url: URL, windowController: NSWindowController?, onlyAsymmetricUnit: Bool, asMolecule: Bool, separatePolymerChains: Bool = false) throws
+
+  public init(ProjectTreeNode: ProjectTreeNode, url: URL, windowController: NSWindowController?, onlyAsymmetricUnit: Bool, asMolecule: Bool, separatePolymerChains: Bool = false) throws
   {
-    self.windowController = windowController
     self.url = url
-    self.projectTreeNode = ProjectTreeNode
     super.init()
-    
-    // create a new Progress-object (Progress-objects can not be resused)
+
+    // Create a new Progress-object (Progress-objects cannot be reused)
     progress = Progress.discreteProgress(totalUnitCount: Int64(100))
     progress.completedUnitCount = 0
-        
-    let displayName: String = (url.lastPathComponent as NSString).deletingPathExtension
-    
+
     let data: Data = try Data(contentsOf: self.url)
-    
-    let fileName = url.lastPathComponent.uppercased()
-    switch(url.pathExtension.uppercased())
-    {
-    case "CIF", "MMCIF":
-      parser = try SKCIFParser(displayName: displayName, data: data, onlyAsymmetricUnit: onlyAsymmetricUnit, asMolecule: asMolecule, asProtein: !asMolecule, separatePolymerChains: separatePolymerChains)
-    case "PDB":
-      parser = try SKPDBParser(displayName: displayName, data: data, onlyAsymmetricUnitMolecule: onlyAsymmetricUnit, asMolecule: asMolecule, asProtein: !asMolecule, separatePolymerChains: separatePolymerChains)
-    case "XYZ":
-      parser = try SKXYZParser(displayName: displayName, data: data)
-    case "POSCAR", "CONTCAR":
-      parser = try SKVASPPOSCARParser(displayName: displayName, data: data)
-    case "VTK":
-      parser = try SKVTKParser(displayName: displayName, data: data)
-    case "CUBE":
-      parser = try SKGaussianCubeParser(displayName: displayName, data: data)
-    case "":
-      if fileName == "POSCAR" || fileName == "CONTCAR"
-      {
-        parser = try SKVASPPOSCARParser(displayName: displayName, data: data)
-      }
-      else if fileName == "CHGCAR"
-      {
-        parser = try SKVASPCHGCARParser(displayName: displayName, data: data)
-      }
-      else if fileName == "LOCPOT"
-      {
-        parser = try SKVASPLOCPOTParser(displayName: displayName, data: data)
-      }
-      else if fileName == "ELFCAR"
-      {
-        parser = try SKVASPELFCARParser(displayName: displayName, data: data)
-      }
-      else if fileName == "XDATCAR"
-      {
-        parser = try SKVASPXDATCARParser(displayName: displayName, data: data)
-      }
-      else
-      {
-        throw BinaryCodableError.unsupportedFileType
-      }
-    default:
-      throw BinaryCodableError.unsupportedFileType
-    }
+    self.parser = try PasteboardImportHelper.makeParser(
+      for: self.url,
+      data: data,
+      onlyAsymmetricUnit: onlyAsymmetricUnit,
+      asMolecule: asMolecule,
+      separatePolymerChains: separatePolymerChains
+    )
   }
-  
+
   override func execute()
   {
     if self.isCancelled
@@ -111,7 +68,7 @@ class ReadStructureOperation: FKOperation, @unchecked Sendable
       self.finishWithError(nil)
       return
     }
-    
+
     do
     {
       try parser?.startParsing()
@@ -122,11 +79,8 @@ class ReadStructureOperation: FKOperation, @unchecked Sendable
       self.finishWithError(error)
       return
     }
-    
-    
-    
+
     self.progress.completedUnitCount = 100
-    
     finishWithError(nil)
   }
 }

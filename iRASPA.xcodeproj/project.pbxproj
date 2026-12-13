@@ -88,6 +88,8 @@
 		93C0D0011F00005C00CMP021 /* Structure+Measurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */; };
 		93C0D0011F00005C00CMP022 /* Structure+BondTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */; };
 		93C0D0011F00005C00CMP023 /* Structure+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */; };
+		93C0D0011F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */; };
+		93C0D0011F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */; };
 		930DD64B1E26BA5D00B8FE9B /* Structure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6441E26BA5D00B8FE9B /* Structure.swift */; };
 		930DD6581E26BAAD00B8FE9B /* ProjectGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */; };
 		930DD65B1E26BAAD00B8FE9B /* ProjectNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */; };
@@ -1684,6 +1686,8 @@
 		93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Measurements.swift"; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BondTyping.swift"; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BinaryCodable.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+PasteboardAndImport.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+BinaryCodable.swift"; sourceTree = "<group>"; };
 		930DD6441E26BA5D00B8FE9B /* Structure.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Structure.swift; sourceTree = "<group>"; };
 		930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectGroup.swift; sourceTree = "<group>"; };
 		930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectNode.swift; sourceTree = "<group>"; };
@@ -3212,6 +3216,8 @@
 				93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */,
 				93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */,
 				93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */,
+				93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */,
+				93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */,
 				93C0CA011F00000100BACK01 /* ProteinBackbone.swift */,
 				93C0CA031F00000200BACK01 /* ProteinBSpline.swift */,
 				93C0CA051F00000300BACK01 /* ProteinRibbonMesh.swift */,
@@ -5794,6 +5800,8 @@
 				93C0D0011F00005C00CMP021 /* Structure+Measurements.swift in Sources */,
 				93C0D0011F00005C00CMP022 /* Structure+BondTyping.swift in Sources */,
 				93C0D0011F00005C00CMP023 /* Structure+BinaryCodable.swift in Sources */,
+				93C0D0011F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift in Sources */,
+				93C0D0011F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift in Sources */,
 				93D70EFA274CD40900FBD919 /* AtomStructureEditor.swift in Sources */,
 				93D70EFE274CF1D600FBD919 /* BondStructureEditor.swift in Sources */,
 				93C0CA021F00000100BACK01 /* ProteinBackbone.swift in Sources */,

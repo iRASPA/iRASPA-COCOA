@@ -37,22 +37,6 @@ import MathKit
 public let iRASPAProjectPasteboardType: NSPasteboard.PasteboardType = NSPasteboard.PasteboardType(rawValue: "nl.darkwing.iraspa.iraspa")
 
 
-fileprivate let groupIcon: NSImage = NSImage(named: "FolderIcon")!
-fileprivate let materialsIcon: NSImage = NSImage(named: "MaterialsIcon")!
-fileprivate let materialsCloudIcon: NSImage = NSImage(named: "MaterialsCloudIcon")!
-fileprivate let raspaIcon: NSImage = NSImage(named: "RaspaIcon")!
-fileprivate let raspaCloudIcon: NSImage = NSImage(named: "RaspaCloudIcon")!
-fileprivate let cp2kIcon: NSImage = NSImage(named: "Cp2kIcon")!
-fileprivate let cp2kCloudIcon: NSImage = NSImage(named: "Cp2kCloudIcon")!
-fileprivate let vaspIcon: NSImage = NSImage(named: "VaspIcon")!
-fileprivate let vaspCloudIcon: NSImage = NSImage(named: "VaspCloudIcon")!
-fileprivate let gromacsIcon: NSImage = NSImage(named: "GromacsIcon")!
-fileprivate let gromacsCloudIcon: NSImage = NSImage(named: "GromacsCloudIcon")!
-fileprivate let openMMIcon: NSImage = NSImage(named: "OpenMMIcon")!
-fileprivate let OpenMMCloudIcon: NSImage = NSImage(named: "OpenMMCloudIcon")!
-fileprivate let unknownIcon: NSImage = NSImage(named: "UnknownIcon")!
-
-
 public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, BinaryEncodableRepresentedObject, BinaryDecodableRepresentedObject
 {
   public enum ProjectType: Int64
@@ -156,63 +140,42 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
               nodeType: NodeType, storageType: StorageType, lazyStatus: LazyStatus)
   {
     self.project = ProjectNode(name: "")
-    self.projectType = ProjectType.material
+    self.projectType = projectType
     self.fileNameUUID = fileName
     self.nodeType = nodeType
     self.storageType = storageType
     self.lazyStatus = lazyStatus
   }
   
+  private static func icon(named name: String) -> NSImage
+  {
+    return NSImage(named: name) ?? Bundle(for: iRASPAProject.self).image(forResource: name) ?? NSImage()
+  }
+  
   public var infoPanelIcon: NSImage
   {
-    if(storageType == .publicCloud)
+    let isCloud: Bool = (storageType == .publicCloud)
+    let iconName: String
+    switch projectType
     {
-      switch(projectType)
-      {
-      case .none:
-        return unknownIcon
-      case .generic:
-        return materialsCloudIcon
-      case .group:
-        return groupIcon
-      case .material:
-        return materialsCloudIcon
-      case .VASP:
-        return vaspCloudIcon
-      case .RASPA:
-        return raspaCloudIcon
-      case .GROMACS:
-        return gromacsCloudIcon
-      case .CP2K:
-        return cp2kCloudIcon
-      case .OPENMM:
-        return OpenMMCloudIcon
-      }
+    case .none:
+      iconName = "UnknownIcon"
+    case .generic, .material:
+      iconName = isCloud ? "MaterialsCloudIcon" : "MaterialsIcon"
+    case .group:
+      iconName = "FolderIcon"
+    case .VASP:
+      iconName = isCloud ? "VaspCloudIcon" : "VaspIcon"
+    case .RASPA:
+      iconName = isCloud ? "RaspaCloudIcon" : "RaspaIcon"
+    case .GROMACS:
+      iconName = isCloud ? "GromacsCloudIcon" : "GromacsIcon"
+    case .CP2K:
+      iconName = isCloud ? "Cp2kCloudIcon" : "Cp2kIcon"
+    case .OPENMM:
+      iconName = isCloud ? "OpenMMCloudIcon" : "OpenMMIcon"
     }
-    else
-    {
-      switch(projectType)
-      {
-      case .none:
-        return unknownIcon
-      case .generic:
-        return materialsIcon
-      case .group:
-        return groupIcon
-      case .material:
-        return materialsIcon
-      case .VASP:
-        return vaspIcon
-      case .RASPA:
-        return raspaIcon
-      case .GROMACS:
-        return gromacsIcon
-      case .CP2K:
-        return cp2kIcon
-      case .OPENMM:
-        return openMMIcon
-      }
-    }
+    return Self.icon(named: iconName)
   }
   
   public var infoPanelString: String
@@ -307,7 +270,8 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
     
     binaryEncoder.encode(project)
     
-    return Data(binaryEncoder.data).compress(withAlgorithm: .lzma)!
+    let encoded: Data = Data(binaryEncoder.data)
+    return encoded.compress(withAlgorithm: .lzma) ?? encoded
   }
   
   
