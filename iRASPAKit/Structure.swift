@@ -180,12 +180,32 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   
   public override var rkRibbonSource: RKRenderRibbonSource?
   {
-    return (proteinRibbon != nil || dnaRibbon != nil) ? self : nil
+    if let dna: DNARibbonComponent = dnaRibbon
+    {
+      dna.owner = self
+      return dna
+    }
+    if let protein: ProteinRibbonComponent = proteinRibbon
+    {
+      protein.owner = self
+      return protein
+    }
+    return nil
   }
   
   public override var rkVolumetricDataSource: RKRenderVolumetricDataSource?
   {
-    return (periodicDomain != nil || volumetricGrid != nil) ? self : nil
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      grid.owner = self
+      return grid
+    }
+    if periodicDomain != nil
+    {
+      energyGrid.owner = self
+      return energyGrid
+    }
+    return nil
   }
   
   /// Material type resolved from `structureMaterialType`.
@@ -204,6 +224,15 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   }
   public var bondSetController: SKBondSetController = SKBondSetController()
   
+  // MARK: - Structured Value Sub-Models (Forwarded via StructureComponents.swift)
+  
+  public var atomAppearance: AtomAppearance = AtomAppearance()
+  public var bondAppearance: BondAppearance = BondAppearance()
+  public var atomAnnotation: AtomAnnotationStyle = AtomAnnotationStyle()
+  public var blockingPocketsState: BlockingPocketsState = BlockingPocketsState()
+  public var porosity: StructurePorosity = StructurePorosity()
+  public var metadata: StructureMetadata = StructureMetadata()
+  
   // MARK: protocol RKRenderAtomSource implementation
   // =====================================================================
   
@@ -211,33 +240,11 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     return self.atomTreeController.flattenedLeafNodes().count
   }
-  public var drawAtoms: Bool =  true
-  
-  // material properties
-  public var atomAmbientColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var atomDiffuseColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var atomSpecularColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var atomAmbientIntensity: Double = 0.2
-  public var atomDiffuseIntensity: Double = 1.0
-  public var atomSpecularIntensity: Double = 1.0
-  public var atomShininess: Double = 4.0
-  
-  public var atomHue: Double = 1.0
-  public var atomSaturation: Double = 1.0
-  public var atomValue: Double = 1.0
   
   public var colorAtomsWithBondColor: Bool
   {
     return (self.atomRepresentationType == .unity && self.bondColorMode == .uniform)
   }
-  public var atomScaleFactor: Double = 1.0
-  public var atomAmbientOcclusion: Bool = true
-  public var atomAmbientOcclusionPatchNumber: Int = 256
-  public var atomAmbientOcclusionPatchSize: Int = 16
-  public var atomAmbientOcclusionTextureSize: Int = 1024
-  
-  public var atomHDR: Bool = true
-  public var atomHDRExposure: Double = 1.5
   public var clipAtomsAtUnitCell: Bool {return false}
   
   public func filterCartesianAtomPositions(_ filter: (SIMD3<Double>) -> Bool) -> IndexSet
@@ -260,28 +267,10 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     return StructureRenderBuilder.atomTextData(for: self)
   }
   
-  public var atomTextType: RKTextType = RKTextType.none
-  public var atomTextFont: String = "Helvetica"
-  public var atomTextAlignment: RKTextAlignment = RKTextAlignment.center
-  public var atomTextStyle: RKTextStyle = RKTextStyle.flatBillboard
-  public var atomTextColor: NSColor = NSColor.black
-  public var atomTextScaling: Double = 1.0
-  public var atomTextOffset: SIMD3<Double> = SIMD3<Double>()
-  public var atomTextGlowColor: NSColor = NSColor.blue
-  public var atomTextEffect: RKTextEffect = RKTextEffect.none
-  
   public var renderSelectedAtoms: [RKInPerInstanceAttributesAtoms]
   {
     return StructureRenderBuilder.renderSelectedAtoms(for: self, scaleByOccupancy: self.scaleAtomsByOccupancy)
   }
-  
-  public var atomSelectionStyle: RKSelectionStyle = .WorleyNoise3D
-  public var atomSelectionScaling: Double = 1.2
-  public var atomSelectionStripesDensity: Double = 0.25
-  public var atomSelectionStripesFrequency: Double = 12.0
-  public var atomSelectionWorleyNoise3DFrequency: Double = 2.0
-  public var atomSelectionWorleyNoise3DJitter: Double = 1.0
-  public var atomSelectionIntensity: Double = 0.5
   
   // MARK: protocol RKRenderBondSource implementation
   // =====================================================================
@@ -296,37 +285,9 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     return self.bondSetController.arrangedObjects.flatMap{$0.copies}.filter{$0.boundaryType == .external}.count
   }
   
-  public var drawBonds: Bool = true
-  
-  public var bondAmbientColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var bondDiffuseColor: NSColor = NSColor(red: 0.8, green: 0.8, blue: 0.8, alpha: 1.0)
-  public var bondSpecularColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var bondAmbientIntensity: Double = 0.1
-  public var bondDiffuseIntensity: Double = 1.0
-  public var bondSpecularIntensity: Double = 1.0
-  public var bondShininess: Double = 4.0
-
   public var hasExternalBonds: Bool { return periodicDomain?.hasExternalPeriodicBonds ?? false }
   
-  public var bondScaleFactor: Double = 1.0
-  public var bondColorMode: RKBondColorMode = .split
-  
-  public var bondHDR: Bool = true
-  public var bondHDRExposure: Double = 1.5
-  
   public var clipBondsAtUnitCell: Bool { return periodicDomain?.hasExternalPeriodicBonds ?? false }
-  
-  public var bondHue: Double = 1.0
-  public var bondSaturation: Double = 1.0
-  public var bondValue: Double = 1.0
-  
-  public var bondSelectionStyle: RKSelectionStyle = .WorleyNoise3D
-  public var bondSelectionScaling: Double = 1.2
-  public var bondSelectionStripesDensity: Double = 0.25
-  public var bondSelectionStripesFrequency: Double = 12.0
-  public var bondSelectionWorleyNoise3DFrequency: Double = 2.0
-  public var bondSelectionWorleyNoise3DJitter: Double = 1.0
-  public var bondSelectionIntensity: Double = 0.5
   
   
  
@@ -397,52 +358,50 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     }
   }
   
-  // MARK: protocol RKRenderObjectSource implementation
+  // MARK: Legacy v1 primitive migration payload (nil for all modern archives)
   // =====================================================================
   
-  // Can be be removed in a future version, only here for legacy file-reading purposes
+  internal struct LegacyPrimitivePayload
+  {
+    var primitiveTransformationMatrix: double3x3 = double3x3(1.0)
+    var primitiveOrientation: simd_quatd = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 1.0)
+    var primitiveRotationDelta: Double = 5.0
+    var primitiveOpacity: Double = 1.0
+    var primitiveIsCapped: Bool = false
+    var primitiveIsFractional: Bool = true
+    var primitiveNumberOfSides: Int = 6
+    var primitiveThickness: Double = 0.05
+    var primitiveHue: Double = 1.0
+    var primitiveSaturation: Double = 1.0
+    var primitiveValue: Double = 1.0
+    var primitiveSelectionStyle: RKSelectionStyle = .WorleyNoise3D
+    var primitiveSelectionScaling: Double = 1.0
+    var primitiveSelectionStripesDensity: Double = 0.25
+    var primitiveSelectionStripesFrequency: Double = 12.0
+    var primitiveSelectionWorleyNoise3DFrequency: Double = 2.0
+    var primitiveSelectionWorleyNoise3DJitter: Double = 1.0
+    var primitiveSelectionIntensity: Double = 1.0
+    var primitiveFrontSideHDR: Bool = true
+    var primitiveFrontSideHDRExposure: Double = 2.0
+    var primitiveFrontSideAmbientColor: NSColor = NSColor.white
+    var primitiveFrontSideDiffuseColor: NSColor = NSColor.yellow
+    var primitiveFrontSideSpecularColor: NSColor = NSColor.white
+    var primitiveFrontSideAmbientIntensity: Double = 0.1
+    var primitiveFrontSideDiffuseIntensity: Double = 1.0
+    var primitiveFrontSideSpecularIntensity: Double = 0.2
+    var primitiveFrontSideShininess: Double = 4.0
+    var primitiveBackSideHDR: Bool = true
+    var primitiveBackSideHDRExposure: Double = 2.0
+    var primitiveBackSideAmbientColor: NSColor = NSColor.white
+    var primitiveBackSideDiffuseColor: NSColor = NSColor(red: 0.0, green: 0.5490196, blue: 1.0, alpha: 1.0)
+    var primitiveBackSideSpecularColor: NSColor = NSColor.white
+    var primitiveBackSideAmbientIntensity: Double = 0.1
+    var primitiveBackSideDiffuseIntensity: Double = 1.0
+    var primitiveBackSideSpecularIntensity: Double = 0.2
+    var primitiveBackSideShininess: Double = 4.0
+  }
   
-  public var primitiveTransformationMatrix: double3x3 = double3x3(1.0)
-  public var primitiveOrientation: simd_quatd = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 1.0)
-  public var primitiveRotationDelta: Double = 5.0
-  
-  public var primitiveOpacity: Double = 1.0
-  public var primitiveIsCapped: Bool = false
-  public var primitiveIsFractional: Bool = true
-  public var primitiveNumberOfSides: Int = 6
-  public var primitiveThickness: Double = 0.05
-  
-  public var primitiveHue: Double = 1.0
-  public var primitiveSaturation: Double = 1.0
-  public var primitiveValue: Double = 1.0
-  
-  public var primitiveSelectionStyle: RKSelectionStyle = .WorleyNoise3D
-  public var primitiveSelectionScaling: Double = 1.0
-  public var primitiveSelectionStripesDensity: Double = 0.25
-  public var primitiveSelectionStripesFrequency: Double = 12.0
-  public var primitiveSelectionWorleyNoise3DFrequency: Double = 2.0
-  public var primitiveSelectionWorleyNoise3DJitter: Double = 1.0
-  public var primitiveSelectionIntensity: Double = 1.0
-  
-  public var primitiveFrontSideHDR: Bool = true
-  public var primitiveFrontSideHDRExposure: Double = 2.0
-  public var primitiveFrontSideAmbientColor: NSColor = NSColor.white
-  public var primitiveFrontSideDiffuseColor: NSColor = NSColor.yellow
-  public var primitiveFrontSideSpecularColor: NSColor = NSColor.white
-  public var primitiveFrontSideAmbientIntensity: Double = 0.1
-  public var primitiveFrontSideDiffuseIntensity: Double = 1.0
-  public var primitiveFrontSideSpecularIntensity: Double = 0.2
-  public var primitiveFrontSideShininess: Double = 4.0
-  
-  public var primitiveBackSideHDR: Bool = true
-  public var primitiveBackSideHDRExposure: Double = 2.0
-  public var primitiveBackSideAmbientColor: NSColor = NSColor.white
-  public var primitiveBackSideDiffuseColor: NSColor = NSColor(red: 0.0, green: 0.5490196, blue: 1.0, alpha: 1.0) // Aqua
-  public var primitiveBackSideSpecularColor: NSColor = NSColor.white
-  public var primitiveBackSideAmbientIntensity: Double = 0.1
-  public var primitiveBackSideDiffuseIntensity: Double = 1.0
-  public var primitiveBackSideSpecularIntensity: Double = 0.2
-  public var primitiveBackSideShininess: Double = 4.0
+  internal var legacyPrimitivePayload: LegacyPrimitivePayload? = nil
   
   // MARK: other variables
   // =====================================================================
@@ -547,36 +506,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   public var selectionRotationIndex: Int = 0
   public var selectionBodyFixedBasis: double3x3 = double3x3(diagonal: SIMD3<Double>(1.0, 1.0, 1.0))
   
-  public var structureType: StructureType = .framework
-  public var structureMaterialType: String = "Unspecified"
-  public var structureMass: Double = 0.0
-  public var structureDensity: Double = 0.0
-  public var structureHeliumVoidFraction: Double = 0.0
-  public var structureSpecificVolume: Double = 0.0
-  public var structureAccessiblePoreVolume: Double = 0.0
-  public var structureVolumetricNitrogenSurfaceArea: Double = 0.0
-  public var structureGravimetricNitrogenSurfaceArea: Double = 0.0
-  public var structureVolumetricWellSurfaceArea: Double = 0.0
-  public var structureGravimetricWellSurfaceArea: Double = 0.0
-  public var structureVolumetricGeometricSurfaceArea: Double = 0.0
-  public var structureGravimetricGeometricSurfaceArea: Double = 0.0
-  public var structureVolumetricVanDerWaalsGeometricSurfaceArea: Double = 0.0
-  public var structureGravimetricVanDerWaalsGeometricSurfaceArea: Double = 0.0
-  public var structureNumberOfChannelSystems: Int = 0
-  public var structureNumberOfInaccessiblePockets: Int = 0
-  public var structureDimensionalityOfPoreSystem: Int = 0
-  public var structureLargestCavityDiameter : Double = 0.0
-  public var structureRestrictingPoreLimitingDiameter: Double = 0.0
-  public var structureLargestCavityDiameterAlongAViablePath : Double = 0.0
-  public var structureRestrictingPoreLimitingDiameter2: Double = 0.0
-  public var structureLargestCavityDiameterAlongAViablePath2: Double = 0.0
-  public var structureWindow1Size: SIMD2<Double> = SIMD2<Double>()
-  public var structureWindow2Size: SIMD2<Double> = SIMD2<Double>()
-  public var structureWindow3Size: SIMD2<Double> = SIMD2<Double>()
-  public var structureWindow1RingAtoms: Int = 0
-  public var structureWindow2RingAtoms: Int = 0
-  public var structureWindow3RingAtoms: Int = 0
-  
   public func structureWindowSize(_ index: Int) -> SIMD2<Double>
   {
     switch index
@@ -617,14 +546,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     }
   }
   
-  // the fractional position (x,y,z) and the radius in Angstrom (w) of the blocking pockets
-  public var blockingPockets: [SIMD4<Double>] = []
-  
-  public var drawBlockingPockets: Bool = false
-  
-  // when set, grid positions inside a blocking pocket are treated as inaccessible
-  public var applyBlockingPockets: Bool = false
-  
   // What the energy grid has to leave out. Reading it through one property keeps the flag out of the four
   // crystal types that compute a grid, and out of SimulationKit, which is handed the pockets to apply and
   // nothing else.
@@ -632,18 +553,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   {
     return applyBlockingPockets ? blockingPockets : []
   }
-  
-  // The material of the pocket spheres. The diffuse colour defaults to a cyan that no element in the
-  // CPK palette is drawn in, so that a pocket is not mistaken for a large atom.
-  public var blockingPocketsFrontSideHDR: Bool = true
-  public var blockingPocketsFrontSideHDRExposure: Double = 1.5
-  public var blockingPocketsFrontSideAmbientColor: NSColor = NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
-  public var blockingPocketsFrontSideDiffuseColor: NSColor = NSColor(red: 0.20, green: 0.65, blue: 0.85, alpha: 1.0)
-  public var blockingPocketsFrontSideSpecularColor: NSColor = NSColor(red: 0.92, green: 0.92, blue: 0.92, alpha: 1.0)
-  public var blockingPocketsFrontSideAmbientIntensity: Double = 0.2
-  public var blockingPocketsFrontSideDiffuseIntensity: Double = 1.0
-  public var blockingPocketsFrontSideSpecularIntensity: Double = 0.5
-  public var blockingPocketsFrontSideShininess: Double = 4.0
 
   // MARK: protocol RKRenderPolyhedraSource implementation (transient display geometry)
   // =====================================================================
@@ -726,30 +635,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     case manyNegativeEigenvalues = 5
   }
   
-  public var atomRepresentationType: RepresentationType = .sticks_and_balls
-  public var atomRepresentationStyle: RepresentationStyle = .default
-
-  /// Contour lines and halos drawn where the atoms of this structure meet something else.
-  ///
-  /// The bonds follow this setting too, there being no reading of a ball-and-stick model in which the
-  /// sticks are outlined and the balls are not. Ribbons carry their own setting, since a protein is
-  /// commonly shown with cued ribbons over plain atoms or the reverse.
-  public var atomEdgeCueing: RKEdgeCueing = .off
-  public var atomForceFieldIdentifier: String = "Default"
-  public var atomForceFieldOrder: SKForceFieldSets.ForceFieldOrder = .forceFieldFirst
-  public var atomColorSchemeIdentifier: String = SKColorSets.ColorScheme.jmol.rawValue
-  public var atomColorSchemeOrder: SKColorSets.ColorOrder = .elementOnly
-  
-  public var atomCacheAmbientOcclusionTexture: [CUnsignedChar] = [CUnsignedChar]()
-    
-  public var bondAmbientOcclusion: Bool = false
-  /// Layout of the bond occlusion atlas. Sized from the bond count when the bake runs rather than stored
-  /// with the document, like the atom equivalents above.
-  public var bondAmbientOcclusionPatchNumber: Int = 1
-  public var bondAmbientOcclusionPatchSize: Int = 1
-  public var bondAmbientOcclusionTextureSize: Int = 1
-  public var externalBondAmbientOcclusionPatchBase: Int = 0
-    
   public enum ProbeMolecule: Int
   {
     case helium = 0
@@ -817,15 +702,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       return .custom
     }
   }
-  
-  public var frameworkProbeMolecule: ProbeMolecule = .nitrogen
-  public var frameworkProbeEpsilon: Double = 36.0
-  public var frameworkProbeSigma: Double = 3.31
-  
-  /// Probe used to decide which cages are inaccessible pockets when blocking spheres are computed.
-  public var blockingPocketProbeMolecule: ProbeMolecule = .helium
-  public var blockingPocketProbeEpsilon: Double = 10.9
-  public var blockingPocketProbeSigma: Double = 2.64
   
   public var blockingPocketProbeParameters: SIMD2<Double>
   {
@@ -904,55 +780,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   }
   
   
-  public var creationTemperature: String = ""
-  public var creationTemperatureScale: TemperatureScale = .Kelvin
-  public var creationPressure: String = ""
-  public var creationPressureScale: PressureScale = .Pascal
-  public var creationMethod: CreationMethod = .unknown
-  public var creationUnitCellRelaxationMethod: UnitCellRelaxationMethod = .unknown
-  public var creationAtomicPositionsSoftwarePackage: String = ""
-  public var creationAtomicPositionsIonsRelaxationAlgorithm: IonsRelaxationAlgorithm = .unknown
-  public var creationAtomicPositionsIonsRelaxationCheck: IonsRelaxationCheck = .unknown
-  public var creationAtomicPositionsForcefield: String = ""
-  public var creationAtomicPositionsForcefieldDetails: String = ""
-  public var creationAtomicChargesSoftwarePackage: String = ""
-  public var creationAtomicChargesAlgorithms: String = ""
-  public var creationAtomicChargesForcefield: String = ""
-  public var creationAtomicChargesForcefieldDetails: String = ""
-  
-  public var chemicalFormulaMoiety: String = ""
-  public var chemicalFormulaSum: String = ""
-  public var chemicalNameSystematic: String = ""
-  public var cellFormulaUnitsZ: Int = 0
-  
-  
-  public var citationArticleTitle: String = ""
-  public var citationJournalTitle: String = ""
-  public var citationAuthors: String = ""
-  public var citationJournalVolume: String = ""
-  public var citationJournalNumber: String = ""
-  public var citationJournalPageNumbers: String = ""
-  public var citationDOI: String = ""
-  public var citationPublicationDate: Date = Date()
-  public var citationDatebaseCodes: String = ""
-  
-  public var experimentalMeasurementRadiation: String = ""                               // _diffrn_radiation_type
-  public var experimentalMeasurementWaveLength: String = ""                              // _diffrn_radiation_wavelength
-  public var experimentalMeasurementThetaMin: String = ""                                // _cell_measurement_theta_min
-  public var experimentalMeasurementThetaMax: String = ""                                // _cell_measurement_theta_max
-  public var experimentalMeasurementIndexLimitsHmin: String = ""                         // _diffrn_reflns_limit_h_min
-  public var experimentalMeasurementIndexLimitsHmax: String = ""                         // _diffrn_reflns_limit_h_max
-  public var experimentalMeasurementIndexLimitsKmin: String = ""                         // _diffrn_reflns_limit_k_min
-  public var experimentalMeasurementIndexLimitsKmax: String = ""                         // _diffrn_reflns_limit_k_max
-  public var experimentalMeasurementIndexLimitsLmin: String = ""                         // _diffrn_reflns_limit_l_min
-  public var experimentalMeasurementIndexLimitsLmax: String = ""                         // _diffrn_reflns_limit_l_max
-  public var experimentalMeasurementNumberOfSymmetryIndependentReflections: String = ""  // _reflns_number_total
-  public var experimentalMeasurementSoftware: String = ""
-  public var experimentalMeasurementRefinementDetails: String = ""                       // _refine_special_details
-  public var experimentalMeasurementGoodnessOfFit: String = ""                           // _refine_ls_goodness_of_fit_ref
-  public var experimentalMeasurementRFactorGt: String = ""                               // _refine_ls_R_factor_gt
-  public var experimentalMeasurementRFactorAll: String = ""                              // _refine_ls_R_factor_all
-  
   public override init()
   {
     super.init()
@@ -987,52 +814,13 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     self.selectionRotationIndex = other.selectionRotationIndex
     self.selectionBodyFixedBasis = other.selectionBodyFixedBasis
     
-    self.structureType = other.structureType
-    self.structureMaterialType = other.structureMaterialType
-    self.structureMass = other.structureMass
-    self.structureDensity = other.structureDensity
-    self.structureHeliumVoidFraction = other.structureHeliumVoidFraction
-    self.structureSpecificVolume = other.structureSpecificVolume
-    self.structureAccessiblePoreVolume = other.structureAccessiblePoreVolume
-    self.structureVolumetricNitrogenSurfaceArea = other.structureVolumetricNitrogenSurfaceArea
-    self.structureGravimetricNitrogenSurfaceArea = other.structureGravimetricNitrogenSurfaceArea
-    self.structureVolumetricWellSurfaceArea = other.structureVolumetricWellSurfaceArea
-    self.structureGravimetricWellSurfaceArea = other.structureGravimetricWellSurfaceArea
-    self.structureVolumetricGeometricSurfaceArea = other.structureVolumetricGeometricSurfaceArea
-    self.structureGravimetricGeometricSurfaceArea = other.structureGravimetricGeometricSurfaceArea
-    self.structureVolumetricVanDerWaalsGeometricSurfaceArea = other.structureVolumetricVanDerWaalsGeometricSurfaceArea
-    self.structureGravimetricVanDerWaalsGeometricSurfaceArea = other.structureGravimetricVanDerWaalsGeometricSurfaceArea
-    self.structureNumberOfChannelSystems = other.structureNumberOfChannelSystems
-    self.structureNumberOfInaccessiblePockets = other.structureNumberOfInaccessiblePockets
-    self.structureDimensionalityOfPoreSystem = other.structureDimensionalityOfPoreSystem
-    self.structureLargestCavityDiameter = other.structureLargestCavityDiameter
-    self.structureRestrictingPoreLimitingDiameter = other.structureRestrictingPoreLimitingDiameter
-    self.structureLargestCavityDiameterAlongAViablePath = other.structureLargestCavityDiameterAlongAViablePath
-    self.structureRestrictingPoreLimitingDiameter2 = other.structureRestrictingPoreLimitingDiameter2
-    self.structureLargestCavityDiameterAlongAViablePath2 = other.structureLargestCavityDiameterAlongAViablePath2
-    self.structureWindow1Size = other.structureWindow1Size
-    self.structureWindow2Size = other.structureWindow2Size
-    self.structureWindow3Size = other.structureWindow3Size
-    self.structureWindow1RingAtoms = other.structureWindow1RingAtoms
-    self.structureWindow2RingAtoms = other.structureWindow2RingAtoms
-    self.structureWindow3RingAtoms = other.structureWindow3RingAtoms
-    
-    self.blockingPockets = other.blockingPockets
-    self.blockingPocketProbeMolecule = other.blockingPocketProbeMolecule
-    self.blockingPocketProbeEpsilon = other.blockingPocketProbeEpsilon
-    self.blockingPocketProbeSigma = other.blockingPocketProbeSigma
-    self.drawBlockingPockets = other.drawBlockingPockets
-    self.applyBlockingPockets = other.applyBlockingPockets
-    
-    self.blockingPocketsFrontSideHDR = other.blockingPocketsFrontSideHDR
-    self.blockingPocketsFrontSideHDRExposure = other.blockingPocketsFrontSideHDRExposure
-    self.blockingPocketsFrontSideAmbientColor = other.blockingPocketsFrontSideAmbientColor
-    self.blockingPocketsFrontSideDiffuseColor = other.blockingPocketsFrontSideDiffuseColor
-    self.blockingPocketsFrontSideSpecularColor = other.blockingPocketsFrontSideSpecularColor
-    self.blockingPocketsFrontSideAmbientIntensity = other.blockingPocketsFrontSideAmbientIntensity
-    self.blockingPocketsFrontSideDiffuseIntensity = other.blockingPocketsFrontSideDiffuseIntensity
-    self.blockingPocketsFrontSideSpecularIntensity = other.blockingPocketsFrontSideSpecularIntensity
-    self.blockingPocketsFrontSideShininess = other.blockingPocketsFrontSideShininess
+    self.atomAppearance = other.atomAppearance
+    self.bondAppearance = other.bondAppearance
+    self.atomAnnotation = other.atomAnnotation
+    self.blockingPocketsState = other.blockingPocketsState
+    self.porosity = other.porosity
+    self.metadata = other.metadata
+    self.adsorptionSurfaceAppearance = other.adsorptionSurfaceAppearance.copy()
     
     self.authorFirstName = other.authorFirstName
     self.authorMiddleName = other.authorMiddleName
@@ -1044,195 +832,13 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     self.authorAffiliationInstituteName = other.authorAffiliationInstituteName
     self.authorAffiliationCityName = other.authorAffiliationCityName
     self.authorAffiliationCountryName = other.authorAffiliationCountryName
+    self.creationDate = other.creationDate
     
-    // primitive properties
-    self.primitiveTransformationMatrix = other.primitiveTransformationMatrix
-    self.primitiveOrientation = other.primitiveOrientation
-    self.primitiveRotationDelta = other.primitiveRotationDelta
-    
-    self.primitiveOpacity = other.primitiveOpacity
-    self.primitiveIsCapped = other.primitiveIsCapped
-    self.primitiveIsFractional = other.primitiveIsFractional
-    self.primitiveNumberOfSides = other.primitiveNumberOfSides
-    self.primitiveThickness = other.primitiveThickness
-    
-    self.primitiveHue = other.primitiveHue
-    self.primitiveSaturation = other.primitiveSaturation
-    self.primitiveValue = other.primitiveValue
-    
-    self.primitiveSelectionStyle = other.primitiveSelectionStyle
-    self.primitiveSelectionScaling = other.primitiveSelectionScaling
-    self.primitiveSelectionStripesDensity = other.primitiveSelectionStripesDensity
-    self.primitiveSelectionStripesFrequency = other.primitiveSelectionStripesFrequency
-    self.primitiveSelectionWorleyNoise3DFrequency = other.primitiveSelectionWorleyNoise3DFrequency
-    self.primitiveSelectionWorleyNoise3DJitter = other.primitiveSelectionWorleyNoise3DJitter
-    self.primitiveSelectionIntensity = other.primitiveSelectionIntensity
-    
-    self.primitiveFrontSideHDR = other.primitiveFrontSideHDR
-    self.primitiveFrontSideHDRExposure = other.primitiveFrontSideHDRExposure
-    self.primitiveFrontSideAmbientColor = other.primitiveFrontSideAmbientColor
-    self.primitiveFrontSideDiffuseColor = other.primitiveFrontSideDiffuseColor
-    self.primitiveFrontSideSpecularColor = other.primitiveFrontSideSpecularColor
-    self.primitiveFrontSideAmbientIntensity = other.primitiveFrontSideAmbientIntensity
-    self.primitiveFrontSideDiffuseIntensity = other.primitiveFrontSideDiffuseIntensity
-    self.primitiveFrontSideSpecularIntensity = other.primitiveFrontSideSpecularIntensity
-    self.primitiveFrontSideShininess = other.primitiveFrontSideShininess
-    
-    self.primitiveBackSideHDR = other.primitiveBackSideHDR
-    self.primitiveBackSideHDRExposure = other.primitiveBackSideHDRExposure
-    self.primitiveBackSideAmbientColor = other.primitiveBackSideAmbientColor
-    self.primitiveBackSideDiffuseColor = other.primitiveBackSideDiffuseColor
-    self.primitiveBackSideSpecularColor = other.primitiveBackSideSpecularColor
-    self.primitiveBackSideAmbientIntensity = other.primitiveBackSideAmbientIntensity
-    self.primitiveBackSideDiffuseIntensity = other.primitiveBackSideDiffuseIntensity
-    self.primitiveBackSideSpecularIntensity = other.primitiveBackSideSpecularIntensity
-    self.primitiveBackSideShininess = other.primitiveBackSideShininess
-    
-    // atoms
-    self.drawAtoms = other.drawAtoms
-    
-    self.atomRepresentationType = other.atomRepresentationType
-    self.atomRepresentationStyle = other.atomRepresentationStyle
-    self.atomEdgeCueing = other.atomEdgeCueing
-    self.atomForceFieldIdentifier = other.atomForceFieldIdentifier
-    self.atomForceFieldOrder = other.atomForceFieldOrder
-    self.atomColorSchemeIdentifier = other.atomColorSchemeIdentifier
-    self.atomColorSchemeOrder = other.atomColorSchemeOrder
-    
-    self.atomSelectionStyle = other.atomSelectionStyle
-    self.atomSelectionStripesDensity = other.atomSelectionStripesDensity
-    self.atomSelectionStripesFrequency = other.atomSelectionStripesFrequency
-    self.atomSelectionWorleyNoise3DFrequency = other.atomSelectionWorleyNoise3DFrequency
-    self.atomSelectionWorleyNoise3DJitter = other.atomSelectionWorleyNoise3DJitter
-    self.atomSelectionScaling = other.atomSelectionScaling
-    self.atomSelectionIntensity = other.atomSelectionIntensity
-    
-    self.atomHue = other.atomHue
-    self.atomSaturation = other.atomSaturation
-    self.atomValue = other.atomValue
-    self.atomScaleFactor = other.atomScaleFactor
-    
-    self.atomAmbientOcclusion = other.atomAmbientOcclusion
-    self.atomAmbientOcclusionPatchNumber = other.atomAmbientOcclusionPatchNumber
-    self.atomAmbientOcclusionTextureSize = other.atomAmbientOcclusionTextureSize
-    self.atomAmbientOcclusionPatchSize = other.atomAmbientOcclusionPatchSize
-    self.atomCacheAmbientOcclusionTexture = other.atomCacheAmbientOcclusionTexture
-    
-    self.atomHDR = other.atomHDR
-    self.atomHDRExposure = other.atomHDRExposure
-    
-    self.atomAmbientColor = other.atomAmbientColor
-    self.atomDiffuseColor = other.atomDiffuseColor
-    self.atomSpecularColor = other.atomSpecularColor
-    self.atomAmbientIntensity = other.atomAmbientIntensity
-    self.atomDiffuseIntensity = other.atomDiffuseIntensity
-    self.atomSpecularIntensity = other.atomSpecularIntensity
-    self.atomShininess = other.atomShininess
-    
-    // bonds
-    self.drawBonds = other.drawBonds
-    
-    self.bondScaleFactor = other.bondScaleFactor
-    self.bondColorMode = other.bondColorMode
-    
-    self.bondAmbientColor = other.bondAmbientColor
-    self.bondDiffuseColor = other.bondDiffuseColor
-    self.bondSpecularColor = other.bondSpecularColor
-    self.bondAmbientIntensity = other.bondAmbientIntensity
-    self.bondDiffuseIntensity = other.bondDiffuseIntensity
-    self.bondSpecularIntensity = other.bondSpecularIntensity
-    self.bondShininess = other.bondShininess
-
-    self.bondHDR = other.bondHDR
-    self.bondHDRExposure = other.bondHDRExposure
-    
-    self.bondSelectionStyle = other.bondSelectionStyle
-    self.bondSelectionStripesDensity = other.bondSelectionStripesDensity
-    self.bondSelectionStripesFrequency = other.bondSelectionStripesFrequency
-    self.bondSelectionWorleyNoise3DFrequency = other.bondSelectionWorleyNoise3DFrequency
-    self.bondSelectionWorleyNoise3DJitter = other.bondSelectionWorleyNoise3DJitter
-    self.bondSelectionScaling = other.bondSelectionScaling
-    self.bondSelectionIntensity = other.bondSelectionIntensity
-    
-    self.bondHue = other.bondHue
-    self.bondSaturation = other.bondSaturation
-    self.bondValue = other.bondValue
-    
-    self.bondAmbientOcclusion = other.bondAmbientOcclusion
-    
-    // text properties
-    self.atomTextType = other.atomTextType
-    self.atomTextFont = other.atomTextFont
-    self.atomTextScaling = other.atomTextScaling
-    self.atomTextColor = other.atomTextColor
-    self.atomTextGlowColor = other.atomTextGlowColor
-    self.atomTextStyle = other.atomTextStyle
-    self.atomTextEffect = other.atomTextEffect
-    self.atomTextAlignment = other.atomTextAlignment
-    self.atomTextOffset = other.atomTextOffset
-    
-    // unit cell
     self.drawUnitCell = other.drawUnitCell
     self.unitCellScaleFactor = other.unitCellScaleFactor
     self.unitCellDiffuseColor = other.unitCellDiffuseColor
     self.unitCellDiffuseIntensity = other.unitCellDiffuseIntensity
-    
     self.renderLocalAxis = RKLocalAxes(axes: other.renderLocalAxis)
-    
-    // adsorption surface
-    self.frameworkProbeMolecule = other.frameworkProbeMolecule
-    self.frameworkProbeEpsilon = other.frameworkProbeEpsilon
-    self.frameworkProbeSigma = other.frameworkProbeSigma
-    self.adsorptionSurfaceAppearance = other.adsorptionSurfaceAppearance.copy()
-    
-    self.creationDate = other.creationDate
-    self.creationTemperature = other.creationTemperature
-    self.creationTemperatureScale = other.creationTemperatureScale
-    self.creationPressure = other.creationPressure
-    self.creationPressureScale = other.creationPressureScale
-    self.creationMethod = other.creationMethod
-    self.creationUnitCellRelaxationMethod = other.creationUnitCellRelaxationMethod
-    self.creationAtomicPositionsSoftwarePackage = other.creationAtomicPositionsSoftwarePackage
-    self.creationAtomicPositionsIonsRelaxationAlgorithm = other.creationAtomicPositionsIonsRelaxationAlgorithm
-    self.creationAtomicPositionsIonsRelaxationCheck = other.creationAtomicPositionsIonsRelaxationCheck
-    self.creationAtomicPositionsForcefield = other.creationAtomicPositionsForcefield
-    self.creationAtomicPositionsForcefieldDetails = other.creationAtomicPositionsForcefieldDetails
-    self.creationAtomicChargesSoftwarePackage = other.creationAtomicChargesSoftwarePackage
-    self.creationAtomicChargesAlgorithms = other.creationAtomicChargesAlgorithms
-    self.creationAtomicChargesForcefield = other.creationAtomicChargesForcefield
-    self.creationAtomicChargesForcefieldDetails = other.creationAtomicChargesForcefieldDetails
-    
-    self.chemicalFormulaMoiety = other.chemicalFormulaMoiety
-    self.chemicalFormulaSum = other.chemicalFormulaSum
-    self.chemicalNameSystematic = other.chemicalNameSystematic
-    self.cellFormulaUnitsZ = other.cellFormulaUnitsZ
-    
-    self.citationArticleTitle = other.citationArticleTitle
-    self.citationJournalTitle = other.citationJournalTitle
-    self.citationAuthors = other.citationAuthors
-    self.citationJournalVolume = other.citationJournalVolume
-    self.citationJournalNumber = other.citationJournalNumber
-    self.citationJournalPageNumbers = other.citationJournalPageNumbers
-    self.citationDOI = other.citationDOI
-    self.citationPublicationDate = other.citationPublicationDate
-    self.citationDatebaseCodes = other.citationDatebaseCodes
-    
-    self.experimentalMeasurementRadiation = other.experimentalMeasurementRadiation
-    self.experimentalMeasurementWaveLength = other.experimentalMeasurementWaveLength
-    self.experimentalMeasurementThetaMin = other.experimentalMeasurementThetaMin
-    self.experimentalMeasurementThetaMax = other.experimentalMeasurementThetaMax
-    self.experimentalMeasurementIndexLimitsHmin = other.experimentalMeasurementIndexLimitsHmin
-    self.experimentalMeasurementIndexLimitsHmax = other.experimentalMeasurementIndexLimitsHmax
-    self.experimentalMeasurementIndexLimitsKmin = other.experimentalMeasurementIndexLimitsKmin
-    self.experimentalMeasurementIndexLimitsKmax = other.experimentalMeasurementIndexLimitsKmax
-    self.experimentalMeasurementIndexLimitsLmin = other.experimentalMeasurementIndexLimitsLmin
-    self.experimentalMeasurementIndexLimitsLmax = other.experimentalMeasurementIndexLimitsLmax
-    self.experimentalMeasurementNumberOfSymmetryIndependentReflections = other.experimentalMeasurementNumberOfSymmetryIndependentReflections
-    self.experimentalMeasurementSoftware = other.experimentalMeasurementSoftware
-    self.experimentalMeasurementRefinementDetails = other.experimentalMeasurementRefinementDetails
-    self.experimentalMeasurementGoodnessOfFit = other.experimentalMeasurementGoodnessOfFit
-    self.experimentalMeasurementRFactorGt = other.experimentalMeasurementRFactorGt
-    self.experimentalMeasurementRFactorAll = other.experimentalMeasurementRFactorAll
   }
   
   public required init(copy: Structure)
@@ -1800,7 +1406,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       let grid: VolumetricGridComponent = VolumetricGridComponent(copying: viewer, sourceKind: .VASPVolumetricData)
       if let sourceStructure: Structure = object as? Structure
       {
-        grid.vaspType = sourceStructure.VASPType
+        grid.vaspType = sourceStructure.volumetricGrid?.vaspType ?? .CHGCAR
       }
       structure.volumetricGrid = grid
     }
@@ -2311,63 +1917,6 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       }
     }
   }
-  
-  public var renderPrimitiveSelectionFrequency: Double
-  {
-    get
-    {
-      switch(self.primitiveSelectionStyle)
-      {
-      case .none, .glow:
-        return 0.0
-      case .striped:
-        return self.primitiveSelectionStripesFrequency
-      case .WorleyNoise3D:
-        return self.primitiveSelectionWorleyNoise3DFrequency
-      }
-    }
-    set(newValue)
-    {
-      switch(self.primitiveSelectionStyle)
-      {
-      case .none, .glow:
-        break
-      case .striped:
-        self.primitiveSelectionStripesFrequency = newValue
-      case .WorleyNoise3D:
-        self.primitiveSelectionWorleyNoise3DFrequency = newValue
-      }
-    }
-  }
-  
-  public var renderPrimitiveSelectionDensity: Double
-  {
-    get
-    {
-      switch(self.primitiveSelectionStyle)
-      {
-      case .none, .glow:
-          return 0.0
-        case .striped:
-          return self.primitiveSelectionStripesDensity
-        case .WorleyNoise3D:
-          return self.primitiveSelectionWorleyNoise3DJitter
-      }
-    }
-    set(newValue)
-    {
-      switch(self.primitiveSelectionStyle)
-      {
-      case .none, .glow:
-        break
-      case .striped:
-        self.primitiveSelectionStripesDensity = newValue
-      case .WorleyNoise3D:
-        self.primitiveSelectionWorleyNoise3DJitter = newValue
-      }
-    }
-  }
-  
   
   public var renderInternalBonds: [RKInPerInstanceAttributesBonds]
   {
@@ -3162,58 +2711,67 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     {
       if readVersionNumber >= 2 // introduced in version 2
       {
-        self.primitiveTransformationMatrix = try decoder.decode(double3x3.self)
-        self.primitiveOrientation = try decoder.decode(simd_quatd.self)
-        self.primitiveRotationDelta = try decoder.decode(Double.self)
+        var legacyPrimitive: LegacyPrimitivePayload = LegacyPrimitivePayload()
+        legacyPrimitive.primitiveTransformationMatrix = try decoder.decode(double3x3.self)
+        legacyPrimitive.primitiveOrientation = try decoder.decode(simd_quatd.self)
+        legacyPrimitive.primitiveRotationDelta = try decoder.decode(Double.self)
   
-        self.primitiveOpacity = try decoder.decode(Double.self)
-        self.primitiveIsCapped = try decoder.decode(Bool.self)
-        self.primitiveIsFractional = try decoder.decode(Bool.self)
-        self.primitiveNumberOfSides = try decoder.decode(Int.self)
-        self.primitiveThickness = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveOpacity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveIsCapped = try decoder.decode(Bool.self)
+        legacyPrimitive.primitiveIsFractional = try decoder.decode(Bool.self)
+        legacyPrimitive.primitiveNumberOfSides = try decoder.decode(Int.self)
+        legacyPrimitive.primitiveThickness = try decoder.decode(Double.self)
       
         if readVersionNumber >= 6 // introduced in version 6
         {
-          self.primitiveHue = try decoder.decode(Double.self)
-          self.primitiveSaturation = try decoder.decode(Double.self)
-          self.primitiveValue = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveHue = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSaturation = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveValue = try decoder.decode(Double.self)
       
           guard let primitiveSelectionStyle = RKSelectionStyle(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-          self.primitiveSelectionStyle = primitiveSelectionStyle
-          self.primitiveSelectionStripesDensity = try decoder.decode(Double.self)
-          self.primitiveSelectionStripesFrequency = try decoder.decode(Double.self)
-          self.primitiveSelectionWorleyNoise3DFrequency = try decoder.decode(Double.self)
-          self.primitiveSelectionWorleyNoise3DJitter = try decoder.decode(Double.self)
-          self.primitiveSelectionScaling = try decoder.decode(Double.self)
-          self.primitiveSelectionIntensity = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSelectionStyle = primitiveSelectionStyle
+          legacyPrimitive.primitiveSelectionStripesDensity = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSelectionStripesFrequency = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSelectionWorleyNoise3DFrequency = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSelectionWorleyNoise3DJitter = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSelectionScaling = try decoder.decode(Double.self)
+          legacyPrimitive.primitiveSelectionIntensity = try decoder.decode(Double.self)
         }
       
-        self.primitiveFrontSideHDR = try decoder.decode(Bool.self)
-        self.primitiveFrontSideHDRExposure = try decoder.decode(Double.self)
-        self.primitiveFrontSideAmbientColor = try decoder.decode(NSColor.self)
-        self.primitiveFrontSideDiffuseColor = try decoder.decode(NSColor.self)
-        self.primitiveFrontSideSpecularColor = try decoder.decode(NSColor.self)
-        self.primitiveFrontSideDiffuseIntensity = try decoder.decode(Double.self)
-        self.primitiveFrontSideAmbientIntensity = try decoder.decode(Double.self)
-        self.primitiveFrontSideSpecularIntensity = try decoder.decode(Double.self)
-        self.primitiveFrontSideShininess = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveFrontSideHDR = try decoder.decode(Bool.self)
+        legacyPrimitive.primitiveFrontSideHDRExposure = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveFrontSideAmbientColor = try decoder.decode(NSColor.self)
+        legacyPrimitive.primitiveFrontSideDiffuseColor = try decoder.decode(NSColor.self)
+        legacyPrimitive.primitiveFrontSideSpecularColor = try decoder.decode(NSColor.self)
+        legacyPrimitive.primitiveFrontSideDiffuseIntensity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveFrontSideAmbientIntensity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveFrontSideSpecularIntensity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveFrontSideShininess = try decoder.decode(Double.self)
   
-        self.primitiveBackSideHDR = try decoder.decode(Bool.self)
-        self.primitiveBackSideHDRExposure = try decoder.decode(Double.self)
-        self.primitiveBackSideAmbientColor = try decoder.decode(NSColor.self)
-        self.primitiveBackSideDiffuseColor = try decoder.decode(NSColor.self)
-        self.primitiveBackSideSpecularColor = try decoder.decode(NSColor.self)
-        self.primitiveBackSideDiffuseIntensity = try decoder.decode(Double.self)
-        self.primitiveBackSideAmbientIntensity = try decoder.decode(Double.self)
-        self.primitiveBackSideSpecularIntensity = try decoder.decode(Double.self)
-        self.primitiveBackSideShininess = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveBackSideHDR = try decoder.decode(Bool.self)
+        legacyPrimitive.primitiveBackSideHDRExposure = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveBackSideAmbientColor = try decoder.decode(NSColor.self)
+        legacyPrimitive.primitiveBackSideDiffuseColor = try decoder.decode(NSColor.self)
+        legacyPrimitive.primitiveBackSideSpecularColor = try decoder.decode(NSColor.self)
+        legacyPrimitive.primitiveBackSideDiffuseIntensity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveBackSideAmbientIntensity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveBackSideSpecularIntensity = try decoder.decode(Double.self)
+        legacyPrimitive.primitiveBackSideShininess = try decoder.decode(Double.self)
+        self.legacyPrimitivePayload = legacyPrimitive
       }
     }
+    
+    var decodedAtomAppearance: AtomAppearance = AtomAppearance()
+    var decodedBondAppearance: BondAppearance = BondAppearance()
+    var decodedAtomAnnotation: AtomAnnotationStyle = AtomAnnotationStyle()
+    var decodedBlockingPockets: BlockingPocketsState = BlockingPocketsState()
+    var decodedPorosity: StructurePorosity = StructurePorosity()
+    var decodedMetadata: StructureMetadata = StructureMetadata()
     
     if readVersionNumber >= 3 // introduced in version 3
     {
       guard let frameworkProbeMolecule = Structure.ProbeMolecule(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-      self.frameworkProbeMolecule = frameworkProbeMolecule
+      decodedPorosity.frameworkProbeMolecule = frameworkProbeMolecule
     }
     
     self.minimumGridEnergyValue = Float(try decoder.decode(Double.self))
@@ -3221,69 +2779,69 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     self.atomTreeController = try decoder.decode(SKAtomTreeController.self)
     self.atomTreeController.tag()
     
-    self.drawAtoms = try decoder.decode(Bool.self)
+    decodedAtomAppearance.drawAtoms = try decoder.decode(Bool.self)
     
     guard let atomRepresentationType = RepresentationType(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomRepresentationType = atomRepresentationType
+    decodedAtomAppearance.atomRepresentationType = atomRepresentationType
     guard let atomRepresentationStyle = RepresentationStyle(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomRepresentationStyle = atomRepresentationStyle
-    self.atomForceFieldIdentifier = try decoder.decode(String.self)
+    decodedAtomAppearance.atomRepresentationStyle = atomRepresentationStyle
+    decodedAtomAppearance.atomForceFieldIdentifier = try decoder.decode(String.self)
     guard let atomForceFieldOrder = SKForceFieldSets.ForceFieldOrder(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomForceFieldOrder = atomForceFieldOrder
-    self.atomColorSchemeIdentifier = try decoder.decode(String.self)
+    decodedAtomAppearance.atomForceFieldOrder = atomForceFieldOrder
+    decodedAtomAppearance.atomColorSchemeIdentifier = try decoder.decode(String.self)
     guard let atomColorOrder = SKColorSets.ColorOrder(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomColorSchemeOrder = atomColorOrder
+    decodedAtomAppearance.atomColorSchemeOrder = atomColorOrder
     
     guard let atomSelectionStyle = RKSelectionStyle(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomSelectionStyle = atomSelectionStyle
-    self.atomSelectionStripesDensity = try decoder.decode(Double.self)
-    self.atomSelectionStripesFrequency = try decoder.decode(Double.self)
-    self.atomSelectionWorleyNoise3DFrequency = try decoder.decode(Double.self)
-    self.atomSelectionWorleyNoise3DJitter = try decoder.decode(Double.self)
-    self.atomSelectionScaling = try decoder.decode(Double.self)
-    self.atomSelectionIntensity = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSelectionStyle = atomSelectionStyle
+    decodedAtomAppearance.atomSelectionStripesDensity = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSelectionStripesFrequency = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSelectionWorleyNoise3DFrequency = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSelectionWorleyNoise3DJitter = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSelectionScaling = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSelectionIntensity = try decoder.decode(Double.self)
     
-    self.atomHue = try decoder.decode(Double.self)
-    self.atomSaturation = try decoder.decode(Double.self)
-    self.atomValue = try decoder.decode(Double.self)
-    self.atomScaleFactor = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomHue = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSaturation = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomValue = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomScaleFactor = try decoder.decode(Double.self)
     
-    self.atomAmbientOcclusion = try decoder.decode(Bool.self)
-    self.atomAmbientOcclusionPatchNumber = try decoder.decode(Int.self)
-    self.atomAmbientOcclusionTextureSize = try decoder.decode(Int.self)
-    self.atomAmbientOcclusionPatchSize = try decoder.decode(Int.self)
+    decodedAtomAppearance.atomAmbientOcclusion = try decoder.decode(Bool.self)
+    decodedAtomAppearance.atomAmbientOcclusionPatchNumber = try decoder.decode(Int.self)
+    decodedAtomAppearance.atomAmbientOcclusionTextureSize = try decoder.decode(Int.self)
+    decodedAtomAppearance.atomAmbientOcclusionPatchSize = try decoder.decode(Int.self)
     
-    self.atomHDR = try decoder.decode(Bool.self)
-    self.atomHDRExposure = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomHDR = try decoder.decode(Bool.self)
+    decodedAtomAppearance.atomHDRExposure = try decoder.decode(Double.self)
     let _ = try decoder.decode(Double.self)
     
-    self.atomAmbientColor = try decoder.decode(NSColor.self)
-    self.atomDiffuseColor = try decoder.decode(NSColor.self)
-    self.atomSpecularColor = try decoder.decode(NSColor.self)
-    self.atomAmbientIntensity = try decoder.decode(Double.self)
-    self.atomDiffuseIntensity = try decoder.decode(Double.self)
-    self.atomSpecularIntensity = try decoder.decode(Double.self)
-    self.atomShininess = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomAmbientColor = try decoder.decode(NSColor.self)
+    decodedAtomAppearance.atomDiffuseColor = try decoder.decode(NSColor.self)
+    decodedAtomAppearance.atomSpecularColor = try decoder.decode(NSColor.self)
+    decodedAtomAppearance.atomAmbientIntensity = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomDiffuseIntensity = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomSpecularIntensity = try decoder.decode(Double.self)
+    decodedAtomAppearance.atomShininess = try decoder.decode(Double.self)
     
     guard let atomTextType = RKTextType(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomTextType = atomTextType
-    self.atomTextFont = try decoder.decode(String.self)
+    decodedAtomAnnotation.atomTextType = atomTextType
+    decodedAtomAnnotation.atomTextFont = try decoder.decode(String.self)
     if readVersionNumber >= 7 // introduced in version 7
     {
       let fontFamilyName: String = try decoder.decode(String.self)
       let fontMemberName: String = try decoder.decode(String.self)
-      self.atomTextFont = NSFontManager.shared.font(familyName: fontFamilyName, memberName: fontMemberName) ?? "Helvetica"
+      decodedAtomAnnotation.atomTextFont = NSFontManager.shared.font(familyName: fontFamilyName, memberName: fontMemberName) ?? "Helvetica"
     }
-    self.atomTextScaling = try decoder.decode(Double.self)
-    self.atomTextColor = try decoder.decode(NSColor.self)
-    self.atomTextGlowColor = try decoder.decode(NSColor.self)
+    decodedAtomAnnotation.atomTextScaling = try decoder.decode(Double.self)
+    decodedAtomAnnotation.atomTextColor = try decoder.decode(NSColor.self)
+    decodedAtomAnnotation.atomTextGlowColor = try decoder.decode(NSColor.self)
     guard let atomTextStyle = RKTextStyle(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomTextStyle = atomTextStyle
+    decodedAtomAnnotation.atomTextStyle = atomTextStyle
     guard let atomTextEffect = RKTextEffect(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomTextEffect = atomTextEffect
+    decodedAtomAnnotation.atomTextEffect = atomTextEffect
     guard let atomTextAlignment = RKTextAlignment(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.atomTextAlignment = atomTextAlignment
-    self.atomTextOffset = try decoder.decode(SIMD3<Double>.self)
+    decodedAtomAnnotation.atomTextAlignment = atomTextAlignment
+    decodedAtomAnnotation.atomTextOffset = try decoder.decode(SIMD3<Double>.self)
     
     self.bondSetController = try decoder.decode(SKBondSetController.self)
     
@@ -3291,39 +2849,39 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     
     self.bondSetController.tag()
     
-    self.drawBonds = try decoder.decode(Bool.self)
-    self.bondScaleFactor = try decoder.decode(Double.self)
+    decodedBondAppearance.drawBonds = try decoder.decode(Bool.self)
+    decodedBondAppearance.bondScaleFactor = try decoder.decode(Double.self)
     guard let bondColorMode = RKBondColorMode(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.bondColorMode = bondColorMode
+    decodedBondAppearance.bondColorMode = bondColorMode
     
-    self.bondAmbientColor = try decoder.decode(NSColor.self)
-    self.bondDiffuseColor = try decoder.decode(NSColor.self)
-    self.bondSpecularColor = try decoder.decode(NSColor.self)
-    self.bondAmbientIntensity = try decoder.decode(Double.self)
-    self.bondDiffuseIntensity = try decoder.decode(Double.self)
-    self.bondSpecularIntensity = try decoder.decode(Double.self)
-    self.bondShininess = try decoder.decode(Double.self)
+    decodedBondAppearance.bondAmbientColor = try decoder.decode(NSColor.self)
+    decodedBondAppearance.bondDiffuseColor = try decoder.decode(NSColor.self)
+    decodedBondAppearance.bondSpecularColor = try decoder.decode(NSColor.self)
+    decodedBondAppearance.bondAmbientIntensity = try decoder.decode(Double.self)
+    decodedBondAppearance.bondDiffuseIntensity = try decoder.decode(Double.self)
+    decodedBondAppearance.bondSpecularIntensity = try decoder.decode(Double.self)
+    decodedBondAppearance.bondShininess = try decoder.decode(Double.self)
     
-    self.bondHDR = try decoder.decode(Bool.self)
-    self.bondHDRExposure = try decoder.decode(Double.self)
+    decodedBondAppearance.bondHDR = try decoder.decode(Bool.self)
+    decodedBondAppearance.bondHDRExposure = try decoder.decode(Double.self)
     
     if readVersionNumber >= 5 // introduced in version 5
     {
       guard let bondSelectionStyle = RKSelectionStyle(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-      self.bondSelectionStyle = bondSelectionStyle
-      self.bondSelectionStripesDensity = try decoder.decode(Double.self)
-      self.bondSelectionStripesFrequency = try decoder.decode(Double.self)
-      self.bondSelectionWorleyNoise3DFrequency = try decoder.decode(Double.self)
-      self.bondSelectionWorleyNoise3DJitter = try decoder.decode(Double.self)
-      self.bondSelectionScaling = try decoder.decode(Double.self)
+      decodedBondAppearance.bondSelectionStyle = bondSelectionStyle
+      decodedBondAppearance.bondSelectionStripesDensity = try decoder.decode(Double.self)
+      decodedBondAppearance.bondSelectionStripesFrequency = try decoder.decode(Double.self)
+      decodedBondAppearance.bondSelectionWorleyNoise3DFrequency = try decoder.decode(Double.self)
+      decodedBondAppearance.bondSelectionWorleyNoise3DJitter = try decoder.decode(Double.self)
+      decodedBondAppearance.bondSelectionScaling = try decoder.decode(Double.self)
     }
-    self.bondSelectionIntensity = try decoder.decode(Double.self)
+    decodedBondAppearance.bondSelectionIntensity = try decoder.decode(Double.self)
     
-    self.bondHue = try decoder.decode(Double.self)
-    self.bondSaturation = try decoder.decode(Double.self)
-    self.bondValue = try decoder.decode(Double.self)
+    decodedBondAppearance.bondHue = try decoder.decode(Double.self)
+    decodedBondAppearance.bondSaturation = try decoder.decode(Double.self)
+    decodedBondAppearance.bondValue = try decoder.decode(Double.self)
     
-    self.bondAmbientOcclusion = try decoder.decode(Bool.self)
+    decodedBondAppearance.bondAmbientOcclusion = try decoder.decode(Bool.self)
     
     // unit cell
     if readVersionNumber <= 8
@@ -3406,33 +2964,24 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     appearance.adsorptionSurfaceBackSideShininess = try decoder.decode(Double.self)
     self.adsorptionSurfaceAppearance = appearance
     
-    /* Used for making the IZA Database
-    self.adsorptionSurfaceProbeMolecule = ProbeMolecule.argon
-    self.adsorptionSurfaceOpacity = 0.66666
-    self.adsorptionSurfaceFrontSideAmbientColor = NSColor(red: 0.502, green: 0.855, blue: 0.922, alpha: 1.0)
-    self.adsorptionSurfaceFrontSideDiffuseColor = NSColor(red: 0.502, green: 0.855, blue: 0.922, alpha: 1.0)
-    self.adsorptionSurfaceBackSideAmbientColor = NSColor(red: 0.502, green: 0.855, blue: 0.922, alpha: 1.0)
-    self.adsorptionSurfaceBackSideDiffuseColor = NSColor(red: 0.502, green: 0.855, blue: 0.922, alpha: 1.0)
-    */
-    
     // Structure properties
     guard let structureType = StructureType(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.structureType = structureType
+    decodedPorosity.structureType = structureType
     let decodedMaterialType: String = try decoder.decode(String.self)
-    self.structureMaterialType = SKStructure.MaterialType.fromDisplayName(decodedMaterialType)?.displayName ?? decodedMaterialType
-    self.structureMass = try decoder.decode(Double.self)
-    self.structureDensity = try decoder.decode(Double.self)
-    self.structureHeliumVoidFraction = try decoder.decode(Double.self)
-    self.structureSpecificVolume = try decoder.decode(Double.self)
-    self.structureAccessiblePoreVolume = try decoder.decode(Double.self)
-    self.structureVolumetricNitrogenSurfaceArea = try decoder.decode(Double.self)
-    self.structureGravimetricNitrogenSurfaceArea = try decoder.decode(Double.self)
-    self.structureNumberOfChannelSystems = try decoder.decode(Int.self)
-    self.structureNumberOfInaccessiblePockets = try decoder.decode(Int.self)
-    self.structureDimensionalityOfPoreSystem = try decoder.decode(Int.self)
-    self.structureLargestCavityDiameter = try decoder.decode(Double.self)
-    self.structureRestrictingPoreLimitingDiameter = try decoder.decode(Double.self)
-    self.structureLargestCavityDiameterAlongAViablePath = try decoder.decode(Double.self)
+    decodedPorosity.structureMaterialType = SKStructure.MaterialType.fromDisplayName(decodedMaterialType)?.displayName ?? decodedMaterialType
+    decodedPorosity.structureMass = try decoder.decode(Double.self)
+    decodedPorosity.structureDensity = try decoder.decode(Double.self)
+    decodedPorosity.structureHeliumVoidFraction = try decoder.decode(Double.self)
+    decodedPorosity.structureSpecificVolume = try decoder.decode(Double.self)
+    decodedPorosity.structureAccessiblePoreVolume = try decoder.decode(Double.self)
+    decodedPorosity.structureVolumetricNitrogenSurfaceArea = try decoder.decode(Double.self)
+    decodedPorosity.structureGravimetricNitrogenSurfaceArea = try decoder.decode(Double.self)
+    decodedPorosity.structureNumberOfChannelSystems = try decoder.decode(Int.self)
+    decodedPorosity.structureNumberOfInaccessiblePockets = try decoder.decode(Int.self)
+    decodedPorosity.structureDimensionalityOfPoreSystem = try decoder.decode(Int.self)
+    decodedPorosity.structureLargestCavityDiameter = try decoder.decode(Double.self)
+    decodedPorosity.structureRestrictingPoreLimitingDiameter = try decoder.decode(Double.self)
+    decodedPorosity.structureLargestCavityDiameterAlongAViablePath = try decoder.decode(Double.self)
     
     if(readVersionNumber < 9)
     {
@@ -3454,69 +3003,67 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       components.year = Int(try decoder.decode(UInt32.self))
       legacyCreationDate = calendar.date(from: components) ?? Date()
     }
-    self.creationTemperature = try decoder.decode(String.self)
+    decodedMetadata.creationTemperature = try decoder.decode(String.self)
     guard let creationTemperatureScale = TemperatureScale(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.creationTemperatureScale = creationTemperatureScale
-    self.creationPressure = try decoder.decode(String.self)
+    decodedMetadata.creationTemperatureScale = creationTemperatureScale
+    decodedMetadata.creationPressure = try decoder.decode(String.self)
     guard let creationPressureScale = PressureScale(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.creationPressureScale = creationPressureScale
+    decodedMetadata.creationPressureScale = creationPressureScale
     guard let creationMethod = CreationMethod(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.creationMethod = creationMethod
+    decodedMetadata.creationMethod = creationMethod
     
     guard let creationUnitCellRelaxationMethod = UnitCellRelaxationMethod(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.creationUnitCellRelaxationMethod = creationUnitCellRelaxationMethod
-    self.creationAtomicPositionsSoftwarePackage = try decoder.decode(String.self)
+    decodedMetadata.creationUnitCellRelaxationMethod = creationUnitCellRelaxationMethod
+    decodedMetadata.creationAtomicPositionsSoftwarePackage = try decoder.decode(String.self)
     guard let creationAtomicPositionsIonsRelaxationAlgorithm = IonsRelaxationAlgorithm(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.creationAtomicPositionsIonsRelaxationAlgorithm = creationAtomicPositionsIonsRelaxationAlgorithm
+    decodedMetadata.creationAtomicPositionsIonsRelaxationAlgorithm = creationAtomicPositionsIonsRelaxationAlgorithm
     guard let creationAtomicPositionsIonsRelaxationCheck = IonsRelaxationCheck(rawValue: try decoder.decode(Int.self)) else {throw BinaryCodableError.invalidArchiveData}
-    self.creationAtomicPositionsIonsRelaxationCheck = creationAtomicPositionsIonsRelaxationCheck
-    self.creationAtomicPositionsForcefield = try decoder.decode(String.self)
-    self.creationAtomicPositionsForcefieldDetails = try decoder.decode(String.self)
+    decodedMetadata.creationAtomicPositionsIonsRelaxationCheck = creationAtomicPositionsIonsRelaxationCheck
+    decodedMetadata.creationAtomicPositionsForcefield = try decoder.decode(String.self)
+    decodedMetadata.creationAtomicPositionsForcefieldDetails = try decoder.decode(String.self)
     
-    self.creationAtomicChargesSoftwarePackage = try decoder.decode(String.self)
-    self.creationAtomicChargesAlgorithms = try decoder.decode(String.self)
-    self.creationAtomicChargesForcefield = try decoder.decode(String.self)
-    self.creationAtomicChargesForcefieldDetails = try decoder.decode(String.self)
+    decodedMetadata.creationAtomicChargesSoftwarePackage = try decoder.decode(String.self)
+    decodedMetadata.creationAtomicChargesAlgorithms = try decoder.decode(String.self)
+    decodedMetadata.creationAtomicChargesForcefield = try decoder.decode(String.self)
+    decodedMetadata.creationAtomicChargesForcefieldDetails = try decoder.decode(String.self)
     
     // Experimental
-    self.experimentalMeasurementRadiation = try decoder.decode(String.self)
-    self.experimentalMeasurementWaveLength = try decoder.decode(String.self)
-    self.experimentalMeasurementThetaMin = try decoder.decode(String.self)
-    self.experimentalMeasurementThetaMax = try decoder.decode(String.self)
-    self.experimentalMeasurementIndexLimitsHmin = try decoder.decode(String.self)
-    self.experimentalMeasurementIndexLimitsHmax = try decoder.decode(String.self)
-    self.experimentalMeasurementIndexLimitsKmin = try decoder.decode(String.self)
-    self.experimentalMeasurementIndexLimitsKmax = try decoder.decode(String.self)
-    self.experimentalMeasurementIndexLimitsLmin = try decoder.decode(String.self)
-    self.experimentalMeasurementIndexLimitsLmax = try decoder.decode(String.self)
-    self.experimentalMeasurementNumberOfSymmetryIndependentReflections = try decoder.decode(String.self)
-    self.experimentalMeasurementSoftware = try decoder.decode(String.self)
-    self.experimentalMeasurementRefinementDetails = try decoder.decode(String.self)
-    self.experimentalMeasurementGoodnessOfFit = try decoder.decode(String.self)
-    self.experimentalMeasurementRFactorGt = try decoder.decode(String.self)
-    self.experimentalMeasurementRFactorAll = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementRadiation = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementWaveLength = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementThetaMin = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementThetaMax = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementIndexLimitsHmin = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementIndexLimitsHmax = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementIndexLimitsKmin = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementIndexLimitsKmax = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementIndexLimitsLmin = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementIndexLimitsLmax = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementNumberOfSymmetryIndependentReflections = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementSoftware = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementRefinementDetails = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementGoodnessOfFit = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementRFactorGt = try decoder.decode(String.self)
+    decodedMetadata.experimentalMeasurementRFactorAll = try decoder.decode(String.self)
     
     // Chemical
-    self.chemicalFormulaMoiety = try decoder.decode(String.self)
-    self.chemicalFormulaSum = try decoder.decode(String.self)
-    self.chemicalNameSystematic = try decoder.decode(String.self)
-    self.cellFormulaUnitsZ = try decoder.decode(Int.self)
-    
+    decodedMetadata.chemicalFormulaMoiety = try decoder.decode(String.self)
+    decodedMetadata.chemicalFormulaSum = try decoder.decode(String.self)
+    decodedMetadata.chemicalNameSystematic = try decoder.decode(String.self)
+    decodedMetadata.cellFormulaUnitsZ = try decoder.decode(Int.self)
     
     // Citation
-    self.citationArticleTitle = try decoder.decode(String.self)
-    self.citationJournalTitle = try decoder.decode(String.self)
-    self.citationAuthors = try decoder.decode(String.self)
-    self.citationJournalVolume = try decoder.decode(String.self)
-    self.citationJournalNumber = try decoder.decode(String.self)
-    self.citationJournalPageNumbers = try decoder.decode(String.self)
-    self.citationDOI = try decoder.decode(String.self)
+    decodedMetadata.citationArticleTitle = try decoder.decode(String.self)
+    decodedMetadata.citationJournalTitle = try decoder.decode(String.self)
+    decodedMetadata.citationAuthors = try decoder.decode(String.self)
+    decodedMetadata.citationJournalVolume = try decoder.decode(String.self)
+    decodedMetadata.citationJournalNumber = try decoder.decode(String.self)
+    decodedMetadata.citationJournalPageNumbers = try decoder.decode(String.self)
+    decodedMetadata.citationDOI = try decoder.decode(String.self)
     components.day = Int(try decoder.decode(UInt16.self))
     components.month = Int(try decoder.decode(UInt16.self))
     components.year = Int(try decoder.decode(UInt32.self))
-    self.citationPublicationDate = calendar.date(from: components) ?? Date()
-    self.citationDatebaseCodes = try decoder.decode(String.self)
-    
+    decodedMetadata.citationPublicationDate = calendar.date(from: components) ?? Date()
+    decodedMetadata.citationDatebaseCodes = try decoder.decode(String.self)
     
     if readVersionNumber >= 9
     {
@@ -3528,48 +3075,48 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
 
       if readVersionNumber >= 11 // introduced in version 11
       {
-        self.atomEdgeCueing = RKEdgeCueing(rawValue: try decoder.decode(Int.self)) ?? .off
+        decodedAtomAppearance.atomEdgeCueing = RKEdgeCueing(rawValue: try decoder.decode(Int.self)) ?? .off
       }
       
       if readVersionNumber >= 12 // introduced in version 12
       {
         let numberOfBlockingPockets: Int = try decoder.decode(Int.self)
-        self.blockingPockets = []
-        self.blockingPockets.reserveCapacity(max(0, numberOfBlockingPockets))
+        decodedBlockingPockets.blockingPockets = []
+        decodedBlockingPockets.blockingPockets.reserveCapacity(max(0, numberOfBlockingPockets))
         for _ in 0..<max(0, numberOfBlockingPockets)
         {
-          self.blockingPockets.append(try decoder.decode(SIMD4<Double>.self))
+          decodedBlockingPockets.blockingPockets.append(try decoder.decode(SIMD4<Double>.self))
         }
-        self.drawBlockingPockets = try decoder.decode(Bool.self)
-        self.applyBlockingPockets = try decoder.decode(Bool.self)
+        decodedBlockingPockets.drawBlockingPockets = try decoder.decode(Bool.self)
+        decodedBlockingPockets.applyBlockingPockets = try decoder.decode(Bool.self)
         
-        self.blockingPocketsFrontSideHDR = try decoder.decode(Bool.self)
-        self.blockingPocketsFrontSideHDRExposure = try decoder.decode(Double.self)
-        self.blockingPocketsFrontSideAmbientColor = try decoder.decode(NSColor.self)
-        self.blockingPocketsFrontSideDiffuseColor = try decoder.decode(NSColor.self)
-        self.blockingPocketsFrontSideSpecularColor = try decoder.decode(NSColor.self)
-        self.blockingPocketsFrontSideAmbientIntensity = try decoder.decode(Double.self)
-        self.blockingPocketsFrontSideDiffuseIntensity = try decoder.decode(Double.self)
-        self.blockingPocketsFrontSideSpecularIntensity = try decoder.decode(Double.self)
-        self.blockingPocketsFrontSideShininess = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketsFrontSideHDR = try decoder.decode(Bool.self)
+        decodedBlockingPockets.blockingPocketsFrontSideHDRExposure = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketsFrontSideAmbientColor = try decoder.decode(NSColor.self)
+        decodedBlockingPockets.blockingPocketsFrontSideDiffuseColor = try decoder.decode(NSColor.self)
+        decodedBlockingPockets.blockingPocketsFrontSideSpecularColor = try decoder.decode(NSColor.self)
+        decodedBlockingPockets.blockingPocketsFrontSideAmbientIntensity = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketsFrontSideDiffuseIntensity = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketsFrontSideSpecularIntensity = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketsFrontSideShininess = try decoder.decode(Double.self)
       }
       
       if readVersionNumber >= 13 // introduced in version 13
       {
-        self.structureVolumetricWellSurfaceArea = try decoder.decode(Double.self)
-        self.structureGravimetricWellSurfaceArea = try decoder.decode(Double.self)
+        decodedPorosity.structureVolumetricWellSurfaceArea = try decoder.decode(Double.self)
+        decodedPorosity.structureGravimetricWellSurfaceArea = try decoder.decode(Double.self)
       }
       
       if readVersionNumber >= 14 // introduced in version 14
       {
-        self.structureVolumetricGeometricSurfaceArea = try decoder.decode(Double.self)
-        self.structureGravimetricGeometricSurfaceArea = try decoder.decode(Double.self)
+        decodedPorosity.structureVolumetricGeometricSurfaceArea = try decoder.decode(Double.self)
+        decodedPorosity.structureGravimetricGeometricSurfaceArea = try decoder.decode(Double.self)
       }
       
       if readVersionNumber >= 15 // introduced in version 15
       {
-        self.frameworkProbeEpsilon = try decoder.decode(Double.self)
-        self.frameworkProbeSigma = try decoder.decode(Double.self)
+        decodedPorosity.frameworkProbeEpsilon = try decoder.decode(Double.self)
+        decodedPorosity.frameworkProbeSigma = try decoder.decode(Double.self)
       }
       
       if readVersionNumber >= 16 // introduced in version 16
@@ -3580,45 +3127,59 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       
       if readVersionNumber >= 17 // introduced in version 17
       {
-        self.structureVolumetricVanDerWaalsGeometricSurfaceArea = try decoder.decode(Double.self)
-        self.structureGravimetricVanDerWaalsGeometricSurfaceArea = try decoder.decode(Double.self)
+        decodedPorosity.structureVolumetricVanDerWaalsGeometricSurfaceArea = try decoder.decode(Double.self)
+        decodedPorosity.structureGravimetricVanDerWaalsGeometricSurfaceArea = try decoder.decode(Double.self)
       }
       
       if readVersionNumber >= 18 // introduced in version 18
       {
-        self.structureWindow1Size = try decoder.decode(SIMD2<Double>.self)
-        self.structureWindow2Size = try decoder.decode(SIMD2<Double>.self)
-        self.structureWindow3Size = try decoder.decode(SIMD2<Double>.self)
+        decodedPorosity.structureWindow1Size = try decoder.decode(SIMD2<Double>.self)
+        decodedPorosity.structureWindow2Size = try decoder.decode(SIMD2<Double>.self)
+        decodedPorosity.structureWindow3Size = try decoder.decode(SIMD2<Double>.self)
       }
       
       if readVersionNumber >= 19 // introduced in version 19
       {
-        self.structureWindow1RingAtoms = try decoder.decode(Int.self)
-        self.structureWindow2RingAtoms = try decoder.decode(Int.self)
-        self.structureWindow3RingAtoms = try decoder.decode(Int.self)
+        decodedPorosity.structureWindow1RingAtoms = try decoder.decode(Int.self)
+        decodedPorosity.structureWindow2RingAtoms = try decoder.decode(Int.self)
+        decodedPorosity.structureWindow3RingAtoms = try decoder.decode(Int.self)
       }
       
       if readVersionNumber >= 20 // introduced in version 20
       {
-        self.blockingPocketProbeMolecule = ProbeMolecule(rawValue: try decoder.decode(Int.self)) ?? .helium
+        decodedBlockingPockets.blockingPocketProbeMolecule = ProbeMolecule(rawValue: try decoder.decode(Int.self)) ?? .helium
       }
       
       if readVersionNumber >= 21 // introduced in version 21
       {
-        self.blockingPocketProbeEpsilon = try decoder.decode(Double.self)
-        self.blockingPocketProbeSigma = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketProbeEpsilon = try decoder.decode(Double.self)
+        decodedBlockingPockets.blockingPocketProbeSigma = try decoder.decode(Double.self)
       }
       
       if readVersionNumber >= 22 // introduced in version 22
       {
-        self.structureRestrictingPoreLimitingDiameter2 = try decoder.decode(Double.self)
-        self.structureLargestCavityDiameterAlongAViablePath2 = try decoder.decode(Double.self)
+        decodedPorosity.structureRestrictingPoreLimitingDiameter2 = try decoder.decode(Double.self)
+        decodedPorosity.structureLargestCavityDiameterAlongAViablePath2 = try decoder.decode(Double.self)
       }
+      
+      self.atomAppearance = decodedAtomAppearance
+      self.bondAppearance = decodedBondAppearance
+      self.atomAnnotation = decodedAtomAnnotation
+      self.blockingPocketsState = decodedBlockingPockets
+      self.porosity = decodedPorosity
+      self.metadata = decodedMetadata
       
       try super.init(fromBinary: decoder)
     }
     else
     {
+      self.atomAppearance = decodedAtomAppearance
+      self.bondAppearance = decodedBondAppearance
+      self.atomAnnotation = decodedAtomAnnotation
+      self.blockingPocketsState = decodedBlockingPockets
+      self.porosity = decodedPorosity
+      self.metadata = decodedMetadata
+      
       super.init()
       
       self.displayName = legacyDisplayName

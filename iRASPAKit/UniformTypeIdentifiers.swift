@@ -91,12 +91,12 @@ extension UTType
 
 
 let iRASPAProjectUTI: String = "nl.darkwing.iraspa.iraspa"
-public let typeirspdoc: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "irspdoc" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typeCIF: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "cif" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typePDB: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "pdb" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typeXYZ: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "xyz" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typeVTK: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "vtk" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typeGAUSSIANCUBE: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "cube" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typePOSCAR: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "poscar" as CFString, kUTTypeData)?.takeRetainedValue())!
-public let typeProject: CFString = (UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, "iraspa" as CFString, kUTTypeData)?.takeRetainedValue())!
+public let typeirspdoc: CFString = UTType.irspdoc.identifier as CFString
+public let typeCIF: CFString = UTType.cif.identifier as CFString
+public let typePDB: CFString = UTType.pdb.identifier as CFString
+public let typeXYZ: CFString = UTType.xyz.identifier as CFString
+public let typeVTK: CFString = UTType.vtk.identifier as CFString
+public let typeGAUSSIANCUBE: CFString = UTType.cube.identifier as CFString
+public let typePOSCAR: CFString = UTType.poscar.identifier as CFString
+public let typeProject: CFString = UTType.iraspa.identifier as CFString
   

@@ -42,32 +42,18 @@ import RenderKit
 import SymmetryKit
 import BinaryCodable
 
-// MARK: - ProteinRibbonComponent
+// MARK: - Shared Ribbon Appearance
 
-/// Composed protein cartoon/ribbon state and mesh builder shared by `Protein` and `ProteinCrystal`.
-public final class ProteinRibbonComponent
+/// Shared material, geometry resolution, and ambient-occlusion layout state owned by both
+/// `ProteinRibbonComponent` and `DNARibbonComponent`.
+public struct RibbonAppearance
 {
-  private static let archiveVersion: Int = 1
-  
-  /// Owning structure; wired automatically when assigned to `Structure.proteinRibbon`.
-  public weak var owner: Structure? = nil
-  
-  public var backbone: ProteinBackbone = ProteinBackbone()
   public var drawRibbon: Bool = true
   public var ribbonScaleFactor: Double = 1.2
-  public var ribbonColorSet: ProteinRibbonColorSet = .standardAcademic
-  public var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle = .default
-  public var ribbonEdgeCueing: RKEdgeCueing = .off
-  public var ribbonSecondaryStructureMethod: ProteinRibbonSecondaryStructureMethod = .stride
-  public var ribbonSplineType: ProteinRibbonSplineType = .bSpline
   public var ribbonSubdivisionsPerSegment: Int = 24
   public var ribbonCrossSectionRingResolution: Int = 32
-  public var ribbonCoilRadiusScale: Double = 0.35
-  public var ribbonWidthClamp: Double = 0.125
-  public var ribbonSheetArrowLengthExtent: Double = 1.5
-  public var ribbonSheetArrowWingPosition: Double = 1.0
-  public var ribbonSheetArrowPeakWidthFactor: Double = 2.5
-  public var ribbonNormalSmoothingRadius: Int = 4
+  public var ribbonEdgeCueing: RKEdgeCueing = .off
+  
   public var ribbonHDR: Bool = true
   public var ribbonHDRExposure: Double = 1.5
   public var ribbonHue: Double = 1.0
@@ -81,14 +67,203 @@ public final class ProteinRibbonComponent
   public var ribbonDiffuseIntensity: Double = 1.0
   public var ribbonSpecularIntensity: Double = 1.0
   public var ribbonShininess: Double = 6.0
-  public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
-  public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
+  
   public var ribbonAmbientOcclusionPatchNumber: Int = 1
   public var ribbonAmbientOcclusionPatchSize: Int = 16
   public var ribbonAmbientOcclusionTextureSize: Int = 256
   public var ribbonAmbientOcclusionTextureWidth: Int = 2048
   public var ribbonAmbientOcclusionTextureHeight: Int = 64
   public var ribbonAmbientOcclusionStripHeight: Int = 64
+  
+  public static let proteinDefaults: RibbonAppearance = RibbonAppearance()
+  
+  public static var dnaDefaults: RibbonAppearance
+  {
+    var defaults: RibbonAppearance = RibbonAppearance()
+    defaults.ribbonScaleFactor = 1.0
+    defaults.ribbonHDR = false
+    defaults.ribbonSaturation = 0.5
+    defaults.ribbonAmbientOcclusion = true
+    defaults.ribbonAmbientIntensity = 1.0
+    defaults.ribbonSpecularIntensity = 0.5
+    defaults.ribbonShininess = 4.0
+    return defaults
+  }
+  
+  public init() {}
+}
+
+/// Forwarding mixin for ribbon components backed by `RibbonAppearance` and `RKRibbonMesh`.
+public protocol RibbonAppearanceBacked: AnyObject
+{
+  var owner: Structure? { get }
+  var appearance: RibbonAppearance { get set }
+  var ribbonMesh: RKRibbonMesh { get }
+}
+
+extension RibbonAppearanceBacked
+{
+  public var isVisible: Bool { return owner?.isVisible ?? true }
+  
+  public var drawRibbon: Bool
+  {
+    get { return appearance.drawRibbon }
+    set { appearance.drawRibbon = newValue }
+  }
+  public var ribbonScaleFactor: Double
+  {
+    get { return appearance.ribbonScaleFactor }
+    set { appearance.ribbonScaleFactor = newValue }
+  }
+  public var ribbonSubdivisionsPerSegment: Int
+  {
+    get { return appearance.ribbonSubdivisionsPerSegment }
+    set { appearance.ribbonSubdivisionsPerSegment = newValue }
+  }
+  public var ribbonCrossSectionRingResolution: Int
+  {
+    get { return appearance.ribbonCrossSectionRingResolution }
+    set { appearance.ribbonCrossSectionRingResolution = newValue }
+  }
+  public var ribbonEdgeCueing: RKEdgeCueing
+  {
+    get { return appearance.ribbonEdgeCueing }
+    set { appearance.ribbonEdgeCueing = newValue }
+  }
+  public var ribbonHDR: Bool
+  {
+    get { return appearance.ribbonHDR }
+    set { appearance.ribbonHDR = newValue }
+  }
+  public var ribbonHDRExposure: Double
+  {
+    get { return appearance.ribbonHDRExposure }
+    set { appearance.ribbonHDRExposure = newValue }
+  }
+  public var ribbonHue: Double
+  {
+    get { return appearance.ribbonHue }
+    set { appearance.ribbonHue = newValue }
+  }
+  public var ribbonSaturation: Double
+  {
+    get { return appearance.ribbonSaturation }
+    set { appearance.ribbonSaturation = newValue }
+  }
+  public var ribbonValue: Double
+  {
+    get { return appearance.ribbonValue }
+    set { appearance.ribbonValue = newValue }
+  }
+  public var ribbonAmbientOcclusion: Bool
+  {
+    get { return appearance.ribbonAmbientOcclusion }
+    set { appearance.ribbonAmbientOcclusion = newValue }
+  }
+  public var ribbonAmbientColor: NSColor
+  {
+    get { return appearance.ribbonAmbientColor }
+    set { appearance.ribbonAmbientColor = newValue }
+  }
+  public var ribbonDiffuseColor: NSColor
+  {
+    get { return appearance.ribbonDiffuseColor }
+    set { appearance.ribbonDiffuseColor = newValue }
+  }
+  public var ribbonSpecularColor: NSColor
+  {
+    get { return appearance.ribbonSpecularColor }
+    set { appearance.ribbonSpecularColor = newValue }
+  }
+  public var ribbonAmbientIntensity: Double
+  {
+    get { return appearance.ribbonAmbientIntensity }
+    set { appearance.ribbonAmbientIntensity = newValue }
+  }
+  public var ribbonDiffuseIntensity: Double
+  {
+    get { return appearance.ribbonDiffuseIntensity }
+    set { appearance.ribbonDiffuseIntensity = newValue }
+  }
+  public var ribbonSpecularIntensity: Double
+  {
+    get { return appearance.ribbonSpecularIntensity }
+    set { appearance.ribbonSpecularIntensity = newValue }
+  }
+  public var ribbonShininess: Double
+  {
+    get { return appearance.ribbonShininess }
+    set { appearance.ribbonShininess = newValue }
+  }
+  public var ribbonAmbientOcclusionPatchNumber: Int
+  {
+    get { return appearance.ribbonAmbientOcclusionPatchNumber }
+    set { appearance.ribbonAmbientOcclusionPatchNumber = newValue }
+  }
+  public var ribbonAmbientOcclusionPatchSize: Int
+  {
+    get { return appearance.ribbonAmbientOcclusionPatchSize }
+    set { appearance.ribbonAmbientOcclusionPatchSize = newValue }
+  }
+  public var ribbonAmbientOcclusionTextureSize: Int
+  {
+    get { return appearance.ribbonAmbientOcclusionTextureSize }
+    set { appearance.ribbonAmbientOcclusionTextureSize = newValue }
+  }
+  public var ribbonAmbientOcclusionTextureWidth: Int
+  {
+    get { return appearance.ribbonAmbientOcclusionTextureWidth }
+    set { appearance.ribbonAmbientOcclusionTextureWidth = newValue }
+  }
+  public var ribbonAmbientOcclusionTextureHeight: Int
+  {
+    get { return appearance.ribbonAmbientOcclusionTextureHeight }
+    set { appearance.ribbonAmbientOcclusionTextureHeight = newValue }
+  }
+  public var ribbonAmbientOcclusionStripHeight: Int
+  {
+    get { return appearance.ribbonAmbientOcclusionStripHeight }
+    set { appearance.ribbonAmbientOcclusionStripHeight = newValue }
+  }
+  
+  public var ribbonMaxSplineSampleCount: Int { return ribbonMesh.maxSplineSampleCount }
+  public var renderRibbonVertices: [RKVertex] { return ribbonMesh.vertices }
+  public var renderRibbonIndices: [UInt32] { return ribbonMesh.indices }
+  public var ribbonNumberOfVertices: Int { return ribbonMesh.vertices.count }
+  public var ribbonNumberOfIndices: Int { return ribbonMesh.indices.count }
+  public var ribbonChainDrawRanges: [RKRibbonChainDrawRange] { return ribbonMesh.chainDrawRanges }
+  public var ribbonSegmentDrawRanges: [RKRibbonChainDrawRange] { return ribbonMesh.segmentDrawRanges }
+  public var ribbonResidueDrawRanges: [RKRibbonChainDrawRange] { return ribbonMesh.residueDrawRanges }
+  public var ribbonNumberOfChains: Int { return ribbonMesh.numberOfChains }
+  public var ribbonNumberOfRings: Int { return ribbonMesh.numberOfRings }
+}
+
+// MARK: - ProteinRibbonComponent
+
+/// Composed protein cartoon/ribbon state, editor, and render source shared by `Protein` and `ProteinCrystal`.
+public final class ProteinRibbonComponent: RibbonAppearanceBacked
+{
+  private static let archiveVersion: Int = 1
+  
+  /// Owning structure; wired automatically when assigned to `Structure.proteinRibbon`.
+  public weak var owner: Structure? = nil
+  
+  public var backbone: ProteinBackbone = ProteinBackbone()
+  public var appearance: RibbonAppearance = .proteinDefaults
+  
+  public var ribbonColorSet: ProteinRibbonColorSet = .standardAcademic
+  public var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle = .default
+  public var ribbonSecondaryStructureMethod: ProteinRibbonSecondaryStructureMethod = .stride
+  public var ribbonSplineType: ProteinRibbonSplineType = .bSpline
+  public var ribbonCoilRadiusScale: Double = 0.35
+  public var ribbonWidthClamp: Double = 0.125
+  public var ribbonSheetArrowLengthExtent: Double = 1.5
+  public var ribbonSheetArrowWingPosition: Double = 1.0
+  public var ribbonSheetArrowPeakWidthFactor: Double = 2.5
+  public var ribbonNormalSmoothingRadius: Int = 4
+  
+  public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
   
   public init() {}
   
@@ -101,34 +276,17 @@ public final class ProteinRibbonComponent
   
   public func copySettings(from other: ProteinRibbonComponent)
   {
-    drawRibbon = other.drawRibbon
-    ribbonEdgeCueing = other.ribbonEdgeCueing
-    ribbonScaleFactor = other.ribbonScaleFactor
+    appearance = other.appearance
     ribbonColorSet = other.ribbonColorSet
     ribbonRepresentationStyle = other.ribbonRepresentationStyle
     ribbonSecondaryStructureMethod = other.ribbonSecondaryStructureMethod
     ribbonSplineType = other.ribbonSplineType
-    ribbonSubdivisionsPerSegment = other.ribbonSubdivisionsPerSegment
-    ribbonCrossSectionRingResolution = other.ribbonCrossSectionRingResolution
     ribbonCoilRadiusScale = other.ribbonCoilRadiusScale
     ribbonWidthClamp = other.ribbonWidthClamp
     ribbonSheetArrowLengthExtent = other.ribbonSheetArrowLengthExtent
     ribbonSheetArrowWingPosition = other.ribbonSheetArrowWingPosition
     ribbonSheetArrowPeakWidthFactor = other.ribbonSheetArrowPeakWidthFactor
     ribbonNormalSmoothingRadius = other.ribbonNormalSmoothingRadius
-    ribbonHDR = other.ribbonHDR
-    ribbonHDRExposure = other.ribbonHDRExposure
-    ribbonHue = other.ribbonHue
-    ribbonSaturation = other.ribbonSaturation
-    ribbonValue = other.ribbonValue
-    ribbonAmbientOcclusion = other.ribbonAmbientOcclusion
-    ribbonAmbientColor = other.ribbonAmbientColor
-    ribbonDiffuseColor = other.ribbonDiffuseColor
-    ribbonSpecularColor = other.ribbonSpecularColor
-    ribbonAmbientIntensity = other.ribbonAmbientIntensity
-    ribbonDiffuseIntensity = other.ribbonDiffuseIntensity
-    ribbonSpecularIntensity = other.ribbonSpecularIntensity
-    ribbonShininess = other.ribbonShininess
   }
   
   public func migrateLegacySheetArrowDefaultsIfNeeded()
@@ -265,8 +423,8 @@ public final class ProteinRibbonComponent
 
 // MARK: - DNARibbonComponent
 
-/// Composed nucleic-acid cartoon/ribbon state and mesh builder shared by `DNA` and `DNACrystal`.
-public final class DNARibbonComponent
+/// Composed nucleic-acid cartoon/ribbon state, editor, and render source shared by `DNA` and `DNACrystal`.
+public final class DNARibbonComponent: RibbonAppearanceBacked
 {
   private static let archiveVersion: Int = 1
   public static let defaultRibbonColor: SIMD3<Float> = SIMD3<Float>(0.2, 0.6, 0.9)
@@ -275,10 +433,8 @@ public final class DNARibbonComponent
   public weak var owner: Structure? = nil
   
   public var backbone: DNABackbone = DNABackbone()
-  public var drawRibbon: Bool = true
-  public var ribbonScaleFactor: Double = 1.0
-  public var ribbonSubdivisionsPerSegment: Int = 24
-  public var ribbonCrossSectionRingResolution: Int = 32
+  public var appearance: RibbonAppearance = .dnaDefaults
+  
   public var nucleicAcidBackboneStyle: NucleicAcidBackboneStyle = .oval
   public var nucleicAcidTraceMode: NucleicAcidTraceMode = .phosphateMode4
   public var nucleicAcidRingMode: NucleicAcidRingMode = .filledPlanes
@@ -287,27 +443,8 @@ public final class DNARibbonComponent
   public var nucleicAcidOvalWidth: Double = 0.25
   public var nucleicAcidRingWidth: Double = 0.1
   public var nucleicAcidLadderRadius: Double = 0.15
-  public var ribbonHDR: Bool = false
-  public var ribbonHDRExposure: Double = 1.5
-  public var ribbonHue: Double = 1.0
-  public var ribbonSaturation: Double = 0.5
-  public var ribbonValue: Double = 1.0
-  public var ribbonAmbientOcclusion: Bool = true
-  public var ribbonAmbientColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var ribbonDiffuseColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var ribbonSpecularColor: NSColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  public var ribbonAmbientIntensity: Double = 1.0
-  public var ribbonDiffuseIntensity: Double = 1.0
-  public var ribbonSpecularIntensity: Double = 0.5
-  public var ribbonShininess: Double = 4.0
-  public var ribbonEdgeCueing: RKEdgeCueing = .off
+  
   public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
-  public var ribbonAmbientOcclusionPatchNumber: Int = 1
-  public var ribbonAmbientOcclusionPatchSize: Int = 16
-  public var ribbonAmbientOcclusionTextureSize: Int = 256
-  public var ribbonAmbientOcclusionTextureWidth: Int = 2048
-  public var ribbonAmbientOcclusionTextureHeight: Int = 64
-  public var ribbonAmbientOcclusionStripHeight: Int = 64
   
   public init() {}
   
@@ -320,11 +457,7 @@ public final class DNARibbonComponent
   
   public func copySettings(from other: DNARibbonComponent)
   {
-    drawRibbon = other.drawRibbon
-    ribbonEdgeCueing = other.ribbonEdgeCueing
-    ribbonScaleFactor = other.ribbonScaleFactor
-    ribbonSubdivisionsPerSegment = other.ribbonSubdivisionsPerSegment
-    ribbonCrossSectionRingResolution = other.ribbonCrossSectionRingResolution
+    appearance = other.appearance
     nucleicAcidBackboneStyle = other.nucleicAcidBackboneStyle
     nucleicAcidTraceMode = other.nucleicAcidTraceMode
     nucleicAcidRingMode = other.nucleicAcidRingMode
@@ -333,19 +466,6 @@ public final class DNARibbonComponent
     nucleicAcidOvalWidth = other.nucleicAcidOvalWidth
     nucleicAcidRingWidth = other.nucleicAcidRingWidth
     nucleicAcidLadderRadius = other.nucleicAcidLadderRadius
-    ribbonHDR = other.ribbonHDR
-    ribbonHDRExposure = other.ribbonHDRExposure
-    ribbonHue = other.ribbonHue
-    ribbonSaturation = other.ribbonSaturation
-    ribbonValue = other.ribbonValue
-    ribbonAmbientOcclusion = other.ribbonAmbientOcclusion
-    ribbonAmbientColor = other.ribbonAmbientColor
-    ribbonDiffuseColor = other.ribbonDiffuseColor
-    ribbonSpecularColor = other.ribbonSpecularColor
-    ribbonAmbientIntensity = other.ribbonAmbientIntensity
-    ribbonDiffuseIntensity = other.ribbonDiffuseIntensity
-    ribbonSpecularIntensity = other.ribbonSpecularIntensity
-    ribbonShininess = other.ribbonShininess
   }
   
   public var meshParameters: ProteinRibbonMeshParameters
@@ -469,12 +589,57 @@ public final class DNARibbonComponent
   }
 }
 
-// MARK: - Component-Owned Ribbon Editor Conformances
+// MARK: - Component-Owned Ribbon Editor & Render-Source Conformances
 
-/// `ProteinRibbonComponent` directly conforms to `ProteinRibbonStructureEditor` so `Structure`
-/// itself never statically conforms to protein ribbon editor protocols.
-extension ProteinRibbonComponent: ProteinRibbonStructureEditor
+/// `ProteinRibbonComponent` directly conforms to `ProteinRibbonStructureEditor` and `RKRenderRibbonSource`.
+extension ProteinRibbonComponent: ProteinRibbonStructureEditor, RKRenderRibbonSource
 {
+  public var ribbonCoilColor: SIMD3<Float> { return ribbonColorSet.coilColor }
+  public var ribbonHelixColor: SIMD3<Float> { return ribbonColorSet.helixColor }
+  public var ribbonSheetColor: SIMD3<Float> { return ribbonColorSet.sheetColor }
+  
+  public var ribbonUsesSegmentVisibility: Bool
+  {
+    guard let structure: Structure = owner else { return false }
+    return ribbonVisibilityCache.usesSegmentVisibility(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public var ribbonUsesResidueVisibility: Bool
+  {
+    guard let structure: Structure = owner else { return false }
+    return ribbonVisibilityCache.usesResidueVisibility(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func isRibbonSegmentDrawRangeVisible(at index: Int) -> Bool
+  {
+    guard let structure: Structure = owner else { return true }
+    return ribbonVisibilityCache.isSegmentDrawRangeVisible(at: index, mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func isRibbonResidueDrawRangeVisible(at index: Int) -> Bool
+  {
+    guard let structure: Structure = owner else { return true }
+    return ribbonVisibilityCache.isResidueDrawRangeVisible(at: index, mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange]
+  {
+    guard let structure: Structure = owner else { return ribbonMesh.chainDrawRanges }
+    return ribbonVisibilityCache.drawRangesForEncoding(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int>
+  {
+    guard let structure: Structure = owner else { return [] }
+    return ProteinRibbonSegmentSupport.selectedSegmentDrawRangeIndices(in: structure.atomTreeController, mesh: ribbonMesh)
+  }
+  
+  public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int>
+  {
+    guard let structure: Structure = owner else { return [] }
+    return ProteinRibbonSegmentSupport.selectedResidueDrawRangeIndices(in: structure.atomTreeController, mesh: ribbonMesh)
+  }
+  
   public func rebuildBackboneStructure()
   {
     guard let structure: Structure = owner else { return }
@@ -504,10 +669,21 @@ extension ProteinRibbonComponent: ProteinRibbonStructureEditor
   }
 }
 
-/// `DNARibbonComponent` directly conforms to `DNARibbonStructureEditor` so `Structure`
-/// itself never statically conforms to DNA ribbon editor protocols.
-extension DNARibbonComponent: DNARibbonStructureEditor
+/// `DNARibbonComponent` directly conforms to `DNARibbonStructureEditor` and `RKRenderRibbonSource`.
+extension DNARibbonComponent: DNARibbonStructureEditor, RKRenderRibbonSource
 {
+  public var ribbonCoilColor: SIMD3<Float> { return DNARibbonComponent.defaultRibbonColor }
+  public var ribbonHelixColor: SIMD3<Float> { return DNARibbonComponent.defaultRibbonColor }
+  public var ribbonSheetColor: SIMD3<Float> { return DNARibbonComponent.defaultRibbonColor }
+  
+  public var ribbonUsesSegmentVisibility: Bool { return false }
+  public var ribbonUsesResidueVisibility: Bool { return false }
+  public func isRibbonSegmentDrawRangeVisible(at index: Int) -> Bool { return true }
+  public func isRibbonResidueDrawRangeVisible(at index: Int) -> Bool { return true }
+  public func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange] { return ribbonMesh.chainDrawRanges }
+  public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int> { return [] }
+  public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int> { return [] }
+  
   public func rebuildBackboneStructure()
   {
     guard let structure: Structure = owner else { return }
@@ -527,543 +703,37 @@ extension DNARibbonComponent: DNARibbonStructureEditor
   }
 }
 
-// MARK: - Composed Ribbon Render-Source Conformance on Structure
+// MARK: - Lightweight Convenience Dispatch on Structure
 
-/// `RKRenderRibbonSource` conformance on `Structure`, dynamically dispatching to `dnaRibbon` or `proteinRibbon`.
-///
-/// Active UI/rendering capabilities are gated via `Object.proteinRibbonEditor` (returns `proteinRibbon`),
-/// `Object.dnaRibbonEditor` (returns `dnaRibbon`), and `RKRenderObject.rkRibbonSource`.
-extension Structure: RKRenderRibbonSource
+extension Structure
 {
-  private var activeProteinRibbon: ProteinRibbonComponent
-  {
-    if let existing: ProteinRibbonComponent = self.proteinRibbon
-    {
-      return existing
-    }
-    let created: ProteinRibbonComponent = ProteinRibbonComponent()
-    self.proteinRibbon = created
-    return created
-  }
-  
-  private var activeDNARibbon: DNARibbonComponent
-  {
-    if let existing: DNARibbonComponent = self.dnaRibbon
-    {
-      return existing
-    }
-    let created: DNARibbonComponent = DNARibbonComponent()
-    self.dnaRibbon = created
-    return created
-  }
-  
-  public var proteinBackbone: ProteinBackbone
-  {
-    get { return proteinRibbon?.backbone ?? ProteinBackbone() }
-    set { activeProteinRibbon.backbone = newValue }
-  }
-  
-  public var dnaBackbone: DNABackbone
-  {
-    get { return dnaRibbon?.backbone ?? DNABackbone() }
-    set { activeDNARibbon.backbone = newValue }
-  }
-  
-  // MARK: Shared Protein / DNA Ribbon Properties
-  
-  public var drawRibbon: Bool
-  {
-    get { return dnaRibbon?.drawRibbon ?? proteinRibbon?.drawRibbon ?? false }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.drawRibbon = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.drawRibbon = newValue }
-    }
-  }
-  
-  public var ribbonScaleFactor: Double
-  {
-    get { return dnaRibbon?.ribbonScaleFactor ?? proteinRibbon?.ribbonScaleFactor ?? 1.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonScaleFactor = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonScaleFactor = newValue }
-    }
-  }
-  
-  public var ribbonSubdivisionsPerSegment: Int
-  {
-    get { return dnaRibbon?.ribbonSubdivisionsPerSegment ?? proteinRibbon?.ribbonSubdivisionsPerSegment ?? 12 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonSubdivisionsPerSegment = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonSubdivisionsPerSegment = newValue }
-    }
-  }
-  
-  public var ribbonCrossSectionRingResolution: Int
-  {
-    get { return dnaRibbon?.ribbonCrossSectionRingResolution ?? proteinRibbon?.ribbonCrossSectionRingResolution ?? 12 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonCrossSectionRingResolution = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonCrossSectionRingResolution = newValue }
-    }
-  }
-  
-  public var ribbonHDR: Bool
-  {
-    get { return dnaRibbon?.ribbonHDR ?? proteinRibbon?.ribbonHDR ?? true }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonHDR = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonHDR = newValue }
-    }
-  }
-  
-  public var ribbonHDRExposure: Double
-  {
-    get { return dnaRibbon?.ribbonHDRExposure ?? proteinRibbon?.ribbonHDRExposure ?? 1.5 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonHDRExposure = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonHDRExposure = newValue }
-    }
-  }
-  
-  public var ribbonHue: Double
-  {
-    get { return dnaRibbon?.ribbonHue ?? proteinRibbon?.ribbonHue ?? 1.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonHue = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonHue = newValue }
-    }
-  }
-  
-  public var ribbonSaturation: Double
-  {
-    get { return dnaRibbon?.ribbonSaturation ?? proteinRibbon?.ribbonSaturation ?? 1.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonSaturation = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonSaturation = newValue }
-    }
-  }
-  
-  public var ribbonValue: Double
-  {
-    get { return dnaRibbon?.ribbonValue ?? proteinRibbon?.ribbonValue ?? 1.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonValue = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonValue = newValue }
-    }
-  }
-  
-  public var ribbonAmbientOcclusion: Bool
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusion ?? proteinRibbon?.ribbonAmbientOcclusion ?? false }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusion = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusion = newValue }
-    }
-  }
-  
-  public var ribbonAmbientColor: NSColor
-  {
-    get { return dnaRibbon?.ribbonAmbientColor ?? proteinRibbon?.ribbonAmbientColor ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientColor = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientColor = newValue }
-    }
-  }
-  
-  public var ribbonDiffuseColor: NSColor
-  {
-    get { return dnaRibbon?.ribbonDiffuseColor ?? proteinRibbon?.ribbonDiffuseColor ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonDiffuseColor = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonDiffuseColor = newValue }
-    }
-  }
-  
-  public var ribbonSpecularColor: NSColor
-  {
-    get { return dnaRibbon?.ribbonSpecularColor ?? proteinRibbon?.ribbonSpecularColor ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonSpecularColor = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonSpecularColor = newValue }
-    }
-  }
-  
-  public var ribbonAmbientIntensity: Double
-  {
-    get { return dnaRibbon?.ribbonAmbientIntensity ?? proteinRibbon?.ribbonAmbientIntensity ?? 0.2 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientIntensity = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientIntensity = newValue }
-    }
-  }
-  
-  public var ribbonDiffuseIntensity: Double
-  {
-    get { return dnaRibbon?.ribbonDiffuseIntensity ?? proteinRibbon?.ribbonDiffuseIntensity ?? 1.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonDiffuseIntensity = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonDiffuseIntensity = newValue }
-    }
-  }
-  
-  public var ribbonSpecularIntensity: Double
-  {
-    get { return dnaRibbon?.ribbonSpecularIntensity ?? proteinRibbon?.ribbonSpecularIntensity ?? 1.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonSpecularIntensity = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonSpecularIntensity = newValue }
-    }
-  }
-  
-  public var ribbonShininess: Double
-  {
-    get { return dnaRibbon?.ribbonShininess ?? proteinRibbon?.ribbonShininess ?? 6.0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonShininess = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonShininess = newValue }
-    }
-  }
-  
-  public var ribbonEdgeCueing: RKEdgeCueing
-  {
-    get { return dnaRibbon?.ribbonEdgeCueing ?? proteinRibbon?.ribbonEdgeCueing ?? .off }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonEdgeCueing = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonEdgeCueing = newValue }
-    }
-  }
-  
-  // MARK: Protein-Specific Ribbon Properties
-  
-  public var ribbonColorSet: ProteinRibbonColorSet
-  {
-    get { return proteinRibbon?.ribbonColorSet ?? .standardAcademic }
-    set { activeProteinRibbon.ribbonColorSet = newValue }
-  }
-  
-  public var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle
-  {
-    get { return proteinRibbon?.ribbonRepresentationStyle ?? .default }
-    set { activeProteinRibbon.ribbonRepresentationStyle = newValue }
-  }
-  
-  public var ribbonSecondaryStructureMethod: ProteinRibbonSecondaryStructureMethod
-  {
-    get { return proteinRibbon?.ribbonSecondaryStructureMethod ?? .stride }
-    set { activeProteinRibbon.ribbonSecondaryStructureMethod = newValue }
-  }
-  
-  public var ribbonSplineType: ProteinRibbonSplineType
-  {
-    get { return proteinRibbon?.ribbonSplineType ?? .bSpline }
-    set { activeProteinRibbon.ribbonSplineType = newValue }
-  }
-  
-  public var ribbonCoilRadiusScale: Double
-  {
-    get { return proteinRibbon?.ribbonCoilRadiusScale ?? 0.35 }
-    set { activeProteinRibbon.ribbonCoilRadiusScale = newValue }
-  }
-  
-  public var ribbonWidthClamp: Double
-  {
-    get { return proteinRibbon?.ribbonWidthClamp ?? 0.125 }
-    set { activeProteinRibbon.ribbonWidthClamp = newValue }
-  }
-  
-  public var ribbonSheetArrowLengthExtent: Double
-  {
-    get { return proteinRibbon?.ribbonSheetArrowLengthExtent ?? 1.5 }
-    set { activeProteinRibbon.ribbonSheetArrowLengthExtent = newValue }
-  }
-  
-  public var ribbonSheetArrowWingPosition: Double
-  {
-    get { return proteinRibbon?.ribbonSheetArrowWingPosition ?? 1.0 }
-    set { activeProteinRibbon.ribbonSheetArrowWingPosition = newValue }
-  }
-  
-  public var ribbonSheetArrowPeakWidthFactor: Double
-  {
-    get { return proteinRibbon?.ribbonSheetArrowPeakWidthFactor ?? 2.5 }
-    set { activeProteinRibbon.ribbonSheetArrowPeakWidthFactor = newValue }
-  }
-  
-  public var ribbonNormalSmoothingRadius: Int
-  {
-    get { return proteinRibbon?.ribbonNormalSmoothingRadius ?? 4 }
-    set { activeProteinRibbon.ribbonNormalSmoothingRadius = newValue }
-  }
-  
-  // MARK: DNA-Specific Ribbon Properties
-  
-  public var nucleicAcidBackboneStyle: NucleicAcidBackboneStyle
-  {
-    get { return dnaRibbon?.nucleicAcidBackboneStyle ?? .oval }
-    set { activeDNARibbon.nucleicAcidBackboneStyle = newValue }
-  }
-  
-  public var nucleicAcidTraceMode: NucleicAcidTraceMode
-  {
-    get { return dnaRibbon?.nucleicAcidTraceMode ?? .phosphateMode4 }
-    set { activeDNARibbon.nucleicAcidTraceMode = newValue }
-  }
-  
-  public var nucleicAcidRingMode: NucleicAcidRingMode
-  {
-    get { return dnaRibbon?.nucleicAcidRingMode ?? .filledPlanes }
-    set { activeDNARibbon.nucleicAcidRingMode = newValue }
-  }
-  
-  public var nucleicAcidLadderMode: NucleicAcidLadderMode
-  {
-    get { return dnaRibbon?.nucleicAcidLadderMode ?? .rungs }
-    set { activeDNARibbon.nucleicAcidLadderMode = newValue }
-  }
-  
-  public var nucleicAcidOvalLength: Double
-  {
-    get { return dnaRibbon?.nucleicAcidOvalLength ?? 1.35 }
-    set { activeDNARibbon.nucleicAcidOvalLength = newValue }
-  }
-  
-  public var nucleicAcidOvalWidth: Double
-  {
-    get { return dnaRibbon?.nucleicAcidOvalWidth ?? 0.25 }
-    set { activeDNARibbon.nucleicAcidOvalWidth = newValue }
-  }
-  
-  public var nucleicAcidRingWidth: Double
-  {
-    get { return dnaRibbon?.nucleicAcidRingWidth ?? 0.12 }
-    set { activeDNARibbon.nucleicAcidRingWidth = newValue }
-  }
-  
-  public var nucleicAcidLadderRadius: Double
-  {
-    get { return dnaRibbon?.nucleicAcidLadderRadius ?? 0.25 }
-    set { activeDNARibbon.nucleicAcidLadderRadius = newValue }
-  }
-  
-  // MARK: Ribbon Mesh, Ambient Occlusion & Render Source Forwarding
-  
-  public var ribbonMesh: RKRibbonMesh
-  {
-    if let dna: DNARibbonComponent = dnaRibbon { return dna.ribbonMesh }
-    if let protein: ProteinRibbonComponent = proteinRibbon { return protein.ribbonMesh }
-    return RKRibbonMesh()
-  }
-  
-  public var ribbonAmbientOcclusionPatchNumber: Int
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusionPatchNumber ?? proteinRibbon?.ribbonAmbientOcclusionPatchNumber ?? 0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusionPatchNumber = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusionPatchNumber = newValue }
-    }
-  }
-  
-  public var ribbonAmbientOcclusionPatchSize: Int
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusionPatchSize ?? proteinRibbon?.ribbonAmbientOcclusionPatchSize ?? 16 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusionPatchSize = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusionPatchSize = newValue }
-    }
-  }
-  
-  public var ribbonAmbientOcclusionTextureSize: Int
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusionTextureSize ?? proteinRibbon?.ribbonAmbientOcclusionTextureSize ?? 1024 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusionTextureSize = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusionTextureSize = newValue }
-    }
-  }
-  
-  public var ribbonAmbientOcclusionTextureWidth: Int
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusionTextureWidth ?? proteinRibbon?.ribbonAmbientOcclusionTextureWidth ?? 1024 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusionTextureWidth = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusionTextureWidth = newValue }
-    }
-  }
-  
-  public var ribbonAmbientOcclusionTextureHeight: Int
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusionTextureHeight ?? proteinRibbon?.ribbonAmbientOcclusionTextureHeight ?? 1024 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusionTextureHeight = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusionTextureHeight = newValue }
-    }
-  }
-  
-  public var ribbonAmbientOcclusionStripHeight: Int
-  {
-    get { return dnaRibbon?.ribbonAmbientOcclusionStripHeight ?? proteinRibbon?.ribbonAmbientOcclusionStripHeight ?? 0 }
-    set
-    {
-      if let dna: DNARibbonComponent = dnaRibbon { dna.ribbonAmbientOcclusionStripHeight = newValue }
-      else if let protein: ProteinRibbonComponent = proteinRibbon { protein.ribbonAmbientOcclusionStripHeight = newValue }
-    }
-  }
-  
-  public var ribbonMaxSplineSampleCount: Int { return ribbonMesh.maxSplineSampleCount }
-  public var ribbonCoilColor: SIMD3<Float>
-  {
-    if dnaRibbon != nil { return DNARibbonComponent.defaultRibbonColor }
-    return proteinRibbon?.ribbonColorSet.coilColor ?? ProteinRibbonColorSet.pymol.coilColor
-  }
-  public var ribbonHelixColor: SIMD3<Float>
-  {
-    if dnaRibbon != nil { return DNARibbonComponent.defaultRibbonColor }
-    return proteinRibbon?.ribbonColorSet.helixColor ?? ProteinRibbonColorSet.pymol.helixColor
-  }
-  public var ribbonSheetColor: SIMD3<Float>
-  {
-    if dnaRibbon != nil { return DNARibbonComponent.defaultRibbonColor }
-    return proteinRibbon?.ribbonColorSet.sheetColor ?? ProteinRibbonColorSet.pymol.sheetColor
-  }
-  public var renderRibbonVertices: [RKVertex] { return ribbonMesh.vertices }
-  public var renderRibbonIndices: [UInt32] { return ribbonMesh.indices }
-  public var ribbonNumberOfVertices: Int { return ribbonMesh.vertices.count }
-  public var ribbonNumberOfIndices: Int { return ribbonMesh.indices.count }
-  public var ribbonChainDrawRanges: [RKRibbonChainDrawRange] { return ribbonMesh.chainDrawRanges }
-  public var ribbonSegmentDrawRanges: [RKRibbonChainDrawRange] { return ribbonMesh.segmentDrawRanges }
-  public var ribbonResidueDrawRanges: [RKRibbonChainDrawRange] { return ribbonMesh.residueDrawRanges }
-  public var ribbonNumberOfChains: Int { return ribbonMesh.numberOfChains }
-  public var ribbonNumberOfRings: Int { return ribbonMesh.numberOfRings }
-  
-  public var ribbonUsesSegmentVisibility: Bool
-  {
-    guard let protein: ProteinRibbonComponent = proteinRibbon, dnaRibbon == nil else { return false }
-    return protein.ribbonVisibilityCache.usesSegmentVisibility(mesh: protein.ribbonMesh, controller: atomTreeController)
-  }
-  
-  public var ribbonUsesResidueVisibility: Bool
-  {
-    guard let protein: ProteinRibbonComponent = proteinRibbon, dnaRibbon == nil else { return false }
-    return protein.ribbonVisibilityCache.usesResidueVisibility(mesh: protein.ribbonMesh, controller: atomTreeController)
-  }
-  
-  public func isRibbonSegmentDrawRangeVisible(at index: Int) -> Bool
-  {
-    guard let protein: ProteinRibbonComponent = proteinRibbon, dnaRibbon == nil else { return true }
-    return protein.ribbonVisibilityCache.isSegmentDrawRangeVisible(at: index, mesh: protein.ribbonMesh, controller: atomTreeController)
-  }
-  
-  public func isRibbonResidueDrawRangeVisible(at index: Int) -> Bool
-  {
-    guard let protein: ProteinRibbonComponent = proteinRibbon, dnaRibbon == nil else { return true }
-    return protein.ribbonVisibilityCache.isResidueDrawRangeVisible(at: index, mesh: protein.ribbonMesh, controller: atomTreeController)
-  }
-  
-  public func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange]
-  {
-    if let dna: DNARibbonComponent = dnaRibbon
-    {
-      return dna.ribbonMesh.chainDrawRanges
-    }
-    if let protein: ProteinRibbonComponent = proteinRibbon
-    {
-      return protein.ribbonVisibilityCache.drawRangesForEncoding(mesh: protein.ribbonMesh, controller: atomTreeController)
-    }
-    return []
-  }
-  
-  public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int>
-  {
-    guard let protein: ProteinRibbonComponent = proteinRibbon, dnaRibbon == nil else { return [] }
-    return ProteinRibbonSegmentSupport.selectedSegmentDrawRangeIndices(in: atomTreeController, mesh: protein.ribbonMesh)
-  }
-  
-  public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int>
-  {
-    guard let protein: ProteinRibbonComponent = proteinRibbon, dnaRibbon == nil else { return [] }
-    return ProteinRibbonSegmentSupport.selectedResidueDrawRangeIndices(in: atomTreeController, mesh: protein.ribbonMesh)
-  }
-  
   public func rebuildBackboneStructure()
   {
-    if let dna: DNARibbonComponent = dnaRibbon
-    {
-      dna.rebuildBackboneStructure(from: atomTreeController)
-    }
-    else if let protein: ProteinRibbonComponent = proteinRibbon
-    {
-      protein.rebuildBackboneStructure(from: atomTreeController)
-    }
+    if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildBackboneStructure(from: atomTreeController) }
+    else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildBackboneStructure(from: atomTreeController) }
   }
   
   public func rebuildBackbone()
   {
-    if let dna: DNARibbonComponent = dnaRibbon
-    {
-      dna.rebuildBackbone(from: self)
-    }
-    else if let protein: ProteinRibbonComponent = proteinRibbon
-    {
-      protein.rebuildBackbone(from: self)
-    }
+    if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildBackbone(from: self) }
+    else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildBackbone(from: self) }
   }
   
   public func rebuildRibbonMesh()
   {
-    if let dna: DNARibbonComponent = dnaRibbon
-    {
-      dna.rebuildRibbonMesh(from: self)
-    }
-    else if let protein: ProteinRibbonComponent = proteinRibbon
-    {
-      protein.rebuildRibbonMesh(from: self)
-    }
+    if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildRibbonMesh(from: self) }
+    else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildRibbonMesh(from: self) }
   }
   
   public func applyFancyRibbonAppearance()
   {
-    if let dna: DNARibbonComponent = dnaRibbon
-    {
-      dna.applyFancyRibbonAppearance()
-    }
-    else if let protein: ProteinRibbonComponent = proteinRibbon
-    {
-      protein.applyFancyRibbonAppearance()
-    }
+    if let dna: DNARibbonComponent = dnaRibbon { dna.applyFancyRibbonAppearance() }
+    else if let protein: ProteinRibbonComponent = proteinRibbon { protein.applyFancyRibbonAppearance() }
   }
   
   public func applyIllustrativeRibbonAppearance()
   {
-    if let dna: DNARibbonComponent = dnaRibbon
-    {
-      dna.applyIllustrativeRibbonAppearance()
-    }
-    else if let protein: ProteinRibbonComponent = proteinRibbon
-    {
-      protein.applyIllustrativeRibbonAppearance()
-    }
+    if let dna: DNARibbonComponent = dnaRibbon { dna.applyIllustrativeRibbonAppearance() }
+    else if let protein: ProteinRibbonComponent = proteinRibbon { protein.applyIllustrativeRibbonAppearance() }
   }
 }

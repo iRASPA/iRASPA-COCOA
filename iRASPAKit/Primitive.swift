@@ -295,135 +295,84 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor, RKRenderUnitCellSou
     self.isPeriodicPrimitive = isPeriodic
   }
   
-  public required init(clone: Primitive)
+  private func copyProperties(from other: Primitive, restoreSelection: Bool)
   {
-    super.init(clone: clone)
-    
-    self.drawAtoms = clone.drawAtoms
-    self.primitiveShape = clone.primitiveShape
-    self.isPeriodicPrimitive = clone.isPeriodicPrimitive
-    clone.atomTreeController.tag()
+    self.drawAtoms = other.drawAtoms
+    self.primitiveShape = other.primitiveShape
+    self.isPeriodicPrimitive = other.isPeriodicPrimitive
+    other.atomTreeController.tag()
     let binaryAtomEncoder: BinaryEncoder = BinaryEncoder()
-    binaryAtomEncoder.encode(clone.atomTreeController)
+    binaryAtomEncoder.encode(other.atomTreeController)
     let atomData: Data = Data(binaryAtomEncoder.data)
     do
     {
       self.atomTreeController = try BinaryDecoder(data: [UInt8](atomData)).decode(SKAtomTreeController.self)
       self.atomTreeController.tag()
-      let tags: Set<Int> = Set(clone.atomTreeController.selectedTreeNodes.map{$0.representedObject.tag})
-      let atomTreeNodes: [SKAtomTreeNode] = self.atomTreeController.flattenedLeafNodes()
-      self.atomTreeController.selectedTreeNodes = Set(atomTreeNodes.filter{tags.contains($0.representedObject.tag)})
+      if restoreSelection
+      {
+        let tags: Set<Int> = Set(other.atomTreeController.selectedTreeNodes.map{$0.representedObject.tag})
+        let atomTreeNodes: [SKAtomTreeNode] = self.atomTreeController.flattenedLeafNodes()
+        self.atomTreeController.selectedTreeNodes = Set(atomTreeNodes.filter{tags.contains($0.representedObject.tag)})
+      }
     }
     catch
     {
       debugPrint("Error")
     }
     
-    self.primitiveTransformationMatrix = clone.primitiveTransformationMatrix
-    self.primitiveOrientation = clone.primitiveOrientation
-    self.primitiveRotationDelta = clone.primitiveRotationDelta
+    self.primitiveTransformationMatrix = other.primitiveTransformationMatrix
+    self.primitiveOrientation = other.primitiveOrientation
+    self.primitiveRotationDelta = other.primitiveRotationDelta
     
-    self.primitiveOpacity = clone.primitiveOpacity
-    self.primitiveIsCapped = clone.primitiveIsCapped
-    self.primitiveIsFractional = clone.primitiveIsFractional
-    self.primitiveNumberOfSides = clone.primitiveNumberOfSides
-    self.primitiveThickness = clone.primitiveThickness
+    self.primitiveOpacity = other.primitiveOpacity
+    self.primitiveIsCapped = other.primitiveIsCapped
+    self.primitiveIsFractional = other.primitiveIsFractional
+    self.primitiveNumberOfSides = other.primitiveNumberOfSides
+    self.primitiveThickness = other.primitiveThickness
     
-    self.primitiveHue = clone.primitiveHue
-    self.primitiveSaturation = clone.primitiveSaturation
-    self.primitiveValue = clone.primitiveValue
+    self.primitiveHue = other.primitiveHue
+    self.primitiveSaturation = other.primitiveSaturation
+    self.primitiveValue = other.primitiveValue
     
-    self.primitiveSelectionStyle = clone.primitiveSelectionStyle
-    self.primitiveSelectionScaling = clone.primitiveSelectionScaling
-    self.primitiveSelectionStripesDensity = clone.primitiveSelectionStripesDensity
-    self.primitiveSelectionStripesFrequency = clone.primitiveSelectionStripesFrequency
-    self.primitiveSelectionWorleyNoise3DFrequency = clone.primitiveSelectionWorleyNoise3DFrequency
-    self.primitiveSelectionWorleyNoise3DJitter = clone.primitiveSelectionWorleyNoise3DJitter
-    self.primitiveSelectionIntensity = clone.primitiveSelectionIntensity
+    self.primitiveSelectionStyle = other.primitiveSelectionStyle
+    self.primitiveSelectionScaling = other.primitiveSelectionScaling
+    self.primitiveSelectionStripesDensity = other.primitiveSelectionStripesDensity
+    self.primitiveSelectionStripesFrequency = other.primitiveSelectionStripesFrequency
+    self.primitiveSelectionWorleyNoise3DFrequency = other.primitiveSelectionWorleyNoise3DFrequency
+    self.primitiveSelectionWorleyNoise3DJitter = other.primitiveSelectionWorleyNoise3DJitter
+    self.primitiveSelectionIntensity = other.primitiveSelectionIntensity
     
-    self.primitiveFrontSideHDR = clone.primitiveFrontSideHDR
-    self.primitiveFrontSideHDRExposure = clone.primitiveFrontSideHDRExposure
-    self.primitiveFrontSideAmbientColor = clone.primitiveFrontSideAmbientColor
-    self.primitiveFrontSideDiffuseColor = clone.primitiveFrontSideDiffuseColor
-    self.primitiveFrontSideSpecularColor = clone.primitiveFrontSideSpecularColor
-    self.primitiveFrontSideAmbientIntensity = clone.primitiveFrontSideAmbientIntensity
-    self.primitiveFrontSideDiffuseIntensity = clone.primitiveFrontSideDiffuseIntensity
-    self.primitiveFrontSideSpecularIntensity = clone.primitiveFrontSideSpecularIntensity
-    self.primitiveFrontSideShininess = clone.primitiveFrontSideShininess
+    self.primitiveFrontSideHDR = other.primitiveFrontSideHDR
+    self.primitiveFrontSideHDRExposure = other.primitiveFrontSideHDRExposure
+    self.primitiveFrontSideAmbientColor = other.primitiveFrontSideAmbientColor
+    self.primitiveFrontSideDiffuseColor = other.primitiveFrontSideDiffuseColor
+    self.primitiveFrontSideSpecularColor = other.primitiveFrontSideSpecularColor
+    self.primitiveFrontSideAmbientIntensity = other.primitiveFrontSideAmbientIntensity
+    self.primitiveFrontSideDiffuseIntensity = other.primitiveFrontSideDiffuseIntensity
+    self.primitiveFrontSideSpecularIntensity = other.primitiveFrontSideSpecularIntensity
+    self.primitiveFrontSideShininess = other.primitiveFrontSideShininess
     
-    self.primitiveBackSideHDR = clone.primitiveBackSideHDR
-    self.primitiveBackSideHDRExposure = clone.primitiveBackSideHDRExposure
-    self.primitiveBackSideAmbientColor = clone.primitiveBackSideAmbientColor
-    self.primitiveBackSideDiffuseColor = clone.primitiveBackSideDiffuseColor
-    self.primitiveBackSideSpecularColor = clone.primitiveBackSideSpecularColor
-    self.primitiveBackSideAmbientIntensity = clone.primitiveBackSideAmbientIntensity
-    self.primitiveBackSideDiffuseIntensity = clone.primitiveBackSideDiffuseIntensity
-    self.primitiveBackSideSpecularIntensity = clone.primitiveBackSideSpecularIntensity
-    self.primitiveBackSideShininess = clone.primitiveBackSideShininess
+    self.primitiveBackSideHDR = other.primitiveBackSideHDR
+    self.primitiveBackSideHDRExposure = other.primitiveBackSideHDRExposure
+    self.primitiveBackSideAmbientColor = other.primitiveBackSideAmbientColor
+    self.primitiveBackSideDiffuseColor = other.primitiveBackSideDiffuseColor
+    self.primitiveBackSideSpecularColor = other.primitiveBackSideSpecularColor
+    self.primitiveBackSideAmbientIntensity = other.primitiveBackSideAmbientIntensity
+    self.primitiveBackSideDiffuseIntensity = other.primitiveBackSideDiffuseIntensity
+    self.primitiveBackSideSpecularIntensity = other.primitiveBackSideSpecularIntensity
+    self.primitiveBackSideShininess = other.primitiveBackSideShininess
+  }
+  
+  public required init(clone: Primitive)
+  {
+    super.init(clone: clone)
+    self.copyProperties(from: clone, restoreSelection: true)
   }
   
   public required init(copy: Primitive)
   {
     super.init(copy: copy)
-    
-    self.drawAtoms = copy.drawAtoms
-    self.primitiveShape = copy.primitiveShape
-    self.isPeriodicPrimitive = copy.isPeriodicPrimitive
-    copy.atomTreeController.tag()
-    let binaryAtomEncoder: BinaryEncoder = BinaryEncoder()
-    binaryAtomEncoder.encode(copy.atomTreeController)
-    let atomData: Data = Data(binaryAtomEncoder.data)
-    do
-    {
-      self.atomTreeController = try BinaryDecoder(data: [UInt8](atomData)).decode(SKAtomTreeController.self)
-      self.atomTreeController.tag()
-    }
-    catch
-    {
-      debugPrint("Error")
-    }
-    
-    self.primitiveTransformationMatrix = copy.primitiveTransformationMatrix
-    self.primitiveOrientation = copy.primitiveOrientation
-    self.primitiveRotationDelta = copy.primitiveRotationDelta
-    
-    self.primitiveOpacity = copy.primitiveOpacity
-    self.primitiveIsCapped = copy.primitiveIsCapped
-    self.primitiveIsFractional = copy.primitiveIsFractional
-    self.primitiveNumberOfSides = copy.primitiveNumberOfSides
-    self.primitiveThickness = copy.primitiveThickness
-    
-    self.primitiveHue = copy.primitiveHue
-    self.primitiveSaturation = copy.primitiveSaturation
-    self.primitiveValue = copy.primitiveValue
-    
-    self.primitiveSelectionStyle = copy.primitiveSelectionStyle
-    self.primitiveSelectionScaling = copy.primitiveSelectionScaling
-    self.primitiveSelectionStripesDensity = copy.primitiveSelectionStripesDensity
-    self.primitiveSelectionStripesFrequency = copy.primitiveSelectionStripesFrequency
-    self.primitiveSelectionWorleyNoise3DFrequency = copy.primitiveSelectionWorleyNoise3DFrequency
-    self.primitiveSelectionWorleyNoise3DJitter = copy.primitiveSelectionWorleyNoise3DJitter
-    self.primitiveSelectionIntensity = copy.primitiveSelectionIntensity
-    
-    self.primitiveFrontSideHDR = copy.primitiveFrontSideHDR
-    self.primitiveFrontSideHDRExposure = copy.primitiveFrontSideHDRExposure
-    self.primitiveFrontSideAmbientColor = copy.primitiveFrontSideAmbientColor
-    self.primitiveFrontSideDiffuseColor = copy.primitiveFrontSideDiffuseColor
-    self.primitiveFrontSideSpecularColor = copy.primitiveFrontSideSpecularColor
-    self.primitiveFrontSideAmbientIntensity = copy.primitiveFrontSideAmbientIntensity
-    self.primitiveFrontSideDiffuseIntensity = copy.primitiveFrontSideDiffuseIntensity
-    self.primitiveFrontSideSpecularIntensity = copy.primitiveFrontSideSpecularIntensity
-    self.primitiveFrontSideShininess = copy.primitiveFrontSideShininess
-    
-    self.primitiveBackSideHDR = copy.primitiveBackSideHDR
-    self.primitiveBackSideHDRExposure = copy.primitiveBackSideHDRExposure
-    self.primitiveBackSideAmbientColor = copy.primitiveBackSideAmbientColor
-    self.primitiveBackSideDiffuseColor = copy.primitiveBackSideDiffuseColor
-    self.primitiveBackSideSpecularColor = copy.primitiveBackSideSpecularColor
-    self.primitiveBackSideAmbientIntensity = copy.primitiveBackSideAmbientIntensity
-    self.primitiveBackSideDiffuseIntensity = copy.primitiveBackSideDiffuseIntensity
-    self.primitiveBackSideSpecularIntensity = copy.primitiveBackSideSpecularIntensity
-    self.primitiveBackSideShininess = copy.primitiveBackSideShininess
+    self.copyProperties(from: copy, restoreSelection: false)
   }
   
   public var selectionCOMTranslation: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)

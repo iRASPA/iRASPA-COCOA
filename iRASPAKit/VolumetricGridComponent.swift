@@ -465,12 +465,37 @@ public final class VolumetricGridComponent
   }
 }
 
-/// `VolumetricGridComponent` directly conforms to `VolumetricDataViewer` for structure-owned
-/// volumetric datasets (VASP CHGCAR/LOCPOT/ELFCAR and Gaussian Cube).
-extension VolumetricGridComponent: AdsorptionSurfaceAppearanceBacked, VolumetricDataViewer
+/// `VolumetricGridComponent` directly conforms to `VolumetricDataViewer` and `RKRenderVolumetricDataSource`
+/// for structure-owned volumetric datasets (VASP CHGCAR/LOCPOT/ELFCAR and Gaussian Cube).
+extension VolumetricGridComponent: AdsorptionSurfaceAppearanceBacked, VolumetricDataViewer, RKRenderVolumetricDataSource
 {
   public var adsorptionSurfaceAppearance: AdsorptionSurfaceAppearance
   {
     return owner?.adsorptionSurfaceAppearance ?? AdsorptionSurfaceAppearance(defaultTransferFunction: .CoolWarmDiverging)
+  }
+  
+  public var isVisible: Bool
+  {
+    return owner?.isVisible ?? true
+  }
+  
+  public var isImmutable: Bool
+  {
+    return true
+  }
+  
+  public var gridData: [Float]
+  {
+    return gridData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
+  }
+  
+  public var wellFieldData: [Float]
+  {
+    return []
+  }
+  
+  public var gridValueAndGradientData: [SIMD4<Float>]
+  {
+    return gridValueAndGradientData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
   }
 }

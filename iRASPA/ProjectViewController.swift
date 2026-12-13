@@ -284,27 +284,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
   
   func connectedToNetwork() -> Bool
   {
-    var zeroAddress = sockaddr_in()
-    zeroAddress.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-    zeroAddress.sin_family = sa_family_t(AF_INET)
-    
-    guard let defaultRouteReachability = withUnsafePointer(to: &zeroAddress, {
-      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-        SCNetworkReachabilityCreateWithAddress(nil, $0)
-      }
-    }) else {
-      return false
-    }
-    
-    var flags: SCNetworkReachabilityFlags = []
-    if !SCNetworkReachabilityGetFlags(defaultRouteReachability, &flags) {
-      return false
-    }
-    
-    let isReachable = flags.contains(.reachable)
-    let needsConnection = flags.contains(.connectionRequired)
-    
-    return (isReachable && !needsConnection)
+    return self.reachability?.isReachable ?? false
   }
   
   
@@ -2734,10 +2714,10 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       }
       
       
-      let project: ProjectVASPNode = ProjectVASPNode(name: "VASP project")
+      let project: ProjectNode = ProjectNode(name: "VASP project")
       project.isEdited = true
       
-      let node: ProjectTreeNode = ProjectTreeNode(displayName: "VASP project", representedObject: iRASPAProject(VASP: project))
+      let node: ProjectTreeNode = ProjectTreeNode(displayName: "VASP project", representedObject: iRASPAProject(project: project, projectType: .VASP))
       node.matchesFilter = true
       
       NSAnimationContext.beginGrouping()
@@ -2790,9 +2770,9 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
       }
       
       
-      let project: ProjectRASPANode = ProjectRASPANode(name: "RASPA project")
+      let project: ProjectNode = ProjectNode(name: "RASPA project")
       project.isEdited = true
-      let node: ProjectTreeNode = ProjectTreeNode(displayName: "RASPA project", representedObject: iRASPAProject(RASPA: project))
+      let node: ProjectTreeNode = ProjectTreeNode(displayName: "RASPA project", representedObject: iRASPAProject(project: project, projectType: .RASPA))
       node.isDropEnabled = false
       node.matchesFilter = true
       
@@ -3207,7 +3187,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
         self.windowController?.detailTabViewController?.selectedTabViewItemIndex = DetailTabViewController.ProjectViewType.directoryBrowser.rawValue
       }
       
-      if let _: ProjectVASPNode = proxyProject.representedObject.project as? ProjectVASPNode
+      if proxyProject.representedObject.projectType == .VASP
       {
         self.windowController?.masterTabViewController?.selectedTabViewItemIndex = DetailTabViewController.ProjectViewType.structureVisualisation.rawValue
         self.windowController?.detailTabViewController?.selectedTabViewItemIndex = DetailTabViewController.ProjectViewType.VASP.rawValue

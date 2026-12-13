@@ -307,180 +307,23 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
     return nil
   }
   
-  private convenience init?(displayName: String, pdb data: Data, preview: Bool)
-  {
-    guard let pdbParser: SKPDBParser = try? SKPDBParser(displayName: displayName, data: data, onlyAsymmetricUnitMolecule: true, asMolecule: false, asProtein: true, preview: preview) else {return nil}
-    try? pdbParser.startParsing()
-    let scene: Scene = Scene(parser: pdbParser.scene)
-    let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-  
-  private convenience init?(displayName: String, cif data: Data, preview: Bool)
-  {
-    guard let cifParser: SKCIFParser = try? SKCIFParser(displayName: displayName, data: data) else {return nil}
-    try? cifParser.startParsing()
-    let scene: Scene = Scene(parser: cifParser.scene)
-    let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-  
-  private convenience init?(displayName: String, xyz data: Data, preview: Bool)
-  {
-    guard let xyzParser: SKXYZParser = try? SKXYZParser(displayName: displayName, data: data) else {return nil}
-    try? xyzParser.startParsing()
-    let scene: Scene = Scene(parser: xyzParser.scene)
-    let sceneList: SceneList = SceneList.init(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-  
-  private convenience init?(displayName: String, poscar data: Data, preview: Bool)
-  {
-    guard let poscarParser: SKVASPPOSCARParser = try? SKVASPPOSCARParser(displayName: displayName, data: data) else {return nil}
-    try? poscarParser.startParsing()
-    let scene: Scene = Scene(parser: poscarParser.scene)
-    let sceneList: SceneList = SceneList.init(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-  
-  private convenience init?(displayName: String, xdatcar data: Data, preview: Bool)
-  {
-    guard let poscarParser: SKVASPXDATCARParser = try? SKVASPXDATCARParser(displayName: displayName, data: data) else {return nil}
-    try? poscarParser.startParsing()
-    let scene: Scene = Scene(parser: poscarParser.scene)
-    let sceneList: SceneList = SceneList.init(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-
-  private convenience init?(displayName: String, cube data: Data, preview: Bool)
-  {
-    guard let parser = try? SKGaussianCubeParser(displayName: displayName, data: data) else { return nil }
-    try? parser.startParsing()
-    let scene: Scene = Scene(parser: parser.scene)
-    let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-
-  private convenience init?(displayName: String, vtk data: Data, preview: Bool)
-  {
-    guard let parser = try? SKVTKParser(displayName: displayName, data: data) else { return nil }
-    try? parser.startParsing()
-    let scene: Scene = Scene(parser: parser.scene)
-    let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-
-  private convenience init?(displayName: String, chgcar data: Data, preview: Bool)
-  {
-    guard let parser = try? SKVASPCHGCARParser(displayName: displayName, data: data) else { return nil }
-    try? parser.startParsing()
-    let scene: Scene = Scene(parser: parser.scene)
-    let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-    let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-    self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
-    self.isEditable = true
-  }
-  
   public convenience init?(url: URL, preview: Bool)
   {
-    guard FileManager.default.fileExists(atPath: url.path),
-          let data: Data = try? Data(contentsOf: url, options: []) else {return nil}
-
-    let displayName: String = url.deletingPathExtension().lastPathComponent
-
-    if #available(macOS 11.0, iOS 14.0, *)
+    guard let payload: PasteboardImportHelper.ImportedFilePayload = PasteboardImportHelper.importFile(at: url, preview: preview) else
     {
-      let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
-      switch(type)
-      {
-      case _ where type?.conforms(to: .irspdoc) == true:
-        self.init(irspdoc: data)
-      case _ where type?.conforms(to: .iraspa) == true:
-        self.init(iraspa: data)
-      case _ where type?.conforms(to: .poscar) == true || (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "POSCAR" || url.lastPathComponent.uppercased() == "CONTCAR")):
-        self.init(displayName: displayName, poscar: data, preview: preview)
-      case _ where (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "XDATCAR")):
-        self.init(displayName: displayName, xdatcar: data, preview: preview)
-      case _ where type?.conforms(to: .cif) == true:
-        self.init(displayName: displayName, cif: data, preview: preview)
-      case _ where type?.conforms(to: .pdb) == true:
-        self.init(displayName: displayName, pdb: data, preview: preview)
-      case _ where type?.conforms(to: .xyz) == true:
-        self.init(displayName: displayName, xyz: data, preview: preview)
-      case _ where type?.conforms(to: .cube) == true:
-        self.init(displayName: displayName, cube: data, preview: preview)
-      case _ where type?.conforms(to: .vtk) == true:
-        self.init(displayName: displayName, vtk: data, preview: preview)
-      default:
-        switch url.pathExtension.lowercased()
-        {
-        case "cif":
-          self.init(displayName: displayName, cif: data, preview: preview)
-        case "pdb", "ent":
-          self.init(displayName: displayName, pdb: data, preview: preview)
-        case "xyz":
-          self.init(displayName: displayName, xyz: data, preview: preview)
-        case "poscar":
-          self.init(displayName: displayName, poscar: data, preview: preview)
-        case "cube", "cub":
-          self.init(displayName: displayName, cube: data, preview: preview)
-        case "vtk":
-          self.init(displayName: displayName, vtk: data, preview: preview)
-        case "irspdoc":
-          self.init(irspdoc: data)
-        case "iraspa":
-          self.init(iraspa: data)
-        default:
-          let name = url.lastPathComponent.uppercased()
-          if name == "CHGCAR" || name == "LOCPOT" || name == "ELFCAR"
-          {
-            self.init(displayName: displayName, chgcar: data, preview: preview)
-          }
-          else
-          {
-            return nil
-          }
-        }
-      }
+      return nil
     }
-    else
+    switch payload
     {
-      guard let resourceValues = try? url.resourceValues(forKeys: [.typeIdentifierKey]),
-            let type = resourceValues.typeIdentifier else {return nil}
-      
-      switch(type)
-      {
-      case _ where UTTypeConformsTo(type as CFString, typeirspdoc as CFString):
-        self.init(irspdoc: data)
-      case _ where UTTypeConformsTo(type as CFString, typeProject as CFString):
-        self.init(treeNode: data)
-      case _ where UTTypeConformsTo(type as CFString, typePOSCAR as CFString) || (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "POSCAR" || url.lastPathComponent.uppercased() == "CONTCAR")):
-        self.init(displayName: displayName, poscar: data, preview: preview)
-      case _ where (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "XDATCAR")):
-        self.init(displayName: displayName, xdatcar: data, preview: preview)
-      case _ where UTTypeConformsTo(type as CFString, typeCIF as CFString):
-        self.init(displayName: displayName, cif: data, preview: preview)
-      case _ where UTTypeConformsTo(type as CFString, typePDB as CFString):
-        self.init(displayName: displayName, pdb: data, preview: preview)
-      case _ where UTTypeConformsTo(type as CFString, typeXYZ as CFString):
-        self.init(displayName: displayName, xyz: data, preview: preview)
-      default:
-        return nil
-      }
+    case .irspdoc(let data):
+      self.init(irspdoc: data)
+    case .iraspa(let data):
+      self.init(iraspa: data)
+    case .scene(let scene, let displayName):
+      let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
+      let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
+      self.init(treeNode: ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project)))
+      self.isEditable = true
     }
   }
   
@@ -591,26 +434,7 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
       // Copy projects command-c
       // Used for (1) writing to NSSharingService (email-attachment)
       //          (2) used to 'paste' into the Finder
-      let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension
-      let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(self.displayName).appendingPathExtension(pathExtension)
-      
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(self, encodeRepresentedObject: true, encodeChildren: true)
-      guard let data = Data(binaryEncoder.data).compress(withAlgorithm: .lzma) else
-      {
-        LogQueue.shared.error(destination: nil, message: "Could not compress data during encoding of \(self.displayName)")
-        return nil
-      }
-      do
-      {
-        try data.write(to: url, options: .atomicWrite)
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: nil, message: "Could not write temporary file during encoding of \(self.displayName)")
-        return nil
-      }
-      return (url as NSPasteboardWriting).pasteboardPropertyList(forType: type)
+      return PasteboardImportHelper.temporaryFilePasteboardPropertyList(for: self, encodeChildren: true, ofType: type)
     case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFilePromiseContent):
       // used for dragging to the Finder
       // write the ProjectTreeNodePasteboardType UTI that will be asked next by calling
@@ -618,32 +442,7 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
       return NSPasteboardTypeProjectTreeNode.rawValue
     case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFileURLPromise):
       // used for dragging to the Finder if 'kPasteboardTypeFilePromiseContent' is not available
-      let pasteboard: NSPasteboard = NSPasteboard(name: NSPasteboard.Name.drag)
-      if let string: String = pasteboard.string(forType: NSPasteboard.PasteboardType(rawValue: "com.apple.pastelocation")),
-        let directoryURL: URL = URL(string: string)
-      {
-        let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension
-        let finalURL:URL = directoryURL.appendingPathComponent(self.displayName).appendingPathExtension(pathExtension)
-        
-        let binaryEncoder: BinaryEncoder = BinaryEncoder()
-        binaryEncoder.encode(self, encodeRepresentedObject: true, encodeChildren: false)
-        guard let data = Data(binaryEncoder.data).compress(withAlgorithm: .lzma) else
-        {
-          LogQueue.shared.error(destination: nil, message: "Could not compress data during encoding of \(self.displayName)")
-          return nil
-        }
-        do
-        {
-          try data.write(to: finalURL, options: .atomicWrite)
-        }
-        catch
-        {
-          LogQueue.shared.error(destination: nil, message: "Could not write temporary file during encoding of \(self.displayName)")
-          return nil
-        }
-        return finalURL.absoluteString
-      }
-      return nil
+      return PasteboardImportHelper.promisedDragFileURLString(for: self, encodeChildren: false)
     default:
       return nil
     }
@@ -685,59 +484,8 @@ public final class ProjectTreeNode:  NSObject, NSPasteboardReading, NSPasteboard
     case NSPasteboardTypeFrame:
       self.init(frame: data)
     case NSPasteboard.PasteboardType.fileURL:
-      guard let str = String(data: data, encoding: .utf8),
-            let url = URL(string: str),
-            FileManager.default.fileExists(atPath: url.path),
-            let data: Data = try? Data(contentsOf: url, options: []) else {return nil}
-      
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-        
-      if #available(macOS 11.0, iOS 14.0, *)
-      {
-        guard let resourceValues = try? url.resourceValues(forKeys: [.contentTypeKey]),
-              let type = resourceValues.contentType else {return nil}
-          
-        switch(type)
-        {
-        case _ where type.conforms(to: .iraspa):
-          self.init(iraspa: data)
-        case _ where type.conforms(to: .poscar) || (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "POSCAR" || url.lastPathComponent.uppercased() == "CONTCAR")):
-          self.init(displayName: displayName, poscar: data, preview: false)
-        case _ where (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "XDATCAR")):
-          self.init(displayName: displayName, xdatcar: data, preview: false)
-        case _ where type.conforms(to: .cif):
-          self.init(displayName: displayName, cif: data, preview: false)
-        case _ where type.conforms(to: .pdb):
-          self.init(displayName: displayName, pdb: data, preview: false)
-        case _ where type.conforms(to: .xyz):
-          self.init(displayName: displayName, xyz: data, preview: false)
-        default:
-          return nil
-        }
-      }
-      else
-      {
-        guard let resourceValues = try? url.resourceValues(forKeys: [.typeIdentifierKey]),
-                let type = resourceValues.typeIdentifier else {return nil}
-          
-        switch(type)
-        {
-        case _ where UTTypeConformsTo(type as CFString, typeProject as CFString):
-          self.init(treeNode: data)
-        case _ where UTTypeConformsTo(type as CFString, typePOSCAR as CFString) || (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "POSCAR" || url.lastPathComponent.uppercased() == "CONTCAR")):
-          self.init(displayName: displayName, poscar: data, preview: false)
-        case _ where (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "XDATCAR")):
-          self.init(displayName: displayName, xdatcar: data, preview: false)
-        case _ where UTTypeConformsTo(type as CFString, typeCIF as CFString):
-          self.init(displayName: displayName, cif: data, preview: false)
-        case _ where UTTypeConformsTo(type as CFString, typePDB as CFString):
-          self.init(displayName: displayName, pdb: data, preview: false)
-        case _ where UTTypeConformsTo(type as CFString, typeXYZ as CFString):
-          self.init(displayName: displayName, xyz: data, preview: false)
-        default:
-          return nil
-        }
-      }
+      guard let url: URL = PasteboardImportHelper.fileURL(from: data) else { return nil }
+      self.init(url: url, preview: false)
     default:
       return nil
     }

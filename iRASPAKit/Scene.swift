@@ -138,6 +138,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
         // create the appropriate type of structure
         let displayName: String = frame.displayName ?? "new"
         let iRASPAstructure: iRASPAObject
+        var expectsFractionalCoordinates: Bool? = nil
         switch(frame.kind)
         {
         case .molecule:
@@ -145,103 +146,47 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           molecule.cell = cell
           molecule.drawUnitCell = false
           iRASPAstructure = iRASPAObject(structure: molecule)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = false
         case .protein:
           let protein: Structure = Structure.protein(name: displayName)
           protein.cell = cell
           protein.drawUnitCell = false
           iRASPAstructure = iRASPAObject(structure: protein)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = false
         case .dna:
           let dna: Structure = Structure.dna(name: displayName)
           dna.cell = cell
           dna.drawUnitCell = false
           iRASPAstructure = iRASPAObject(structure: dna)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = false
         case .crystal:
           let crystal: Structure = Structure.crystal(name: displayName)
           crystal.cell = cell
           crystal.drawUnitCell = true
           crystal.spaceGroup = spaceGroup
           iRASPAstructure = iRASPAObject(structure: crystal)
-          for i in 0..<atoms.count
-          {
-            if !atoms[i].fractional
-            {
-              atoms[i].fractional = true
-              let newposition = cell.inverseFullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = true
         case .molecularCrystal:
           let molecularCrystal: Structure = Structure.molecularCrystal(name: displayName)
           molecularCrystal.cell = cell
           molecularCrystal.spaceGroup = spaceGroup
           molecularCrystal.drawUnitCell = true
           iRASPAstructure = iRASPAObject(structure: molecularCrystal)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = false
         case .proteinCrystal:
           let proteinCrystal: Structure = Structure.proteinCrystal(name: displayName)
           proteinCrystal.cell = cell
           proteinCrystal.spaceGroup = spaceGroup
           proteinCrystal.drawUnitCell = true
           iRASPAstructure = iRASPAObject(structure: proteinCrystal)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = false
         case .dnaCrystal:
           let dnaCrystal: Structure = Structure.dnaCrystal(name: displayName)
           dnaCrystal.cell = cell
           dnaCrystal.spaceGroup = spaceGroup
           dnaCrystal.drawUnitCell = true
           iRASPAstructure = iRASPAObject(structure: dnaCrystal)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          expectsFractionalCoordinates = false
         case .proteinCrystalSolvent:
           let proteinCrystal: Structure = Structure.proteinCrystal(name: "SOLVENT")
           movie.displayName = "SOLVENT"
@@ -249,18 +194,8 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           proteinCrystal.spaceGroup = spaceGroup
           proteinCrystal.drawUnitCell = true
           iRASPAstructure = iRASPAObject(structure: proteinCrystal)
-          for i in 0..<atoms.count
-          {
-            if atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              let newposition = cell.fullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
-        case .crystalSolvent:
-          iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
-        case .structure:
+          expectsFractionalCoordinates = false
+        case .crystalSolvent, .structure:
           iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
         case .RASPADensityVolume:
           let RASPADensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .RASPAVolumetricData)
@@ -270,32 +205,33 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           iRASPAstructure = iRASPAObject(volumetricData: VTKDensityVolume)
         case .VASPDensityVolume:
           let VASPDensityVolume: Structure = Structure.vaspVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance, VASPType: frame.VASPType)
-          iRASPAstructure = iRASPAObject(structure: VASPDensityVolume)
           VASPDensityVolume.drawUnitCell = true
-          for i in 0..<atoms.count
-          {
-            if !atoms[i].fractional
-            {
-              atoms[i].fractional = true
-              let newposition = cell.inverseFullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          iRASPAstructure = iRASPAObject(structure: VASPDensityVolume)
+          expectsFractionalCoordinates = true
         case .GaussianCubeVolume:
           let GaussianCubeVolume: Structure = Structure.gaussianCubeVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance)
-          iRASPAstructure = iRASPAObject(structure: GaussianCubeVolume)
           GaussianCubeVolume.drawUnitCell = true
-          for i in 0..<atoms.count
-          {
-            if !atoms[i].fractional
-            {
-              atoms[i].fractional = true
-              let newposition = cell.inverseFullCell * atoms[i].position
-              atoms[i].position = newposition
-            }
-          }
+          iRASPAstructure = iRASPAObject(structure: GaussianCubeVolume)
+          expectsFractionalCoordinates = true
         default:
           fatalError()
+        }
+        
+        if let wantsFractional: Bool = expectsFractionalCoordinates
+        {
+          for i in 0..<atoms.count
+          {
+            if wantsFractional && !atoms[i].fractional
+            {
+              atoms[i].fractional = true
+              atoms[i].position = cell.inverseFullCell * atoms[i].position
+            }
+            else if !wantsFractional && atoms[i].fractional
+            {
+              atoms[i].fractional = false
+              atoms[i].position = cell.fullCell * atoms[i].position
+            }
+          }
         }
         
         /*
@@ -839,7 +775,7 @@ fileprivate func applyImportedProteinRibbonDefaults(_ object: Object)
   structure.drawUnitCell = false
   applyImportedStructureRibbonSelectionDefaults(structure)
   
-  structure.drawRibbon = true
+  proteinRibbon.drawRibbon = true
   // Licorice leaves drawAtoms/drawBonds on so any atom can be brought back over the ribbon.
   structure.drawAtoms = true
   structure.drawBonds = true
@@ -863,7 +799,7 @@ fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
         let dnaRibbon: DNARibbonComponent = structure.dnaRibbon else {return}
   
   structure.drawUnitCell = false
-  structure.drawRibbon = true
+  dnaRibbon.drawRibbon = true
   structure.drawAtoms = false
   structure.drawBonds = false
   

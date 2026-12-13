@@ -139,57 +139,9 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
   
   private convenience init?(iraspa data: Data)
   {
-    guard let data = data.decompress(withAlgorithm: .lzma) else {return nil}
-    let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
-    guard let node: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false) else {return nil}
-    node.unwrapLazyLocalPresentedObjectIfNeeded()
-    guard let project = node.representedObject.project as? ProjectStructureNode else {return nil}
-    guard let frame = project.sceneList.scenes.first?.movies.first?.frames.first else {return nil}
-    self.init(frame: frame)
-  }
-  
-  private convenience init?(displayName: String, poscar data: Data)
-  {
-    guard let poscarParser: SKVASPPOSCARParser = try? SKVASPPOSCARParser(displayName: displayName, data: data) else {return nil}
-    try? poscarParser.startParsing()
-    let scene: Scene = Scene(parser: poscarParser.scene)
-    guard let frame = scene.movies.first?.frames.first else {return nil}
-    self.init(frame: frame)
-  }
-  
-  private convenience init?(displayName: String, xdatcar data: Data)
-  {
-    guard let poscarParser: SKVASPXDATCARParser = try? SKVASPXDATCARParser(displayName: displayName, data: data) else {return nil}
-    try? poscarParser.startParsing()
-    let scene: Scene = Scene(parser: poscarParser.scene)
-    guard let frame = scene.movies.first?.frames.first else {return nil}
-    self.init(frame: frame)
-  }
-  
-  private convenience init?(displayName: String, cif data: Data)
-  {
-    guard let cifParser: SKCIFParser = try? SKCIFParser(displayName: displayName, data: data) else {return nil}
-    try? cifParser.startParsing()
-    let scene: Scene = Scene(parser: cifParser.scene)
-    guard let frame = scene.movies.first?.frames.first else {return nil}
-    self.init(frame: frame)
-  }
-  
-  private convenience init?(displayName: String, pdb data: Data)
-  {
-    guard let pdbParser: SKPDBParser = try? SKPDBParser(displayName: displayName, data: data, onlyAsymmetricUnitMolecule: true, asMolecule: false, asProtein: true) else {return nil}
-    try? pdbParser.startParsing()
-    let scene: Scene = Scene(parser: pdbParser.scene)
-    guard let frame = scene.movies.first?.frames.first else {return nil}
-    self.init(frame: frame)
-  }
-  
-  private convenience init?(displayName: String, xyz data: Data)
-  {
-    guard let xyzParser: SKXYZParser = try? SKXYZParser(displayName: displayName, data: data) else {return nil}
-    try? xyzParser.startParsing()
-    let scene: Scene = Scene(parser: xyzParser.scene)
-    guard let frame = scene.movies.first?.frames.first else {return nil}
+    guard let node: ProjectTreeNode = PasteboardImportHelper.decodeCompressedProjectNode(from: data),
+          let project: ProjectStructureNode = node.representedObject.project as? ProjectStructureNode,
+          let frame: iRASPAObject = project.sceneList.scenes.first?.movies.first?.frames.first else {return nil}
     self.init(frame: frame)
   }
   
@@ -334,59 +286,18 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
     case NSPasteboardTypeFrame:
       self.init(frame: data)
     case NSPasteboard.PasteboardType.fileURL:
-      guard let str = String(data: data, encoding: .utf8),
-            let url = URL(string: str),
-            FileManager.default.fileExists(atPath: url.path),
-            let data: Data = try? Data(contentsOf: url, options: []) else {return nil}
-    
-      let displayName: String = url.deletingPathExtension().lastPathComponent
-        
-      if #available(macOS 11.0, iOS 14.0, *)
+      guard let url: URL = PasteboardImportHelper.fileURL(from: data),
+            let payload: PasteboardImportHelper.ImportedFilePayload = PasteboardImportHelper.importFile(at: url) else { return nil }
+      switch payload
       {
-        guard let resourceValues = try? url.resourceValues(forKeys: [.contentTypeKey]),
-              let type = resourceValues.contentType else {return nil}
-          
-        switch(type)
-        {
-        case _ where type.conforms(to: .iraspa):
-          self.init(iraspa: data)
-        case _ where type.conforms(to: .poscar) || (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "POSCAR" || url.lastPathComponent.uppercased() == "CONTCAR")):
-          self.init(displayName: displayName, poscar: data)
-        case _ where (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "XDATCAR")):
-          self.init(displayName: displayName, xdatcar: data)
-        case _ where type.conforms(to: .cif):
-          self.init(displayName: displayName, cif: data)
-        case _ where type.conforms(to: .pdb):
-          self.init(displayName: displayName, pdb: data)
-        case _ where type.conforms(to: .xyz):
-          self.init(displayName: displayName, xyz: data)
-        default:
-          return nil
-        }
+      case .iraspa(let fileData):
+        self.init(iraspa: fileData)
+      case .scene(let scene, _):
+        guard let frame: iRASPAObject = scene.movies.first?.frames.first else { return nil }
+        self.init(frame: frame)
+      case .irspdoc:
+        return nil
       }
-      else
-      {
-        guard let resourceValues = try? url.resourceValues(forKeys: [.typeIdentifierKey]),
-              let type = resourceValues.typeIdentifier else {return nil}
-          
-        switch(type)
-        {
-        case _ where UTTypeConformsTo(type as CFString, typeProject as CFString):
-          self.init(iraspa: data)
-        case _ where UTTypeConformsTo(type as CFString, typePOSCAR as CFString) || (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "POSCAR" || url.lastPathComponent.uppercased() == "CONTCAR")):
-          self.init(displayName: displayName, poscar: data)
-        case _ where (url.pathExtension.isEmpty && (url.lastPathComponent.uppercased() == "XDATCAR")):
-          self.init(displayName: displayName, xdatcar: data)
-        case _ where UTTypeConformsTo(type as CFString, typeCIF as CFString):
-          self.init(displayName: displayName, cif: data)
-        case _ where UTTypeConformsTo(type as CFString, typePDB as CFString):
-          self.init(displayName: displayName, pdb: data)
-        case _ where UTTypeConformsTo(type as CFString, typeXYZ as CFString):
-          self.init(displayName: displayName, xyz: data)
-        default:
-          return nil
-        }
-     }
     default:
       return nil
     }
@@ -437,43 +348,13 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
       binaryEncoder.encode(movie)
       return Data(binaryEncoder.data)
     case NSPasteboardTypeProjectTreeNode:
-      let displayName: String = object.displayName
-      let movie: Movie = Movie(name: displayName, structure: self)
-      let scene: Scene = Scene(name: displayName, movies: [movie])
-      let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-      let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-      let projectTreeNode: ProjectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(projectTreeNode, encodeRepresentedObject: true, encodeChildren: false)
-      return Data(binaryEncoder.data)
+      return PasteboardImportHelper.encodeProjectTreeNode(PasteboardImportHelper.projectTreeNode(wrapping: self), encodeChildren: false)
     case NSPasteboard.PasteboardType.fileURL:
       // used for (1) writing to NSSharingService (email-attachment)
       //          (2) used to 'paste' into the Finder
-      let displayName: String = object.displayName
-      let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension
-      let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(displayName).appendingPathExtension(pathExtension)
-      let movie: Movie = Movie(name: displayName, structure: self)
-      let scene: Scene = Scene(name: displayName, movies: [movie])
-      let sceneList: SceneList = SceneList.init(name: displayName, scenes: [scene])
-      let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-      let projectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-      let binaryEncoder: BinaryEncoder = BinaryEncoder()
-      binaryEncoder.encode(projectTreeNode, encodeRepresentedObject: true, encodeChildren: false)
-      guard let data = Data(binaryEncoder.data).compress(withAlgorithm: .lzma) else
-      {
-        LogQueue.shared.error(destination: nil, message: "Could not compress data during encoding of \(displayName)")
-        return nil
-      }
-      do
-      {
-        try data.write(to: url, options: .atomicWrite)
-      }
-      catch
-      {
-        LogQueue.shared.error(destination: nil, message: "Could not write temporary file during encoding of \(displayName)")
-        return nil
-      }
-      return (url as NSPasteboardWriting).pasteboardPropertyList(forType: type)
+      return PasteboardImportHelper.temporaryFilePasteboardPropertyList(for: PasteboardImportHelper.projectTreeNode(wrapping: self),
+                                                                        encodeChildren: false,
+                                                                        ofType: type)
     case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFilePromiseContent):
       // used for dragging to the Finder
       // write the ProjectTreeNodePasteboardType UTI that will be asked next by calling
@@ -481,38 +362,8 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
       return NSPasteboardTypeProjectTreeNode.rawValue
     case NSPasteboard.PasteboardType(rawValue: kPasteboardTypeFileURLPromise):
       // used for dragging to the Finder if 'kPasteboardTypeFilePromiseContent' is not available
-      let pasteboard: NSPasteboard = NSPasteboard(name: NSPasteboard.Name.drag)
-      if let string: String = pasteboard.string(forType: NSPasteboard.PasteboardType(rawValue: "com.apple.pastelocation")),
-        let directoryURL: URL = URL(string: string)
-      {
-        let displayName: String = object.displayName
-        let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension
-        let finalURL:URL = directoryURL.appendingPathComponent(displayName).appendingPathExtension(pathExtension)
-        
-        let movie: Movie = Movie(name: displayName, structure: self)
-        let scene: Scene = Scene(name: displayName, movies: [movie])
-        let sceneList: SceneList = SceneList(name: displayName, scenes: [scene])
-        let project: ProjectStructureNode = ProjectStructureNode(name: displayName, sceneList: sceneList)
-        let projectTreeNode = ProjectTreeNode(displayName: displayName, representedObject: iRASPAProject(structureProject: project))
-        let binaryEncoder: BinaryEncoder = BinaryEncoder()
-        binaryEncoder.encode(projectTreeNode, encodeRepresentedObject: true, encodeChildren: false)
-        guard let data = Data(binaryEncoder.data).compress(withAlgorithm: .lzma) else
-        {
-          LogQueue.shared.error(destination: nil, message: "Could not compress data during encoding of \(displayName)")
-          return nil
-        }
-        do
-        {
-          try data.write(to: finalURL, options: .atomicWrite)
-        }
-        catch
-        {
-          LogQueue.shared.error(destination: nil, message: "Could not write temporary file during encoding of \(displayName)")
-          return nil
-        }
-        return finalURL.absoluteString
-      }
-      return nil
+      return PasteboardImportHelper.promisedDragFileURLString(for: PasteboardImportHelper.projectTreeNode(wrapping: self),
+                                                              encodeChildren: false)
     default:
       return nil
     }

@@ -947,12 +947,22 @@ extension PeriodicDomain: SpaceGroupEditor, UnitCellEditor
   }
 }
 
-/// `EnergyGridComponent` directly conforms to `VolumetricDataEditor` (and `VolumetricDataViewer`).
-extension EnergyGridComponent: AdsorptionSurfaceAppearanceBacked, VolumetricDataEditor
+/// `EnergyGridComponent` directly conforms to `VolumetricDataEditor` and `RKRenderVolumetricDataSource`.
+extension EnergyGridComponent: AdsorptionSurfaceAppearanceBacked, VolumetricDataEditor, RKRenderVolumetricDataSource
 {
   public var adsorptionSurfaceAppearance: AdsorptionSurfaceAppearance
   {
     return owner?.adsorptionSurfaceAppearance ?? AdsorptionSurfaceAppearance()
+  }
+  
+  public var isVisible: Bool
+  {
+    return owner?.isVisible ?? true
+  }
+  
+  public var isImmutable: Bool
+  {
+    return false
   }
   
   public var dimensions: SIMD3<Int32>
@@ -960,10 +970,27 @@ extension EnergyGridComponent: AdsorptionSurfaceAppearanceBacked, VolumetricData
     guard let structure: Structure = owner else { return SIMD3<Int32>() }
     return dimensions(for: structure)
   }
+  
+  public var gridData: [Float]
+  {
+    guard let structure: Structure = owner else { return [] }
+    return gridData(for: structure)
+  }
+  
+  public var wellFieldData: [Float]
+  {
+    guard let structure: Structure = owner else { return [] }
+    return wellFieldData(for: structure)
+  }
+  
+  public var gridValueAndGradientData: [SIMD4<Float>]
+  {
+    guard let structure: Structure = owner else { return [] }
+    return gridValueAndGradientData(for: structure)
+  }
 }
 
-/// Render-source and convenience forwarding on `Structure` (editor protocols live on the components themselves).
-extension Structure: RKRenderVolumetricDataSource
+extension Structure
 {
   public var spaceGroup: SKSpacegroup
   {
@@ -979,146 +1006,5 @@ extension Structure: RKRenderVolumetricDataSource
         periodicDomain = PeriodicDomain(spaceGroup: newValue)
       }
     }
-  }
-  
-  public var VASPType: SKStructure.VASPType
-  {
-    get { return volumetricGrid?.vaspType ?? .CHGCAR }
-    set
-    {
-      if volumetricGrid == nil
-      {
-        volumetricGrid = VolumetricGridComponent()
-      }
-      volumetricGrid?.vaspType = newValue
-    }
-  }
-  
-  public var dimensions: SIMD3<Int32>
-  {
-    get
-    {
-      if let grid: VolumetricGridComponent = volumetricGrid
-      {
-        return grid.dimensions
-      }
-      return energyGrid.dimensions(for: self)
-    }
-    set
-    {
-      volumetricGrid?.dimensions = newValue
-    }
-  }
-  
-  public var range: (Double, Double)
-  {
-    get { return volumetricGrid?.range ?? energyGrid.range }
-    set
-    {
-      if let grid: VolumetricGridComponent = volumetricGrid
-      {
-        grid.range = newValue
-      }
-      else
-      {
-        energyGrid.range = newValue
-      }
-    }
-  }
-  
-  public var spacing: SIMD3<Double>
-  {
-    get { return volumetricGrid?.spacing ?? energyGrid.spacing }
-    set
-    {
-      if let grid: VolumetricGridComponent = volumetricGrid
-      {
-        grid.spacing = newValue
-      }
-      else
-      {
-        energyGrid.spacing = newValue
-      }
-    }
-  }
-  
-  public var data: Data
-  {
-    get { return volumetricGrid?.data ?? energyGrid.data }
-    set
-    {
-      if let grid: VolumetricGridComponent = volumetricGrid
-      {
-        grid.data = newValue
-      }
-      else
-      {
-        energyGrid.data = newValue
-      }
-    }
-  }
-  
-  public var average: Double
-  {
-    get { return volumetricGrid?.average ?? energyGrid.average }
-    set
-    {
-      if let grid: VolumetricGridComponent = volumetricGrid
-      {
-        grid.average = newValue
-      }
-      else
-      {
-        energyGrid.average = newValue
-      }
-    }
-  }
-  
-  public var variance: Double
-  {
-    get { return volumetricGrid?.variance ?? energyGrid.variance }
-    set
-    {
-      if let grid: VolumetricGridComponent = volumetricGrid
-      {
-        grid.variance = newValue
-      }
-      else
-      {
-        energyGrid.variance = newValue
-      }
-    }
-  }
-  
-  public var isImmutable: Bool
-  {
-    return volumetricGrid != nil
-  }
-  
-  public var gridData: [Float]
-  {
-    if let grid: VolumetricGridComponent = volumetricGrid
-    {
-      return grid.gridData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
-    }
-    return energyGrid.gridData(for: self)
-  }
-  
-  public var wellFieldData: [Float]
-  {
-    if volumetricGrid != nil
-    {
-      return []
-    }
-    return energyGrid.wellFieldData(for: self)
-  }
-  
-  public var gridValueAndGradientData: [SIMD4<Float>]
-  {
-    if let grid: VolumetricGridComponent = volumetricGrid
-    {
-      return grid.gridValueAndGradientData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
-    }
-    return energyGrid.gridValueAndGradientData(for: self)
   }
 }

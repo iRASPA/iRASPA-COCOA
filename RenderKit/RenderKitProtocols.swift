@@ -188,8 +188,9 @@ public protocol RKRenderBondSource: RKRenderObject
   var bondSelectionScaling: Double {get}
 }
 
-public protocol RKRenderRibbonSource: RKRenderObject
+public protocol RKRenderRibbonSource: AnyObject
 {
+  var isVisible: Bool {get}
   var drawRibbon: Bool {get}
 
   /// The cues drawn where these ribbons meet something else, kept apart from the atoms so that a
@@ -351,8 +352,9 @@ public extension RKRenderPolyhedraSource
   var polyhedraReplicaShifts: [SIMD4<Float>] { return [SIMD4<Float>(0.0, 0.0, 0.0, 0.0)] }
 }
 
-public protocol RKRenderVolumetricDataSource: RKRenderObject
+public protocol RKRenderVolumetricDataSource: AnyObject
 {
+  var isVisible: Bool {get}
   var drawAdsorptionSurface: Bool {get}
   
   var dimensions: SIMD3<Int32> {get}

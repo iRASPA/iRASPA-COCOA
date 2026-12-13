@@ -206,7 +206,7 @@ public enum LegacyStructureArchiveAdapter
                                                 coordinateRepresentation: coordinateRepresentation,
                                                 periodicFollowsDrawUnitCell: periodicFollowsDrawUnitCell,
                                                 hasExternalPeriodicBonds: hasExternalPeriodicBonds)
-    return ComposedStructureArchive.instantiateStructureFacade(for: kind,
+    return ComposedStructureArchive.hydrateStructure(for: kind,
                                                                fromBase: base,
                                                                periodicDomain: domain,
                                                                proteinRibbon: nil,
@@ -229,7 +229,7 @@ public enum LegacyStructureArchiveAdapter
       }
     }
     let base: Structure = try Structure(fromBinary: decoder)
-    return ComposedStructureArchive.instantiateStructureFacade(for: .molecule,
+    return ComposedStructureArchive.hydrateStructure(for: .molecule,
                                                                fromBase: base,
                                                                periodicDomain: nil,
                                                                proteinRibbon: nil,
@@ -278,7 +278,7 @@ public enum LegacyStructureArchiveAdapter
     }
     
     let kind: SKStructure.Kind = isPeriodic ? .proteinCrystal : .protein
-    let result: Structure = ComposedStructureArchive.instantiateStructureFacade(for: kind,
+    let result: Structure = ComposedStructureArchive.hydrateStructure(for: kind,
                                                                                 fromBase: base,
                                                                                 periodicDomain: domain,
                                                                                 proteinRibbon: ribbon,
@@ -322,7 +322,7 @@ public enum LegacyStructureArchiveAdapter
       : nil
     
     let kind: SKStructure.Kind = isPeriodic ? .dnaCrystal : .dna
-    return ComposedStructureArchive.instantiateStructureFacade(for: kind,
+    return ComposedStructureArchive.hydrateStructure(for: kind,
                                                                fromBase: base,
                                                                periodicDomain: domain,
                                                                proteinRibbon: nil,
@@ -480,7 +480,7 @@ public enum LegacyStructureArchiveAdapter
     
     base.primitiveShape = shape
     base.isPeriodicPrimitive = isPeriodic
-    return ComposedStructureArchive.instantiatePrimitiveFacade(for: kind, fromBase: base)
+    return ComposedStructureArchive.hydratePrimitive(for: kind, fromBase: base)
   }
   
   private static func decodeLegacyPrimitiveV1(from decoder: BinaryDecoder, into primitive: Primitive) throws
@@ -506,47 +506,50 @@ public enum LegacyStructureArchiveAdapter
     primitive.drawAtoms = structure.drawAtoms
     primitive.atomTreeController = structure.atomTreeController
     
-    primitive.primitiveTransformationMatrix = structure.primitiveTransformationMatrix
-    primitive.primitiveOrientation = structure.primitiveOrientation
-    primitive.primitiveRotationDelta = structure.primitiveRotationDelta
-    
-    primitive.primitiveOpacity = structure.primitiveOpacity
-    primitive.primitiveIsCapped = structure.primitiveIsCapped
-    primitive.primitiveIsFractional = structure.primitiveIsFractional
-    primitive.primitiveNumberOfSides = structure.primitiveNumberOfSides
-    primitive.primitiveThickness = structure.primitiveThickness
-    
-    primitive.primitiveHue = structure.primitiveHue
-    primitive.primitiveSaturation = structure.primitiveSaturation
-    primitive.primitiveValue = structure.primitiveValue
-    
-    primitive.primitiveSelectionStyle = structure.primitiveSelectionStyle
-    primitive.primitiveSelectionStripesDensity = structure.primitiveSelectionStripesDensity
-    primitive.primitiveSelectionStripesFrequency = structure.primitiveSelectionStripesFrequency
-    primitive.primitiveSelectionWorleyNoise3DFrequency = structure.primitiveSelectionWorleyNoise3DFrequency
-    primitive.primitiveSelectionWorleyNoise3DJitter = structure.primitiveSelectionWorleyNoise3DJitter
-    primitive.primitiveSelectionScaling = structure.primitiveSelectionScaling
-    primitive.primitiveSelectionIntensity = structure.primitiveSelectionIntensity
-    
-    primitive.primitiveFrontSideHDR = structure.primitiveFrontSideHDR
-    primitive.primitiveFrontSideHDRExposure = structure.primitiveFrontSideHDRExposure
-    primitive.primitiveFrontSideAmbientColor = structure.primitiveFrontSideAmbientColor
-    primitive.primitiveFrontSideDiffuseColor = structure.primitiveFrontSideDiffuseColor
-    primitive.primitiveFrontSideSpecularColor = structure.primitiveFrontSideSpecularColor
-    primitive.primitiveFrontSideDiffuseIntensity = structure.primitiveFrontSideDiffuseIntensity
-    primitive.primitiveFrontSideAmbientIntensity = structure.primitiveFrontSideAmbientIntensity
-    primitive.primitiveFrontSideSpecularIntensity = structure.primitiveFrontSideSpecularIntensity
-    primitive.primitiveFrontSideShininess = structure.primitiveFrontSideShininess
-    
-    primitive.primitiveBackSideHDR = structure.primitiveBackSideHDR
-    primitive.primitiveBackSideHDRExposure = structure.primitiveBackSideHDRExposure
-    primitive.primitiveBackSideAmbientColor = structure.primitiveBackSideAmbientColor
-    primitive.primitiveBackSideDiffuseColor = structure.primitiveBackSideDiffuseColor
-    primitive.primitiveBackSideSpecularColor = structure.primitiveBackSideSpecularColor
-    primitive.primitiveBackSideDiffuseIntensity = structure.primitiveBackSideDiffuseIntensity
-    primitive.primitiveBackSideAmbientIntensity = structure.primitiveBackSideAmbientIntensity
-    primitive.primitiveBackSideSpecularIntensity = structure.primitiveBackSideSpecularIntensity
-    primitive.primitiveBackSideShininess = structure.primitiveBackSideShininess
+    if let legacy: Structure.LegacyPrimitivePayload = structure.legacyPrimitivePayload
+    {
+      primitive.primitiveTransformationMatrix = legacy.primitiveTransformationMatrix
+      primitive.primitiveOrientation = legacy.primitiveOrientation
+      primitive.primitiveRotationDelta = legacy.primitiveRotationDelta
+      
+      primitive.primitiveOpacity = legacy.primitiveOpacity
+      primitive.primitiveIsCapped = legacy.primitiveIsCapped
+      primitive.primitiveIsFractional = legacy.primitiveIsFractional
+      primitive.primitiveNumberOfSides = legacy.primitiveNumberOfSides
+      primitive.primitiveThickness = legacy.primitiveThickness
+      
+      primitive.primitiveHue = legacy.primitiveHue
+      primitive.primitiveSaturation = legacy.primitiveSaturation
+      primitive.primitiveValue = legacy.primitiveValue
+      
+      primitive.primitiveSelectionStyle = legacy.primitiveSelectionStyle
+      primitive.primitiveSelectionStripesDensity = legacy.primitiveSelectionStripesDensity
+      primitive.primitiveSelectionStripesFrequency = legacy.primitiveSelectionStripesFrequency
+      primitive.primitiveSelectionWorleyNoise3DFrequency = legacy.primitiveSelectionWorleyNoise3DFrequency
+      primitive.primitiveSelectionWorleyNoise3DJitter = legacy.primitiveSelectionWorleyNoise3DJitter
+      primitive.primitiveSelectionScaling = legacy.primitiveSelectionScaling
+      primitive.primitiveSelectionIntensity = legacy.primitiveSelectionIntensity
+      
+      primitive.primitiveFrontSideHDR = legacy.primitiveFrontSideHDR
+      primitive.primitiveFrontSideHDRExposure = legacy.primitiveFrontSideHDRExposure
+      primitive.primitiveFrontSideAmbientColor = legacy.primitiveFrontSideAmbientColor
+      primitive.primitiveFrontSideDiffuseColor = legacy.primitiveFrontSideDiffuseColor
+      primitive.primitiveFrontSideSpecularColor = legacy.primitiveFrontSideSpecularColor
+      primitive.primitiveFrontSideDiffuseIntensity = legacy.primitiveFrontSideDiffuseIntensity
+      primitive.primitiveFrontSideAmbientIntensity = legacy.primitiveFrontSideAmbientIntensity
+      primitive.primitiveFrontSideSpecularIntensity = legacy.primitiveFrontSideSpecularIntensity
+      primitive.primitiveFrontSideShininess = legacy.primitiveFrontSideShininess
+      
+      primitive.primitiveBackSideHDR = legacy.primitiveBackSideHDR
+      primitive.primitiveBackSideHDRExposure = legacy.primitiveBackSideHDRExposure
+      primitive.primitiveBackSideAmbientColor = legacy.primitiveBackSideAmbientColor
+      primitive.primitiveBackSideDiffuseColor = legacy.primitiveBackSideDiffuseColor
+      primitive.primitiveBackSideSpecularColor = legacy.primitiveBackSideSpecularColor
+      primitive.primitiveBackSideDiffuseIntensity = legacy.primitiveBackSideDiffuseIntensity
+      primitive.primitiveBackSideAmbientIntensity = legacy.primitiveBackSideAmbientIntensity
+      primitive.primitiveBackSideSpecularIntensity = legacy.primitiveBackSideSpecularIntensity
+      primitive.primitiveBackSideShininess = legacy.primitiveBackSideShininess
+    }
   }
   
   // MARK: - Legacy Volumetric Decoders
@@ -566,7 +569,7 @@ public enum LegacyStructureArchiveAdapter
       throw BinaryDecodableError.invalidMagicNumber
     }
     let base: VolumetricData = try VolumetricData(fromBinary: decoder)
-    return ComposedStructureArchive.instantiateVolumetricFacade(for: kind, fromBase: base)
+    return ComposedStructureArchive.hydrateVolumetricData(for: kind, fromBase: base)
   }
   
   private static func decodeLegacyVolumetricStructure(kind: SKStructure.Kind,
@@ -603,7 +606,7 @@ public enum LegacyStructureArchiveAdapter
                                                                 data: data,
                                                                 average: average,
                                                                 variance: variance)
-    return ComposedStructureArchive.instantiateStructureFacade(for: kind,
+    return ComposedStructureArchive.hydrateStructure(for: kind,
                                                                fromBase: base,
                                                                periodicDomain: domain,
                                                                proteinRibbon: nil,

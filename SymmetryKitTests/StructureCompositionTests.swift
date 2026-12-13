@@ -262,23 +262,23 @@ final class StructureCompositionTests: XCTestCase
     let mol: Structure = makeWaterMolecule()
     
     let protein: Structure = Structure.protein(name: "MyProtein")
-    protein.drawRibbon = false
-    protein.ribbonColorSet = .pymol
-    protein.ribbonEdgeCueing = .contoursAndHalos
-    protein.ribbonRepresentationStyle = .illustrative
+    protein.proteinRibbon?.drawRibbon = false
+    protein.proteinRibbon?.ribbonColorSet = .pymol
+    protein.proteinRibbon?.ribbonEdgeCueing = .contoursAndHalos
+    protein.proteinRibbon?.ribbonRepresentationStyle = .illustrative
     
     let proteinCrystal: Structure = Structure.proteinCrystal(name: "MyProteinCrystal", spaceGroupHallNumber: 19)
-    proteinCrystal.ribbonColorSet = .chimera
-    proteinCrystal.ribbonSecondaryStructureMethod = .dssp
+    proteinCrystal.proteinRibbon?.ribbonColorSet = .chimera
+    proteinCrystal.proteinRibbon?.ribbonSecondaryStructureMethod = .dssp
     
     let dna: Structure = Structure.dna(name: "MyDNA")
-    dna.nucleicAcidBackboneStyle = .tube
-    dna.ribbonEdgeCueing = .contours
-    dna.drawRibbon = false
+    dna.dnaRibbon?.nucleicAcidBackboneStyle = .tube
+    dna.dnaRibbon?.ribbonEdgeCueing = .contours
+    dna.dnaRibbon?.drawRibbon = false
     
     let dnaCrystal: Structure = Structure.dnaCrystal(name: "MyDNACrystal", spaceGroupHallNumber: 4)
-    dnaCrystal.nucleicAcidBackboneStyle = .dumbbell
-    dnaCrystal.nucleicAcidRingMode = .off
+    dnaCrystal.dnaRibbon?.nucleicAcidBackboneStyle = .dumbbell
+    dnaCrystal.dnaRibbon?.nucleicAcidRingMode = .off
     
     let samples: [iRASPAObject] = [
       iRASPAObject(structure: crystal),
@@ -326,26 +326,26 @@ final class StructureCompositionTests: XCTestCase
       case .protein:
         XCTAssertEqual(s.materialType, .protein)
         XCTAssertNil(s.periodicDomain)
-        XCTAssertEqual(s.drawRibbon, false)
-        XCTAssertEqual(s.ribbonColorSet, .pymol)
-        XCTAssertEqual(s.ribbonEdgeCueing, .contoursAndHalos)
-        XCTAssertEqual(s.ribbonRepresentationStyle, .illustrative)
+        XCTAssertEqual(s.proteinRibbon?.drawRibbon, false)
+        XCTAssertEqual(s.proteinRibbon?.ribbonColorSet, .pymol)
+        XCTAssertEqual(s.proteinRibbon?.ribbonEdgeCueing, .contoursAndHalos)
+        XCTAssertEqual(s.proteinRibbon?.ribbonRepresentationStyle, .illustrative)
       case .proteinCrystal:
         XCTAssertEqual(s.materialType, .proteinCrystal)
         XCTAssertEqual(s.spaceGroupHallNumber, 19)
-        XCTAssertEqual(s.ribbonColorSet, .chimera)
-        XCTAssertEqual(s.ribbonSecondaryStructureMethod, .dssp)
+        XCTAssertEqual(s.proteinRibbon?.ribbonColorSet, .chimera)
+        XCTAssertEqual(s.proteinRibbon?.ribbonSecondaryStructureMethod, .dssp)
       case .dna:
         XCTAssertEqual(s.materialType, .dna)
         XCTAssertNil(s.periodicDomain)
-        XCTAssertEqual(s.nucleicAcidBackboneStyle, .tube)
-        XCTAssertEqual(s.ribbonEdgeCueing, .contours)
-        XCTAssertEqual(s.drawRibbon, false)
+        XCTAssertEqual(s.dnaRibbon?.nucleicAcidBackboneStyle, .tube)
+        XCTAssertEqual(s.dnaRibbon?.ribbonEdgeCueing, .contours)
+        XCTAssertEqual(s.dnaRibbon?.drawRibbon, false)
       case .dnaCrystal:
         XCTAssertEqual(s.materialType, .dnaCrystal)
         XCTAssertEqual(s.spaceGroupHallNumber, 4)
-        XCTAssertEqual(s.nucleicAcidBackboneStyle, .dumbbell)
-        XCTAssertEqual(s.nucleicAcidRingMode, .off)
+        XCTAssertEqual(s.dnaRibbon?.nucleicAcidBackboneStyle, .dumbbell)
+        XCTAssertEqual(s.dnaRibbon?.nucleicAcidRingMode, .off)
       default:
         XCTFail("Unexpected decoded type: \(decoded.type)")
       }
@@ -595,13 +595,13 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertNotNil(vasp.rkVolumetricDataSource)
     XCTAssertTrue(vasp.isFractional)
     XCTAssertTrue(vasp.clipBondsAtUnitCell)
-    XCTAssertEqual(vasp.VASPType, .ELFCAR)
+    XCTAssertEqual(vasp.volumetricGrid?.vaspType, .ELFCAR)
     XCTAssertEqual(vasp.renderAtoms.count, 1)
     XCTAssertEqual(vasp.renderAtoms[0].position.x, 2.5, accuracy: 1e-4)
     XCTAssertEqual(vasp.renderUnitCellSpheres.count, 8)
     XCTAssertEqual(vasp.renderUnitCellCylinders.count, 12)
-    XCTAssertEqual(vasp.gridData.count, 8)
-    XCTAssertEqual(vasp.gridData[0], 1.0, accuracy: 1e-5)
+    XCTAssertEqual(vasp.rkVolumetricDataSource?.gridData.count, 8)
+    XCTAssertEqual(vasp.rkVolumetricDataSource?.gridData[0] ?? 0.0, 1.0, accuracy: 1e-5)
     
     let cube: Structure = Structure.gaussianCubeVolumetric(name: "Cube", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0)
     XCTAssertEqual(cube.materialType, .GaussianCubeVolumetricData)
@@ -668,15 +668,15 @@ final class StructureCompositionTests: XCTestCase
         XCTAssertEqual(v?.gridData[0] ?? 0.0, 0.5, accuracy: 1e-5)
       case .VASPDensityVolume:
         let va: Structure? = decoded.object as? Structure
-        XCTAssertEqual(va?.dimensions, dims)
-        XCTAssertEqual(va?.VASPType, .LOCPOT)
+        XCTAssertEqual(va?.rkVolumetricDataSource?.dimensions, dims)
+        XCTAssertEqual(va?.volumetricGrid?.vaspType, .LOCPOT)
         XCTAssertTrue(va?.isFractional ?? false)
-        XCTAssertEqual(va?.gridData[3] ?? 0.0, 3.5, accuracy: 1e-5)
+        XCTAssertEqual(va?.rkVolumetricDataSource?.gridData[3] ?? 0.0, 3.5, accuracy: 1e-5)
       case .GaussianCubeVolume:
         let g: Structure? = decoded.object as? Structure
-        XCTAssertEqual(g?.dimensions, dims)
+        XCTAssertEqual(g?.rkVolumetricDataSource?.dimensions, dims)
         XCTAssertTrue(g?.isFractional ?? false)
-        XCTAssertEqual(g?.gridData[4] ?? 0.0, 4.5, accuracy: 1e-5)
+        XCTAssertEqual(g?.rkVolumetricDataSource?.gridData[4] ?? 0.0, 4.5, accuracy: 1e-5)
       default:
         XCTFail("Unexpected volumetric decoded type: \(decoded.type)")
       }
@@ -752,9 +752,9 @@ final class StructureCompositionTests: XCTestCase
       let vasp: Structure? = decoded.object as? Structure
       XCTAssertEqual(vasp?.materialType, .VASPVolumetricData)
       XCTAssertEqual(vasp?.displayName, "LegacyVASP")
-      XCTAssertEqual(vasp?.dimensions, dims)
+      XCTAssertEqual(vasp?.rkVolumetricDataSource?.dimensions, dims)
       XCTAssertTrue(vasp?.isFractional ?? false)
-      XCTAssertEqual(vasp?.gridData[0] ?? 0.0, 1.0, accuracy: 1e-5)
+      XCTAssertEqual(vasp?.rkVolumetricDataSource?.gridData[0] ?? 0.0, 1.0, accuracy: 1e-5)
     }
     
     // Legacy GaussianCube v1 blob
@@ -781,9 +781,9 @@ final class StructureCompositionTests: XCTestCase
       let cube: Structure? = decoded.object as? Structure
       XCTAssertEqual(cube?.materialType, .GaussianCubeVolumetricData)
       XCTAssertEqual(cube?.displayName, "LegacyCube")
-      XCTAssertEqual(cube?.dimensions, dims)
+      XCTAssertEqual(cube?.rkVolumetricDataSource?.dimensions, dims)
       XCTAssertTrue(cube?.isFractional ?? false)
-      XCTAssertEqual(cube?.gridData[7] ?? 0.0, 8.0, accuracy: 1e-5)
+      XCTAssertEqual(cube?.rkVolumetricDataSource?.gridData[7] ?? 0.0, 8.0, accuracy: 1e-5)
     }
   }
 }

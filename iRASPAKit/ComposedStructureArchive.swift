@@ -227,7 +227,7 @@ public enum ComposedStructureArchive
     }
     
     let base: Structure = try Structure(fromBinary: decoder)
-    return instantiateStructureFacade(for: kind,
+    return hydrateStructure(for: kind,
                                       fromBase: base,
                                       periodicDomain: periodicDomain,
                                       proteinRibbon: proteinRibbon,
@@ -242,18 +242,18 @@ public enum ComposedStructureArchive
     let base: Primitive = try Primitive(fromBinary: decoder)
     base.primitiveShape = shape
     base.isPeriodicPrimitive = isPeriodic
-    return instantiatePrimitiveFacade(for: kind, fromBase: base)
+    return hydratePrimitive(for: kind, fromBase: base)
   }
   
   private static func decodeVolumetricPayload(kind: SKStructure.Kind, from decoder: BinaryDecoder) throws -> Object
   {
     let base: VolumetricData = try VolumetricData(fromBinary: decoder)
-    return instantiateVolumetricFacade(for: kind, fromBase: base)
+    return hydrateVolumetricData(for: kind, fromBase: base)
   }
   
   // MARK: - Composed Hydration Helpers
   
-  internal static func instantiateStructureFacade(for kind: SKStructure.Kind,
+  internal static func hydrateStructure(for kind: SKStructure.Kind,
                                                   fromBase base: Structure,
                                                   periodicDomain: PeriodicDomain?,
                                                   proteinRibbon: ProteinRibbonComponent?,
@@ -341,7 +341,7 @@ public enum ComposedStructureArchive
     return base
   }
   
-  internal static func instantiateVolumetricFacade(for kind: SKStructure.Kind, fromBase base: VolumetricData) -> VolumetricData
+  internal static func hydrateVolumetricData(for kind: SKStructure.Kind, fromBase base: VolumetricData) -> VolumetricData
   {
     switch kind
     {
@@ -355,7 +355,7 @@ public enum ComposedStructureArchive
     return base
   }
   
-  internal static func instantiatePrimitiveFacade(for kind: SKStructure.Kind, fromBase base: Primitive) -> Primitive
+  internal static func hydratePrimitive(for kind: SKStructure.Kind, fromBase base: Primitive) -> Primitive
   {
     switch kind
     {

@@ -295,9 +295,9 @@ class MetalEnergyIsosurfaceShader
         
         for (j, structure) in structures.enumerated()
         {
-          if let structure = structure.rkVolumetricDataSource, structure.drawAdsorptionSurface
+          if let volumetric: RKRenderVolumetricDataSource = structure.rkVolumetricDataSource, volumetric.drawAdsorptionSurface
           {
-            let dimensions: SIMD3<Int32> = structure.dimensions
+            let dimensions: SIMD3<Int32> = volumetric.dimensions
             let largestSize: Int = Int(max(dimensions.x,dimensions.y,dimensions.z))
             
             // search for the smallest power of 2 that contains the grid (with a minimum size of 32)
@@ -318,7 +318,7 @@ class MetalEnergyIsosurfaceShader
                 return data
               }
               var data: [Float] = compute()
-              if !data.isEmpty, let cache: NSCache = structure.isImmutable ? permanent[size] : cached[size]
+              if !data.isEmpty, let cache: NSCache = volumetric.isImmutable ? permanent[size] : cached[size]
               {
                 let cachedData: Data = data.withUnsafeMutableBufferPointer{Data(buffer: $0)}
                 cache.setObject(cachedData as AnyObject, forKey: structure)
@@ -331,7 +331,7 @@ class MetalEnergyIsosurfaceShader
             // the well field is unavailable (imported volumetric data has no analytic form) the iso-surface
             // stands in for it. The geometric surfaces are the union of the probe-inflated atoms, drawn as
             // imposters, and does not use a grid at all.
-            let renderingMethod: RKEnergySurfaceType = structure.adsorptionSurfaceRenderingMethod
+            let renderingMethod: RKEnergySurfaceType = volumetric.adsorptionSurfaceRenderingMethod
             if renderingMethod.isGeometricSurface
             {
               vertexBuffer[i][j] = nil
@@ -342,7 +342,7 @@ class MetalEnergyIsosurfaceShader
             var fieldData: [Float] = []
             if isWellSurface
             {
-              fieldData = load(cached: cachedWellFields, permanent: cachedPermanentWellFields, compute: { structure.wellFieldData }, name: "well field")
+              fieldData = load(cached: cachedWellFields, permanent: cachedPermanentWellFields, compute: { volumetric.wellFieldData }, name: "well field")
               if fieldData.isEmpty
               {
                 LogQueue.shared.warning(destination: windowController, message: "The well surface is not available for \(structure.displayName); showing the isosurface instead.")
@@ -353,7 +353,7 @@ class MetalEnergyIsosurfaceShader
             var data: [Float] = []
             if !isWellSurface
             {
-              data = load(cached: cachedAdsorptionSurfaces, permanent: cachedPermanentAdsorptionSurfaces, compute: { structure.gridData }, name: "energy grid")
+              data = load(cached: cachedAdsorptionSurfaces, permanent: cachedPermanentAdsorptionSurfaces, compute: { volumetric.gridData }, name: "energy grid")
             }
             
             let startTime: UInt64  = mach_absolute_time()
@@ -361,7 +361,7 @@ class MetalEnergyIsosurfaceShader
             if !isWellSurface && data.isEmpty
             {
               LogQueue.shared.error(destination: windowController, message: "Energy grid for \(structure.displayName) is empty; no isosurface will be drawn.")
-              structure.adsorptionSurfaceNumberOfTriangles = 0
+              volumetric.adsorptionSurfaceNumberOfTriangles = 0
               vertexBuffer[i][j] = nil
             }
             else
@@ -378,12 +378,12 @@ class MetalEnergyIsosurfaceShader
                   // probe's contact sheet, where the adsorbate is enclosed and sits on the axis.
                   if let adsorptionStructure = structure as? SKRenderAdsorptionSurfaceStructure
                   {
-                    buffer = try SKMetalWellSurface.constructWellFilamentVertexBuffer(device: device, commandQueue: commandQueue, field: fieldData, isovalue: structure.adsorptionSurfaceIsoValue, dimensions: dimensions, unitCell: adsorptionStructure.cell.unitCell)
+                    buffer = try SKMetalWellSurface.constructWellFilamentVertexBuffer(device: device, commandQueue: commandQueue, field: fieldData, isovalue: volumetric.adsorptionSurfaceIsoValue, dimensions: dimensions, unitCell: adsorptionStructure.cell.unitCell)
                   }
                 }
                 else if isWellSurface
                 {
-                  buffer = try SKMetalWellSurface.constructWellSurfaceVertexBuffer(device: device, commandQueue: commandQueue, field: fieldData, isovalue: structure.adsorptionSurfaceIsoValue, dimensions: dimensions)
+                  buffer = try SKMetalWellSurface.constructWellSurfaceVertexBuffer(device: device, commandQueue: commandQueue, field: fieldData, isovalue: volumetric.adsorptionSurfaceIsoValue, dimensions: dimensions)
 
                   if let constructed = buffer, let adsorptionStructure = structure as? SKRenderAdsorptionSurfaceStructure
                   {
@@ -391,37 +391,37 @@ class MetalEnergyIsosurfaceShader
                     // slides each one along the ray to its nearest atom onto the exact 1D minimum of the
                     // analytic energy --- the true multi-atom well floor.
                     let framework: SKMetalFramework = SKMetalFramework(device: device, commandQueue: commandQueue, positions: adsorptionStructure.atomUnitCellPositions, potentialParameters: adsorptionStructure.potentialParameters, unitCell: adsorptionStructure.cell.unitCell, numberOfReplicas: adsorptionStructure.cell.numberOfReplicas(forCutoff: 12.0), blockingPockets: adsorptionStructure.appliedBlockingPockets)
-                    let trimIso: Float = SKMetalWellSurface.effectiveTrimIsovalue(field: fieldData, isovalue: structure.adsorptionSurfaceIsoValue, dimensions: dimensions)
-                    framework.RefineWellSurfaceVertexBuffer(vertexBuffer: constructed, probeParameter: structure.adsorptionSurfaceProbeParameters, isovalue: trimIso)
+                    let trimIso: Float = SKMetalWellSurface.effectiveTrimIsovalue(field: fieldData, isovalue: volumetric.adsorptionSurfaceIsoValue, dimensions: dimensions)
+                    framework.RefineWellSurfaceVertexBuffer(vertexBuffer: constructed, probeParameter: volumetric.adsorptionSurfaceProbeParameters, isovalue: trimIso)
                   }
                 }
                 else
                 {
-                  buffer = try SKMetalMarchingCubes.constructIsoSurfaceVertexBuffer(device: device, commandQueue: commandQueue, data: data, isovalue: structure.adsorptionSurfaceIsoValue, dimensions: dimensions)
+                  buffer = try SKMetalMarchingCubes.constructIsoSurfaceVertexBuffer(device: device, commandQueue: commandQueue, data: data, isovalue: volumetric.adsorptionSurfaceIsoValue, dimensions: dimensions)
                 }
 
                 if let buffer = buffer
                 {
                   vertexBuffer[i][j] = buffer
-                  structure.adsorptionSurfaceNumberOfTriangles = buffer.length / (3 * 2 * MemoryLayout<SIMD4<Float>>.stride)
+                  volumetric.adsorptionSurfaceNumberOfTriangles = buffer.length / (3 * 2 * MemoryLayout<SIMD4<Float>>.stride)
                   if isOverlay
                   {
-                    LogQueue.shared.info(destination: windowController, message: "\(surfaceName) for \(structure.displayName): \(structure.adsorptionSurfaceNumberOfTriangles) triangles; where a tightly enclosed adsorbate sits on the channel axis (not monolayer area)")
+                    LogQueue.shared.info(destination: windowController, message: "\(surfaceName) for \(structure.displayName): \(volumetric.adsorptionSurfaceNumberOfTriangles) triangles; where a tightly enclosed adsorbate sits on the channel axis (not monolayer area)")
                   }
                   else if isWellSurface
                   {
-                    LogQueue.shared.info(destination: windowController, message: "\(surfaceName) for \(structure.displayName): \(structure.adsorptionSurfaceNumberOfTriangles) triangles; the real monolayer area")
+                    LogQueue.shared.info(destination: windowController, message: "\(surfaceName) for \(structure.displayName): \(volumetric.adsorptionSurfaceNumberOfTriangles) triangles; the real monolayer area")
                   }
                   else
                   {
-                    LogQueue.shared.info(destination: windowController, message: "\(surfaceName) for \(structure.displayName): \(structure.adsorptionSurfaceNumberOfTriangles) triangles")
+                    LogQueue.shared.info(destination: windowController, message: "\(surfaceName) for \(structure.displayName): \(volumetric.adsorptionSurfaceNumberOfTriangles) triangles")
                   }
                 }
                 else
                 {
                   vertexBuffer[i][j] = nil
-                  structure.adsorptionSurfaceNumberOfTriangles = 0
-                  LogQueue.shared.warning(destination: windowController, message: "\(surfaceName) produced 0 triangles for \(structure.displayName) at iso \(structure.adsorptionSurfaceIsoValue) K")
+                  volumetric.adsorptionSurfaceNumberOfTriangles = 0
+                  LogQueue.shared.warning(destination: windowController, message: "\(surfaceName) produced 0 triangles for \(structure.displayName) at iso \(volumetric.adsorptionSurfaceIsoValue) K")
                 }
               }
               catch

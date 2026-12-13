@@ -142,32 +142,12 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
     self.lazyStatus = .loaded
   }
   
-  public init(VASP: ProjectVASPNode)
+  public init(project: ProjectNode, projectType: ProjectType)
   {
-    self.project = VASP
-    self.projectType = ProjectType.VASP
+    self.project = project
+    self.projectType = projectType
     self.fileNameUUID = UUID().uuidString
-    self.nodeType = .leaf
-    self.storageType = .local
-    self.lazyStatus = .loaded
-  }
-  
-  public init(CP2K: ProjectCP2KNode)
-  {
-    self.project = CP2K
-    self.projectType = ProjectType.CP2K
-    self.fileNameUUID = UUID().uuidString
-    self.nodeType = .leaf
-    self.storageType = .local
-    self.lazyStatus = .loaded
-  }
-  
-  public init(RASPA: ProjectRASPANode)
-  {
-    self.project = RASPA
-    self.projectType = ProjectType.RASPA
-    self.fileNameUUID = UUID().uuidString
-    self.nodeType = .leaf
+    self.nodeType = (projectType == .group) ? .group : .leaf
     self.storageType = .local
     self.lazyStatus = .loaded
   }
@@ -458,24 +438,12 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
       {
         switch(readProjectType)
         {
-        case .none:
-          self.project = try decoder.decode(ProjectNode.self)
-        case .generic:
-          self.project = try decoder.decode(ProjectNode.self)
         case .group:
           self.project = try decoder.decode(ProjectGroup.self)
         case .material:
           self.project = try decoder.decode(ProjectStructureNode.self)
-        case .VASP:
-          self.project = try decoder.decode(ProjectVASPNode.self)
-        case .RASPA:
-          self.project = try decoder.decode(ProjectRASPANode.self)
-        case .GROMACS:
-          self.project = try decoder.decode(ProjectGromacsNode.self)
-        case .CP2K:
-          self.project = try decoder.decode(ProjectCP2KNode.self)
-        case .OPENMM:
-          self.project = try decoder.decode(ProjectOpenMMNode.self)
+        case .none, .generic, .VASP, .RASPA, .GROMACS, .CP2K, .OPENMM:
+          self.project = try decoder.decode(ProjectNode.self)
         }
       }
     }

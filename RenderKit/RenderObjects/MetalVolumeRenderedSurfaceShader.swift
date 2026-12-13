@@ -343,11 +343,11 @@ class MetalEnergyVolumeRenderedSurfaceShader
         
         for (j, structure) in structures.enumerated()
         {
-          if let structure = structure.rkVolumetricDataSource,
-              structure.drawAdsorptionSurface,
-              structure.adsorptionSurfaceRenderingMethod == .volumeRendering
+          if let volumetric: RKRenderVolumetricDataSource = structure.rkVolumetricDataSource,
+              volumetric.drawAdsorptionSurface,
+              volumetric.adsorptionSurfaceRenderingMethod == .volumeRendering
           {
-            let size: Int = Int(pow(2.0, Double(structure.encompassingPowerOfTwoCubicGridSize)))
+            let size: Int = Int(pow(2.0, Double(volumetric.encompassingPowerOfTwoCubicGridSize)))
             var data: [SIMD4<Float>] = [SIMD4<Float>](repeating: SIMD4<Float>(0.0,0.0,0.0,0.0), count: size*size*size)
             
             if let cachedVersion: Data = cachedPermanentEnergyGrids[size]?.object(forKey: structure) as? Data
@@ -368,13 +368,13 @@ class MetalEnergyVolumeRenderedSurfaceShader
             {
               let startTimeGradient: UInt64  = mach_absolute_time()
               
-              data = structure.gridValueAndGradientData
+              data = volumetric.gridValueAndGradientData
               
               let endTimeGradient: UInt64  = mach_absolute_time()
               let gradientTime: Double = Double((endTimeGradient - startTimeGradient) * UInt64(info.numer)) / Double(info.denom) * 0.000001
               LogQueue.shared.verbose(destination: windowController, message: "Time elapsed for creation of \(structure.displayName)-Metal gradient computation is \(gradientTime) milliseconds")
               
-              if structure.isImmutable
+              if volumetric.isImmutable
               {
                 if let cache: NSCache = cachedPermanentEnergyGrids[size]
                 {
