@@ -1746,6 +1746,8 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       return .zifTiles
     case .perovskite:
       return .perovskiteOctahedra
+    case .mof:
+      return .mofPolyhedra
     default:
       return nil
     }
@@ -1790,10 +1792,12 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     switch mode
     {
-    case .perovskiteOctahedra:
+    case .perovskiteOctahedra, .mofPolyhedra:
       cache.isComputing = false
-      if let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra = SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(
-           from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+      let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra? = (mode == .perovskiteOctahedra)
+        ? SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+        : SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+      if let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra = mapped
       {
         cache.mappedCoordination = mapped
         cache.tileAtomIDs = mapped.polyhedra.map{$0.asymmetricAtomIndices.compactMap{($0 >= 0 && $0 < atomIDs.count) ? atomIDs[$0] : nil}}
@@ -1877,6 +1881,10 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     else
     {
       panel.setTiles([], signature: "", transitivity: nil, selectedNodes: selection, mode: cache.mode)
+      if cache.mode == .mofPolyhedra && !cache.isComputing
+      {
+        updateSequenceStripBuildingBlockBar(for: structure, selection: selection, panel: panel)
+      }
     }
   }
 
@@ -1960,7 +1968,15 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     for (typeIdx, polyType) in mapped.polyhedronTypes.enumerated()
     {
       let title: String = "\(polyType.countPerUnitCell)× \(polyType.label)"
-      let detail: String = String(format: "%@ — %d/cell, %.2f Å, %.1f Å³", polyType.label, polyType.countPerUnitCell, polyType.averageBondLength, polyType.averageVolume)
+      let detail: String
+      if polyType.averageVolume < 0.05 && polyType.coordinationNumber == 4
+      {
+        detail = String(format: "%@ — %d/cell, square-planar, %.2f Å", polyType.label, polyType.countPerUnitCell, polyType.averageBondLength)
+      }
+      else
+      {
+        detail = String(format: "%@ — %d/cell, %.2f Å, %.1f Å³", polyType.label, polyType.countPerUnitCell, polyType.averageBondLength, polyType.averageVolume)
+      }
 
       let typeNodes: Set<SKAtomTreeNode> = Set(polyTypeAtomIDs[typeIdx].compactMap{nodeOfAtomID[$0]})
       let instanceNodeSets: [Set<SKAtomTreeNode>] = polyType.polyhedronIndices.map{polyIdx in Set(polyAtomIDs[polyIdx].compactMap{nodeOfAtomID[$0]})}

@@ -95,6 +95,11 @@ public enum SKCoordinationPolyhedraAssigner
   /// Perovskite X-site anions: oxygen, halogens, and chalcogens (for chalcogenide perovskites such as BaZrS3).
   private static let perovskiteAnionAtomicNumbers: Set<Int> = [8, 9, 16, 17, 34, 35, 53]
 
+  /// Preferred heteroatom coordinating donors in MOFs (O, N, S, P, Se, halogens).
+  /// Carbon (Z=6) is only used as a fallback donor when a metal has fewer than 4 heteroatom ligands
+  /// (e.g. cyanide/organometallic frameworks), preventing spurious carboxylate M···C bonds.
+  private static let mofHeteroatomDonorAtomicNumbers: Set<Int> = [7, 8, 9, 15, 16, 17, 34, 35, 53]
+
   /// All 15 perfect matchings of 6 indices into 3 opposite (trans) pairs.
   private static let octahedralPairings: [[(Int, Int)]] = [
     [(0, 1), (2, 3), (4, 5)],
@@ -170,9 +175,9 @@ public enum SKCoordinationPolyhedraAssigner
     // and longer halide bonds (e.g. Pb–I ~ 3.15 A) find all 6 ligands reliably.
     let bondCriteria: [Double] = atoms.map{atom in
       let stored: Double = atom.asymmetricParentAtom.bondDistanceCriteria
-      if stored > 0.1 {return stored}
       let z: Int = atom.asymmetricParentAtom.elementIdentifier
-      return (z >= 0 && z < elements.count) ? elements[z].covalentRadius : 1.0
+      let cov: Double = (z >= 0 && z < elements.count) ? elements[z].covalentRadius : 1.0
+      return (stored > 0.1 && abs(stored - 1.0) > 1.0e-6) ? stored : cov
     }
 
     var rawNeighbors: [[PeriodicNeighbor]] = Array(repeating: [], count: atoms.count)
@@ -509,5 +514,501 @@ public enum SKCoordinationPolyhedraAssigner
     }
 
     return MappedPolyhedra(polyhedronTypes: polyhedronTypes, polyhedra: polyhedra)
+  }
+
+  /// Extracts metal coordination polyhedra (such as ZnO4 tetrahedra, CuO4/CuO5 paddlewheels, MgO5 square pyramids,
+  /// FeO6/CrO6/AlO6/TiO6 octahedra, and ZrO8 square antiprisms) for MOFs and other metal-coordinated frameworks.
+  ///
+  /// Non-planar coordination spheres (`n >= 4`) are triangulated/faceted via an exact 3D supporting-plane convex hull
+  /// that merges coplanar quad/polygonal faces; square-planar 4-coordinate sites (e.g. dehydrated Cu paddlewheels)
+  /// are emitted as crisp double-sided quad plates.
+  public static func computeMetalCoordinationPolyhedra(
+    from asymmetricAtoms: [SKAsymmetricAtom],
+    cell: SKCell,
+    bonds: [SKBondNode],
+    coordinates: SKBuildingBlockAssigner.Coordinates = .fractional) -> MappedPolyhedra?
+  {
+    if case .nonPeriodic = coordinates {return nil}
+    let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
+    guard !atoms.isEmpty else {return nil}
+
+    var indexOfAsymmetricAtom: [ObjectIdentifier: Int] = [:]
+    indexOfAsymmetricAtom.reserveCapacity(asymmetricAtoms.count)
+    for (index, atom) in asymmetricAtoms.enumerated()
+    {
+      indexOfAsymmetricAtom[ObjectIdentifier(atom)] = index
+    }
+
+    var indexOfAtom: [ObjectIdentifier: Int] = [:]
+    indexOfAtom.reserveCapacity(atoms.count)
+    for (index, atom) in atoms.enumerated()
+    {
+      indexOfAtom[ObjectIdentifier(atom)] = index
+    }
+
+    struct PeriodicNeighbor: Hashable
+    {
+      let index: Int
+      let shift: SIMD3<Int32>
+    }
+
+    let atomicNumbers: [Int] = atoms.map{$0.asymmetricParentAtom.elementIdentifier}
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    let nonmetals: Set<Int> = SKBondGraph.nonmetalAtomicNumbers
+    let isMetal: [Bool] = atomicNumbers.map{!nonmetals.contains($0)}
+    let isHeteroDonor: [Bool] = atomicNumbers.map{mofHeteroatomDonorAtomicNumbers.contains($0)}
+    let isCarbon: [Bool] = atomicNumbers.map{$0 == 6}
+
+    let metalIndices: [Int] = (0..<atoms.count).filter{isMetal[$0]}
+    let donorIndices: [Int] = (0..<atoms.count).filter{isHeteroDonor[$0]}
+    guard !metalIndices.isEmpty else {return nil}
+
+    let fractionalPositions: [SIMD3<Double>] = atoms.map{atom in
+      switch coordinates
+      {
+      case .fractional:
+        return atom.position
+      case let .cartesian(c):
+        return c.convertToFractional(atom.position)
+      case .nonPeriodic:
+        return atom.position
+      }
+    }
+
+    let bondCriteria: [Double] = atoms.map{atom in
+      let stored: Double = atom.asymmetricParentAtom.bondDistanceCriteria
+      let z: Int = atom.asymmetricParentAtom.elementIdentifier
+      let cov: Double = (z >= 0 && z < elements.count) ? elements[z].covalentRadius : 1.0
+      return (stored > 0.1 && abs(stored - 1.0) > 1.0e-6) ? stored : cov
+    }
+
+    var heteroNeighbors: [[PeriodicNeighbor]] = Array(repeating: [], count: atoms.count)
+    var seenHetero: [Set<PeriodicNeighbor>] = Array(repeating: [], count: atoms.count)
+    var carbonNeighbors: [[PeriodicNeighbor]] = Array(repeating: [], count: atoms.count)
+    var seenCarbon: [Set<PeriodicNeighbor>] = Array(repeating: [], count: atoms.count)
+
+    func addMetalDonorLink(metal mIdx: Int, donor dIdx: Int, shift: SIMD3<Int32>)
+    {
+      let nbr: PeriodicNeighbor = PeriodicNeighbor(index: dIdx, shift: shift)
+      if isHeteroDonor[dIdx]
+      {
+        if seenHetero[mIdx].insert(nbr).inserted {heteroNeighbors[mIdx].append(nbr)}
+      }
+      else if isCarbon[dIdx]
+      {
+        if seenCarbon[mIdx].insert(nbr).inserted {carbonNeighbors[mIdx].append(nbr)}
+      }
+    }
+
+    let widths: SIMD3<Double> = cell.perpendicularWidths
+    let dxRange: ClosedRange<Int32> = widths.x > 7.5 ? 0...0 : -1...1
+    let dyRange: ClosedRange<Int32> = widths.y > 7.5 ? 0...0 : -1...1
+    let dzRange: ClosedRange<Int32> = widths.z > 7.5 ? 0...0 : -1...1
+
+    // 1. Collect metal–donor links from existing bonds across periodic images.
+    for bond in bonds
+    {
+      guard let i1: Int = indexOfAtom[ObjectIdentifier(bond.atom1)],
+            let i2: Int = indexOfAtom[ObjectIdentifier(bond.atom2)], i1 != i2 else {continue}
+      let mIdx: Int
+      let dIdx: Int
+      if isMetal[i1] && (isHeteroDonor[i2] || isCarbon[i2])
+      {
+        mIdx = i1
+        dIdx = i2
+      }
+      else if isMetal[i2] && (isHeteroDonor[i1] || isCarbon[i1])
+      {
+        mIdx = i2
+        dIdx = i1
+      }
+      else
+      {
+        continue
+      }
+
+      let capDist: Double = (atomicNumbers[dIdx] == 6 || atomicNumbers[dIdx] == 7 || atomicNumbers[dIdx] == 8 || atomicNumbers[dIdx] == 9) ? 3.1 : 3.5
+      let maxDist: Double = min(capDist, bondCriteria[mIdx] + bondCriteria[dIdx] + 0.50)
+      let f1: SIMD3<Double> = fractionalPositions[mIdx]
+      let f2: SIMD3<Double> = fractionalPositions[dIdx]
+      let sep: SIMD3<Double> = f2 - f1
+      let baseShift: SIMD3<Int32> = SIMD3<Int32>(Int32(-sep.x.rounded()), Int32(-sep.y.rounded()), Int32(-sep.z.rounded()))
+
+      for dx: Int32 in dxRange
+      {
+        for dy: Int32 in dyRange
+        {
+          for dz: Int32 in dzRange
+          {
+            let s: SIMD3<Int32> = baseShift &+ SIMD3<Int32>(dx, dy, dz)
+            let df: SIMD3<Double> = sep + SIMD3<Double>(Double(s.x), Double(s.y), Double(s.z))
+            let dist: Double = simd_length(cell.convertToCartesian(df))
+            if dist > 0.5 && dist <= maxDist
+            {
+              addMetalDonorLink(metal: mIdx, donor: dIdx, shift: s)
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Fallback periodic search for metals with < 4 heteroatom neighbors (or when no bonds were supplied),
+    // catching longer metal–O/N/S/halide bonds (e.g. Zr–O ~ 2.25 A, Ln–O ~ 2.55 A, Cu–O axial ~ 2.35 A).
+    let needsFallback: [Int] = metalIndices.filter { mIdx in
+      bonds.isEmpty || heteroNeighbors[mIdx].count < 4
+    }
+    if !needsFallback.isEmpty && !donorIndices.isEmpty
+    {
+      let invWidths: SIMD3<Double> = SIMD3<Double>(
+        widths.x > 1.0e-6 ? 3.55 / widths.x : 1.0,
+        widths.y > 1.0e-6 ? 3.55 / widths.y : 1.0,
+        widths.z > 1.0e-6 ? 3.55 / widths.z : 1.0)
+      for mIdx in needsFallback
+      {
+        let f1: SIMD3<Double> = fractionalPositions[mIdx]
+        let r1: Double = bondCriteria[mIdx]
+        for dIdx in donorIndices
+        {
+          let f2: SIMD3<Double> = fractionalPositions[dIdx]
+          let sep: SIMD3<Double> = f2 - f1
+          let baseShift: SIMD3<Int32> = SIMD3<Int32>(Int32(-sep.x.rounded()), Int32(-sep.y.rounded()), Int32(-sep.z.rounded()))
+          let wrapped: SIMD3<Double> = sep + SIMD3<Double>(Double(baseShift.x), Double(baseShift.y), Double(baseShift.z))
+          if abs(wrapped.x) > invWidths.x || abs(wrapped.y) > invWidths.y || abs(wrapped.z) > invWidths.z
+          {
+            continue
+          }
+          let capDist: Double = (atomicNumbers[dIdx] == 7 || atomicNumbers[dIdx] == 8 || atomicNumbers[dIdx] == 9) ? 3.05 : 3.5
+          let margin: Double = r1 >= 1.40 ? 0.70 : 0.50
+          let maxDist: Double = min(capDist, r1 + bondCriteria[dIdx] + margin)
+          for dx: Int32 in dxRange
+          {
+            for dy: Int32 in dyRange
+            {
+              for dz: Int32 in dzRange
+              {
+                let s: SIMD3<Int32> = baseShift &+ SIMD3<Int32>(dx, dy, dz)
+                let df: SIMD3<Double> = sep + SIMD3<Double>(Double(s.x), Double(s.y), Double(s.z))
+                let dist: Double = simd_length(cell.convertToCartesian(df))
+                if dist > 0.5 && dist <= maxDist
+                {
+                  addMetalDonorLink(metal: mIdx, donor: dIdx, shift: s)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    func symbol(for atomicNumber: Int) -> String
+    {
+      return (atomicNumber >= 0 && atomicNumber < elements.count) ? elements[atomicNumber].chemicalSymbol : "?"
+    }
+
+    func compositionLabel(centerZ: Int, ligandZs: [Int]) -> String
+    {
+      var counts: [String: Int] = [:]
+      for z in ligandZs
+      {
+        counts[symbol(for: z), default: 0] += 1
+      }
+      let ligandPart: String = counts.keys.sorted().map{sym in
+        let n: Int = counts[sym] ?? 0
+        return n == 1 ? sym : "\(sym)\(n)"
+      }.joined()
+      return "\(symbol(for: centerZ))\(ligandPart)"
+    }
+
+    struct RawPolyhedron
+    {
+      let label: String
+      let centerZ: Int
+      let coordinationNumber: Int
+      let centerFractional: SIMD3<Double>
+      let faces: [Face]
+      let volume: Double
+      let averageBondLength: Double
+      let asymmetricAtomIndices: [Int]
+    }
+
+    var rawPolyhedra: [RawPolyhedron] = []
+    rawPolyhedra.reserveCapacity(metalIndices.count)
+
+    for mIdx in metalIndices
+    {
+      var ligands: [PeriodicNeighbor] = heteroNeighbors[mIdx]
+      if ligands.count < 4 && !carbonNeighbors[mIdx].isEmpty
+      {
+        ligands.append(contentsOf: carbonNeighbors[mIdx])
+      }
+      let coordNum: Int = ligands.count
+      guard coordNum >= 4 && coordNum <= 16 else {continue}
+
+      let rawCenterFrac: SIMD3<Double> = fractionalPositions[mIdx]
+      let wrapShift: SIMD3<Double> = SIMD3<Double>(-floor(rawCenterFrac.x), -floor(rawCenterFrac.y), -floor(rawCenterFrac.z))
+      let centerFrac: SIMD3<Double> = rawCenterFrac + wrapShift
+      let centerCart: SIMD3<Double> = cell.convertToCartesian(centerFrac)
+
+      var ligandFracs: [SIMD3<Double>] = []
+      var ligandCarts: [SIMD3<Double>] = []
+      var bondLengthSum: Double = 0.0
+      var validLigands: Bool = true
+      ligandFracs.reserveCapacity(coordNum)
+      ligandCarts.reserveCapacity(coordNum)
+
+      for nbr in ligands
+      {
+        let f: SIMD3<Double> = fractionalPositions[nbr.index]
+          + SIMD3<Double>(Double(nbr.shift.x), Double(nbr.shift.y), Double(nbr.shift.z))
+          + wrapShift
+        let p: SIMD3<Double> = cell.convertToCartesian(f)
+        let len: Double = simd_length(p - centerCart)
+        guard len > 1.0e-6 else
+        {
+          validLigands = false
+          break
+        }
+        ligandFracs.append(f)
+        ligandCarts.append(p)
+        bondLengthSum += len
+      }
+      guard validLigands else {continue}
+
+      guard let hull: (faces: [Face], volume: Double) = buildConvexCoordinationHull(
+              ligandCarts: ligandCarts,
+              ligandFracs: ligandFracs,
+              centerCart: centerCart,
+              centerFrac: centerFrac,
+              cell: cell) else {continue}
+
+      var asymSet: Set<Int> = []
+      if let mAsym: Int = indexOfAsymmetricAtom[ObjectIdentifier(atoms[mIdx].asymmetricParentAtom)]
+      {
+        asymSet.insert(mAsym)
+      }
+      for nbr in ligands
+      {
+        if let dAsym: Int = indexOfAsymmetricAtom[ObjectIdentifier(atoms[nbr.index].asymmetricParentAtom)]
+        {
+          asymSet.insert(dAsym)
+        }
+      }
+
+      let label: String = compositionLabel(centerZ: atomicNumbers[mIdx], ligandZs: ligands.map{atomicNumbers[$0.index]})
+      rawPolyhedra.append(RawPolyhedron(
+        label: label,
+        centerZ: atomicNumbers[mIdx],
+        coordinationNumber: coordNum,
+        centerFractional: centerFrac,
+        faces: hull.faces,
+        volume: hull.volume,
+        averageBondLength: bondLengthSum / Double(coordNum),
+        asymmetricAtomIndices: asymSet.sorted()
+      ))
+    }
+
+    guard !rawPolyhedra.isEmpty else {return nil}
+
+    let grouped: [String: [Int]] = Dictionary(grouping: rawPolyhedra.indices, by: {rawPolyhedra[$0].label})
+    let sortedLabels: [String] = grouped.keys.sorted()
+
+    var polyhedra: [Polyhedron] = []
+    polyhedra.reserveCapacity(rawPolyhedra.count)
+    var polyhedronTypes: [PolyhedronType] = []
+    polyhedronTypes.reserveCapacity(sortedLabels.count)
+
+    for (typeIdx, label) in sortedLabels.enumerated()
+    {
+      let rawIndices: [Int] = grouped[label] ?? []
+      var typePolyIndices: [Int] = []
+      typePolyIndices.reserveCapacity(rawIndices.count)
+      var typeAsymSet: Set<Int> = []
+      var volSum: Double = 0.0
+      var bondSum: Double = 0.0
+
+      for rawIdx in rawIndices
+      {
+        let rp: RawPolyhedron = rawPolyhedra[rawIdx]
+        let pIdx: Int = polyhedra.count
+        typePolyIndices.append(pIdx)
+        volSum += rp.volume
+        bondSum += rp.averageBondLength
+        typeAsymSet.formUnion(rp.asymmetricAtomIndices)
+
+        polyhedra.append(Polyhedron(
+          label: rp.label,
+          polyhedronTypeIndex: typeIdx,
+          centerFractional: rp.centerFractional,
+          faces: rp.faces,
+          volume: rp.volume,
+          averageBondLength: rp.averageBondLength,
+          coordinationNumber: rp.coordinationNumber,
+          asymmetricAtomIndices: rp.asymmetricAtomIndices
+        ))
+      }
+
+      let rep: RawPolyhedron = rawPolyhedra[rawIndices[0]]
+      polyhedronTypes.append(PolyhedronType(
+        label: label,
+        centerAtomicNumber: rep.centerZ,
+        coordinationNumber: rep.coordinationNumber,
+        countPerUnitCell: rawIndices.count,
+        averageVolume: volSum / Double(rawIndices.count),
+        averageBondLength: bondSum / Double(rawIndices.count),
+        polyhedronIndices: typePolyIndices,
+        asymmetricAtomIndices: typeAsymSet.sorted()
+      ))
+    }
+
+    return MappedPolyhedra(polyhedronTypes: polyhedronTypes, polyhedra: polyhedra)
+  }
+
+  /// Builds outward-oriented convex hull faces for `n >= 4` ligand vertices in Cartesian space,
+  /// returning faces in fractional coordinates plus the polyhedral volume (Å³).
+  /// For square-planar 4-coordinate complexes (thickness < 0.45 Å), returns a double-sided quad plate.
+  private static func buildConvexCoordinationHull(
+    ligandCarts: [SIMD3<Double>],
+    ligandFracs: [SIMD3<Double>],
+    centerCart: SIMD3<Double>,
+    centerFrac: SIMD3<Double>,
+    cell: SKCell) -> (faces: [Face], volume: Double)?
+  {
+    let n: Int = ligandCarts.count
+    guard n >= 4 else {return nil}
+
+    var centroid: SIMD3<Double> = .zero
+    for p in ligandCarts {centroid += p}
+    centroid /= Double(n)
+
+    // Measure out-of-plane thickness using the largest-area triangle normal.
+    var bestNormal: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 1.0)
+    var bestArea: Double = 0.0
+    for i in 0..<(n - 2)
+    {
+      for j in (i + 1)..<(n - 1)
+      {
+        for k in (j + 1)..<n
+        {
+          let crossVec: SIMD3<Double> = simd_cross(ligandCarts[j] - ligandCarts[i], ligandCarts[k] - ligandCarts[i])
+          let area: Double = simd_length(crossVec)
+          if area > bestArea
+          {
+            bestArea = area
+            bestNormal = crossVec / area
+          }
+        }
+      }
+    }
+    guard bestArea > 1.0e-4 else {return nil}
+
+    var minProj: Double = Double.greatestFiniteMagnitude
+    var maxProj: Double = -Double.greatestFiniteMagnitude
+    for p in ligandCarts
+    {
+      let proj: Double = simd_dot(p - centroid, bestNormal)
+      minProj = min(minProj, proj)
+      maxProj = max(maxProj, proj)
+    }
+    let thickness: Double = maxProj - minProj
+
+    // Square-planar 4-coordinate site (e.g. dehydrated Cu2(COO)4 paddlewheel): emit a thin double-sided quad plate.
+    if n == 4 && thickness < 0.45
+    {
+      let refDir: SIMD3<Double> = ligandCarts[0] - centroid
+      let uRaw: SIMD3<Double> = refDir - simd_dot(refDir, bestNormal) * bestNormal
+      let uLen: Double = simd_length(uRaw)
+      guard uLen > 1.0e-5 else {return nil}
+      let u: SIMD3<Double> = uRaw / uLen
+      let v: SIMD3<Double> = simd_cross(bestNormal, u)
+
+      let ordered: [Int] = (0..<4).sorted { a, b in
+        let da: SIMD3<Double> = ligandCarts[a] - centroid
+        let db: SIMD3<Double> = ligandCarts[b] - centroid
+        return atan2(simd_dot(da, v), simd_dot(da, u)) < atan2(simd_dot(db, v), simd_dot(db, u))
+      }
+      let offsetFrac: SIMD3<Double> = cell.convertToFractional(centerCart + bestNormal * 0.035) - centerFrac
+      let topFace: [SIMD3<Double>] = ordered.map{ligandFracs[$0] + offsetFrac}
+      let bottomFace: [SIMD3<Double>] = ordered.reversed().map{ligandFracs[$0] - offsetFrac}
+      return ([Face(fractionalVertices: topFace), Face(fractionalVertices: bottomFace)], 0.0)
+    }
+
+    guard thickness >= 0.45 else {return nil}
+
+    // Exact 3D supporting-plane convex hull (merges coplanar quad/polygonal faces within planeEps).
+    let planeEps: Double = 0.08
+    var seenFaces: Set<[Int]> = []
+    var faces: [Face] = []
+    var volume6: Double = 0.0
+
+    for i in 0..<(n - 2)
+    {
+      for j in (i + 1)..<(n - 1)
+      {
+        for k in (j + 1)..<n
+        {
+          let rawNormal: SIMD3<Double> = simd_cross(ligandCarts[j] - ligandCarts[i], ligandCarts[k] - ligandCarts[i])
+          let nLen: Double = simd_length(rawNormal)
+          guard nLen > 1.0e-5 else {continue}
+          var normal: SIMD3<Double> = rawNormal / nLen
+          var side: Double = simd_dot(normal, ligandCarts[i] - centroid)
+          if side < 0.0
+          {
+            normal = -normal
+            side = -side
+          }
+          guard side > 1.0e-5 else {continue}
+
+          var isSupporting: Bool = true
+          var onPlane: [Int] = []
+          onPlane.reserveCapacity(4)
+          for m in 0..<n
+          {
+            let d: Double = simd_dot(normal, ligandCarts[m] - ligandCarts[i])
+            if d > planeEps
+            {
+              isSupporting = false
+              break
+            }
+            if abs(d) <= planeEps
+            {
+              onPlane.append(m)
+            }
+          }
+          guard isSupporting, onPlane.count >= 3 else {continue}
+
+          let key: [Int] = onPlane.sorted()
+          guard seenFaces.insert(key).inserted else {continue}
+
+          var faceCenter: SIMD3<Double> = .zero
+          for idx in key {faceCenter += ligandCarts[idx]}
+          faceCenter /= Double(key.count)
+
+          let firstRel: SIMD3<Double> = ligandCarts[key[0]] - faceCenter
+          let uRaw: SIMD3<Double> = firstRel - simd_dot(firstRel, normal) * normal
+          let uLen: Double = simd_length(uRaw)
+          guard uLen > 1.0e-5 else {continue}
+          let u: SIMD3<Double> = uRaw / uLen
+          let v: SIMD3<Double> = simd_cross(normal, u)
+
+          let ordered: [Int] = key.sorted { a, b in
+            let da: SIMD3<Double> = ligandCarts[a] - faceCenter
+            let db: SIMD3<Double> = ligandCarts[b] - faceCenter
+            return atan2(simd_dot(da, v), simd_dot(da, u)) < atan2(simd_dot(db, v), simd_dot(db, u))
+          }
+
+          let v0: SIMD3<Double> = ligandCarts[ordered[0]] - centroid
+          for t in 1..<(ordered.count - 1)
+          {
+            let va: SIMD3<Double> = ligandCarts[ordered[t]] - centroid
+            let vb: SIMD3<Double> = ligandCarts[ordered[t + 1]] - centroid
+            volume6 += abs(simd_dot(v0, simd_cross(va, vb)))
+          }
+          faces.append(Face(fractionalVertices: ordered.map{ligandFracs[$0]}))
+        }
+      }
+    }
+
+    guard faces.count >= 4 else {return nil}
+    return (faces, volume6 / 6.0)
   }
 }

@@ -123,12 +123,13 @@ struct SequenceStripResidue
   }
 }
 
-/// Kind of 3D polyhedra shown in the top row of the strip (zeolite/ZIF natural tiling cages or perovskite octahedra).
+/// Kind of 3D polyhedra shown in the top row of the strip (zeolite/ZIF natural tiling cages, perovskite octahedra, or MOF metal coordination polyhedra).
 enum SequenceStripPolyhedraMode: Equatable
 {
   case zeoliteTiles
   case zifTiles
   case perovskiteOctahedra
+  case mofPolyhedra
 
   var rowTitle: String
   {
@@ -138,6 +139,8 @@ enum SequenceStripPolyhedraMode: Equatable
       return NSLocalizedString("Tiles", comment: "")
     case .perovskiteOctahedra:
       return NSLocalizedString("Octahedra", comment: "")
+    case .mofPolyhedra:
+      return NSLocalizedString("Polyhedra", comment: "")
     }
   }
 
@@ -149,6 +152,8 @@ enum SequenceStripPolyhedraMode: Equatable
       return NSLocalizedString("Cage", comment: "")
     case .perovskiteOctahedra:
       return NSLocalizedString("Octahedron", comment: "")
+    case .mofPolyhedra:
+      return NSLocalizedString("Polyhedron", comment: "")
     }
   }
 
@@ -160,6 +165,8 @@ enum SequenceStripPolyhedraMode: Equatable
       return NSLocalizedString("3D Tile Polyhedra", comment: "")
     case .perovskiteOctahedra:
       return NSLocalizedString("3D Octahedra", comment: "")
+    case .mofPolyhedra:
+      return NSLocalizedString("3D Metal Polyhedra", comment: "")
     }
   }
 
@@ -171,6 +178,8 @@ enum SequenceStripPolyhedraMode: Equatable
       return NSLocalizedString("3D Tile Color", comment: "")
     case .perovskiteOctahedra:
       return NSLocalizedString("3D Octahedron Color", comment: "")
+    case .mofPolyhedra:
+      return NSLocalizedString("3D Polyhedron Color", comment: "")
     }
   }
 }

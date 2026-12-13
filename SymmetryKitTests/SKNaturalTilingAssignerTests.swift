@@ -364,4 +364,107 @@ final class SKNaturalTilingAssignerTests: XCTestCase
     XCTAssertEqual(mappedPbI.polyhedra[0].faces.count, 8)
     XCTAssertEqual(mappedPbI.polyhedra[0].averageBondLength, aPbI * 0.5, accuracy: 1e-4)
   }
+
+  func testMOFMetalCoordinationPolyhedra() throws
+  {
+    // 1. IRMOF-1: Zn4O clusters -> 32 ZnO4 tetrahedra (4 faces each)
+    let irmof = try loadCrystal(subdirectory: "mofs", fileName: "IRMOF-1.cif")
+    guard let irmofMapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: irmof.atoms, cell: irmof.cell, bonds: irmof.bonds) else
+    {
+      XCTFail("Expected ZnO4 coordination polyhedra for IRMOF-1")
+      return
+    }
+    XCTAssertEqual(irmofMapped.polyhedronTypes.map{$0.label}, ["ZnO4"])
+    XCTAssertEqual(irmofMapped.polyhedronTypes[0].countPerUnitCell, 32)
+    XCTAssertEqual(irmofMapped.polyhedronTypes[0].coordinationNumber, 4)
+    XCTAssertTrue(irmofMapped.polyhedra.allSatisfy{$0.faces.count == 4 && $0.volume > 3.0 && $0.volume < 4.5})
+
+    // 2. Cu-BTC (HKUST-1): dehydrated Cu2(COO)4 paddlewheels -> 48 square-planar CuO4 plates (2 faces)
+    let cubtc = try loadCrystal(subdirectory: "mofs", fileName: "Cu-BTC.cif")
+    guard let cubtcMapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: cubtc.atoms, cell: cubtc.cell, bonds: cubtc.bonds) else
+    {
+      XCTFail("Expected CuO4 paddlewheel coordination polyhedra for Cu-BTC")
+      return
+    }
+    XCTAssertEqual(cubtcMapped.polyhedronTypes.map{$0.label}, ["CuO4"])
+    XCTAssertEqual(cubtcMapped.polyhedronTypes[0].countPerUnitCell, 48)
+    XCTAssertTrue(cubtcMapped.polyhedra.allSatisfy{$0.faces.count == 2 && $0.faces[0].fractionalVertices.count == 4})
+
+    // 3. MgMOF-74: 18 MgO5 square-pyramidal coordination polyhedra
+    let mof74 = try loadCrystal(subdirectory: "mofs", fileName: "MgMOF-74.cif")
+    guard let mof74Mapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: mof74.atoms, cell: mof74.cell, bonds: mof74.bonds) else
+    {
+      XCTFail("Expected MgO5 coordination polyhedra for MgMOF-74")
+      return
+    }
+    XCTAssertEqual(mof74Mapped.polyhedronTypes.map{$0.label}, ["MgO5"])
+    XCTAssertEqual(mof74Mapped.polyhedronTypes[0].countPerUnitCell, 18)
+    XCTAssertEqual(mof74Mapped.polyhedronTypes[0].coordinationNumber, 5)
+    XCTAssertTrue(mof74Mapped.polyhedra.allSatisfy{$0.faces.count >= 5 && $0.volume > 4.5})
+
+    // 4. MIL-53(Cr)ht: 4 CrO6 octahedra (8 faces)
+    let mil53 = try loadCrystal(subdirectory: "mofs", fileName: "MIL-53(Cr)ht.cif")
+    guard let mil53Mapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: mil53.atoms, cell: mil53.cell, bonds: mil53.bonds) else
+    {
+      XCTFail("Expected CrO6 octahedra for MIL-53(Cr)ht")
+      return
+    }
+    XCTAssertEqual(mil53Mapped.polyhedronTypes.map{$0.label}, ["CrO6"])
+    XCTAssertEqual(mil53Mapped.polyhedronTypes[0].countPerUnitCell, 4)
+    XCTAssertTrue(mil53Mapped.polyhedra.allSatisfy{$0.faces.count == 8 && $0.volume > 8.0})
+
+    // 5. MIL-100-primitive: mixed CrFO5 (octahedral) + CrO5 (5-coord) trimers in 1:2 ratio
+    let mil100 = try loadCrystal(subdirectory: "mofs", fileName: "MIL-100-primitive.cif")
+    guard let mil100Mapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: mil100.atoms, cell: mil100.cell, bonds: mil100.bonds) else
+    {
+      XCTFail("Expected CrFO5 + CrO5 polyhedra for MIL-100-primitive")
+      return
+    }
+    XCTAssertEqual(mil100Mapped.polyhedronTypes.map{$0.label}, ["CrFO5", "CrO5"])
+    XCTAssertEqual(mil100Mapped.polyhedronTypes.map{$0.countPerUnitCell}, [68, 136])
+
+    // 6. MOF-70: heavy-metal Pb(II) -> 4 PbO6 coordination polyhedra
+    let mof70 = try loadCrystal(subdirectory: "mofs", fileName: "MOF-70.cif")
+    guard let mof70Mapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: mof70.atoms, cell: mof70.cell, bonds: mof70.bonds) else
+    {
+      XCTFail("Expected PbO6 coordination polyhedra for MOF-70")
+      return
+    }
+    XCTAssertEqual(mof70Mapped.polyhedronTypes.map{$0.label}, ["PbO6"])
+    XCTAssertEqual(mof70Mapped.polyhedronTypes[0].countPerUnitCell, 4)
+
+    // 7. Synthetic ZrO8 square antiprism (as in UiO-66): 8 O around Zr -> 10 faces (2 squares + 8 triangles)
+    let cellZr: SKCell = SKCell(a: 12.0, b: 12.0, c: 12.0, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    func makeFracAtom(_ z: Int, _ frac: SIMD3<Double>) -> SKAsymmetricAtom
+    {
+      let a: SKAsymmetricAtom = SKAsymmetricAtom(displayName: elements[z].chemicalSymbol, elementId: z, uniqueForceFieldName: elements[z].chemicalSymbol, position: frac, charge: 0.0, color: .gray, drawRadius: 1.0, bondDistanceCriteria: elements[z].covalentRadius, occupancy: 1.0)
+      a.copies = [SKAtomCopy(asymmetricParentAtom: a, position: frac)]
+      return a
+    }
+    let center: SIMD3<Double> = SIMD3<Double>(6.0, 6.0, 6.0)
+    let rHoriz: Double = 1.85
+    let zOff: Double = 1.20
+    var zrAtoms: [SKAsymmetricAtom] = [makeFracAtom(40, cellZr.convertToFractional(center))]
+    for i in 0..<4
+    {
+      let phiTop: Double = Double(i) * .pi * 0.5
+      let phiBot: Double = phiTop + .pi * 0.25
+      zrAtoms.append(makeFracAtom(8, cellZr.convertToFractional(center + SIMD3<Double>(rHoriz * cos(phiTop), rHoriz * sin(phiTop), zOff))))
+      zrAtoms.append(makeFracAtom(8, cellZr.convertToFractional(center + SIMD3<Double>(rHoriz * cos(phiBot), rHoriz * sin(phiBot), -zOff))))
+    }
+    let zrBonds: [SKBondNode] = SKBondSearch.bonds(cell: cellZr, atoms: zrAtoms.flatMap{$0.copies})
+    guard let zrMapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: zrAtoms, cell: cellZr, bonds: zrBonds) else
+    {
+      XCTFail("Expected ZrO8 square antiprism polyhedron")
+      return
+    }
+    XCTAssertEqual(zrMapped.polyhedronTypes.map{$0.label}, ["ZrO8"])
+    XCTAssertEqual(zrMapped.polyhedronTypes[0].coordinationNumber, 8)
+    let zrFaces: [SKCoordinationPolyhedraAssigner.Face] = zrMapped.polyhedra[0].faces
+    XCTAssertEqual(zrFaces.count, 10, "Square antiprism should merge the 2 square faces + 8 triangular faces")
+    XCTAssertEqual(zrFaces.filter{$0.fractionalVertices.count == 4}.count, 2)
+    XCTAssertEqual(zrFaces.filter{$0.fractionalVertices.count == 3}.count, 8)
+    XCTAssertGreaterThan(zrMapped.polyhedra[0].volume, 18.0)
+  }
 }
