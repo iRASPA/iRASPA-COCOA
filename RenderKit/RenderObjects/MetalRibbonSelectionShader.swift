@@ -122,7 +122,7 @@ class MetalRibbonSelectionShader
       let structures: [RKRenderObject] = renderStructures[sceneIndex]
       for (movieIndex, structure) in structures.enumerated()
       {
-        if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+        if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
            let atomSource: RKRenderAtomSource = structure as? RKRenderAtomSource,
            let ribbonVertexBuffer: MTLBuffer = metalBuffer(ribbonShader.vertexBuffer, sceneIndex: sceneIndex, movieIndex: movieIndex),
            let ribbonIndexBuffer: MTLBuffer = metalBuffer(ribbonShader.indexBuffer, sceneIndex: sceneIndex, movieIndex: movieIndex),
@@ -186,7 +186,7 @@ class MetalRibbonSelectionShader
       let structures: [RKRenderObject] = renderStructures[sceneIndex]
       for (movieIndex, structure) in structures.enumerated()
       {
-        if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+        if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
            let atomSource: RKRenderAtomSource = structure as? RKRenderAtomSource,
            let ribbonVertexBuffer: MTLBuffer = metalBuffer(ribbonShader.vertexBuffer, sceneIndex: sceneIndex, movieIndex: movieIndex),
            let ribbonIndexBuffer: MTLBuffer = metalBuffer(ribbonShader.indexBuffer, sceneIndex: sceneIndex, movieIndex: movieIndex),

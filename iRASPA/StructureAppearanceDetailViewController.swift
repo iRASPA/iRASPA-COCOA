@@ -142,7 +142,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         {
           // fast way of updating: get the current-view, set properties on it, and update the rect to redraw
           if let proxyProject = self.proxyProject, proxyProject.isEditable,
-             !self.iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty,
+             !self.iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty,
              let view: NSTableCellView = self.appearanceOutlineView?.view(atColumn: 0, row: row, makeIfNecessary: false) as?  NSTableCellView,
              let isovalue: Double = self.renderAdsorptionSurfaceIsovalue,
              let sliderIsovalue: NSSlider = view.viewWithTag(4) as? NSSlider,
@@ -1338,7 +1338,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpButtonEdgeCueing.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonEdgeCueing.isEditable = enabled
           popUpButtonEdgeCueing.toolTip = "Depth cues drawn around these ribbons, kept apart from the atoms so a protein can be shown with cued ribbons over plain atoms or the reverse. Choosing the Fancy style switches the contours on"
@@ -1358,7 +1358,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpButtonSecondaryStructure.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonSecondaryStructure.isEditable = enabled
           if let secondaryStructureMethod = self.getRibbonSecondaryStructureMethod()
@@ -1377,7 +1377,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpButtonSpline.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonSpline.isEditable = enabled
           if let splineType = self.getRibbonSplineType()
@@ -1395,7 +1395,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       if let popUpButtonRepresentationStyle: iRASPAPopUpButton = view.viewWithTag(1) as? iRASPAPopUpButton
       {
         popUpButtonRepresentationStyle.isEditable = false
-        if !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+        if !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           let canEdit: Bool = (proxyProject?.isEditable ?? false) && enabled
           popUpButtonRepresentationStyle.isEditable = canEdit
@@ -1426,7 +1426,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ProteinRibbonColorSet.allCases.forEach { popUpButtonColorSet.addItem(withTitle: $0.displayName) }
         popUpButtonColorSet.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpButtonColorSet.isEditable = enabled
           
@@ -1445,7 +1445,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkDrawRibbonsButton.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           checkDrawRibbonsButton.isEnabled = enabled
           if let renderDrawRibbon: Bool = self.renderDrawRibbon
@@ -1466,7 +1466,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldRibbonScaling.isEditable = false
         textFieldRibbonScaling.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldRibbonScaling.isEditable = enabled
           if let renderRibbonScaleFactor: Double = self.renderRibbonScaleFactor
@@ -1486,7 +1486,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderRibbonScaling.minValue = 0.1
         sliderRibbonScaling.maxValue = 2.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderRibbonScaling.isEnabled = enabled
           if let renderRibbonScaleFactor: Double = self.renderRibbonScaleFactor
@@ -1506,7 +1506,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionDensity.isEditable = false
         textFieldSelectionDensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           popUpbuttonSelectionStyle.isEditable = enabled
           textFieldSelectionFrequency.isEditable = enabled
@@ -1555,7 +1555,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldRibbonSelectionIntensityLevel.isEditable = false
         textFieldRibbonSelectionIntensityLevel.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldRibbonSelectionIntensityLevel.isEditable = enabled
           if let renderRibbonSelectionIntensityLevel: Double = self.renderRibbonSelectionIntensity
@@ -1575,7 +1575,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderRibbonSelectionIntensityLevel.minValue = 0.0
         sliderRibbonSelectionIntensityLevel.maxValue = 1.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderRibbonSelectionIntensityLevel.isEnabled = enabled
           if let renderRibbonSelectionIntensityLevel: Double = self.renderRibbonSelectionIntensity
@@ -1590,7 +1590,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionScaling.isEditable = false
         textFieldSelectionScaling.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldSelectionScaling.isEditable = enabled
           if let renderRibbonSelectionScaling: Double = self.renderRibbonSelectionScaling
@@ -1610,7 +1610,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSelectionScaling.minValue = 1.0
         sliderSelectionScaling.maxValue = 2.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderSelectionScaling.isEnabled = enabled
           if let renderRibbonSelectionScaling: Double = self.renderRibbonSelectionScaling
@@ -1625,7 +1625,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         button.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           button.isEnabled = enabled
           
@@ -1648,7 +1648,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled
           if let renderRibbonHDRExposure: Double = self.renderRibbonHDRExposure
@@ -1667,7 +1667,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled
           if let renderRibbonHDRExposure: Double = self.renderRibbonHDRExposure
@@ -1683,7 +1683,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldHue.isEditable = enabled
           if let renderHue: Double = self.renderRibbonHue
@@ -1702,7 +1702,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderHue.isEnabled = enabled
           if let renderHue: Double = self.renderRibbonHue
@@ -1718,7 +1718,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldSaturation.isEditable = enabled
           if let renderSaturation = self.renderRibbonSaturation
@@ -1737,7 +1737,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderSaturation.isEnabled = enabled
           if let renderSaturation = self.renderRibbonSaturation
@@ -1753,7 +1753,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldValue.isEditable = enabled
           if let renderValue: Double = self.renderRibbonValue
@@ -1772,7 +1772,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderValue.isEnabled = enabled
           if let renderValue: Double = self.renderRibbonValue
@@ -1789,7 +1789,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkDrawAtomsbutton.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           checkDrawAtomsbutton.isEnabled = enabled
           if let renderDrawAtoms: Bool = self.renderDrawAtoms
@@ -1811,7 +1811,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAtomScaling.isEditable = false
         textFieldAtomScaling.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           textFieldAtomScaling.isEditable = enabled
           if let renderAtomScaleFactor: Double = self.renderAtomScaleFactor
@@ -1831,7 +1831,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAtomScaling.minValue = 0.1
         sliderAtomScaling.maxValue = 2.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderAtomScaling.isEnabled = enabled
           if let renderAtomScaleFactor: Double = self.renderAtomScaleFactor
@@ -1846,7 +1846,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         buttonAmbientOcclusion.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           buttonAmbientOcclusion.isEnabled = enabled
           if let renderRibbonAmbientOcclusion: Bool = self.renderRibbonAmbientOcclusion
@@ -1868,7 +1868,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ambientLightIntensitity.isEditable = false
         ambientLightIntensitity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           ambientLightIntensitity.isEditable = enabled
           if let renderRibbonAmbientIntensity: Double = self.renderRibbonAmbientIntensity
@@ -1888,7 +1888,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAmbientLightIntensitity.minValue = 0.0
         sliderAmbientLightIntensitity.maxValue = 1.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderAmbientLightIntensitity.isEnabled = enabled
           if let renderRibbonAmbientIntensity: Double = self.renderRibbonAmbientIntensity
@@ -1902,7 +1902,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ambientColor.isEnabled = false
         ambientColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           ambientColor.isEnabled = enabled
           if let renderRibbonAmbientColor: NSColor = self.renderRibbonAmbientColor
@@ -1922,7 +1922,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         diffuseLightIntensitity.isEditable = false
         diffuseLightIntensitity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           diffuseLightIntensitity.isEditable = enabled
           if let renderRibbonDiffuseIntensity: Double = self.renderRibbonDiffuseIntensity
@@ -1941,7 +1941,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderDiffuseLightIntensitity.minValue = 0.0
         sliderDiffuseLightIntensitity.maxValue = 1.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderDiffuseLightIntensitity.isEnabled = enabled
           if let renderRibbonDiffuseIntensity: Double = self.renderRibbonDiffuseIntensity
@@ -1955,7 +1955,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         diffuseColor.isEnabled = false
         diffuseColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           diffuseColor.isEnabled = enabled
           if let renderRibbonDiffuseColor: NSColor = self.renderRibbonDiffuseColor
@@ -1975,7 +1975,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         specularLightIntensitity.isEditable = false
         specularLightIntensitity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           specularLightIntensitity.isEditable = enabled
           if let renderRibbonSpecularIntensity: Double = self.renderRibbonSpecularIntensity
@@ -1994,7 +1994,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSpecularLightIntensitity.minValue = 0.0
         sliderSpecularLightIntensitity.maxValue = 1.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderSpecularLightIntensitity.isEnabled = enabled
           if let renderRibbonSpecularIntensity: Double = self.renderRibbonSpecularIntensity
@@ -2008,7 +2008,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         specularColor.isEnabled = false
         specularColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           specularColor.isEnabled = enabled
           if let renderRibbonSpecularColor: NSColor = self.renderRibbonSpecularColor
@@ -2024,7 +2024,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         shininess.isEditable = false
         shininess.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           shininess.isEditable = enabled
           if let renderRibbonShininess: Double = self.renderRibbonShininess
@@ -2043,7 +2043,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderShininess.minValue = 0.1
         sliderShininess.maxValue = 128.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is ProteinRibbonStructureEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
         {
           sliderShininess.isEnabled = enabled
           if let renderRibbonShininess: Double = self.renderRibbonShininess
@@ -2064,7 +2064,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.updateOutlineView(identifiers: updateIdentifiers)
     for treeNode in self.iRASPAObjects
     {
-      (treeNode.object as? ProteinRibbonStructureEditor)?.rebuildRibbonMesh()
+      treeNode.object.proteinRibbonEditor?.rebuildRibbonMesh()
     }
     self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
     self.windowController?.detailTabViewController?.renderViewController?.reloadData()
@@ -3386,7 +3386,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkDrawUnitCellButton.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is UnitCellViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.unitCellViewer != nil}).isEmpty
         {
           checkDrawUnitCellButton.isEnabled = enabled
           
@@ -3408,7 +3408,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         unitCellScaling.isEditable = false
         unitCellScaling.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is UnitCellEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           unitCellScaling.isEditable = enabled
           if let renderUnitCellScaleFactor: Double = self.renderUnitCellScaleFactor
@@ -3424,7 +3424,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderUnitCellScaling.minValue = 0.0
         sliderUnitCellScaling.maxValue = 2.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is UnitCellEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           sliderUnitCellScaling.isEnabled = enabled
           if let renderUnitCellScaleFactor: Double = self.renderUnitCellScaleFactor
@@ -3439,7 +3439,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         unitCellLightIntensitity.isEditable = false
         unitCellLightIntensitity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is UnitCellEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           unitCellLightIntensitity.isEditable = enabled
           if let renderUnitCellDiffuseIntensity: Double = self.renderUnitCellDiffuseIntensity
@@ -3455,7 +3455,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderUnitCellLightIntensitity.minValue = 0.0
         sliderUnitCellLightIntensitity.maxValue = 1.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is UnitCellEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           sliderUnitCellLightIntensitity.isEnabled = enabled
           if let renderUnitCellDiffuseIntensity: Double = self.renderUnitCellDiffuseIntensity
@@ -3470,7 +3470,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         unitCellColor.isEnabled = false
         unitCellColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is UnitCellEditor}).isEmpty
+           !iRASPAObjects.filter({$0.object.unitCellEditor != nil}).isEmpty
         {
           unitCellColor.isEnabled = enabled
           if let renderUnitCellDiffuseColor: NSColor = self.renderUnitCellDiffuseColor
@@ -3666,7 +3666,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     var adsorptionSurfaceOn: Bool = false
     if let proxyProject = proxyProject, proxyProject.isEditable,
-       !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+       !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
     {
       adsorptionSurfaceOn = self.renderAdsorptionSurfaceOn ?? false
     }
@@ -3679,7 +3679,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkDrawAdsorptionSurfacebutton.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           checkDrawAdsorptionSurfacebutton.isEnabled = enabled
           
@@ -3701,7 +3701,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpbuttonRenderingType.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonRenderingType.isEditable = enabled && adsorptionSurfaceOn
           if let rawValue: Int = self.renderAdsorptionRenderingMethod?.rawValue
@@ -3723,7 +3723,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldStepLength.isEditable = false
         textFieldStepLength.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldStepLength.isEditable = enabled && adsorptionSurfaceOn
           if let stepLength = self.renderAdsorptionVolumeStepLength
@@ -3742,7 +3742,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpbuttonTransferFunction.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonTransferFunction.isEditable = enabled && adsorptionSurfaceOn
           if let rawValue: Int = self.renderAdsorptionVolumeTransferFunction?.rawValue
@@ -3763,7 +3763,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         popUpbuttonProbeParticle.isEditable = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonProbeParticle.isEditable = enabled && adsorptionSurfaceOn
           if let probeMolecule = self.renderAdsorptionSurfaceProbeMolecule,
@@ -3791,7 +3791,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAdsorptionSurfaceProbeEpsilon.stringValue = ""
         textFieldAdsorptionSurfaceProbeEpsilon.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldAdsorptionSurfaceProbeEpsilon.isEnabled = enabled && adsorptionSurfaceOn
           textFieldAdsorptionSurfaceProbeEpsilon.isEditable = enabled && adsorptionSurfaceOn
@@ -3811,7 +3811,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAdsorptionSurfaceProbeSigma.stringValue = ""
         textFieldAdsorptionSurfaceProbeSigma.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldAdsorptionSurfaceProbeSigma.isEnabled = enabled && adsorptionSurfaceOn
           textFieldAdsorptionSurfaceProbeSigma.isEditable = enabled && adsorptionSurfaceOn
@@ -3853,7 +3853,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldIsovalue.isEditable = false
         textFieldIsovalue.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldIsovalue.isEditable = enabled && adsorptionSurfaceOn
           if let isovalue = self.renderAdsorptionSurfaceIsovalue
@@ -3870,7 +3870,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderIsovalue.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderIsovalue.isEnabled = enabled && adsorptionSurfaceOn
           if let isovalue = self.renderAdsorptionSurfaceIsovalue,
@@ -3890,7 +3890,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldOpacity.isEditable = false
         textFieldOpacity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldOpacity.isEditable = enabled && adsorptionSurfaceOn
           if let opacity = self.renderAdsorptionSurfaceOpacity
@@ -3907,7 +3907,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderOpacity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderOpacity.isEnabled = enabled && adsorptionSurfaceOn
           if let opacity = self.renderAdsorptionSurfaceOpacity
@@ -3930,7 +3930,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldTransparencyThreshold.isEditable = false
         textFieldTransparencyThreshold.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldTransparencyThreshold.isEditable = enabled && adsorptionSurfaceOn
           if let opacity = self.renderAdsorptionTransparencyThreshold
@@ -3947,7 +3947,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderTransparencyThreshold.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderTransparencyThreshold.isEnabled = enabled && adsorptionSurfaceOn
           if let opacity = self.renderAdsorptionTransparencyThreshold
@@ -3972,13 +3972,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         popUpbuttonSurfaceSize.autoenablesItems = false
         
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           popUpbuttonSurfaceSize.isEditable = enabled && adsorptionSurfaceOn
           if let powerOfTwo: Int = self.renderEncompassingPowerOfTwoCubicGridSize,
              let dimensions: SIMD3<Int32> = self.renderGridDimension
           {
-            popUpbuttonSurfaceSize.isEnabled = !self.iRASPAObjects.compactMap{($0.object as? VolumetricDataEditor)}.isEmpty
+            popUpbuttonSurfaceSize.isEnabled = !self.iRASPAObjects.compactMap{$0.object.volumetricDataEditor}.isEmpty
             popUpbuttonSurfaceSize.removeItem(withTitle: NSLocalizedString("Multiple Values", comment: ""))
             popUpbuttonSurfaceSize.selectItem(at: powerOfTwo)
             
@@ -4000,7 +4000,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldHue.isEditable = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceHue: Double = self.renderAdsorptionSurfaceHue
@@ -4015,7 +4015,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderHue.isEnabled = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceHue: Double = self.renderAdsorptionSurfaceHue
@@ -4031,7 +4031,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldSaturation.isEditable = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceSaturation: Double = self.renderAdsorptionSurfaceSaturation
@@ -4046,7 +4046,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderSaturation.isEnabled = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceSaturation: Double = self.renderAdsorptionSurfaceSaturation
@@ -4062,7 +4062,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldValue.isEditable = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceValue: Double = self.renderAdsorptionSurfaceValue
@@ -4077,7 +4077,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderValue.isEnabled = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceValue: Double = self.renderAdsorptionSurfaceValue
@@ -4093,7 +4093,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         button.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           button.isEnabled = enabled && adsorptionSurfaceOn
           
@@ -4116,7 +4116,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceFrontSideHDRExposure: Double = self.renderAdsorptionSurfaceFrontSideHDRExposure
@@ -4135,7 +4135,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceFrontSideHDRExposure: Double = self.renderAdsorptionSurfaceFrontSideHDRExposure
@@ -4152,7 +4152,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldFrontAmbientIntensity.isEditable = false
         textFieldFrontAmbientIntensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontAmbientIntensity.isEditable = enabled && adsorptionSurfaceOn
           if let ambientIntensity = self.renderAdsorptionSurfaceFrontSideAmbientIntensity
@@ -4169,7 +4169,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderFrontAmbientIntensity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontAmbientIntensity.isEnabled = enabled && adsorptionSurfaceOn
           if let ambientIntensity = self.renderAdsorptionSurfaceFrontSideAmbientIntensity
@@ -4185,7 +4185,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ambientFrontSideColor.isEnabled = false
         ambientFrontSideColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           ambientFrontSideColor.isEnabled = enabled && adsorptionSurfaceOn
           if let color = self.renderAdsorptionSurfaceFrontSideAmbientColor
@@ -4201,7 +4201,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldFrontDiffuseIntensity.isEditable = false
         textFieldFrontDiffuseIntensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontDiffuseIntensity.isEditable = enabled && adsorptionSurfaceOn
           if let diffuseIntensity = self.renderAdsorptionSurfaceFrontSideDiffuseIntensity
@@ -4218,7 +4218,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderFrontDiffuseIntensity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontDiffuseIntensity.isEnabled = enabled && adsorptionSurfaceOn
           if let diffuseIntensity = self.renderAdsorptionSurfaceFrontSideDiffuseIntensity
@@ -4234,7 +4234,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         diffuseFrontSideColor.isEnabled = false
         diffuseFrontSideColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           diffuseFrontSideColor.isEnabled = enabled && adsorptionSurfaceOn
           if let color = self.renderAdsorptionSurfaceFrontSideDiffuseColor
@@ -4250,7 +4250,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldFrontSpecularIntensity.isEditable = false
         textFieldFrontSpecularIntensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontSpecularIntensity.isEditable = enabled && adsorptionSurfaceOn
           if let specularIntensity = self.renderAdsorptionSurfaceFrontSideSpecularIntensity
@@ -4267,7 +4267,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderFrontSpecularIntensity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontSpecularIntensity.isEnabled = enabled && adsorptionSurfaceOn
           if let specularIntensity = self.renderAdsorptionSurfaceFrontSideSpecularIntensity
@@ -4283,7 +4283,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         specularFrontSideColor.isEnabled = false
         specularFrontSideColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           specularFrontSideColor.isEnabled = enabled && adsorptionSurfaceOn
           if let color = self.renderAdsorptionSurfaceFrontSideSpecularColor
@@ -4300,7 +4300,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldFrontShininess.isEditable = false
         textFieldFrontShininess.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldFrontShininess.isEditable = enabled && adsorptionSurfaceOn
           if let shininess = self.renderAdsorptionSurfaceFrontSideShininess
@@ -4317,7 +4317,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderFrontShininess.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderFrontShininess.isEnabled = enabled && adsorptionSurfaceOn
           if let shininess = self.renderAdsorptionSurfaceFrontSideShininess
@@ -4336,7 +4336,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         button.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           button.isEnabled = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceHDR: Bool = self.renderAdsorptionSurfaceBackSideHDR
@@ -4358,7 +4358,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceBackSideHDRExposure: Double = self.renderAdsorptionSurfaceBackSideHDRExposure
@@ -4377,7 +4377,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled && adsorptionSurfaceOn
           if let renderAdsorptionSurfaceBackSideHDRExposure: Double = self.renderAdsorptionSurfaceBackSideHDRExposure
@@ -4393,7 +4393,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldBackAmbientIntensity.isEditable = false
         textFieldBackAmbientIntensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackAmbientIntensity.isEditable = enabled && adsorptionSurfaceOn
           if let ambientIntensity = self.renderAdsorptionSurfaceBackSideAmbientIntensity
@@ -4410,7 +4410,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderBackAmbientIntensity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackAmbientIntensity.isEnabled = enabled && adsorptionSurfaceOn
           if let ambientIntensity = self.renderAdsorptionSurfaceBackSideAmbientIntensity
@@ -4426,7 +4426,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ambientBackSideColor.isEnabled = false
         ambientBackSideColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           ambientBackSideColor.isEnabled = enabled && adsorptionSurfaceOn
           if let color = self.renderAdsorptionSurfaceBackSideAmbientColor
@@ -4442,7 +4442,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldBackDiffuseIntensity.isEditable = false
         textFieldBackDiffuseIntensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackDiffuseIntensity.isEditable = enabled && adsorptionSurfaceOn
           if let diffuseIntensity = self.renderAdsorptionSurfaceBackSideDiffuseIntensity
@@ -4459,7 +4459,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderBackDiffuseIntensity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackDiffuseIntensity.isEnabled = enabled && adsorptionSurfaceOn
           if let diffuseIntensity = self.renderAdsorptionSurfaceBackSideDiffuseIntensity
@@ -4475,7 +4475,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         diffuseBackSideColor.isEnabled = false
         diffuseBackSideColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           diffuseBackSideColor.isEnabled = enabled && adsorptionSurfaceOn
           if let color = self.renderAdsorptionSurfaceBackSideDiffuseColor
@@ -4491,7 +4491,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldBackSpecularIntensity.isEditable = false
         textFieldBackSpecularIntensity.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackSpecularIntensity.isEditable = enabled && adsorptionSurfaceOn
           if let specularIntensity = self.renderAdsorptionSurfaceBackSideSpecularIntensity
@@ -4508,7 +4508,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderBackSpecularIntensity.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackSpecularIntensity.isEnabled = enabled && adsorptionSurfaceOn
           if let specularIntensity = self.renderAdsorptionSurfaceBackSideSpecularIntensity
@@ -4524,7 +4524,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         specularBackSideColor.isEnabled = false
         specularBackSideColor.color = NSColor.lightGray
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           specularBackSideColor.isEnabled = enabled && adsorptionSurfaceOn
           if let color = self.renderAdsorptionSurfaceBackSideSpecularColor
@@ -4540,7 +4540,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldBackShininess.isEditable = false
         textFieldBackShininess.stringValue = ""
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           textFieldBackShininess.isEditable = enabled && adsorptionSurfaceOn
           if let shininess = self.renderAdsorptionSurfaceBackSideShininess
@@ -4557,7 +4557,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         sliderBackShininess.isEnabled = false
         if let proxyProject = proxyProject, proxyProject.isEditable,
-           !iRASPAObjects.filter({$0.object is VolumetricDataViewer}).isEmpty
+           !iRASPAObjects.filter({$0.object.volumetricDataViewer != nil}).isEmpty
         {
           sliderBackShininess.isEnabled = enabled && adsorptionSurfaceOn
           if let shininess = self.renderAdsorptionSurfaceBackSideShininess
@@ -6721,13 +6721,10 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       self.renderRibbonSecondaryStructureMethod = secondaryStructureMethod
       for treeNode in self.iRASPAObjects
       {
-        if let protein: Protein = treeNode.object as? Protein
+        if let structure: Structure = treeNode.object as? Structure,
+           structure.proteinRibbon != nil
         {
-          protein.rebuildRibbonSecondaryStructureHierarchy()
-        }
-        else if let proteinCrystal: ProteinCrystal = treeNode.object as? ProteinCrystal
-        {
-          proteinCrystal.rebuildRibbonSecondaryStructureHierarchy()
+          structure.rebuildRibbonSecondaryStructureHierarchy()
         }
       }
       self.updateOutlineView(identifiers: [self.ribbonsRepresentationStyleCell])
@@ -6781,7 +6778,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       
       if drawRibbon
       {
-        self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.rebuildBackbone()}
+        self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.rebuildBackbone()}
       }
       
       self.updateOutlineView(identifiers: [self.ribbonsScalingCell])
@@ -11207,7 +11204,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   public func recheckRibbonRepresentationStyle()
   {
-    self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.recheckRibbonRepresentationStyle()}
+    self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.recheckRibbonRepresentationStyle()}
   }
   
   public func getRepresentationType() -> Structure.RepresentationType?
@@ -11248,8 +11245,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   public func getRibbonEdgeCueing() -> RKEdgeCueing?
   {
     let set: Set<Int> = Set(self.iRASPAObjects.compactMap{
-      ($0.object as? ProteinRibbonStructureEditor)?.ribbonEdgeCueing.rawValue ??
-      ($0.object as? DNARibbonStructureEditor)?.ribbonEdgeCueing.rawValue})
+      $0.object.proteinRibbonEditor?.ribbonEdgeCueing.rawValue ??
+      $0.object.dnaRibbonEditor?.ribbonEdgeCueing.rawValue})
     guard set.count == 1, let rawValue: Int = set.first else {return nil}
     return RKEdgeCueing(rawValue: rawValue)
   }
@@ -11257,8 +11254,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   public func setRibbonEdgeCueing(_ cueing: RKEdgeCueing)
   {
     self.iRASPAObjects.forEach{
-      ($0.object as? ProteinRibbonStructureEditor)?.ribbonEdgeCueing = cueing
-      ($0.object as? DNARibbonStructureEditor)?.ribbonEdgeCueing = cueing}
+      $0.object.proteinRibbonEditor?.ribbonEdgeCueing = cueing
+      $0.object.dnaRibbonEditor?.ribbonEdgeCueing = cueing}
   }
 
   public func setRepresentationStyle(style: Structure.RepresentationStyle?, colorSets: SKColorSets)
@@ -11282,13 +11279,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   public func getRibbonColorSet() -> ProteinRibbonColorSet?
   {
-    let set: Set<String> = Set(self.iRASPAObjects.compactMap{ return ($0.object as? ProteinRibbonStructureEditor)?.ribbonColorSet.rawValue })
+    let set: Set<String> = Set(self.iRASPAObjects.compactMap{ return $0.object.proteinRibbonEditor?.ribbonColorSet.rawValue })
     return Set(set).count == 1 ? ProteinRibbonColorSet(rawValue: set.first!) : nil
   }
   
   public func getRibbonSecondaryStructureMethod() -> ProteinRibbonSecondaryStructureMethod?
   {
-    let set: Set<String> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonSecondaryStructureMethod.rawValue})
+    let set: Set<String> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSecondaryStructureMethod.rawValue})
     guard set.count == 1, let rawValue: String = set.first else {return nil}
     return ProteinRibbonSecondaryStructureMethod(rawValue: rawValue)
   }
@@ -11299,30 +11296,30 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       guard let newValue: ProteinRibbonSecondaryStructureMethod = newValue else {return}
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonSecondaryStructureMethod = newValue}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSecondaryStructureMethod = newValue}
     }
   }
   
   public func getRibbonRepresentationStyle() -> ProteinRibbonRepresentationStyle?
   {
-    let set: Set<String> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonRepresentationStyle.rawValue})
+    let set: Set<String> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonRepresentationStyle.rawValue})
     guard set.count == 1, let rawValue: String = set.first else {return nil}
     return ProteinRibbonRepresentationStyle(rawValue: rawValue)
   }
   
   public func setRibbonRepresentationStyle(_ style: ProteinRibbonRepresentationStyle)
   {
-    self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.applyRibbonRepresentationStyle(style)}
+    self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.applyRibbonRepresentationStyle(style)}
   }
   
   public func setRibbonColorSet(_ colorSet: ProteinRibbonColorSet)
   {
-    self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonColorSet = colorSet}
+    self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonColorSet = colorSet}
   }
   
   public func getRibbonSplineType() -> ProteinRibbonSplineType?
   {
-    let set: Set<String> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonSplineType.rawValue})
+    let set: Set<String> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSplineType.rawValue})
     guard set.count == 1, let rawValue: String = set.first else {return nil}
     return ProteinRibbonSplineType(rawValue: rawValue)
   }
@@ -11333,7 +11330,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       guard let newValue = newValue else {return}
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonSplineType = newValue}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSplineType = newValue}
     }
   }
   
@@ -11341,12 +11338,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.drawRibbon})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.drawRibbon})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.drawRibbon = newValue ?? true}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.drawRibbon = newValue ?? true}
     }
   }
   
@@ -11354,12 +11351,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonScaleFactor})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonScaleFactor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonScaleFactor = newValue ?? 1.2}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonScaleFactor = newValue ?? 1.2}
     }
   }
   
@@ -11367,14 +11364,14 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonScaleFactor})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonScaleFactor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        ($0.object as? ProteinRibbonStructureEditor)?.ribbonScaleFactor = newValue ?? 1.2
-        ($0.object as? RKRenderRibbonSource)?.rebuildRibbonMesh()
+        $0.object.proteinRibbonEditor?.ribbonScaleFactor = newValue ?? 1.2
+        $0.object.rkRibbonSource?.rebuildRibbonMesh()
       }
     }
   }
@@ -11384,7 +11381,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Int> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object is ProteinRibbonStructureEditor else {return nil}
+        guard $0.object.proteinRibbonEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.atomSelectionStyle.rawValue
       })
       return Set(set).count == 1 ? RKSelectionStyle(rawValue: set.first!) : nil
@@ -11392,7 +11389,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object is ProteinRibbonStructureEditor else {return}
+        guard $0.object.proteinRibbonEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.atomSelectionStyle = newValue ?? .WorleyNoise3D
       }
     }
@@ -11403,7 +11400,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object is ProteinRibbonStructureEditor else {return nil}
+        guard $0.object.proteinRibbonEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.renderAtomSelectionFrequency
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11411,7 +11408,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object is ProteinRibbonStructureEditor else {return}
+        guard $0.object.proteinRibbonEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.renderAtomSelectionFrequency = newValue ?? 4.0
       }
     }
@@ -11422,7 +11419,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object is ProteinRibbonStructureEditor else {return nil}
+        guard $0.object.proteinRibbonEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.renderAtomSelectionDensity
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11430,7 +11427,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object is ProteinRibbonStructureEditor else {return}
+        guard $0.object.proteinRibbonEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.renderAtomSelectionDensity = newValue ?? 4.0
       }
     }
@@ -11441,7 +11438,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object is ProteinRibbonStructureEditor else {return nil}
+        guard $0.object.proteinRibbonEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.atomSelectionIntensity
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11449,7 +11446,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object is ProteinRibbonStructureEditor else {return}
+        guard $0.object.proteinRibbonEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.atomSelectionIntensity = newValue ?? 1.0
       }
     }
@@ -11460,7 +11457,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object is ProteinRibbonStructureEditor else {return nil}
+        guard $0.object.proteinRibbonEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.atomSelectionScaling
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11468,7 +11465,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object is ProteinRibbonStructureEditor else {return}
+        guard $0.object.proteinRibbonEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.atomSelectionScaling = newValue ?? 1.0
       }
     }
@@ -11477,12 +11474,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonHDR})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonHDR})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonHDR = newValue ?? false}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonHDR = newValue ?? false}
     }
   }
 
@@ -11490,12 +11487,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonHDRExposure})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonHDRExposure})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonHDRExposure = newValue ?? 1.5}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonHDRExposure = newValue ?? 1.5}
     }
   }
 
@@ -11503,12 +11500,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonHue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonHue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonHue = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonHue = newValue ?? 1.0}
     }
   }
 
@@ -11516,12 +11513,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonSaturation})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSaturation})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonSaturation = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSaturation = newValue ?? 1.0}
     }
   }
 
@@ -11529,12 +11526,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonValue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonValue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonValue = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonValue = newValue ?? 1.0}
     }
   }
 
@@ -11542,12 +11539,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonAmbientOcclusion})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonAmbientOcclusion})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonAmbientOcclusion = newValue ?? true}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonAmbientOcclusion = newValue ?? true}
     }
   }
 
@@ -11555,12 +11552,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonAmbientColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonAmbientColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonAmbientColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonAmbientColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
     }
   }
 
@@ -11568,12 +11565,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonDiffuseColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonDiffuseColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonDiffuseColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonDiffuseColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
     }
   }
 
@@ -11581,12 +11578,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonSpecularColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSpecularColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonSpecularColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSpecularColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
     }
   }
 
@@ -11594,12 +11591,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonAmbientIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonAmbientIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonAmbientIntensity = newValue ?? 0.2}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonAmbientIntensity = newValue ?? 0.2}
     }
   }
 
@@ -11607,12 +11604,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonDiffuseIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonDiffuseIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonDiffuseIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonDiffuseIntensity = newValue ?? 1.0}
     }
   }
 
@@ -11620,12 +11617,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonSpecularIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSpecularIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonSpecularIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSpecularIntensity = newValue ?? 1.0}
     }
   }
 
@@ -11633,12 +11630,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? ProteinRibbonStructureEditor)?.ribbonShininess})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonShininess})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? ProteinRibbonStructureEditor)?.ribbonShininess = newValue ?? 4.0}
+      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonShininess = newValue ?? 4.0}
     }
   }
   
@@ -12251,12 +12248,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap({($0.object as? UnitCellViewer)?.drawUnitCell}))
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap({$0.object.unitCellViewer?.drawUnitCell}))
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach({($0.object as? UnitCellViewer)?.drawUnitCell = newValue ?? false})
+      self.iRASPAObjects.forEach({$0.object.unitCellViewer?.drawUnitCell = newValue ?? false})
     }
   }
   
@@ -12264,12 +12261,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap({($0.object as? UnitCellEditor)?.unitCellScaleFactor}))
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap({$0.object.unitCellEditor?.unitCellScaleFactor}))
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach({($0.object as? UnitCellEditor)?.unitCellScaleFactor = newValue ?? 1.0})
+      self.iRASPAObjects.forEach({$0.object.unitCellEditor?.unitCellScaleFactor = newValue ?? 1.0})
     }
   }
   
@@ -12277,12 +12274,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap({($0.object as? UnitCellEditor)?.unitCellDiffuseColor}))
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap({$0.object.unitCellEditor?.unitCellDiffuseColor}))
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach({($0.object as? UnitCellEditor)?.unitCellDiffuseColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)})
+      self.iRASPAObjects.forEach({$0.object.unitCellEditor?.unitCellDiffuseColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)})
     }
   }
   
@@ -12290,12 +12287,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap({($0.object as? UnitCellEditor)?.unitCellDiffuseIntensity}))
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap({$0.object.unitCellEditor?.unitCellDiffuseIntensity}))
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach({($0.object as? UnitCellEditor)?.unitCellDiffuseIntensity = newValue ?? 1.0})
+      self.iRASPAObjects.forEach({$0.object.unitCellEditor?.unitCellDiffuseIntensity = newValue ?? 1.0})
     }
   }
   
@@ -12413,13 +12410,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
 
   public var renderGridRangeMinimum: Double?
   {
-    let set: Set<(Double)> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.range.0})
+    let set: Set<(Double)> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.range.0})
     return Set(set).count == 1 ? set.first! : nil
   }
   
   public var renderGridRangeMaximum: Double?
   {
-    let set: Set<(Double)> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.range.1})
+    let set: Set<(Double)> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.range.1})
     return Set(set).count == 1 ? set.first! : nil
   }
   
@@ -12427,12 +12424,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.drawAdsorptionSurface})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.drawAdsorptionSurface})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.drawAdsorptionSurface = newValue ?? false}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.drawAdsorptionSurface = newValue ?? false}
     }
   }
   
@@ -12440,12 +12437,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceOpacity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceOpacity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceOpacity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceOpacity = newValue ?? 1.0}
     }
   }
   
@@ -12453,12 +12450,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionTransparencyThreshold})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionTransparencyThreshold})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionTransparencyThreshold = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionTransparencyThreshold = newValue ?? 1.0}
     }
   }
   
@@ -12466,24 +12463,24 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceIsoValue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceIsoValue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceIsoValue = newValue ?? 0.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceIsoValue = newValue ?? 0.0}
     }
   }
   
   public var renderAdsorptionSurfaceMinimumValue: Double?
   {
-    let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.range.0})
+    let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.range.0})
     return Set(set).count == 1 ? set.first! : nil
   }
   
   public var renderAdsorptionSurfaceMaximumValue: Double?
   {
-    let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.range.1})
+    let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.range.1})
     return Set(set).count == 1 ? set.first! : nil
   }
   
@@ -12491,18 +12488,18 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.encompassingPowerOfTwoCubicGridSize})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.encompassingPowerOfTwoCubicGridSize})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataEditor)?.encompassingPowerOfTwoCubicGridSize = newValue ?? 6}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataEditor?.encompassingPowerOfTwoCubicGridSize = newValue ?? 6}
     }
   }
   
   public var renderGridDimension: SIMD3<Int32>?
   {
-    let set: Set<SIMD3<Int32>> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.dimensions})
+    let set: Set<SIMD3<Int32>> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.dimensions})
     return Set(set).count == 1 ? set.first! : nil
   }
   
@@ -12510,12 +12507,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceRenderingMethod.rawValue})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceRenderingMethod.rawValue})
       return Set(set).count == 1 ? RKEnergySurfaceType(rawValue: set.first!) : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceRenderingMethod = newValue ?? RKEnergySurfaceType.isoSurface}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceRenderingMethod = newValue ?? RKEnergySurfaceType.isoSurface}
     }
   }
   
@@ -12523,12 +12520,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionVolumeTransferFunction.rawValue})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionVolumeTransferFunction.rawValue})
       return Set(set).count == 1 ? RKPredefinedVolumeRenderingTransferFunction(rawValue: set.first!) : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionVolumeTransferFunction = newValue ?? RKPredefinedVolumeRenderingTransferFunction.CoolWarmDiverging}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionVolumeTransferFunction = newValue ?? RKPredefinedVolumeRenderingTransferFunction.CoolWarmDiverging}
     }
   }
   
@@ -12536,12 +12533,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionVolumeStepLength})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionVolumeStepLength})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionVolumeStepLength = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionVolumeStepLength = newValue ?? 1.0}
     }
   }
   
@@ -12549,12 +12546,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceProbeMolecule.rawValue})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceProbeMolecule.rawValue})
       return Set(set).count == 1 ? Structure.ProbeMolecule(rawValue: set.first!) : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.applyAdsorptionSurfaceProbeMolecule(newValue ?? .helium)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.applyAdsorptionSurfaceProbeMolecule(newValue ?? .helium)}
     }
   }
   
@@ -12562,12 +12559,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceProbeEpsilon})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceProbeEpsilon})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.setAdsorptionSurfaceProbeEpsilon(newValue ?? 0.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.setAdsorptionSurfaceProbeEpsilon(newValue ?? 0.0)}
     }
   }
   
@@ -12575,12 +12572,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceProbeSigma})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceProbeSigma})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.setAdsorptionSurfaceProbeSigma(newValue ?? 0.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.setAdsorptionSurfaceProbeSigma(newValue ?? 0.0)}
     }
   }
   
@@ -12731,12 +12728,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceHue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceHue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceHue = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceHue = newValue ?? 1.0}
     }
   }
     
@@ -12744,12 +12741,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceSaturation})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceSaturation})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceSaturation = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceSaturation = newValue ?? 1.0}
     }
   }
     
@@ -12757,12 +12754,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceValue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceValue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceValue = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceValue = newValue ?? 1.0}
     }
   }
    
@@ -12771,12 +12768,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideHDR})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideHDR})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideHDR = newValue ?? true}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideHDR = newValue ?? true}
     }
   }
   
@@ -12784,12 +12781,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideHDRExposure})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideHDRExposure})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideHDRExposure = newValue ?? 1.5}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideHDRExposure = newValue ?? 1.5}
     }
   }
   
@@ -12797,12 +12794,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideAmbientIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideAmbientIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideAmbientIntensity = newValue ?? 0.2}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideAmbientIntensity = newValue ?? 0.2}
     }
   }
   
@@ -12810,12 +12807,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideDiffuseIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideDiffuseIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideDiffuseIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideDiffuseIntensity = newValue ?? 1.0}
     }
   }
   
@@ -12823,12 +12820,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideSpecularIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideSpecularIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideSpecularIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideSpecularIntensity = newValue ?? 1.0}
     }
   }
   
@@ -12836,12 +12833,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideShininess})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideShininess})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideShininess = newValue ?? 4.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideShininess = newValue ?? 4.0}
     }
   }
   
@@ -12849,12 +12846,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideAmbientColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideAmbientColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideAmbientColor = newValue ?? NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideAmbientColor = newValue ?? NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)}
     }
   }
   
@@ -12862,12 +12859,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideDiffuseColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideDiffuseColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideDiffuseColor = newValue ?? NSColor(red: 0.588235, green: 0.670588, blue: 0.729412, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideDiffuseColor = newValue ?? NSColor(red: 0.588235, green: 0.670588, blue: 0.729412, alpha: 1.0)}
     }
   }
   
@@ -12875,12 +12872,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideHDR})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideHDR})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideHDR = newValue ?? true}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideHDR = newValue ?? true}
     }
   }
   
@@ -12888,12 +12885,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideHDRExposure})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideHDRExposure})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideHDRExposure = newValue ?? 1.5}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideHDRExposure = newValue ?? 1.5}
     }
   }
   
@@ -12901,12 +12898,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideAmbientIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideAmbientIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideAmbientIntensity = newValue ?? 0.2}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideAmbientIntensity = newValue ?? 0.2}
     }
   }
   
@@ -12914,12 +12911,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideDiffuseIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideDiffuseIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideDiffuseIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideDiffuseIntensity = newValue ?? 1.0}
     }
   }
   
@@ -12927,12 +12924,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideSpecularIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideSpecularIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideSpecularIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideSpecularIntensity = newValue ?? 1.0}
     }
   }
   
@@ -12940,12 +12937,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideShininess})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideShininess})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideShininess = newValue ?? 4.0}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideShininess = newValue ?? 4.0}
     }
   }
   
@@ -12953,12 +12950,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideSpecularColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideSpecularColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceFrontSideSpecularColor = newValue ?? NSColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceFrontSideSpecularColor = newValue ?? NSColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1.0)}
     }
   }
   
@@ -12966,12 +12963,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideAmbientColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideAmbientColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideAmbientColor = newValue ?? NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideAmbientColor = newValue ?? NSColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)}
     }
   }
   
@@ -12979,12 +12976,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideDiffuseColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideDiffuseColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideDiffuseColor = newValue ?? NSColor(red: 0.588235, green: 0.670588, blue: 0.729412, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideDiffuseColor = newValue ?? NSColor(red: 0.588235, green: 0.670588, blue: 0.729412, alpha: 1.0)}
     }
   }
   
@@ -12992,12 +12989,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideSpecularColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideSpecularColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? VolumetricDataViewer)?.adsorptionSurfaceBackSideSpecularColor = newValue ?? NSColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.volumetricDataViewer?.adsorptionSurfaceBackSideSpecularColor = newValue ?? NSColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1.0)}
     }
   }
 

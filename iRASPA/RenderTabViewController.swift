@@ -1141,7 +1141,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                                                              residueIndex: Int(pick[3]),
                                                              selectSegment: pickSegment,
                                                              in: atomViewer.atomTreeController,
-                                                             mesh: (atomViewer as? ProteinRibbonStructureEditor)?.ribbonMesh)
+                                                             mesh: (atomViewer as? Object)?.proteinRibbonEditor?.ribbonMesh)
   }
   
   func toggleRibbonSecondaryStructureSegmentSelection(_ pick: [Int32])
@@ -1873,34 +1873,13 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   private func ribbonDragSelectionNodes(for structure: Structure, filter: (SIMD3<Double>) -> Bool) -> Set<SKAtomTreeNode>
   {
-    let backbone: ProteinBackbone
-    let drawRibbon: Bool
-    let atomViewer: AtomViewer
-    
-    if let protein: Protein = structure as? Protein
-    {
-      backbone = protein.backbone
-      drawRibbon = protein.drawRibbon
-      guard let viewer: AtomViewer = protein as? AtomViewer else {return []}
-      atomViewer = viewer
-    }
-    else if let proteinCrystal: ProteinCrystal = structure as? ProteinCrystal
-    {
-      backbone = proteinCrystal.backbone
-      drawRibbon = proteinCrystal.drawRibbon
-      guard let viewer: AtomViewer = proteinCrystal as? AtomViewer else {return []}
-      atomViewer = viewer
-    }
-    else
-    {
-      return []
-    }
-    
-    guard drawRibbon else {return []}
+    guard let proteinRibbon: ProteinRibbonComponent = structure.proteinRibbon,
+          proteinRibbon.drawRibbon else {return []}
+    let backbone: ProteinBackbone = proteinRibbon.backbone
     
     if ribbonPickSelectsSegment
     {
-      return ProteinRibbonSegmentSupport.filterSegmentTreeNodes(in: atomViewer.atomTreeController,
+      return ProteinRibbonSegmentSupport.filterSegmentTreeNodes(in: structure.atomTreeController,
                                                                 backbone: backbone,
                                                                 contentShift: structure.cell.contentShift,
                                                                 orientation: structure.orientation,
@@ -1909,7 +1888,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
                                                                 filter: filter)
     }
     
-    return ProteinRibbonSegmentSupport.filterResidueTreeNodes(in: atomViewer.atomTreeController,
+    return ProteinRibbonSegmentSupport.filterResidueTreeNodes(in: structure.atomTreeController,
                                                               backbone: backbone,
                                                               contentShift: structure.cell.contentShift,
                                                               orientation: structure.orientation,
@@ -1949,9 +1928,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         let structure: RKRenderObject = crystalProjectData.renderStructures[i]
         if let structure: Structure = structure as? Structure, structure.isVisible
         {
-          if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+          if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
              ribbonSource.drawRibbon,
-             structure is Protein || structure is ProteinCrystal
+             structure.proteinRibbon != nil
           {
             let selectedNodes: Set<SKAtomTreeNode> = ribbonDragSelectionNodes(for: structure, filter: closure)
             if !extending
@@ -2307,7 +2286,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
            structure.isVisible,
            let atomViewer: AtomViewer = structure as? AtomViewer
         {
-          let ribbonMesh: RKRibbonMesh? = (structure as? ProteinRibbonStructureEditor)?.ribbonMesh
+          let ribbonMesh: RKRibbonMesh? = structure.proteinRibbonEditor?.ribbonMesh
           let segmentName: String = ProteinRibbonSegmentSupport.treeNodeForSegment(at: segmentIndex, in: atomViewer.atomTreeController, mesh: ribbonMesh)?.representedObject.displayName ?? "segment \(segmentIndex)"
           let residueName: String = ProteinRibbonSegmentSupport.treeNodeForResidue(at: residueIndex, in: atomViewer.atomTreeController, mesh: ribbonMesh)?.representedObject.displayName ?? "residue \(residueIndex)"
           return "structure: \(structure.displayName), segment: \(segmentName), residue: \(residueName)"

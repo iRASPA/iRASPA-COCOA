@@ -147,7 +147,7 @@ class MetalGeometricSurfaceShader
       {
         for structure in structures
         {
-          guard let volumetric: RKRenderVolumetricDataSource = structure as? RKRenderVolumetricDataSource,
+          guard let volumetric: RKRenderVolumetricDataSource = structure.rkVolumetricDataSource,
                 volumetric.drawAdsorptionSurface,
                 volumetric.adsorptionSurfaceRenderingMethod.isGeometricSurface,
                 let adsorption: SKRenderAdsorptionSurfaceStructure = structure as? SKRenderAdsorptionSurfaceStructure else
@@ -332,7 +332,7 @@ class MetalGeometricSurfaceShader
         }
         
         if drawThis,
-           let volumetric: RKRenderVolumetricDataSource = structure as? RKRenderVolumetricDataSource,
+           let volumetric: RKRenderVolumetricDataSource = structure.rkVolumetricDataSource,
            volumetric.drawAdsorptionSurface,
            volumetric.adsorptionSurfaceRenderingMethod.isGeometricSurface,
            volumetric.isVisible,

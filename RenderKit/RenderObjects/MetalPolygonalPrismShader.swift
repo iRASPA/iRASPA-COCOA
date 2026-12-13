@@ -144,7 +144,7 @@ class MetalPolygonalPrismShader
         {
           for structure in structures
           {
-            if let structure: RKRenderPolygonalPrismObjectsSource = structure as? RKRenderPolygonalPrismObjectsSource
+            if let structure: RKRenderPolygonalPrismObjectsSource = structure.rkPolygonalPrismObjectsSource
             {
               let numberOfSides: Int = structure.primitiveNumberOfSides
               if(structure.primitiveIsCapped)
@@ -194,7 +194,7 @@ class MetalPolygonalPrismShader
   
   public func renderOpaqueWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, ambientOcclusionTextures: [[MTLTexture]], size: CGSize)
   {
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderPolygonalPrismObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkPolygonalPrismObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setCullMode(MTLCullMode.none)
       
@@ -216,7 +216,7 @@ class MetalPolygonalPrismShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderPolygonalPrismObjectsSource = structure as? RKRenderPolygonalPrismObjectsSource,
+          if let structure: RKRenderPolygonalPrismObjectsSource = structure.rkPolygonalPrismObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = self.metalBuffer(vertexBuffers, sceneIndex: i, movieIndex: j),
             let indexBuffer: MTLBuffer = self.metalBuffer(indexBuffers, sceneIndex: i, movieIndex: j)
@@ -245,7 +245,7 @@ class MetalPolygonalPrismShader
   {
     guard sceneIndex < self.renderStructures.count,
           movieIndex < self.renderStructures[sceneIndex].count,
-          let structure: RKRenderPolygonalPrismObjectsSource = self.renderStructures[sceneIndex][movieIndex] as? RKRenderPolygonalPrismObjectsSource,
+          let structure: RKRenderPolygonalPrismObjectsSource = self.renderStructures[sceneIndex][movieIndex].rkPolygonalPrismObjectsSource,
           let instanceBuffer: MTLBuffer = self.metalBuffer(instanceBuffers, sceneIndex: sceneIndex, movieIndex: movieIndex),
           let vertexBuffer: MTLBuffer = self.metalBuffer(vertexBuffers, sceneIndex: sceneIndex, movieIndex: movieIndex),
           let indexBuffer: MTLBuffer = self.metalBuffer(indexBuffers, sceneIndex: sceneIndex, movieIndex: movieIndex) else {return}

@@ -141,7 +141,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
         switch(frame.kind)
         {
         case .molecule:
-          let molecule = Molecule(name: displayName)
+          let molecule: Structure = Structure.molecule(name: displayName)
           molecule.cell = cell
           molecule.drawUnitCell = false
           iRASPAstructure = iRASPAObject(molecule: molecule)
@@ -155,7 +155,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .protein:
-          let protein = Protein(name: displayName)
+          let protein: Structure = Structure.protein(name: displayName)
           protein.cell = cell
           protein.drawUnitCell = false
           iRASPAstructure = iRASPAObject(protein: protein)
@@ -169,7 +169,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .dna:
-          let dna = DNA(name: displayName)
+          let dna: Structure = Structure.dna(name: displayName)
           dna.cell = cell
           dna.drawUnitCell = false
           iRASPAstructure = iRASPAObject(dna: dna)
@@ -183,7 +183,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .crystal:
-          let crystal = Crystal(name: displayName)
+          let crystal: Structure = Structure.crystal(name: displayName)
           crystal.cell = cell
           crystal.drawUnitCell = true
           crystal.spaceGroup = spaceGroup
@@ -198,7 +198,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .molecularCrystal:
-          let molecularCrystal = MolecularCrystal(name: displayName)
+          let molecularCrystal: Structure = Structure.molecularCrystal(name: displayName)
           molecularCrystal.cell = cell
           molecularCrystal.spaceGroup = spaceGroup
           molecularCrystal.drawUnitCell = true
@@ -213,7 +213,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .proteinCrystal:
-          let proteinCrystal = ProteinCrystal(name: displayName)
+          let proteinCrystal: Structure = Structure.proteinCrystal(name: displayName)
           proteinCrystal.cell = cell
           proteinCrystal.spaceGroup = spaceGroup
           proteinCrystal.drawUnitCell = true
@@ -228,7 +228,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .dnaCrystal:
-          let dnaCrystal = DNACrystal(name: displayName)
+          let dnaCrystal: Structure = Structure.dnaCrystal(name: displayName)
           dnaCrystal.cell = cell
           dnaCrystal.spaceGroup = spaceGroup
           dnaCrystal.drawUnitCell = true
@@ -243,7 +243,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .proteinCrystalSolvent:
-          let proteinCrystal = ProteinCrystal(name: "SOLVENT")
+          let proteinCrystal: Structure = Structure.proteinCrystal(name: "SOLVENT")
           movie.displayName = "SOLVENT"
           proteinCrystal.cell = cell
           proteinCrystal.spaceGroup = spaceGroup
@@ -263,13 +263,13 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
         case .structure:
           iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
         case .RASPADensityVolume:
-          let RASPADensityVolume: RASPAVolumetricData = RASPAVolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType)
+          let RASPADensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .RASPAVolumetricData)
           iRASPAstructure = iRASPAObject(RASPADensityVolume: RASPADensityVolume)
         case .VTKDensityVolume:
-          let VTKDensityVolume: VTKVolumetricData = VTKVolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType)
+          let VTKDensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .VTKVolumetricData)
           iRASPAstructure = iRASPAObject(VTKDensityVolume: VTKDensityVolume)
         case .VASPDensityVolume:
-          let VASPDensityVolume: VASPVolumetricData = VASPVolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance, VASPType: frame.VASPType)
+          let VASPDensityVolume: Structure = Structure.vaspVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance, VASPType: frame.VASPType)
           iRASPAstructure = iRASPAObject(VASPDensityVolume: VASPDensityVolume)
           VASPDensityVolume.drawUnitCell = true
           for i in 0..<atoms.count
@@ -282,7 +282,7 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
         case .GaussianCubeVolume:
-          let GaussianCubeVolume: GaussianCubeVolumetricData = GaussianCubeVolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance)
+          let GaussianCubeVolume: Structure = Structure.gaussianCubeVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance)
           iRASPAstructure = iRASPAObject(GaussianCubeVolume: GaussianCubeVolume)
           GaussianCubeVolume.drawUnitCell = true
           for i in 0..<atoms.count
@@ -326,8 +326,8 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
           structureAtoms.append(structureAtom)
         }
         
-        let useProteinHierarchy: Bool = iRASPAstructure.object is Protein || iRASPAstructure.object is ProteinCrystal
-        let useDnaHierarchy: Bool = iRASPAstructure.object is DNA || iRASPAstructure.object is DNACrystal
+        let useProteinHierarchy: Bool = iRASPAstructure.object.proteinRibbonEditor != nil
+        let useDnaHierarchy: Bool = iRASPAstructure.object.dnaRibbonEditor != nil
         let atomTreeNodes: [SKAtomTreeNode]
         if useProteinHierarchy
         {
@@ -792,59 +792,15 @@ extension Scene: CellViewer
   }
 }*/
 
-fileprivate protocol ProteinRibbonImportTarget: AnyObject
-{
-  var drawRibbon: Bool {get set}
-  var drawAtoms: Bool {get set}
-  var drawBonds: Bool {get set}
-  var bondDiffuseColor: NSColor {get set}
-  var bondAmbientColor: NSColor {get set}
-  var bondSpecularColor: NSColor {get set}
-  var bondAmbientIntensity: Double {get set}
-  var bondDiffuseIntensity: Double {get set}
-  var bondSpecularIntensity: Double {get set}
-  func rebuildBackboneStructure()
-  func rebuildRibbonMesh()
-  func rebuildBackbone()
-}
-
-extension Protein: ProteinRibbonImportTarget {}
-extension ProteinCrystal: ProteinRibbonImportTarget {}
-extension DNA: DNARibbonImportTarget
-{
-  var nucleotideResidueCount: Int {backbone.nucleotideResidueCount}
-}
-extension DNACrystal: DNARibbonImportTarget
-{
-  var nucleotideResidueCount: Int {backbone.nucleotideResidueCount}
-}
-
 fileprivate func rebuildImportedProteinBackbone(_ object: Object)
 {
-  (object as? ProteinRibbonImportTarget)?.rebuildBackboneStructure()
+  object.proteinRibbonEditor?.rebuildBackboneStructure()
 }
 
 fileprivate func rebuildImportedRibbonBackbone(_ object: Object)
 {
-  (object as? DNARibbonImportTarget)?.rebuildBackboneStructure()
-  (object as? ProteinRibbonImportTarget)?.rebuildBackboneStructure()
-}
-
-fileprivate protocol DNARibbonImportTarget: AnyObject
-{
-  var drawRibbon: Bool {get set}
-  var drawAtoms: Bool {get set}
-  var drawBonds: Bool {get set}
-  var nucleotideResidueCount: Int {get}
-  var bondDiffuseColor: NSColor {get set}
-  var bondAmbientColor: NSColor {get set}
-  var bondSpecularColor: NSColor {get set}
-  var bondAmbientIntensity: Double {get set}
-  var bondDiffuseIntensity: Double {get set}
-  var bondSpecularIntensity: Double {get set}
-  func rebuildBackboneStructure()
-  func rebuildRibbonMesh()
-  func rebuildBackbone()
+  object.dnaRibbonEditor?.rebuildBackboneStructure()
+  object.proteinRibbonEditor?.rebuildBackboneStructure()
 }
 
 fileprivate func applyImportedStructureRibbonSelectionDefaults(_ structure: Structure)
@@ -868,60 +824,53 @@ fileprivate func hideAtomsBehindImportedRibbon(_ object: Object, residueCount: I
 /// ribbon lighting.
 fileprivate func applyImportedProteinRibbonDefaults(_ object: Object)
 {
-  guard let target: ProteinRibbonImportTarget = object as? ProteinRibbonImportTarget else {return}
+  guard let structure: Structure = object as? Structure,
+        let proteinRibbon: ProteinRibbonComponent = structure.proteinRibbon else {return}
   
   // Solvent-only protein crystals have no backbone to sweep; keeping atoms avoids an empty view.
-  if let structure: Structure = object as? Structure, structure.containsOnlySolventAtoms()
+  if structure.containsOnlySolventAtoms()
   {
     return
   }
   
-  if let structure: Structure = object as? Structure
-  {
-    structure.setRepresentationStyle(style: .licorice)
-    // Thinner than stock licorice 0.25: with a ribbon drawn, thick sticks bury the backbone.
-    structure.setBondScaleFactor(0.1)
-    structure.drawUnitCell = false
-    applyImportedStructureRibbonSelectionDefaults(structure)
-  }
+  structure.setRepresentationStyle(style: .licorice)
+  // Thinner than stock licorice 0.25: with a ribbon drawn, thick sticks bury the backbone.
+  structure.setBondScaleFactor(0.1)
+  structure.drawUnitCell = false
+  applyImportedStructureRibbonSelectionDefaults(structure)
   
-  target.drawRibbon = true
+  structure.drawRibbon = true
   // Licorice leaves drawAtoms/drawBonds on so any atom can be brought back over the ribbon.
-  target.drawAtoms = true
-  target.drawBonds = true
+  structure.drawAtoms = true
+  structure.drawBonds = true
   
-  let atomCount: Int = (object as? AtomViewer)?.atomTreeController.flattenedLeafNodes().count ?? 0
-  let residueCount: Int = (object as? Protein)?.backbone.alphaCarbonResidueCount
-    ?? (object as? ProteinCrystal)?.backbone.alphaCarbonResidueCount
-    ?? atomCount
+  let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
+  let residueCount: Int = proteinRibbon.backbone.alphaCarbonResidueCount
   
-  if let ribbonEditor: ProteinRibbonStructureEditor = object as? ProteinRibbonStructureEditor
+  if let ribbonEditor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor
   {
     ribbonEditor.ribbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: residueCount)
     ribbonEditor.applyRibbonRepresentationStyle(.default)
   }
   
-  hideAtomsBehindImportedRibbon(object, residueCount: residueCount)
-  target.rebuildBackbone()
+  hideAtomsBehindImportedRibbon(structure, residueCount: residueCount)
+  structure.rebuildBackbone()
 }
 
 fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
 {
-  guard let target: DNARibbonImportTarget = object as? DNARibbonImportTarget else {return}
+  guard let structure: Structure = object as? Structure,
+        let dnaRibbon: DNARibbonComponent = structure.dnaRibbon else {return}
   
-  if let structure: Structure = object as? Structure
+  structure.drawUnitCell = false
+  structure.drawRibbon = true
+  structure.drawAtoms = false
+  structure.drawBonds = false
+  
+  if let ribbonEditor: DNARibbonStructureEditor = structure.dnaRibbonEditor
   {
-    structure.drawUnitCell = false
-  }
-  
-  target.drawRibbon = true
-  target.drawAtoms = false
-  target.drawBonds = false
-  
-  if let ribbonEditor: DNARibbonStructureEditor = object as? DNARibbonStructureEditor
-  {
-    let atomCount: Int = (object as? AtomViewer)?.atomTreeController.flattenedLeafNodes().count ?? 0
-    let residueCount: Int = target.nucleotideResidueCount > 0 ? target.nucleotideResidueCount : atomCount
+    let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
+    let residueCount: Int = dnaRibbon.backbone.nucleotideResidueCount > 0 ? dnaRibbon.backbone.nucleotideResidueCount : atomCount
     ribbonEditor.dnaRibbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: residueCount)
     ribbonEditor.applyIllustrativeDnaRibbonAppearanceDefault()
     ribbonEditor.ribbonScaleFactor = 1.0
@@ -935,27 +884,24 @@ fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
     ribbonEditor.nucleicAcidLadderRadius = 0.15
   }
   
-  if let structure: Structure = object as? Structure
-  {
-    applyImportedStructureRibbonSelectionDefaults(structure)
-  }
+  applyImportedStructureRibbonSelectionDefaults(structure)
   
-  target.bondDiffuseColor = NSColor(red: 0.2, green: 0.45, blue: 0.85, alpha: 1.0)
-  target.bondAmbientColor = NSColor(red: 0.35, green: 0.35, blue: 0.35, alpha: 1.0)
-  target.bondSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-  target.bondAmbientIntensity = 0.35
-  target.bondDiffuseIntensity = 0.85
-  target.bondSpecularIntensity = 0.25
-  target.rebuildBackbone()
+  structure.bondDiffuseColor = NSColor(red: 0.2, green: 0.45, blue: 0.85, alpha: 1.0)
+  structure.bondAmbientColor = NSColor(red: 0.35, green: 0.35, blue: 0.35, alpha: 1.0)
+  structure.bondSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+  structure.bondAmbientIntensity = 0.35
+  structure.bondDiffuseIntensity = 0.85
+  structure.bondSpecularIntensity = 0.25
+  structure.rebuildBackbone()
 }
 
 fileprivate func applyImportedRibbonDefaults(_ object: Object)
 {
-  if object is DNARibbonStructureEditor
+  if object.dnaRibbonEditor != nil
   {
     applyImportedDNARibbonDefaults(object)
   }
-  else if object is ProteinRibbonStructureEditor
+  else if object.proteinRibbonEditor != nil
   {
     applyImportedProteinRibbonDefaults(object)
   }

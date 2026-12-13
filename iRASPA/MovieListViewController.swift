@@ -780,7 +780,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let crystal: Crystal = Crystal(name: "frame")
+      let crystal: Structure = Structure.crystal(name: "frame")
       crystal.reComputeBoundingBox()
       let frame = iRASPAObject(crystal: crystal)
       let movie: Movie = Movie(name: "New movie", structure: frame)
@@ -837,7 +837,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let molecularCrystal: MolecularCrystal = MolecularCrystal(name: "frame")
+      let molecularCrystal: Structure = Structure.molecularCrystal(name: "frame")
       molecularCrystal.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(molecularCrystal: molecularCrystal)
       let movie: Movie = Movie(name: "New movie", structure: frame)
@@ -894,7 +894,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let molecule: Molecule = Molecule(name: "frame")
+      let molecule: Structure = Structure.molecule(name: "frame")
       molecule.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(molecule: molecule)
       let movie: Movie = Movie(name: "New movie", structure: frame)
@@ -952,7 +952,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let protein: Protein = Protein(name: "frame")
+      let protein: Structure = Structure.protein(name: "frame")
       protein.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(protein: protein)
       let movie: Movie = Movie(name: "New movie", structure: frame)
@@ -1009,7 +1009,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
         }
       }
       
-      let proteinCrystal: ProteinCrystal = ProteinCrystal(name: "frame")
+      let proteinCrystal: Structure = Structure.proteinCrystal(name: "frame")
       proteinCrystal.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(proteinCrystal: proteinCrystal)
       let movie: Movie = Movie(name: "New movie", structure: frame)
@@ -1049,7 +1049,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let scene: Scene = Scene()
       scene.displayName = "New crystal ellipsoid"
-      let ellipsoidPrimitive: CrystalEllipsoidPrimitive = CrystalEllipsoidPrimitive(name: "Ellipsoid")
+      let ellipsoidPrimitive: Primitive = Primitive(name: "Ellipsoid", shape: .ellipsoid, isPeriodic: true)
       ellipsoidPrimitive.cell = SKCell()
       ellipsoidPrimitive.reComputeBoundingBox()
       
@@ -1112,7 +1112,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let scene: Scene = Scene()
       scene.displayName = "New crystal polygonal prism"
-      let polygonalPrimitive: CrystalPolygonalPrismPrimitive = CrystalPolygonalPrismPrimitive(name: "Polygonal prism")
+      let polygonalPrimitive: Primitive = Primitive(name: "Polygonal prism", shape: .polygonalPrism, isPeriodic: true)
       polygonalPrimitive.primitiveNumberOfSides = 4
       polygonalPrimitive.cell = SKCell()
       polygonalPrimitive.reComputeBoundingBox()
@@ -1176,7 +1176,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
       
       let scene: Scene = Scene()
       scene.displayName = "New crystal cylinder"
-      let cylinderPrimitive: CrystalCylinderPrimitive = CrystalCylinderPrimitive(name: "Cylinder")
+      let cylinderPrimitive: Primitive = Primitive(name: "Cylinder", shape: .cylinder, isPeriodic: true)
       cylinderPrimitive.primitiveNumberOfSides = 41
       cylinderPrimitive.cell = SKCell()
       cylinderPrimitive.reComputeBoundingBox()
@@ -1242,7 +1242,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
        
        let scene: Scene = Scene()
        scene.displayName = "New ellipsoid"
-       let ellipsoidPrimitive: EllipsoidPrimitive = EllipsoidPrimitive(name: "Ellipsoid")
+       let ellipsoidPrimitive: Primitive = Primitive(name: "Ellipsoid", shape: .ellipsoid, isPeriodic: false)
        ellipsoidPrimitive.reComputeBoundingBox()
        
        if index < 0
@@ -1304,7 +1304,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
        
        let scene: Scene = Scene()
        scene.displayName = "New polygonal prism"
-       let polygonalPrimitive: PolygonalPrismPrimitive = PolygonalPrismPrimitive(name: "Polygonal prism")
+       let polygonalPrimitive: Primitive = Primitive(name: "Polygonal prism", shape: .polygonalPrism, isPeriodic: false)
        polygonalPrimitive.primitiveNumberOfSides = 4
        polygonalPrimitive.reComputeBoundingBox()
        
@@ -1367,7 +1367,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
        
        let scene: Scene = Scene()
        scene.displayName = "New cylinder"
-       let cylinderPrimitive: CylinderPrimitive = CylinderPrimitive(name: "Cylinder")
+       let cylinderPrimitive: Primitive = Primitive(name: "Cylinder", shape: .cylinder, isPeriodic: false)
        cylinderPrimitive.primitiveNumberOfSides = 41
        cylinderPrimitive.reComputeBoundingBox()
        

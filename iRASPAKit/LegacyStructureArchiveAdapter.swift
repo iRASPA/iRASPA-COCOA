@@ -283,7 +283,7 @@ public enum LegacyStructureArchiveAdapter
                                                                                 periodicDomain: domain,
                                                                                 proteinRibbon: ribbon,
                                                                                 dnaRibbon: nil)
-    if readVersionNumber < 6, let editor: ProteinRibbonStructureEditor = result as? ProteinRibbonStructureEditor
+    if readVersionNumber < 6, let editor: ProteinRibbonStructureEditor = result.proteinRibbonEditor
     {
       editor.recheckRibbonRepresentationStyle()
     }

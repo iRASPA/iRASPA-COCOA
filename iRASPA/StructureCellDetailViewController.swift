@@ -1748,7 +1748,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         
         SpaceGroupHolohedry.stringValue = SKSpacegroup.HolohedryString(HallNumber: 1)
         
-        if !iRASPAObjects.filter({$0.object is SpaceGroupEditor}).isEmpty
+        if !iRASPAObjects.filter({$0.object.spaceGroupEditor != nil}).isEmpty
         {
           HallSpaceGroupPopUpButton.isEditable = enabled
           spaceGroupNumberPopUpButton.isEditable = enabled
@@ -1824,7 +1824,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         centringTextField.stringValue = SKSpacegroup.CentringString(HallNumber: 1)
         
         
-        if !iRASPAObjects.filter({$0.object is SpaceGroupEditor}).isEmpty
+        if !iRASPAObjects.filter({$0.object.spaceGroupEditor != nil}).isEmpty
         {
           if let spaceGroupHallNumber: Int = self.spaceGroupHallNumber
           {
@@ -1881,7 +1881,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         symmorphicityTextField.stringValue = SKSpacegroup.SymmorphicityString(HallNumber: 1)
         numberOfElementsTextField.stringValue = SKSpacegroup.NumberOfElementsString(HallNumber: 1)
         
-        if !iRASPAObjects.filter({$0.object is SpaceGroupEditor}).isEmpty
+        if !iRASPAObjects.filter({$0.object.spaceGroupEditor != nil}).isEmpty
         {
           if let spaceGroupHallNumber: Int = self.spaceGroupHallNumber
           {
@@ -2140,37 +2140,37 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
           case .none,.unknown, .structure:
             return
           case .crystal:
-            to.append(iRASPAObject(crystal: Crystal(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(crystal: Structure.crystal(from: cellViewer.frames[i].object)))
           case .molecularCrystal:
-            to.append(iRASPAObject(molecularCrystal: MolecularCrystal(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(molecularCrystal: Structure.molecularCrystal(from: cellViewer.frames[i].object)))
           case .molecule:
-            to.append(iRASPAObject(molecule: Molecule(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(molecule: Structure.molecule(from: cellViewer.frames[i].object)))
           case .protein:
-            to.append(iRASPAObject(protein: Protein(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(protein: Structure.protein(from: cellViewer.frames[i].object)))
           case .proteinCrystal:
-            to.append(iRASPAObject(proteinCrystal: ProteinCrystal(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(proteinCrystal: Structure.proteinCrystal(from: cellViewer.frames[i].object)))
           case .proteinCrystalSolvent,.crystalSolvent,.molecularCrystalSolvent:
             return
           case .crystalEllipsoidPrimitive:
-            to.append(iRASPAObject(crystalEllipsoidPrimitive: CrystalEllipsoidPrimitive(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(crystalEllipsoidPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: true)))
           case .crystalCylinderPrimitive:
-            to.append(iRASPAObject(crystalCylinderPrimitive: CrystalCylinderPrimitive(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(crystalCylinderPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: true)))
           case .crystalPolygonalPrismPrimitive:
-            to.append(iRASPAObject(crystalPolygonalPrismPrimitive: CrystalPolygonalPrismPrimitive(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(crystalPolygonalPrismPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: true)))
           case .ellipsoidPrimitive:
-            to.append(iRASPAObject(ellipsoidPrimitive: EllipsoidPrimitive(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(ellipsoidPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .ellipsoid, isPeriodic: false)))
           case .cylinderPrimitive:
-            to.append(iRASPAObject(cylinderPrimitive: CylinderPrimitive(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(cylinderPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .cylinder, isPeriodic: false)))
           case .polygonalPrismPrimitive:
-            to.append(iRASPAObject(polygonalPrismPrimitive: PolygonalPrismPrimitive(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(polygonalPrismPrimitive: Primitive(from: cellViewer.frames[i].object, shape: .polygonalPrism, isPeriodic: false)))
           case .RASPADensityVolume:
-            to.append(iRASPAObject(RASPADensityVolume: RASPAVolumetricData(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(RASPADensityVolume: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .RASPAVolumetricData)))
           case .VTKDensityVolume:
-            to.append(iRASPAObject(VTKDensityVolume: VTKVolumetricData(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(VTKDensityVolume: VolumetricData(from: cellViewer.frames[i].object, sourceKind: .VTKVolumetricData)))
           case .VASPDensityVolume:
-            to.append(iRASPAObject(VASPDensityVolume: VASPVolumetricData(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(VASPDensityVolume: Structure.vaspVolumetric(from: cellViewer.frames[i].object)))
           case .GaussianCubeVolume:
-            to.append(iRASPAObject(GaussianCubeVolume: GaussianCubeVolumetricData(from: cellViewer.frames[i].object)))
+            to.append(iRASPAObject(GaussianCubeVolume: Structure.gaussianCubeVolumetric(from: cellViewer.frames[i].object)))
           default:
             break
           }
@@ -3299,7 +3299,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let oldCell: SKCell = object.cell
       var oldSpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: 1)
-      if let spaceGroupViewer = object as? SpaceGroupEditor
+      if let spaceGroupViewer = object.spaceGroupEditor
       {
         oldSpaceGroup = spaceGroupViewer.spaceGroup
       }
@@ -3308,7 +3308,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       project.undoManager.registerUndo(withTarget: self, handler: {$0.applyCellContentShift(object: object, cell: oldCell, spaceGroup: oldSpaceGroup, atoms: oldAtoms, bonds: oldBonds)})
       
       object.cell = cell
-      if let spaceGroupViewer = object as? SpaceGroupEditor
+      if let spaceGroupViewer = object.spaceGroupEditor
       {
         spaceGroupViewer.spaceGroup = spaceGroup
       }
@@ -4532,7 +4532,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     {
       let oldCell: SKCell = structure.cell
       var oldSpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: 1)
-      if let spaceGroupViewer = structure as? SpaceGroupEditor
+      if let spaceGroupViewer = structure.spaceGroupEditor
       {
         oldSpaceGroup = spaceGroupViewer.spaceGroup
       }
@@ -4541,7 +4541,7 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
       project.undoManager.registerUndo(withTarget: self, handler: {$0.setStructureState(structure: structure, cell: oldCell, spaceGroup: oldSpaceGroup, atoms: oldAtoms, bonds: oldBonds)})
       
       structure.cell = cell
-      if let spaceGroupViewer = structure as? SpaceGroupEditor
+      if let spaceGroupViewer = structure.spaceGroupEditor
       {
         spaceGroupViewer.spaceGroup = spaceGroup
       }
@@ -5677,12 +5677,12 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
   {
     get
     {
-      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{($0.object as? SpaceGroupEditor)?.spaceGroupHallNumber})
+      let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.spaceGroupEditor?.spaceGroupHallNumber})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{($0.object as? SpaceGroupEditor)?.spaceGroupHallNumber = newValue ?? 1}
+      self.iRASPAObjects.forEach{$0.object.spaceGroupEditor?.spaceGroupHallNumber = newValue ?? 1}
     }
   }
   

@@ -49,13 +49,13 @@ fileprivate func ==~ (left: Double, right: Double) -> Bool
 
 public let NSPasteboardTypeStructure: String = "nl.iRASPA.Structure"
 
-public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfaceStructure, RKRenderBlockingPocketsSource, RKRenderPolyhedraSource, AtomStructureEditor, BondStructureEditor, AnnotationEditor, InfoEditor, StructuralPropertyEditor
+public class Structure: Object, AtomViewer, BondViewer, AtomEditor, BondEditor, SKRenderAdsorptionSurfaceStructure, RKRenderAtomSource, RKRenderBondSource, RKRenderUnitCellSource, RKRenderLocalAxesSource, RKRenderBlockingPocketsSource, RKRenderPolyhedraSource, AtomStructureEditor, BondStructureEditor, AnnotationEditor, InfoEditor, StructuralPropertyEditor, Cloning
 {
   private static var classVersionNumber: Int = 22
   
   // MARK: - Composed Domain & Rendering Components
   
-  /// Periodic boundary and crystallographic symmetry domain (`nil` for non-periodic structures like `Molecule`, `Protein`, `DNA`).
+  /// Periodic boundary and crystallographic symmetry domain (`nil` for non-periodic structures like molecules, proteins, DNA).
   public var periodicDomain: PeriodicDomain? = nil
   
   /// Protein cartoon/ribbon component (`nil` unless this structure represents a protein).
@@ -67,11 +67,95 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   /// Energy / adsorption volumetric grid state used by periodic structures conforming to `RKRenderVolumetricDataSource`.
   public var energyGrid: EnergyGridComponent = EnergyGridComponent()
   
-  /// Static volumetric scalar-field grid attached to atomic+volumetric structures (`VASPVolumetricData`, `GaussianCubeVolumetricData`).
+  /// Static volumetric scalar-field grid attached to atomic+volumetric structures (VASP CHGCAR/LOCPOT/ELFCAR, Gaussian Cube).
   public var volumetricGrid: VolumetricGridComponent? = nil
   
-  /// Controls whether atom radii/diffuse tint scale with site occupancy (enabled for `MolecularCrystal`).
-  public var scaleAtomsByOccupancy: Bool { return false }
+  /// Marks a non-periodic, non-ribbon structure as a standalone molecule (`.molecule` vs generic `.structure`).
+  public var isMolecule: Bool = false
+  
+  /// Controls whether atom radii/diffuse tint scale with site occupancy (enabled for Cartesian molecular crystals).
+  public var scaleAtomsByOccupancy: Bool
+  {
+    return (periodicDomain?.coordinateRepresentation == .cartesian) && proteinRibbon == nil && dnaRibbon == nil && volumetricGrid == nil
+  }
+  
+  public override var materialType: Object.ObjectType
+  {
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      return grid.sourceKind
+    }
+    if proteinRibbon != nil
+    {
+      return (periodicDomain != nil) ? .proteinCrystal : .protein
+    }
+    if dnaRibbon != nil
+    {
+      return (periodicDomain != nil) ? .dnaCrystal : .dna
+    }
+    if let periodic: PeriodicDomain = periodicDomain
+    {
+      return periodic.isFractional ? .crystal : .molecularCrystal
+    }
+    return isMolecule ? .molecule : .structure
+  }
+  
+  // MARK: - Dynamic Composition Capability Views
+  
+  public override var spaceGroupEditor: SpaceGroupEditor?
+  {
+    return (periodicDomain != nil && volumetricGrid == nil) ? self : nil
+  }
+  
+  public override var unitCellEditor: UnitCellEditor?
+  {
+    return (periodicDomain != nil && volumetricGrid == nil) ? self : nil
+  }
+  
+  public override var unitCellViewer: UnitCellViewer?
+  {
+    guard periodicDomain != nil else { return nil }
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      return (grid.sourceKind == .GaussianCubeVolumetricData) ? self : nil
+    }
+    return self
+  }
+  
+  public override var proteinRibbonEditor: ProteinRibbonStructureEditor?
+  {
+    return (proteinRibbon != nil) ? self : nil
+  }
+  
+  public override var dnaRibbonEditor: DNARibbonStructureEditor?
+  {
+    return (dnaRibbon != nil) ? self : nil
+  }
+  
+  public override var volumetricDataViewer: VolumetricDataViewer?
+  {
+    return (periodicDomain != nil || volumetricGrid != nil) ? self : nil
+  }
+  
+  public override var volumetricDataEditor: VolumetricDataEditor?
+  {
+    return (periodicDomain != nil && volumetricGrid == nil) ? self : nil
+  }
+  
+  public override var rkUnitCellSource: RKRenderUnitCellSource?
+  {
+    return self
+  }
+  
+  public override var rkRibbonSource: RKRenderRibbonSource?
+  {
+    return (proteinRibbon != nil || dnaRibbon != nil) ? self : nil
+  }
+  
+  public override var rkVolumetricDataSource: RKRenderVolumetricDataSource?
+  {
+    return (periodicDomain != nil || volumetricGrid != nil) ? self : nil
+  }
   
   /// Material type resolved from `structureMaterialType`.
   public var chemicalMaterialType: SKStructure.MaterialType
@@ -436,6 +520,14 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public override var boundingBox: SKBoundingBox
   {
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      if grid.sourceKind == .GaussianCubeVolumetricData && !self.drawUnitCell
+      {
+        return VolumetricGridComponent.fractionalAtomBoundingBox(for: self)
+      }
+      return VolumetricGridComponent.cellCornerBoundingBox(for: self.cell)
+    }
     return StructureRenderBuilder.boundingBox(for: self)
   }
   
@@ -468,14 +560,9 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   
   public var legacySpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: 1)
   
-  public override var materialType: Object.ObjectType
-  {
-    return .structure
-  }
-  
   var canImportMaterialsTypes: Set<SKStructure.Kind>
   {
-    return []
+    return (materialType == .crystal) ? [.crystal, .molecularCrystal, .molecule, .protein, .proteinCrystal, .dna, .dnaCrystal] : []
   }
   
   public enum StructureType: Int
@@ -909,7 +996,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.displayName = name
   }
   
-  public init(copy: Structure)
+  public required init(copy: Structure)
   {
     super.init()
     
@@ -928,6 +1015,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.dnaRibbon = copy.dnaRibbon?.copy()
     self.energyGrid = copy.energyGrid.copy()
     self.volumetricGrid = copy.volumetricGrid?.copy()
+    self.isMolecule = copy.isMolecule
     
     self.selectionCOMTranslation = copy.selectionCOMTranslation
     self.selectionRotationIndex = copy.selectionRotationIndex
@@ -1330,7 +1418,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
       self.bondSelectionScaling = bondAppearanceViewer.bondSelectionScaling
     }
     
-    if let adsorptionViewer: VolumetricDataViewer = object as? VolumetricDataViewer
+    if let adsorptionViewer: VolumetricDataViewer = object.volumetricDataViewer
     {
       self.drawAdsorptionSurface = adsorptionViewer.drawAdsorptionSurface
       self.encompassingPowerOfTwoCubicGridSize = adsorptionViewer.encompassingPowerOfTwoCubicGridSize
@@ -1484,7 +1572,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     }
   }
   
-  public init(clone: Structure)
+  public required init(clone: Structure)
   {
     super.init()
     
@@ -1503,6 +1591,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     self.dnaRibbon = clone.dnaRibbon?.copy()
     self.energyGrid = clone.energyGrid.copy()
     self.volumetricGrid = clone.volumetricGrid?.copy()
+    self.isMolecule = clone.isMolecule
     
     self.selectionCOMTranslation = clone.selectionCOMTranslation
     self.selectionRotationIndex = clone.selectionRotationIndex
@@ -1826,6 +1915,377 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     let atomTreeNodes: [SKAtomTreeNode] = self.atomTreeController.flattenedLeafNodes()
     self.atomTreeController.selectedTreeNodes = Set(atomTreeNodes.filter{tags.contains($0.representedObject.tag)})
     self.bondSetController.selectedObjects = clone.bondSetController.selectedObjects
+    
+    if self.proteinRibbon != nil || self.dnaRibbon != nil
+    {
+      self.rebuildBackbone()
+    }
+  }
+  
+  // MARK: - Composed Structure Factories
+  
+  public static func crystal(name: String = "", spaceGroupHallNumber: Int = 1) -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: spaceGroupHallNumber),
+                                              coordinateRepresentation: .fractional,
+                                              periodicFollowsDrawUnitCell: false,
+                                              hasExternalPeriodicBonds: true)
+    structure.drawUnitCell = true
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func crystal(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    let sourceSpaceGroup: SKSpacegroup = object.spaceGroupEditor?.spaceGroup ?? SKSpacegroup(HallNumber: 1)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: sourceSpaceGroup,
+                                              coordinateRepresentation: .fractional,
+                                              periodicFollowsDrawUnitCell: false,
+                                              hasExternalPeriodicBonds: true)
+    if let atomViewer: AtomViewer = object as? AtomViewer, !atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = fract(structure.cell.convertToFractional(pos))
+      }
+    }
+    structure.drawUnitCell = true
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    return structure
+  }
+  
+  public static func molecularCrystal(name: String = "", spaceGroupHallNumber: Int = 1) -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: spaceGroupHallNumber),
+                                              coordinateRepresentation: .cartesian,
+                                              periodicFollowsDrawUnitCell: true,
+                                              hasExternalPeriodicBonds: false)
+    structure.drawUnitCell = true
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func molecularCrystal(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    let sourceSpaceGroup: SKSpacegroup = object.spaceGroupEditor?.spaceGroup ?? SKSpacegroup(HallNumber: 1)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: sourceSpaceGroup,
+                                              coordinateRepresentation: .cartesian,
+                                              periodicFollowsDrawUnitCell: true,
+                                              hasExternalPeriodicBonds: false)
+    if let atomViewer: AtomViewer = object as? AtomViewer, atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = structure.cell.convertToCartesian(pos)
+      }
+    }
+    structure.drawUnitCell = true
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    return structure
+  }
+  
+  public static func molecule(name: String = "") -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.isMolecule = true
+    structure.drawUnitCell = false
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func molecule(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    structure.isMolecule = true
+    if let atomViewer: AtomViewer = object as? AtomViewer, atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = structure.cell.convertToCartesian(pos)
+      }
+    }
+    structure.drawUnitCell = false
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    return structure
+  }
+  
+  public static func protein(name: String = "") -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.proteinRibbon = ProteinRibbonComponent()
+    structure.drawUnitCell = false
+    structure.drawAtoms = false
+    structure.drawBonds = false
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func protein(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    structure.proteinRibbon = (object as? Structure)?.proteinRibbon?.copy() ?? ProteinRibbonComponent()
+    if let atomViewer: AtomViewer = object as? AtomViewer, atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = structure.cell.convertToCartesian(pos)
+      }
+    }
+    structure.drawUnitCell = false
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    structure.rebuildBackbone()
+    return structure
+  }
+  
+  public static func proteinCrystal(name: String = "", spaceGroupHallNumber: Int = 1) -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: spaceGroupHallNumber),
+                                              coordinateRepresentation: .cartesian,
+                                              periodicFollowsDrawUnitCell: true,
+                                              hasExternalPeriodicBonds: false)
+    structure.proteinRibbon = ProteinRibbonComponent()
+    structure.drawUnitCell = true
+    structure.drawAtoms = false
+    structure.drawBonds = false
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func proteinCrystal(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    let sourceSpaceGroup: SKSpacegroup = object.spaceGroupEditor?.spaceGroup ?? SKSpacegroup(HallNumber: 1)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: sourceSpaceGroup,
+                                              coordinateRepresentation: .cartesian,
+                                              periodicFollowsDrawUnitCell: true,
+                                              hasExternalPeriodicBonds: false)
+    structure.proteinRibbon = (object as? Structure)?.proteinRibbon?.copy() ?? ProteinRibbonComponent()
+    if let atomViewer: AtomViewer = object as? AtomViewer, atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = structure.cell.convertToCartesian(pos)
+      }
+    }
+    structure.drawUnitCell = true
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    structure.rebuildBackbone()
+    return structure
+  }
+  
+  public static func dna(name: String = "") -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.dnaRibbon = DNARibbonComponent()
+    structure.drawUnitCell = false
+    structure.drawAtoms = false
+    structure.drawBonds = false
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func dna(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    structure.dnaRibbon = (object as? Structure)?.dnaRibbon?.copy() ?? DNARibbonComponent()
+    if let atomViewer: AtomViewer = object as? AtomViewer, atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = structure.cell.convertToCartesian(pos)
+      }
+    }
+    _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: structure.atomTreeController)
+    structure.drawUnitCell = false
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    structure.rebuildBackbone()
+    return structure
+  }
+  
+  public static func dnaCrystal(name: String = "", spaceGroupHallNumber: Int = 1) -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: spaceGroupHallNumber),
+                                              coordinateRepresentation: .cartesian,
+                                              periodicFollowsDrawUnitCell: true,
+                                              hasExternalPeriodicBonds: false)
+    structure.dnaRibbon = DNARibbonComponent()
+    structure.drawUnitCell = true
+    structure.drawAtoms = false
+    structure.drawBonds = false
+    structure.reComputeBoundingBox()
+    return structure
+  }
+  
+  public static func dnaCrystal(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    let sourceSpaceGroup: SKSpacegroup = object.spaceGroupEditor?.spaceGroup ?? SKSpacegroup(HallNumber: 1)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: sourceSpaceGroup,
+                                              coordinateRepresentation: .cartesian,
+                                              periodicFollowsDrawUnitCell: true,
+                                              hasExternalPeriodicBonds: false)
+    structure.dnaRibbon = (object as? Structure)?.dnaRibbon?.copy() ?? DNARibbonComponent()
+    if let atomViewer: AtomViewer = object as? AtomViewer, atomViewer.isFractional
+    {
+      structure.atomTreeController.flattenedLeafNodes().forEach {
+        let pos: SIMD3<Double> = $0.representedObject.position
+        $0.representedObject.position = structure.cell.convertToCartesian(pos)
+      }
+    }
+    _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: structure.atomTreeController)
+    structure.drawUnitCell = true
+    structure.expandSymmetry()
+    structure.reComputeBoundingBox()
+    structure.reComputeBonds()
+    structure.atomTreeController.tag()
+    structure.bondSetController.tag()
+    structure.rebuildBackbone()
+    return structure
+  }
+  
+  public static func vaspVolumetric(name: String,
+                                    dimensions: SIMD3<Int32>,
+                                    spacing: SIMD3<Double>,
+                                    cell: SKCell,
+                                    data: Data,
+                                    range: (Double, Double),
+                                    average: Double,
+                                    variance: Double,
+                                    VASPType: SKStructure.VASPType) -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                              coordinateRepresentation: .fractional,
+                                              periodicFollowsDrawUnitCell: false,
+                                              hasExternalPeriodicBonds: true)
+    structure.cell = cell
+    structure.volumetricGrid = VolumetricGridComponent(dimensions: dimensions,
+                                                       spacing: spacing,
+                                                       range: range,
+                                                       data: data,
+                                                       average: average,
+                                                       variance: variance,
+                                                       vaspType: VASPType,
+                                                       sourceKind: .VASPVolumetricData)
+    structure.minimumGridEnergyValue = Float(range.0)
+    structure.maximumGridEnergyValue = Float(0.0)
+    structure.adsorptionSurfaceIsoValue = average
+    structure.adsorptionSurfaceRenderingMethod = .isoSurface
+    structure.adsorptionVolumeTransferFunction = .CoolWarmDiverging
+    structure.drawAdsorptionSurface = true
+    let k: Int = VolumetricGridComponent.powerOfTwoCubicGridExponent(for: dimensions)
+    structure.encompassingPowerOfTwoCubicGridSize = k
+    structure.adsorptionVolumeStepLength = VolumetricGridComponent.defaultVolumeStepLength(forPowerOfTwoExponent: k)
+    return structure
+  }
+  
+  public static func vaspVolumetric(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                              coordinateRepresentation: .fractional,
+                                              periodicFollowsDrawUnitCell: false,
+                                              hasExternalPeriodicBonds: true)
+    if let viewer: VolumetricDataViewer = object.volumetricDataViewer
+    {
+      let grid: VolumetricGridComponent = VolumetricGridComponent(copying: viewer, sourceKind: .VASPVolumetricData)
+      if let sourceStructure: Structure = object as? Structure
+      {
+        grid.vaspType = sourceStructure.VASPType
+      }
+      structure.volumetricGrid = grid
+    }
+    else
+    {
+      let grid: VolumetricGridComponent = VolumetricGridComponent()
+      grid.sourceKind = .VASPVolumetricData
+      structure.volumetricGrid = grid
+    }
+    return structure
+  }
+  
+  public static func gaussianCubeVolumetric(name: String,
+                                            dimensions: SIMD3<Int32>,
+                                            spacing: SIMD3<Double>,
+                                            cell: SKCell,
+                                            data: Data,
+                                            range: (Double, Double),
+                                            average: Double,
+                                            variance: Double) -> Structure
+  {
+    let structure: Structure = Structure(name: name)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                              coordinateRepresentation: .fractional,
+                                              periodicFollowsDrawUnitCell: false,
+                                              hasExternalPeriodicBonds: true)
+    structure.cell = cell
+    structure.volumetricGrid = VolumetricGridComponent(dimensions: dimensions,
+                                                       spacing: spacing,
+                                                       range: range,
+                                                       data: data,
+                                                       average: average,
+                                                       variance: variance,
+                                                       sourceKind: .GaussianCubeVolumetricData)
+    structure.minimumGridEnergyValue = Float(range.0)
+    structure.maximumGridEnergyValue = Float(0.0)
+    structure.adsorptionSurfaceIsoValue = average
+    structure.adsorptionSurfaceRenderingMethod = .isoSurface
+    structure.adsorptionVolumeTransferFunction = .CoolWarmDiverging
+    structure.drawAdsorptionSurface = true
+    let k: Int = VolumetricGridComponent.powerOfTwoCubicGridExponent(for: dimensions)
+    structure.encompassingPowerOfTwoCubicGridSize = k
+    structure.adsorptionVolumeStepLength = VolumetricGridComponent.defaultVolumeStepLength(forPowerOfTwoExponent: k)
+    return structure
+  }
+  
+  public static func gaussianCubeVolumetric(from object: Object) -> Structure
+  {
+    let structure: Structure = Structure(from: object)
+    structure.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                              coordinateRepresentation: .fractional,
+                                              periodicFollowsDrawUnitCell: false,
+                                              hasExternalPeriodicBonds: true)
+    if let viewer: VolumetricDataViewer = object.volumetricDataViewer
+    {
+      structure.volumetricGrid = VolumetricGridComponent(copying: viewer, sourceKind: .GaussianCubeVolumetricData)
+    }
+    else
+    {
+      let grid: VolumetricGridComponent = VolumetricGridComponent()
+      grid.sourceKind = .GaussianCubeVolumetricData
+      structure.volumetricGrid = grid
+    }
+    return structure
   }
   
   // MARK: -
@@ -2170,7 +2630,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
     if let style = style
     {
       atomRepresentationStyle = style
-      let preserveAtomBondVisibility: Bool = self is Protein || self is ProteinCrystal
+      let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil)
 
       // QuteMol is the style of Tarini, Cignoni and Montani, which pairs occlusion with both of their
       // cues; Fancy is the same material without them, and the remaining named styles are plainly lit
@@ -2386,7 +2846,7 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   {
     // every branch of the setter leaves atom and bond visibility alone for proteins, which are
     // normally shown as ribbons rather than as atoms, so the check must not insist on it either
-    let preserveAtomBondVisibility: Bool = self is Protein || self is ProteinCrystal
+    let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil)
     let atomsDrawn: Bool = preserveAtomBondVisibility || self.drawAtoms == true
     let bondsDrawn: Bool = preserveAtomBondVisibility || self.drawBonds == true
     let bondsHidden: Bool = preserveAtomBondVisibility || self.drawBonds == false
@@ -3368,7 +3828,17 @@ public class Structure: Object, AtomViewer, BondViewer, SKRenderAdsorptionSurfac
   /// has no atom list to lay out).
   public var buildingBlockCoordinates: SKBuildingBlockAssigner.Coordinates?
   {
-    return nil
+    switch materialType
+    {
+    case .crystal:
+      return .fractional
+    case .molecularCrystal:
+      return .cartesian(self.cell)
+    case .molecule:
+      return .nonPeriodic
+    default:
+      return nil
+    }
   }
 
   /// Whether the atoms can be sorted into building blocks: the kind of structure and its material type allow it

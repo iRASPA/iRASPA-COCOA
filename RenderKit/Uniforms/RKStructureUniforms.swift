@@ -283,7 +283,7 @@ public struct RKStructureUniforms
       
     }
     
-    if let structure: RKRenderUnitCellSource = structure as? RKRenderUnitCellSource
+    if let structure: RKRenderUnitCellSource = structure.rkUnitCellSource
     {
       self.unitCellScaling =  Float(structure.unitCellScaleFactor)
       self.unitCellDiffuseColor = Float(structure.unitCellDiffuseIntensity) * SIMD4<Float>(color:  structure.unitCellDiffuseColor)
@@ -394,7 +394,7 @@ public struct RKStructureUniforms
     clipPlaneTop = -SIMD4<Float>(x: u_plane1.x, y: u_plane1.y, z: u_plane1.z, w: -dot(u_plane1,corner2))
     clipPlaneRight = -SIMD4<Float>(x: u_plane2.x, y: u_plane2.y, z: u_plane2.z, w: -dot(u_plane2,corner2))
     
-    if let structure: RKRenderRibbonSource = structure as? RKRenderRibbonSource
+    if let structure: RKRenderRibbonSource = structure.rkRibbonSource
     {
       let coilColor: SIMD3<Float> = structure.ribbonCoilColor
       let helixColor: SIMD3<Float> = structure.ribbonHelixColor

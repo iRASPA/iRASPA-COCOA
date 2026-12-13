@@ -90,7 +90,7 @@ class MetalCrystalEllipsoidPrimitiveSelectionGlowShader
         
         for structure in structures
         {
-          let atomPositions: [RKInPerInstanceAttributesAtoms] = (structure as? RKRenderCrystalEllipsoidObjectsSource)?.renderSelectedCrystalEllipsoidObjects ?? []
+          let atomPositions: [RKInPerInstanceAttributesAtoms] = structure.rkCrystalEllipsoidObjectsSource?.renderSelectedCrystalEllipsoidObjects ?? []
           let buffer: MTLBuffer? = atomPositions.isEmpty ? nil : device.makeBuffer(bytes: atomPositions, length: MemoryLayout<RKInPerInstanceAttributesAtoms>.stride * atomPositions.count, options:RKMetal.hostStorage)
           sceneInstance.append(buffer)
         }
@@ -102,7 +102,7 @@ class MetalCrystalEllipsoidPrimitiveSelectionGlowShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
     
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderCrystalEllipsoidObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkCrystalEllipsoidObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setDepthStencilState(self.depthState)
       commandEncoder.setCullMode(MTLCullMode.back)
@@ -121,7 +121,7 @@ class MetalCrystalEllipsoidPrimitiveSelectionGlowShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCrystalEllipsoidObjectsSource = structure as? RKRenderCrystalEllipsoidObjectsSource,
+          if let structure: RKRenderCrystalEllipsoidObjectsSource = structure.rkCrystalEllipsoidObjectsSource,
              (structure.primitiveSelectionStyle == .glow)
           {
             commandEncoder.setRenderPipelineState(pipeLine)

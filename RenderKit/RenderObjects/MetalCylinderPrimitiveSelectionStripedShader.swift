@@ -88,7 +88,7 @@ class MetalCylinderPrimitiveSelectionStripedShader
         
         for structure in structures
         {
-          let atomPositions: [RKInPerInstanceAttributesAtoms] = (structure as? RKRenderCylinderObjectsSource)?.renderSelectedCylinderObjects ?? []
+          let atomPositions: [RKInPerInstanceAttributesAtoms] = structure.rkCylinderObjectsSource?.renderSelectedCylinderObjects ?? []
           let buffer: MTLBuffer? = atomPositions.isEmpty ? nil : device.makeBuffer(bytes: atomPositions, length: MemoryLayout<RKInPerInstanceAttributesAtoms>.stride * atomPositions.count, options:RKMetal.hostStorage)
           sceneInstance.append(buffer)
         }
@@ -100,7 +100,7 @@ class MetalCylinderPrimitiveSelectionStripedShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, metalCylinderShader: MetalCylinderShader, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
     
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderCylinderObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkCylinderObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setDepthStencilState(self.transparentDepthState)
       commandEncoder.setCullMode(MTLCullMode.back)
@@ -118,7 +118,7 @@ class MetalCylinderPrimitiveSelectionStripedShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCylinderObjectsSource = structure as? RKRenderCylinderObjectsSource,
+          if let structure: RKRenderCylinderObjectsSource = structure.rkCylinderObjectsSource,
              (structure.primitiveSelectionStyle == .striped)
           {
             commandEncoder.setRenderPipelineState(pipeLine)

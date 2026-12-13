@@ -145,7 +145,7 @@ class MetalEllipsoidShader
         {
           for structure in structures
           {
-            let atoms: [RKInPerInstanceAttributesAtoms] = (structure as? RKRenderEllipsoidObjectsSource)?.renderEllipsoidObjects ?? []
+            let atoms: [RKInPerInstanceAttributesAtoms] = structure.rkEllipsoidObjectsSource?.renderEllipsoidObjects ?? []
             let buffer: MTLBuffer? = atoms.isEmpty ? nil : device.makeBuffer(bytes: atoms, length: MemoryLayout<RKInPerInstanceAttributesAtoms>.stride * atoms.count, options:RKMetal.hostStorage)
             sceneInstance.append(buffer)
           }
@@ -158,7 +158,7 @@ class MetalEllipsoidShader
   
   public func renderOpaqueWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, ambientOcclusionTextures: [[MTLTexture]], size: CGSize)
   {
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderEllipsoidObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkEllipsoidObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setCullMode(MTLCullMode.back)
       
@@ -181,7 +181,7 @@ class MetalEllipsoidShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderEllipsoidObjectsSource = structure as? RKRenderEllipsoidObjectsSource,
+          if let structure: RKRenderEllipsoidObjectsSource = structure.rkEllipsoidObjectsSource,
             let buffer: MTLBuffer = self.metalBuffer(instanceBuffers, sceneIndex: i, movieIndex: j)
           {
             let numberOfAtoms: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride
@@ -207,7 +207,7 @@ class MetalEllipsoidShader
   {
     guard sceneIndex < self.renderStructures.count,
           movieIndex < self.renderStructures[sceneIndex].count,
-          let structure: RKRenderEllipsoidObjectsSource = self.renderStructures[sceneIndex][movieIndex] as? RKRenderEllipsoidObjectsSource,
+          let structure: RKRenderEllipsoidObjectsSource = self.renderStructures[sceneIndex][movieIndex].rkEllipsoidObjectsSource,
           let buffer: MTLBuffer = self.metalBuffer(instanceBuffers, sceneIndex: sceneIndex, movieIndex: movieIndex) else {return}
     
     let numberOfAtoms: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride

@@ -75,119 +75,119 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
     super.init()
   }
   
-  public init(crystal: Crystal)
+  public init(crystal: Structure)
   {
     self.type = .crystal
     self.object = crystal
     super.init()
   }
   
-  public init(molecularCrystal: MolecularCrystal)
+  public init(molecularCrystal: Structure)
   {
     self.type = .molecularCrystal
     self.object = molecularCrystal
     super.init()
   }
   
-  public init(proteinCrystal: ProteinCrystal)
+  public init(proteinCrystal: Structure)
   {
     self.type = .proteinCrystal
     self.object = proteinCrystal
     super.init()
   }
   
-  public init(molecule: Molecule)
+  public init(molecule: Structure)
   {
     self.type = .molecule
     self.object = molecule
     super.init()
   }
   
-  public init(protein: Protein)
+  public init(protein: Structure)
   {
     self.type = .protein
     self.object = protein
     super.init()
   }
 
-  public init(dna: DNA)
+  public init(dna: Structure)
   {
     self.type = .dna
     self.object = dna
     super.init()
   }
 
-  public init(dnaCrystal: DNACrystal)
+  public init(dnaCrystal: Structure)
   {
     self.type = .dnaCrystal
     self.object = dnaCrystal
     super.init()
   }
   
-  public init(crystalEllipsoidPrimitive: CrystalEllipsoidPrimitive)
+  public init(crystalEllipsoidPrimitive: Primitive)
   {
     self.type = .crystalEllipsoidPrimitive
     self.object = crystalEllipsoidPrimitive
     super.init()
   }
    
-  public init(crystalPolygonalPrismPrimitive: CrystalPolygonalPrismPrimitive)
+  public init(crystalPolygonalPrismPrimitive: Primitive)
   {
     self.type = .crystalPolygonalPrismPrimitive
     self.object = crystalPolygonalPrismPrimitive
     super.init()
   }
    
-  public init(crystalCylinderPrimitive: CrystalCylinderPrimitive)
+  public init(crystalCylinderPrimitive: Primitive)
   {
     self.type = .crystalCylinderPrimitive
     self.object = crystalCylinderPrimitive
     super.init()
   }
 
-  public init(ellipsoidPrimitive: EllipsoidPrimitive)
+  public init(ellipsoidPrimitive: Primitive)
   {
     self.type = .ellipsoidPrimitive
     self.object = ellipsoidPrimitive
     super.init()
   }
   
-  public init(polygonalPrismPrimitive: PolygonalPrismPrimitive)
+  public init(polygonalPrismPrimitive: Primitive)
   {
     self.type = .polygonalPrismPrimitive
     self.object = polygonalPrismPrimitive
     super.init()
   }
   
-  public init(cylinderPrimitive: CylinderPrimitive)
+  public init(cylinderPrimitive: Primitive)
   {
     self.type = .cylinderPrimitive
     self.object = cylinderPrimitive
     super.init()
   }
   
-  public init(RASPADensityVolume: RASPAVolumetricData)
+  public init(RASPADensityVolume: VolumetricData)
   {
     self.type = .RASPADensityVolume
     self.object = RASPADensityVolume
     super.init()
   }
   
-  public init(VTKDensityVolume: VTKVolumetricData)
+  public init(VTKDensityVolume: VolumetricData)
   {
     self.type = .VTKDensityVolume
     self.object = VTKDensityVolume
     super.init()
   }
   
-  public init(VASPDensityVolume: VASPVolumetricData)
+  public init(VASPDensityVolume: Structure)
   {
     self.type = .VASPDensityVolume
     self.object = VASPDensityVolume
     super.init()
   }
   
-  public init(GaussianCubeVolume: GaussianCubeVolumetricData)
+  public init(GaussianCubeVolume: Structure)
   {
     self.type = .GaussianCubeVolume
     self.object = GaussianCubeVolume
@@ -204,44 +204,14 @@ public final class iRASPAObject: NSObject, ObjectViewer, BinaryDecodable, Binary
   public init(copy: iRASPAObject)
   {
     self.type = copy.type
-    switch(copy.object)
+    switch copy.object
     {
-    case let structure as Crystal:
-      self.object = structure.copy()
-    case let structure as MolecularCrystal:
-      self.object = structure.copy()
-    case let structure as Molecule:
-      self.object = structure.copy()
-    case let structure as Protein:
-      self.object = structure.copy()
-    case let structure as DNA:
-      self.object = structure.copy()
-    case let structure as ProteinCrystal:
-      self.object = structure.copy()
-    case let structure as DNACrystal:
-      self.object = structure.copy()
-    case let structure as CrystalEllipsoidPrimitive:
-      self.object = structure.copy()
-    case let structure as CrystalCylinderPrimitive:
-      self.object = structure.copy()
-    case let structure as CrystalPolygonalPrismPrimitive:
-      self.object = structure.copy()
-    case let structure as EllipsoidPrimitive:
-      self.object = structure.copy()
-    case let structure as CylinderPrimitive:
-      self.object = structure.copy()
-    case let structure as PolygonalPrismPrimitive:
-      self.object = structure.copy()
-    case let structure as RASPAVolumetricData:
-      self.object = RASPAVolumetricData(copy: structure)
-    case let structure as VTKVolumetricData:
-      self.object = VTKVolumetricData(copy: structure)
-    case let structure as VASPVolumetricData:
-      self.object = VASPVolumetricData(copy: structure)
-    case let structure as GaussianCubeVolumetricData:
-      self.object = GaussianCubeVolumetricData(copy: structure)
     case let structure as Structure:
       self.object = Structure(copy: structure)
+    case let primitive as Primitive:
+      self.object = Primitive(copy: primitive)
+    case let volumetric as VolumetricData:
+      self.object = VolumetricData(copy: volumetric)
     default:
       self.object = Object()
     }

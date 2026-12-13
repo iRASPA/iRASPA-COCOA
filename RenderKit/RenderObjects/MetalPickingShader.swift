@@ -650,7 +650,7 @@ class MetalPickingShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCrystalEllipsoidObjectsSource = structure as? RKRenderCrystalEllipsoidObjectsSource,
+          if let structure: RKRenderCrystalEllipsoidObjectsSource = structure.rkCrystalEllipsoidObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(crystalEllipsoidPrimitiveShader.instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = crystalEllipsoidPrimitiveShader.vertexBuffers,
             let indexBuffer: MTLBuffer = crystalEllipsoidPrimitiveShader.indexBuffers
@@ -685,7 +685,7 @@ class MetalPickingShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderEllipsoidObjectsSource = structure as? RKRenderEllipsoidObjectsSource,
+          if let structure: RKRenderEllipsoidObjectsSource = structure.rkEllipsoidObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(ellipsoidPrimitiveShader.instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = ellipsoidPrimitiveShader.vertexBuffer,
             let indexBuffer: MTLBuffer = ellipsoidPrimitiveShader.indexBuffer
@@ -720,7 +720,7 @@ class MetalPickingShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCrystalCylinderObjectsSource = structure as? RKRenderCrystalCylinderObjectsSource,
+          if let structure: RKRenderCrystalCylinderObjectsSource = structure.rkCrystalCylinderObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(crystalCylinderPrimitiveShader.instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = self.metalBuffer(crystalCylinderPrimitiveShader.vertexBuffers, sceneIndex: i, movieIndex: j),
             let indexBuffer: MTLBuffer = self.metalBuffer(crystalCylinderPrimitiveShader.indexBuffers, sceneIndex: i, movieIndex: j)
@@ -755,7 +755,7 @@ class MetalPickingShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCylinderObjectsSource = structure as? RKRenderCylinderObjectsSource,
+          if let structure: RKRenderCylinderObjectsSource = structure.rkCylinderObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(cylinderPrimitiveShader.instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = self.metalBuffer(cylinderPrimitiveShader.vertexBuffers, sceneIndex: i, movieIndex: j),
             let indexBuffer: MTLBuffer = self.metalBuffer(cylinderPrimitiveShader.indexBuffers, sceneIndex: i, movieIndex: j)
@@ -790,7 +790,7 @@ class MetalPickingShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCrystalPolygonalPrismObjectsSource = structure as? RKRenderCrystalPolygonalPrismObjectsSource,
+          if let structure: RKRenderCrystalPolygonalPrismObjectsSource = structure.rkCrystalPolygonalPrismObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(crystalPolygonalPrismPrimitiveShader.instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = self.metalBuffer(crystalPolygonalPrismPrimitiveShader.vertexBuffers, sceneIndex: i, movieIndex: j),
             let indexBuffer: MTLBuffer = self.metalBuffer(crystalPolygonalPrismPrimitiveShader.indexBuffers, sceneIndex: i, movieIndex: j)
@@ -825,7 +825,7 @@ class MetalPickingShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderPolygonalPrismObjectsSource = structure as? RKRenderPolygonalPrismObjectsSource,
+          if let structure: RKRenderPolygonalPrismObjectsSource = structure.rkPolygonalPrismObjectsSource,
             let instanceBuffer: MTLBuffer = self.metalBuffer(polygonalPrismPrimitiveShader.instanceBuffers, sceneIndex: i, movieIndex: j),
             let vertexBuffer: MTLBuffer = self.metalBuffer(polygonalPrismPrimitiveShader.vertexBuffers, sceneIndex: i, movieIndex: j),
             let indexBuffer: MTLBuffer = self.metalBuffer(polygonalPrismPrimitiveShader.indexBuffers, sceneIndex: i, movieIndex: j)
@@ -863,7 +863,7 @@ class MetalPickingShader
         
         for (j, structure) in structures.enumerated()
         {
-          if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+          if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
              let ribbonVertexBuffer: MTLBuffer = self.metalBuffer(ribbonShader.vertexBuffer, sceneIndex: i, movieIndex: j),
              let ribbonIndexBuffer: MTLBuffer = self.metalBuffer(ribbonShader.indexBuffer, sceneIndex: i, movieIndex: j),
              ribbonSource.drawRibbon,

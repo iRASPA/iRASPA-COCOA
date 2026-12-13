@@ -835,15 +835,12 @@ public final class EnergyGridComponent
   }
 }
 
-/// Capability protocol for periodic `Structure` facades backed by `PeriodicDomain` and `EnergyGridComponent`.
+/// Composed crystallographic, unit-cell, and volumetric/energy-grid protocol conformances on `Structure`.
 ///
-/// Automatically provides `SpaceGroupEditor`, `UnitCellEditor`, `VolumetricDataEditor`, and
-/// `RKRenderVolumetricDataSource` conformance by forwarding to the structure's composed components.
-public protocol PeriodicCrystalBacked: SpaceGroupEditor, UnitCellEditor, VolumetricDataEditor, RKRenderVolumetricDataSource where Self: Structure
-{
-}
-
-extension PeriodicCrystalBacked
+/// Active capabilities are gated dynamically via `Object`'s capability views (`spaceGroupEditor`,
+/// `unitCellEditor`, `unitCellViewer`, `volumetricDataViewer`, `volumetricDataEditor`,
+/// `rkVolumetricDataSource`) based on whether `periodicDomain` and/or `volumetricGrid` are attached.
+extension Structure: SpaceGroupEditor, UnitCellEditor, VolumetricDataEditor, RKRenderVolumetricDataSource
 {
   public var spaceGroup: SKSpacegroup
   {
@@ -891,58 +888,144 @@ extension PeriodicCrystalBacked
     return (periodicDomain ?? PeriodicDomain()).wrapAtomsToCell(of: self)
   }
   
+  public var VASPType: SKStructure.VASPType
+  {
+    get { return volumetricGrid?.vaspType ?? .CHGCAR }
+    set
+    {
+      if volumetricGrid == nil
+      {
+        volumetricGrid = VolumetricGridComponent()
+      }
+      volumetricGrid?.vaspType = newValue
+    }
+  }
+  
   public var dimensions: SIMD3<Int32>
   {
-    return energyGrid.dimensions(for: self)
+    get
+    {
+      if let grid: VolumetricGridComponent = volumetricGrid
+      {
+        return grid.dimensions
+      }
+      return energyGrid.dimensions(for: self)
+    }
+    set
+    {
+      volumetricGrid?.dimensions = newValue
+    }
   }
   
   public var range: (Double, Double)
   {
-    get { return energyGrid.range }
-    set { energyGrid.range = newValue }
+    get { return volumetricGrid?.range ?? energyGrid.range }
+    set
+    {
+      if let grid: VolumetricGridComponent = volumetricGrid
+      {
+        grid.range = newValue
+      }
+      else
+      {
+        energyGrid.range = newValue
+      }
+    }
   }
   
   public var spacing: SIMD3<Double>
   {
-    get { return energyGrid.spacing }
-    set { energyGrid.spacing = newValue }
+    get { return volumetricGrid?.spacing ?? energyGrid.spacing }
+    set
+    {
+      if let grid: VolumetricGridComponent = volumetricGrid
+      {
+        grid.spacing = newValue
+      }
+      else
+      {
+        energyGrid.spacing = newValue
+      }
+    }
   }
   
   public var data: Data
   {
-    get { return energyGrid.data }
-    set { energyGrid.data = newValue }
+    get { return volumetricGrid?.data ?? energyGrid.data }
+    set
+    {
+      if let grid: VolumetricGridComponent = volumetricGrid
+      {
+        grid.data = newValue
+      }
+      else
+      {
+        energyGrid.data = newValue
+      }
+    }
   }
   
   public var average: Double
   {
-    get { return energyGrid.average }
-    set { energyGrid.average = newValue }
+    get { return volumetricGrid?.average ?? energyGrid.average }
+    set
+    {
+      if let grid: VolumetricGridComponent = volumetricGrid
+      {
+        grid.average = newValue
+      }
+      else
+      {
+        energyGrid.average = newValue
+      }
+    }
   }
   
   public var variance: Double
   {
-    get { return energyGrid.variance }
-    set { energyGrid.variance = newValue }
+    get { return volumetricGrid?.variance ?? energyGrid.variance }
+    set
+    {
+      if let grid: VolumetricGridComponent = volumetricGrid
+      {
+        grid.variance = newValue
+      }
+      else
+      {
+        energyGrid.variance = newValue
+      }
+    }
   }
   
   public var isImmutable: Bool
   {
-    return false
+    return volumetricGrid != nil
   }
   
   public var gridData: [Float]
   {
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      return grid.gridData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
+    }
     return energyGrid.gridData(for: self)
   }
   
   public var wellFieldData: [Float]
   {
+    if volumetricGrid != nil
+    {
+      return []
+    }
     return energyGrid.wellFieldData(for: self)
   }
   
   public var gridValueAndGradientData: [SIMD4<Float>]
   {
+    if let grid: VolumetricGridComponent = volumetricGrid
+    {
+      return grid.gridValueAndGradientData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
+    }
     return energyGrid.gridValueAndGradientData(for: self)
   }
 }

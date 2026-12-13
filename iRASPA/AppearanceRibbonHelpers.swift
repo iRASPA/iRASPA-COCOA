@@ -37,12 +37,12 @@ func hasPrimitiveStructure(in objects: [iRASPAObject]) -> Bool
 
 func hasProteinRibbonStructure(in objects: [iRASPAObject]) -> Bool
 {
-  return objects.contains { objectTypeIsProteinRibbon($0.type) && $0.object is ProteinRibbonStructureEditor }
+  return objects.contains { objectTypeIsProteinRibbon($0.type) && $0.object.proteinRibbonEditor != nil }
 }
 
 func hasDNARibbonStructure(in objects: [iRASPAObject]) -> Bool
 {
-  return objects.contains { objectTypeIsDNARibbon($0.type) && $0.object is DNARibbonStructureEditor }
+  return objects.contains { objectTypeIsDNARibbon($0.type) && $0.object.dnaRibbonEditor != nil }
 }
 
 extension NucleicAcidBackboneStyle

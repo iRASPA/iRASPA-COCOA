@@ -817,7 +817,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
           hasher.combine(bondSource.isUnity)
           hasher.combine(bondSource.bondScaleFactor)
         }
-        if let ribbonSource = structure as? RKRenderRibbonSource
+        if let ribbonSource = structure.rkRibbonSource
         {
           hasher.combine(ribbonSource.drawRibbon)
           hasher.combine(ribbonSource.ribbonNumberOfIndices)

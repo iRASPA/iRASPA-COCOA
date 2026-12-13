@@ -87,7 +87,7 @@ public class ImportProjectOperation: FKGroupOperation, @unchecked Sendable
       // licorice + ribbon defaults during Scene import (same order as WINUI).
       projectStructureNode.sceneList.allObjects.compactMap({$0 as? Structure}).forEach
       {
-        if $0 is Protein || $0 is ProteinCrystal || $0 is DNA || $0 is DNACrystal {return}
+        if $0.rkRibbonSource != nil {return}
         $0.setRepresentationStyle(style: .default, colorSets: colorSets)
         $0.setRepresentationForceField(forceField: SKForceFieldSets.suggestedDisplayName(forMaterialTypeName: $0.structureMaterialType), forceFieldSets: forceFieldSets)
       }

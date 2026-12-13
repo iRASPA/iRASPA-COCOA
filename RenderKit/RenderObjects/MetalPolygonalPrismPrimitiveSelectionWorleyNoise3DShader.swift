@@ -88,7 +88,7 @@ class MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader
         
         for structure in structures
         {
-          let atomPositions: [RKInPerInstanceAttributesAtoms] = (structure as? RKRenderPolygonalPrismObjectsSource)?.renderSelectedPolygonalPrismObjects ?? []
+          let atomPositions: [RKInPerInstanceAttributesAtoms] = structure.rkPolygonalPrismObjectsSource?.renderSelectedPolygonalPrismObjects ?? []
           let buffer: MTLBuffer? = atomPositions.isEmpty ? nil : device.makeBuffer(bytes: atomPositions, length: MemoryLayout<RKInPerInstanceAttributesAtoms>.stride * atomPositions.count, options:RKMetal.hostStorage)
           sceneInstance.append(buffer)
         }
@@ -100,7 +100,7 @@ class MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, metalPolygonalPrismShader: MetalPolygonalPrismShader, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
     
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderPolygonalPrismObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkPolygonalPrismObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setDepthStencilState(self.transparentDepthState)
       commandEncoder.setCullMode(MTLCullMode.back)
@@ -118,7 +118,7 @@ class MetalPolygonalPrismPrimitiveSelectionWorleyNoise3DShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderPolygonalPrismObjectsSource = structure as? RKRenderPolygonalPrismObjectsSource,
+          if let structure: RKRenderPolygonalPrismObjectsSource = structure.rkPolygonalPrismObjectsSource,
              (structure.primitiveSelectionStyle == .WorleyNoise3D)
           {
             commandEncoder.setRenderPipelineState(pipeLine)

@@ -291,7 +291,7 @@ class MetalAmbientOcclusionShader
             bondSource.bondAmbientOcclusionPatchSize = bondSource.bondAmbientOcclusionTextureSize/bondSource.bondAmbientOcclusionPatchNumber
           }
           
-          if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+          if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
              ribbonSource.drawRibbon,
              ribbonSource.ribbonNumberOfChains > 0
           {
@@ -337,8 +337,8 @@ class MetalAmbientOcclusionShader
           ambientOcclusionTextureDescriptor.storageMode = RKMetal.hostStorageMode
           localTextures.append(device.makeTexture(descriptor: ambientOcclusionTextureDescriptor)!)
           
-          let ribbonTextureWidth: Int = (structure as? RKRenderRibbonSource)?.ribbonAmbientOcclusionTextureWidth ?? 1
-          let ribbonTextureHeight: Int = (structure as? RKRenderRibbonSource)?.ribbonAmbientOcclusionTextureHeight ?? ribbonTextureWidth
+          let ribbonTextureWidth: Int = structure.rkRibbonSource?.ribbonAmbientOcclusionTextureWidth ?? 1
+          let ribbonTextureHeight: Int = structure.rkRibbonSource?.ribbonAmbientOcclusionTextureHeight ?? ribbonTextureWidth
           let ribbonTextureDescriptor: MTLTextureDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: MTLPixelFormat.r16Float, width: ribbonTextureWidth, height: ribbonTextureHeight, mipmapped: false)
           ribbonTextureDescriptor.textureType = MTLTextureType.type2D
           ribbonTextureDescriptor.usage = MTLTextureUsage(rawValue: MTLTextureUsage.shaderRead.rawValue | MTLTextureUsage.renderTarget.rawValue)
@@ -407,7 +407,7 @@ class MetalAmbientOcclusionShader
           RKMetal.didModify(structureAmbientOcclusionUniformBuffers, range: 0..<MemoryLayout<RKStructureUniforms>.stride * max(structures.count,1))
           
           let atomSourceForAO: RKRenderAtomSource? = structure as? RKRenderAtomSource
-          let ribbonSourceForAO: RKRenderRibbonSource? = structure as? RKRenderRibbonSource
+          let ribbonSourceForAO: RKRenderRibbonSource? = structure.rkRibbonSource
           let shouldBakeAtomAO: Bool = {
             guard let atomSource: RKRenderAtomSource = atomSourceForAO else {return false}
             return atomSource.drawAtoms &&
@@ -806,7 +806,7 @@ class MetalAmbientOcclusionShader
             synchronizeManagedTextureToGPU(device: device, commandQueue: commandQueue, texture: bondTexture)
           }
           
-          if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+          if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
              ribbonSource.drawRibbon,
              ribbonSource.ribbonAmbientOcclusion,
              ribbonSource.isVisible,
@@ -1015,7 +1015,7 @@ class MetalAmbientOcclusionShader
   {
     guard sceneIndex < renderStructures.count,
           structureIndex < renderStructures[sceneIndex].count,
-          let ribbonSource: RKRenderRibbonSource = renderStructures[sceneIndex][structureIndex] as? RKRenderRibbonSource,
+          let ribbonSource: RKRenderRibbonSource = renderStructures[sceneIndex][structureIndex].rkRibbonSource,
           ribbonSource.drawRibbon,
           let ribbonVertexBuffer: MTLBuffer = ribbonShader.metalBuffer(ribbonShader.vertexBuffer, sceneIndex: sceneIndex, movieIndex: structureIndex),
           let ribbonIndexBuffer: MTLBuffer = ribbonShader.metalBuffer(ribbonShader.indexBuffer, sceneIndex: sceneIndex, movieIndex: structureIndex)
@@ -1170,7 +1170,7 @@ class MetalAmbientOcclusionShader
     guard sceneIndex < renderStructures.count,
           structureIndex < renderStructures[sceneIndex].count,
           let atomSource: RKRenderAtomSource = renderStructures[sceneIndex][structureIndex] as? RKRenderAtomSource,
-          atomSource.atomAmbientOcclusion || (renderStructures[sceneIndex][structureIndex] as? RKRenderBondSource)?.bondAmbientOcclusion == true || (renderStructures[sceneIndex][structureIndex] as? RKRenderRibbonSource)?.ribbonAmbientOcclusion == true,
+          atomSource.atomAmbientOcclusion || (renderStructures[sceneIndex][structureIndex] as? RKRenderBondSource)?.bondAmbientOcclusion == true || renderStructures[sceneIndex][structureIndex].rkRibbonSource?.ribbonAmbientOcclusion == true,
           atomSource.drawAtoms || includeHiddenAtomsForRibbonOcclusion,
           let instanceBuffer: MTLBuffer = atomShader.instanceBuffer[sceneIndex][structureIndex],
           let vertexBuffer: MTLBuffer = atomOrthographicImposterShader.vertexBuffer,

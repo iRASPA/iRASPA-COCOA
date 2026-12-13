@@ -42,14 +42,22 @@ import simd
 import MathKit
 
 
-public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSource
+public class VolumetricData: Object, VolumetricDataViewer, RKRenderVolumetricDataSource, RKRenderUnitCellSource, UnitCellEditor, Cloning
 {
   private static var classVersionNumber: Int = 3
   
   public override var materialType: Object.ObjectType
   {
-    return .volumetricData
+    return volumetricGrid.sourceKind
   }
+  
+  // MARK: - Dynamic Composition Capability Views
+  
+  public override var unitCellViewer: UnitCellViewer? { return self }
+  public override var unitCellEditor: UnitCellEditor? { return self }
+  public override var volumetricDataViewer: VolumetricDataViewer? { return self }
+  public override var rkUnitCellSource: RKRenderUnitCellSource? { return self }
+  public override var rkVolumetricDataSource: RKRenderVolumetricDataSource? { return self }
   
   /// Composed scalar-field grid state and texture/gradient builders.
   public var volumetricGrid: VolumetricGridComponent = VolumetricGridComponent()
@@ -134,13 +142,13 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
     super.init()
   }
   
-  public init(name: String, dimensions: SIMD3<Int32>, spacing: SIMD3<Double>, cell: SKCell, data: Data, dataType: SKStructure.DataType)
+  public init(name: String, dimensions: SIMD3<Int32>, spacing: SIMD3<Double>, cell: SKCell, data: Data, dataType: SKStructure.DataType, sourceKind: Object.ObjectType = .volumetricData)
   {
     super.init()
     self.drawUnitCell = true
     self.displayName = name
     self.cell = cell
-    self.volumetricGrid = VolumetricGridComponent.fromRawData(data, dimensions: dimensions, spacing: spacing, dataType: dataType)
+    self.volumetricGrid = VolumetricGridComponent.fromRawData(data, dimensions: dimensions, spacing: spacing, dataType: dataType, sourceKind: sourceKind)
     
     let k: Int = VolumetricGridComponent.powerOfTwoCubicGridExponent(for: dimensions)
     self.encompassingPowerOfTwoCubicGridSize = k
@@ -151,7 +159,7 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
     self.drawAdsorptionSurface = true
   }
   
-  public init(copy gridVolume: VolumetricData)
+  public required init(copy gridVolume: VolumetricData)
   {
     super.init(copy: gridVolume)
     self.volumetricGrid = gridVolume.volumetricGrid.copy()
@@ -159,7 +167,7 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
     self.adsorptionSurfaceNumberOfTriangles = gridVolume.adsorptionSurfaceNumberOfTriangles
   }
   
-  public init(clone gridVolume: VolumetricData)
+  public required init(clone gridVolume: VolumetricData)
   {
     super.init(clone: gridVolume)
     self.volumetricGrid = gridVolume.volumetricGrid.copy()
@@ -170,11 +178,17 @@ public class VolumetricData: Object, VolumetricDataViewer, RKRenderUnitCellSourc
   public required init(from object: Object)
   {
     super.init(from: object)
-    if let isosurfaceViewer: VolumetricDataViewer = object as? VolumetricDataViewer
+    if let isosurfaceViewer: VolumetricDataViewer = object.volumetricDataViewer
     {
       self.volumetricGrid = VolumetricGridComponent(copying: isosurfaceViewer)
       copyVolumetricAppearance(from: isosurfaceViewer)
     }
+  }
+  
+  public convenience init(from object: Object, sourceKind: Object.ObjectType)
+  {
+    self.init(from: object)
+    self.volumetricGrid.sourceKind = sourceKind
   }
   
   private func copyVolumetricAppearance(from viewer: VolumetricDataViewer)

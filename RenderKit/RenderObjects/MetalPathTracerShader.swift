@@ -720,7 +720,7 @@ public class MetalPathTracerShader
         }
 
         // -- ribbons ----------------------------------------------------------
-        if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+        if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
            ribbonSource.drawRibbon, structure.isVisible,
            ribbonSource.ribbonNumberOfIndices > 0,
            !ribbonSource.renderRibbonVertices.isEmpty

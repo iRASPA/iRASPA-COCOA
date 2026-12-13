@@ -403,7 +403,7 @@ public class MetalRenderer
     {
       for structure in structures
       {
-        if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+        if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
            ribbonSource.drawRibbon
         {
           ribbonSource.rebuildRibbonMesh()
@@ -462,7 +462,7 @@ public class MetalRenderer
       {
         for structure in structures
         {
-          if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+          if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
              ribbonSource.drawRibbon
           {
             ribbonSource.rebuildRibbonMesh()

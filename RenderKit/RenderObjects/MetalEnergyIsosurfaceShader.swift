@@ -200,7 +200,7 @@ class MetalEnergyIsosurfaceShader
       
       for (j,structure) in structures.enumerated()
       {
-        if let structure: RKRenderVolumetricDataSource = structure as? RKRenderVolumetricDataSource,
+        if let structure: RKRenderVolumetricDataSource = structure.rkVolumetricDataSource,
            let isosurfaceVertexBuffer = self.metalBuffer(vertexBuffer, sceneIndex: i, movieIndex: j),
            let instanceIsosurfaceVertexBuffer = self.metalBuffer(instanceBuffer, sceneIndex: i, movieIndex: j),
            structure.drawAdsorptionSurface,
@@ -234,7 +234,7 @@ class MetalEnergyIsosurfaceShader
     guard let _: RKRenderDataSource = renderDataSource,
           sceneIndex < self.renderStructures.count,
           movieIndex < self.renderStructures[sceneIndex].count,
-          let structure: RKRenderVolumetricDataSource = self.renderStructures[sceneIndex][movieIndex] as? RKRenderVolumetricDataSource,
+          let structure: RKRenderVolumetricDataSource = self.renderStructures[sceneIndex][movieIndex].rkVolumetricDataSource,
           let isosurfaceVertexBuffer = self.metalBuffer(vertexBuffer, sceneIndex: sceneIndex, movieIndex: movieIndex),
           let instanceIsosurfaceVertexBuffer = self.metalBuffer(instanceBuffer, sceneIndex: sceneIndex, movieIndex: movieIndex),
           structure.drawAdsorptionSurface,
@@ -295,7 +295,7 @@ class MetalEnergyIsosurfaceShader
         
         for (j, structure) in structures.enumerated()
         {
-          if let structure = structure as? RKRenderVolumetricDataSource, structure.drawAdsorptionSurface
+          if let structure = structure.rkVolumetricDataSource, structure.drawAdsorptionSurface
           {
             let dimensions: SIMD3<Int32> = structure.dimensions
             let largestSize: Int = Int(max(dimensions.x,dimensions.y,dimensions.z))

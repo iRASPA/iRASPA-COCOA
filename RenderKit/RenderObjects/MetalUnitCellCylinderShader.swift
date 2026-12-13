@@ -86,7 +86,7 @@ class MetalUnitCellCylinderShader
         {
           for structure in structures
           {
-            let unitCellCylinderPositions: [RKInPerInstanceAttributesBonds] = (structure as? RKRenderUnitCellSource)?.renderUnitCellCylinders ?? []
+            let unitCellCylinderPositions: [RKInPerInstanceAttributesBonds] = structure.rkUnitCellSource?.renderUnitCellCylinders ?? []
             
             let buffer = unitCellCylinderPositions.isEmpty ? nil : device.makeBuffer(bytes: unitCellCylinderPositions, length: MemoryLayout<RKInPerInstanceAttributesBonds>.stride * unitCellCylinderPositions.count, options:RKMetal.hostStorage)
             
@@ -100,7 +100,7 @@ class MetalUnitCellCylinderShader
   
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderUnitCellSource}.reduce(false, {$0 || $1.drawUnitCell}))
+    if (self.renderStructures.joined().compactMap{$0.rkUnitCellSource}.reduce(false, {$0 || $1.drawUnitCell}))
     {
       commandEncoder.setRenderPipelineState(pipeLine)
       commandEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
@@ -118,7 +118,7 @@ class MetalUnitCellCylinderShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure = structure as? RKRenderUnitCellSource,
+          if let structure = structure.rkUnitCellSource,
              let unitCellCylinderInstanceBuffer = self.metalBuffer(instanceBuffer, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = unitCellCylinderInstanceBuffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride

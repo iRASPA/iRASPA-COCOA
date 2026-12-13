@@ -81,7 +81,7 @@ class MetalPolygonalPrismPrimitiveSelectionGlowShader
         
         for structure in structures
         {
-          let atomPositions: [RKInPerInstanceAttributesAtoms] = (structure as? RKRenderPolygonalPrismObjectsSource)?.renderSelectedPolygonalPrismObjects ?? []
+          let atomPositions: [RKInPerInstanceAttributesAtoms] = structure.rkPolygonalPrismObjectsSource?.renderSelectedPolygonalPrismObjects ?? []
           let buffer: MTLBuffer? = atomPositions.isEmpty ? nil : device.makeBuffer(bytes: atomPositions, length: MemoryLayout<RKInPerInstanceAttributesAtoms>.stride * atomPositions.count, options:RKMetal.hostStorage)
           sceneInstance.append(buffer)
         }
@@ -93,7 +93,7 @@ class MetalPolygonalPrismPrimitiveSelectionGlowShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, metalPolygonalPrismShader: MetalPolygonalPrismShader, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
     
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderPolygonalPrismObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkPolygonalPrismObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setDepthStencilState(self.depthState)
       commandEncoder.setCullMode(MTLCullMode.back)
@@ -111,7 +111,7 @@ class MetalPolygonalPrismPrimitiveSelectionGlowShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderPolygonalPrismObjectsSource = structure as? RKRenderPolygonalPrismObjectsSource,
+          if let structure: RKRenderPolygonalPrismObjectsSource = structure.rkPolygonalPrismObjectsSource,
              (structure.primitiveSelectionStyle == .glow)
           {
             commandEncoder.setRenderPipelineState(pipeLine)

@@ -416,7 +416,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     if lane == .ribbonColor
     {
       var initialColor: NSColor = firstNode.representedObject.colorOverride ?? NSColor.white
-      if firstNode.representedObject.colorOverride == nil, let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource
+      if firstNode.representedObject.colorOverride == nil, let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource
       {
         let name: String = ProteinRibbonSegmentSupport.enclosingSecondaryStructureSegmentNode(for: firstNode)?.displayName ?? ""
         let color: SIMD3<Float> = name.hasPrefix("Alpha-helix") ? ribbonSource.ribbonHelixColor : (name.hasPrefix("Beta-sheet") ? ribbonSource.ribbonSheetColor : ribbonSource.ribbonCoilColor)
@@ -522,15 +522,15 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   private func drawsRibbon(for structure: Structure) -> Bool
   {
-    if let editor: ProteinRibbonStructureEditor = structure as? ProteinRibbonStructureEditor {return editor.drawRibbon}
-    if let editor: DNARibbonStructureEditor = structure as? DNARibbonStructureEditor {return editor.drawRibbon}
+    if let editor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor {return editor.drawRibbon}
+    if let editor: DNARibbonStructureEditor = structure.dnaRibbonEditor {return editor.drawRibbon}
     return true
   }
 
   private func setDrawsRibbon(_ visible: Bool, for structure: Structure)
   {
-    if let editor: ProteinRibbonStructureEditor = structure as? ProteinRibbonStructureEditor {editor.drawRibbon = visible}
-    else if let editor: DNARibbonStructureEditor = structure as? DNARibbonStructureEditor {editor.drawRibbon = visible}
+    if let editor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor {editor.drawRibbon = visible}
+    else if let editor: DNARibbonStructureEditor = structure.dnaRibbonEditor {editor.drawRibbon = visible}
   }
 
   private func applyVisibilityBatches(_ batches: [StructureVisibilityBatch], actionName: String)

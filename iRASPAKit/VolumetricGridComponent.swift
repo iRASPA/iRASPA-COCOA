@@ -50,7 +50,7 @@ import BinaryCodable
 /// (`gridValueAndGradientData`), and composed binary serialization.
 public final class VolumetricGridComponent
 {
-  private static let codecVersion: Int = 1
+  private static let codecVersion: Int = 2
   
   public var dimensions: SIMD3<Int32> = SIMD3<Int32>()
   public var spacing: SIMD3<Double> = SIMD3<Double>()
@@ -59,6 +59,7 @@ public final class VolumetricGridComponent
   public var average: Double = 0.0
   public var variance: Double = 0.0
   public var vaspType: SKStructure.VASPType = .CHGCAR
+  public var sourceKind: Object.ObjectType = .volumetricData
   
   public init()
   {
@@ -70,7 +71,8 @@ public final class VolumetricGridComponent
               data: Data,
               average: Double,
               variance: Double,
-              vaspType: SKStructure.VASPType = .CHGCAR)
+              vaspType: SKStructure.VASPType = .CHGCAR,
+              sourceKind: Object.ObjectType = .volumetricData)
   {
     self.dimensions = dimensions
     self.spacing = spacing
@@ -79,16 +81,18 @@ public final class VolumetricGridComponent
     self.average = average
     self.variance = variance
     self.vaspType = vaspType
+    self.sourceKind = sourceKind
   }
   
-  public convenience init(copying viewer: VolumetricDataViewer)
+  public convenience init(copying viewer: VolumetricDataViewer, sourceKind: Object.ObjectType = .volumetricData)
   {
     self.init(dimensions: viewer.dimensions,
               spacing: viewer.spacing,
               range: viewer.range,
               data: viewer.data,
               average: viewer.average,
-              variance: viewer.variance)
+              variance: viewer.variance,
+              sourceKind: sourceKind)
   }
   
   public func copy() -> VolumetricGridComponent
@@ -99,7 +103,8 @@ public final class VolumetricGridComponent
                                    data: self.data,
                                    average: self.average,
                                    variance: self.variance,
-                                   vaspType: self.vaspType)
+                                   vaspType: self.vaspType,
+                                   sourceKind: self.sourceKind)
   }
   
   // MARK: - Raw Data Ingestion
@@ -109,7 +114,8 @@ public final class VolumetricGridComponent
   public static func fromRawData(_ rawData: Data,
                                  dimensions: SIMD3<Int32>,
                                  spacing: SIMD3<Double>,
-                                 dataType: SKStructure.DataType) -> VolumetricGridComponent
+                                 dataType: SKStructure.DataType,
+                                 sourceKind: Object.ObjectType = .volumetricData) -> VolumetricGridComponent
   {
     let totalCount: Int = max(0, Int(dimensions.x) * Int(dimensions.y) * Int(dimensions.z))
     var densityData: [Float] = Array<Float>(repeating: Float(0.0), count: totalCount)
@@ -202,7 +208,8 @@ public final class VolumetricGridComponent
                                    range: (Double(minimum), Double(maximum)),
                                    data: floatBufferData,
                                    average: average,
-                                   variance: variance)
+                                   variance: variance,
+                                   sourceKind: sourceKind)
   }
   
   // MARK: - Power-of-Two Texture Packing & Gradient Computation
@@ -415,6 +422,7 @@ public final class VolumetricGridComponent
     encoder.encode(self.average)
     encoder.encode(self.variance)
     encoder.encode(self.vaspType.rawValue)
+    encoder.encode(self.sourceKind.rawValue)
   }
   
   public static func decode(from decoder: BinaryDecoder) throws -> VolumetricGridComponent
@@ -433,6 +441,15 @@ public final class VolumetricGridComponent
     let average: Double = try decoder.decode(Double.self)
     let variance: Double = try decoder.decode(Double.self)
     let vaspType: SKStructure.VASPType = SKStructure.VASPType(rawValue: try decoder.decode(Int.self)) ?? .CHGCAR
+    let sourceKind: Object.ObjectType
+    if version >= 2
+    {
+      sourceKind = Object.ObjectType(rawValue: try decoder.decode(Int.self)) ?? .volumetricData
+    }
+    else
+    {
+      sourceKind = .volumetricData
+    }
     
     return VolumetricGridComponent(dimensions: dimensions,
                                    spacing: spacing,
@@ -440,78 +457,7 @@ public final class VolumetricGridComponent
                                    data: data,
                                    average: average,
                                    variance: variance,
-                                   vaspType: vaspType)
-  }
-}
-
-/// Mixin protocol for `Structure` subclasses that carry a composed `VolumetricGridComponent`
-/// (`VASPVolumetricData`, `GaussianCubeVolumetricData`), forwarding `VolumetricDataViewer` and
-/// `RKRenderVolumetricDataSource` queries to `self.volumetricGrid`.
-public protocol VolumetricStructureBacked: VolumetricDataViewer, RKRenderVolumetricDataSource where Self: Structure
-{
-}
-
-extension VolumetricStructureBacked
-{
-  private var activeVolumetricGrid: VolumetricGridComponent
-  {
-    if let existing: VolumetricGridComponent = self.volumetricGrid
-    {
-      return existing
-    }
-    let created: VolumetricGridComponent = VolumetricGridComponent()
-    self.volumetricGrid = created
-    return created
-  }
-  
-  public var dimensions: SIMD3<Int32>
-  {
-    get { return self.volumetricGrid?.dimensions ?? SIMD3<Int32>() }
-    set { activeVolumetricGrid.dimensions = newValue }
-  }
-  
-  public var spacing: SIMD3<Double>
-  {
-    get { return self.volumetricGrid?.spacing ?? SIMD3<Double>() }
-    set { activeVolumetricGrid.spacing = newValue }
-  }
-  
-  public var range: (Double, Double)
-  {
-    get { return self.volumetricGrid?.range ?? (0.0, 0.0) }
-    set { activeVolumetricGrid.range = newValue }
-  }
-  
-  public var data: Data
-  {
-    get { return self.volumetricGrid?.data ?? Data() }
-    set { activeVolumetricGrid.data = newValue }
-  }
-  
-  public var average: Double
-  {
-    get { return self.volumetricGrid?.average ?? 0.0 }
-    set { activeVolumetricGrid.average = newValue }
-  }
-  
-  public var variance: Double
-  {
-    get { return self.volumetricGrid?.variance ?? 0.0 }
-    set { activeVolumetricGrid.variance = newValue }
-  }
-  
-  public var isImmutable: Bool
-  {
-    return true
-  }
-  
-  public var gridData: [Float]
-  {
-    return (self.volumetricGrid ?? VolumetricGridComponent()).gridData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
-  }
-  
-  public var gridValueAndGradientData: [SIMD4<Float>]
-  {
-    return (self.volumetricGrid ?? VolumetricGridComponent()).gridValueAndGradientData(encompassingPowerOfTwoCubicGridSize: self.encompassingPowerOfTwoCubicGridSize)
+                                   vaspType: vaspType,
+                                   sourceKind: sourceKind)
   }
 }

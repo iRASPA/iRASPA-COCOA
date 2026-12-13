@@ -100,7 +100,7 @@ class MetalUnitCellSphereShader
   
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderUnitCellSource}.reduce(false, {$0 || $1.drawUnitCell}))
+    if (self.renderStructures.joined().compactMap{$0.rkUnitCellSource}.reduce(false, {$0 || $1.drawUnitCell}))
     {
       commandEncoder.setRenderPipelineState(pipeLine)
       commandEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
@@ -118,7 +118,7 @@ class MetalUnitCellSphereShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure = structure as? RKRenderUnitCellSource,
+          if let structure = structure.rkUnitCellSource,
              let unitCellSphereInstanceBuffer = self.metalBuffer(instanceBuffer, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = unitCellSphereInstanceBuffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride

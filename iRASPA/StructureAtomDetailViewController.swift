@@ -1925,7 +1925,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       structure.setRepresentationColorScheme(scheme: structure.atomColorSchemeIdentifier, colorSets: document.colorSets)
       structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
       
-      if let ribbonEditor: ProteinRibbonStructureEditor = structure as? ProteinRibbonStructureEditor
+      if let ribbonEditor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor
       {
         ribbonEditor.rebuildBackbone()
       }
@@ -2023,7 +2023,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
        let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let outlineView: AtomOutlineView = self.atomOutlineView,
-       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Find and Impose Symmetry", comment: ""))
       
@@ -2045,7 +2045,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let outlineView: AtomOutlineView = self.atomOutlineView,
-       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Flatten Hierarchy", comment: ""))
       
@@ -2064,7 +2064,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let outlineView: AtomOutlineView = self.atomOutlineView,
-       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Remove Symmetry", comment: ""))
       
@@ -2083,7 +2083,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
       let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
       let outlineView: AtomOutlineView = self.atomOutlineView,
-      let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+      let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Wrap Atoms to Cell", comment: ""))
       
@@ -2103,7 +2103,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
        let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let outlineView: AtomOutlineView = self.atomOutlineView,
-       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Find Primitive", comment: ""))
       
@@ -2124,7 +2124,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
        let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let outlineView: AtomOutlineView = self.atomOutlineView,
-       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Find Niggli", comment: ""))
       
@@ -2144,7 +2144,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let outlineView: AtomOutlineView = self.atomOutlineView,
-       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor
+       let crystal: SpaceGroupEditor = (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor
     {
       project.undoManager.setActionName(NSLocalizedString("Make Super-Cell", comment: ""))
       
@@ -2220,32 +2220,32 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     if (menuItem.action == #selector(WrapAtomsToCell))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(FindAndImposeSymmetry))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(RemoveSymmetry))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(FindPrimitive))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(FindNiggli))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(makeSuperCell))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if (menuItem.action == #selector(replaceAminoAcid(_:)))
@@ -2262,7 +2262,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     if (menuItem.action == #selector(RemoveSymmetry))
     {
-      return (((self.representedObject as? iRASPAObject)?.object as? SpaceGroupEditor) != nil)
+      return (self.representedObject as? iRASPAObject)?.object.spaceGroupEditor != nil
     }
     
     if(menuItem.action == #selector(scrollToTop))

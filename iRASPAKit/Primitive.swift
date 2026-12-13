@@ -41,12 +41,77 @@ import BinaryCodable
 import simd
 import MathKit
 
-public class Primitive: Object, AtomEditor, PrimitiveEditor
+public class Primitive: Object, AtomEditor, PrimitiveEditor, UnitCellEditor, RKRenderUnitCellSource, RKRenderEllipsoidObjectsSource, RKRenderCylinderObjectsSource, RKRenderPolygonalPrismObjectsSource, RKRenderCrystalEllipsoidObjectsSource, RKRenderCrystalCylinderObjectsSource, RKRenderCrystalPolygonalPrismObjectsSource, Cloning
 {
   private static var classVersionNumber: Int = 2
   
   public var primitiveShape: PrimitiveShape = .ellipsoid
   public var isPeriodicPrimitive: Bool = false
+  
+  public override var materialType: Object.ObjectType
+  {
+    switch (isPeriodicPrimitive, primitiveShape)
+    {
+    case (false, .ellipsoid):
+      return .ellipsoidPrimitive
+    case (false, .cylinder):
+      return .cylinderPrimitive
+    case (false, .polygonalPrism):
+      return .polygonalPrismPrimitive
+    case (true, .ellipsoid):
+      return .crystalEllipsoidPrimitive
+    case (true, .cylinder):
+      return .crystalCylinderPrimitive
+    case (true, .polygonalPrism):
+      return .crystalPolygonalPrismPrimitive
+    }
+  }
+  
+  // MARK: - Dynamic Composition Capability Views
+  
+  public override var unitCellViewer: UnitCellViewer? { return isPeriodicPrimitive ? self : nil }
+  public override var unitCellEditor: UnitCellEditor? { return isPeriodicPrimitive ? self : nil }
+  public override var rkUnitCellSource: RKRenderUnitCellSource? { return isPeriodicPrimitive ? self : nil }
+  
+  public override var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource?
+  {
+    return (!isPeriodicPrimitive && primitiveShape == .ellipsoid) ? self : nil
+  }
+  public override var rkCylinderObjectsSource: RKRenderCylinderObjectsSource?
+  {
+    return (!isPeriodicPrimitive && primitiveShape == .cylinder) ? self : nil
+  }
+  public override var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource?
+  {
+    return (!isPeriodicPrimitive && primitiveShape == .polygonalPrism) ? self : nil
+  }
+  public override var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource?
+  {
+    return (isPeriodicPrimitive && primitiveShape == .ellipsoid) ? self : nil
+  }
+  public override var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource?
+  {
+    return (isPeriodicPrimitive && primitiveShape == .cylinder) ? self : nil
+  }
+  public override var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource?
+  {
+    return (isPeriodicPrimitive && primitiveShape == .polygonalPrism) ? self : nil
+  }
+  
+  // MARK: - Shape Render Source Forwarding
+  
+  public var renderEllipsoidObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: false) }
+  public var renderSelectedEllipsoidObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: true) }
+  public var renderCylinderObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: false) }
+  public var renderSelectedCylinderObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: true) }
+  public var renderPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: false) }
+  public var renderSelectedPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: true) }
+  public var renderCrystalEllipsoidObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: false) }
+  public var renderSelectedCrystalEllipsoidObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: true) }
+  public var renderCrystalCylinderObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: false) }
+  public var renderSelectedCrystalCylinderObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: true) }
+  public var renderCrystalPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: false) }
+  public var renderSelectedCrystalPolygonalPrismObjects: [RKInPerInstanceAttributesAtoms] { return PrimitiveRenderBuilder.renderObjects(for: self, selectedOnly: true) }
   
   public func readySelectedAtomsForCopyAndPaste() -> [SKAtomTreeNode] {
     return []
@@ -193,7 +258,23 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
     }
   }
   
-  public init(clone: Primitive)
+  public init(name: String, shape: PrimitiveShape, isPeriodic: Bool)
+  {
+    super.init()
+    self.displayName = name
+    self.primitiveShape = shape
+    self.isPeriodicPrimitive = isPeriodic
+    PrimitiveRenderBuilder.initializeDefaultCenterAtom(on: self, isPeriodic: isPeriodic)
+  }
+  
+  public convenience init(from object: Object, shape: PrimitiveShape, isPeriodic: Bool)
+  {
+    self.init(from: object)
+    self.primitiveShape = shape
+    self.isPeriodicPrimitive = isPeriodic
+  }
+  
+  public required init(clone: Primitive)
   {
     super.init(clone: clone)
     
@@ -260,7 +341,7 @@ public class Primitive: Object, AtomEditor, PrimitiveEditor
     self.primitiveBackSideShininess = clone.primitiveBackSideShininess
   }
   
-  public init(copy: Primitive)
+  public required init(copy: Primitive)
   {
     super.init(copy: copy)
     

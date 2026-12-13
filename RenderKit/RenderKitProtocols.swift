@@ -50,6 +50,30 @@ public protocol RKRenderObject: AnyObject
   var periodic: Bool {get}
   func absoluteCartesianModelPosition(for position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
   func absoluteCartesianScenePosition(for position: SIMD3<Double>, replicaPosition: SIMD3<Int32>) -> SIMD3<Double>
+  
+  // Dynamic composition capability views (prefer these over static `as?` protocol casts)
+  var rkUnitCellSource: RKRenderUnitCellSource? { get }
+  var rkRibbonSource: RKRenderRibbonSource? { get }
+  var rkVolumetricDataSource: RKRenderVolumetricDataSource? { get }
+  var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource? { get }
+  var rkCylinderObjectsSource: RKRenderCylinderObjectsSource? { get }
+  var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource? { get }
+  var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource? { get }
+  var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource? { get }
+  var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource? { get }
+}
+
+public extension RKRenderObject
+{
+  var rkUnitCellSource: RKRenderUnitCellSource? { return self as? RKRenderUnitCellSource }
+  var rkRibbonSource: RKRenderRibbonSource? { return self as? RKRenderRibbonSource }
+  var rkVolumetricDataSource: RKRenderVolumetricDataSource? { return self as? RKRenderVolumetricDataSource }
+  var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource? { return self as? RKRenderEllipsoidObjectsSource }
+  var rkCylinderObjectsSource: RKRenderCylinderObjectsSource? { return self as? RKRenderCylinderObjectsSource }
+  var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource? { return self as? RKRenderPolygonalPrismObjectsSource }
+  var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource? { return self as? RKRenderCrystalEllipsoidObjectsSource }
+  var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource? { return self as? RKRenderCrystalCylinderObjectsSource }
+  var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource? { return self as? RKRenderCrystalPolygonalPrismObjectsSource }
 }
 
 public protocol RKRenderLocalAxesSource

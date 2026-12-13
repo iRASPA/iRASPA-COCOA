@@ -84,7 +84,7 @@ public struct RKIsosurfaceUniforms
     self.boxMatrix = float4x4(Double3x3: boxMatrix)
     self.inverseBoxMatrix = float4x4(Double3x3: boxMatrix.inverse)
     
-    if let structure: RKRenderVolumetricDataSource = structure as? RKRenderVolumetricDataSource
+    if let structure: RKRenderVolumetricDataSource = structure.rkVolumetricDataSource
     {
       self.stepLength = Float(structure.adsorptionVolumeStepLength)
       

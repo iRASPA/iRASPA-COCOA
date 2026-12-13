@@ -251,7 +251,7 @@ public enum ComposedStructureArchive
     return instantiateVolumetricFacade(for: kind, fromBase: base)
   }
   
-  // MARK: - Facade Instantiation Helpers
+  // MARK: - Composed Hydration Helpers
   
   internal static func instantiateStructureFacade(for kind: SKStructure.Kind,
                                                   fromBase base: Structure,
@@ -264,30 +264,81 @@ public enum ComposedStructureArchive
     base.proteinRibbon = proteinRibbon
     base.dnaRibbon = dnaRibbon
     base.volumetricGrid = volumetricGrid
+    base.isMolecule = (kind == .molecule)
     
     switch kind
     {
     case .crystal:
-      return Crystal(composedBase: base)
+      if base.periodicDomain == nil
+      {
+        base.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                             coordinateRepresentation: .fractional,
+                                             periodicFollowsDrawUnitCell: false,
+                                             hasExternalPeriodicBonds: true)
+      }
     case .molecularCrystal:
-      return MolecularCrystal(composedBase: base)
-    case .molecule:
-      return Molecule(composedBase: base)
+      if base.periodicDomain == nil
+      {
+        base.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                             coordinateRepresentation: .cartesian,
+                                             periodicFollowsDrawUnitCell: true,
+                                             hasExternalPeriodicBonds: false)
+      }
     case .protein:
-      return Protein(composedBase: base)
+      if base.proteinRibbon == nil { base.proteinRibbon = ProteinRibbonComponent() }
+      base.rebuildBackbone()
     case .proteinCrystal:
-      return ProteinCrystal(composedBase: base)
+      if base.periodicDomain == nil
+      {
+        base.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                             coordinateRepresentation: .cartesian,
+                                             periodicFollowsDrawUnitCell: true,
+                                             hasExternalPeriodicBonds: false)
+      }
+      if base.proteinRibbon == nil { base.proteinRibbon = ProteinRibbonComponent() }
+      base.rebuildBackbone()
     case .dna:
-      return DNA(composedBase: base)
+      if base.dnaRibbon == nil { base.dnaRibbon = DNARibbonComponent() }
+      _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController)
+      base.rebuildBackbone()
     case .dnaCrystal:
-      return DNACrystal(composedBase: base)
+      if base.periodicDomain == nil
+      {
+        base.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                             coordinateRepresentation: .cartesian,
+                                             periodicFollowsDrawUnitCell: true,
+                                             hasExternalPeriodicBonds: false)
+      }
+      if base.dnaRibbon == nil { base.dnaRibbon = DNARibbonComponent() }
+      _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController)
+      base.rebuildBackbone()
     case .VASPDensityVolume:
-      return VASPVolumetricData(composedBase: base)
+      if base.periodicDomain == nil
+      {
+        base.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                             coordinateRepresentation: .fractional,
+                                             periodicFollowsDrawUnitCell: false,
+                                             hasExternalPeriodicBonds: true)
+      }
+      let grid: VolumetricGridComponent = base.volumetricGrid ?? VolumetricGridComponent()
+      grid.sourceKind = .VASPVolumetricData
+      base.volumetricGrid = grid
     case .GaussianCubeVolume:
-      return GaussianCubeVolumetricData(composedBase: base)
+      if base.periodicDomain == nil
+      {
+        base.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 1),
+                                             coordinateRepresentation: .fractional,
+                                             periodicFollowsDrawUnitCell: false,
+                                             hasExternalPeriodicBonds: true)
+      }
+      let grid: VolumetricGridComponent = base.volumetricGrid ?? VolumetricGridComponent()
+      grid.sourceKind = .GaussianCubeVolumetricData
+      base.volumetricGrid = grid
     default:
-      return base
+      break
     }
+    
+    return base
   }
   
   internal static func instantiateVolumetricFacade(for kind: SKStructure.Kind, fromBase base: VolumetricData) -> VolumetricData
@@ -295,12 +346,13 @@ public enum ComposedStructureArchive
     switch kind
     {
     case .RASPADensityVolume:
-      return RASPAVolumetricData(composedBase: base)
+      base.volumetricGrid.sourceKind = .RASPAVolumetricData
     case .VTKDensityVolume:
-      return VTKVolumetricData(composedBase: base)
+      base.volumetricGrid.sourceKind = .VTKVolumetricData
     default:
-      return base
+      base.volumetricGrid.sourceKind = .volumetricData
     }
+    return base
   }
   
   internal static func instantiatePrimitiveFacade(for kind: SKStructure.Kind, fromBase base: Primitive) -> Primitive
@@ -308,19 +360,26 @@ public enum ComposedStructureArchive
     switch kind
     {
     case .ellipsoidPrimitive:
-      return EllipsoidPrimitive(composedBase: base)
+      base.primitiveShape = .ellipsoid
+      base.isPeriodicPrimitive = false
     case .cylinderPrimitive:
-      return CylinderPrimitive(composedBase: base)
+      base.primitiveShape = .cylinder
+      base.isPeriodicPrimitive = false
     case .polygonalPrismPrimitive:
-      return PolygonalPrismPrimitive(composedBase: base)
+      base.primitiveShape = .polygonalPrism
+      base.isPeriodicPrimitive = false
     case .crystalEllipsoidPrimitive:
-      return CrystalEllipsoidPrimitive(composedBase: base)
+      base.primitiveShape = .ellipsoid
+      base.isPeriodicPrimitive = true
     case .crystalCylinderPrimitive:
-      return CrystalCylinderPrimitive(composedBase: base)
+      base.primitiveShape = .cylinder
+      base.isPeriodicPrimitive = true
     case .crystalPolygonalPrismPrimitive:
-      return CrystalPolygonalPrismPrimitive(composedBase: base)
+      base.primitiveShape = .polygonalPrism
+      base.isPeriodicPrimitive = true
     default:
-      return base
+      break
     }
+    return base
   }
 }

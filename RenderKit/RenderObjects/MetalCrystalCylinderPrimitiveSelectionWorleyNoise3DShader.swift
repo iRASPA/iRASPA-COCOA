@@ -89,7 +89,7 @@ class MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader
         
         for structure in structures
         {
-          let atomPositions: [RKInPerInstanceAttributesAtoms] = (structure as? RKRenderCrystalCylinderObjectsSource)?.renderSelectedCrystalCylinderObjects ?? []
+          let atomPositions: [RKInPerInstanceAttributesAtoms] = structure.rkCrystalCylinderObjectsSource?.renderSelectedCrystalCylinderObjects ?? []
           let buffer: MTLBuffer? = atomPositions.isEmpty ? nil : device.makeBuffer(bytes: atomPositions, length: MemoryLayout<RKInPerInstanceAttributesAtoms>.stride * atomPositions.count, options:RKMetal.hostStorage)
           sceneInstance.append(buffer)
         }
@@ -101,7 +101,7 @@ class MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, metalCrystalCylinderShader: MetalCrystalCylinderShader, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
     
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderCrystalCylinderObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0.rkCrystalCylinderObjectsSource}.reduce(false, {$0 || $1.drawAtoms}))
     {
       commandEncoder.setDepthStencilState(self.transparentDepthState)
       commandEncoder.setCullMode(MTLCullMode.back)
@@ -119,7 +119,7 @@ class MetalCrystalCylinderPrimitiveSelectionWorleyNoise3DShader
         
         for (j,structure) in structures.enumerated()
         {
-          if let structure: RKRenderCrystalCylinderObjectsSource = structure as? RKRenderCrystalCylinderObjectsSource,
+          if let structure: RKRenderCrystalCylinderObjectsSource = structure.rkCrystalCylinderObjectsSource,
              (structure.primitiveSelectionStyle == .WorleyNoise3D)
           {
             commandEncoder.setRenderPipelineState(pipeLine)

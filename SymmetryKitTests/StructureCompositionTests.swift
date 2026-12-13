@@ -11,9 +11,9 @@ final class StructureCompositionTests: XCTestCase
 {
   // MARK: - Helpers
   
-  private func makeCubicCrystal(hallNumber: Int = 523) -> Crystal
+  private func makeCubicCrystal(hallNumber: Int = 523) -> Structure
   {
-    let crystal: Crystal = Crystal(name: "TestFCC")
+    let crystal: Structure = Structure.crystal(name: "TestFCC", spaceGroupHallNumber: hallNumber)
     crystal.cell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: 90.0 * Double.pi / 180.0, beta: 90.0 * Double.pi / 180.0, gamma: 90.0 * Double.pi / 180.0)
     crystal.spaceGroup = SKSpacegroup(HallNumber: hallNumber)
     let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "Si1", elementId: 14, uniqueForceFieldName: "Si", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: 0.0, color: .orange, drawRadius: 1.1, bondDistanceCriteria: 1.2, occupancy: 1.0)
@@ -25,9 +25,9 @@ final class StructureCompositionTests: XCTestCase
     return crystal
   }
   
-  private func makeMolecularCrystal(hallNumber: Int = 523) -> MolecularCrystal
+  private func makeMolecularCrystal(hallNumber: Int = 523) -> Structure
   {
-    let mc: MolecularCrystal = MolecularCrystal(name: "TestMolCrystal")
+    let mc: Structure = Structure.molecularCrystal(name: "TestMolCrystal", spaceGroupHallNumber: hallNumber)
     mc.cell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: 90.0 * Double.pi / 180.0, beta: 90.0 * Double.pi / 180.0, gamma: 90.0 * Double.pi / 180.0)
     mc.spaceGroup = SKSpacegroup(HallNumber: hallNumber)
     let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "C1", elementId: 6, uniqueForceFieldName: "C", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: 0.0, color: .gray, drawRadius: 0.8, bondDistanceCriteria: 0.77, occupancy: 0.75)
@@ -39,9 +39,9 @@ final class StructureCompositionTests: XCTestCase
     return mc
   }
   
-  private func makeWaterMolecule() -> Molecule
+  private func makeWaterMolecule() -> Structure
   {
-    let mol: Molecule = Molecule(name: "Water")
+    let mol: Structure = Structure.molecule(name: "Water")
     let o: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "O1", elementId: 8, uniqueForceFieldName: "O", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: -0.8, color: .red, drawRadius: 0.7, bondDistanceCriteria: 0.66, occupancy: 1.0)
     let h1: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "H1", elementId: 1, uniqueForceFieldName: "H", position: SIMD3<Double>(0.757, 0.586, 0.0), charge: 0.4, color: .white, drawRadius: 0.4, bondDistanceCriteria: 0.31, occupancy: 1.0)
     let h2: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "H2", elementId: 1, uniqueForceFieldName: "H", position: SIMD3<Double>(-0.757, 0.586, 0.0), charge: 0.4, color: .white, drawRadius: 0.4, bondDistanceCriteria: 0.31, occupancy: 1.0)
@@ -56,52 +56,87 @@ final class StructureCompositionTests: XCTestCase
     return mol
   }
   
-  // MARK: - 1. Capability Gating & Composition Wiring
+  // MARK: - 1. Protocol Capability Gating & Dynamic In-Place Composition
   
-  func testCapabilityGatingMatchesSubclasses()
+  func testCapabilityViewsDrivenByLiveComponents()
   {
-    let crystal: Object = Crystal(name: "C")
-    let molCrystal: Object = MolecularCrystal(name: "MC")
-    let molecule: Object = Molecule(name: "M")
-    let protein: Object = Protein(name: "P")
-    let proteinCrystal: Object = ProteinCrystal(name: "PC")
-    let dna: Object = DNA(name: "D")
-    let dnaCrystal: Object = DNACrystal(name: "DC")
+    let crystal: Object = Structure.crystal(name: "C")
+    let molCrystal: Object = Structure.molecularCrystal(name: "MC")
+    let molecule: Object = Structure.molecule(name: "M")
+    let protein: Object = Structure.protein(name: "P")
+    let proteinCrystal: Object = Structure.proteinCrystal(name: "PC")
+    let dna: Object = Structure.dna(name: "D")
+    let dnaCrystal: Object = Structure.dnaCrystal(name: "DC")
     
-    // Periodic crystals expose SpaceGroupEditor + RKRenderVolumetricDataSource
+    // Periodic crystals expose SpaceGroupEditor + UnitCellEditor + VolumetricDataEditor + RKRenderVolumetricDataSource
     for obj in [crystal, molCrystal, proteinCrystal, dnaCrystal]
     {
-      XCTAssertTrue(obj is SpaceGroupEditor)
-      XCTAssertTrue(obj is UnitCellEditor)
-      XCTAssertTrue(obj is RKRenderVolumetricDataSource)
+      XCTAssertNotNil(obj.spaceGroupEditor)
+      XCTAssertNotNil(obj.unitCellEditor)
+      XCTAssertNotNil(obj.volumetricDataEditor)
+      XCTAssertNotNil(obj.volumetricDataViewer)
+      XCTAssertNotNil(obj.rkVolumetricDataSource)
       XCTAssertNotNil((obj as? Structure)?.periodicDomain)
     }
     
-    // Non-periodic structures do NOT expose SpaceGroupEditor or PeriodicDomain
+    // Non-periodic structures do NOT expose SpaceGroupEditor, UnitCellEditor, VolumetricData, or PeriodicDomain
     for obj in [molecule, protein, dna]
     {
-      XCTAssertFalse(obj is SpaceGroupEditor)
+      XCTAssertNil(obj.spaceGroupEditor)
+      XCTAssertNil(obj.unitCellEditor)
+      XCTAssertNil(obj.volumetricDataViewer)
+      XCTAssertNil(obj.rkVolumetricDataSource)
       XCTAssertNil((obj as? Structure)?.periodicDomain)
     }
     
-    // Ribbon capability gating
-    XCTAssertTrue(protein is ProteinRibbonStructureEditor && protein is RKRenderRibbonSource)
-    XCTAssertTrue(proteinCrystal is ProteinRibbonStructureEditor && proteinCrystal is RKRenderRibbonSource)
-    XCTAssertFalse(protein is DNARibbonStructureEditor)
-    XCTAssertFalse(crystal is ProteinRibbonStructureEditor)
+    // Ribbon capability views
+    XCTAssertNotNil(protein.proteinRibbonEditor)
+    XCTAssertNotNil(protein.rkRibbonSource)
+    XCTAssertNil(protein.dnaRibbonEditor)
     
-    XCTAssertTrue(dna is DNARibbonStructureEditor && dna is RKRenderRibbonSource)
-    XCTAssertTrue(dnaCrystal is DNARibbonStructureEditor && dnaCrystal is RKRenderRibbonSource)
-    XCTAssertFalse(dna is ProteinRibbonStructureEditor)
-    XCTAssertFalse(molecule is DNARibbonStructureEditor)
+    XCTAssertNotNil(proteinCrystal.proteinRibbonEditor)
+    XCTAssertNotNil(proteinCrystal.rkRibbonSource)
+    XCTAssertNil(crystal.proteinRibbonEditor)
+    XCTAssertNil(crystal.rkRibbonSource)
+    
+    XCTAssertNotNil(dna.dnaRibbonEditor)
+    XCTAssertNotNil(dna.rkRibbonSource)
+    XCTAssertNil(dna.proteinRibbonEditor)
+    
+    XCTAssertNotNil(dnaCrystal.dnaRibbonEditor)
+    XCTAssertNotNil(dnaCrystal.rkRibbonSource)
+    XCTAssertNil(molecule.dnaRibbonEditor)
+    
+    // Primitive capability views gate strictly on (primitiveShape, isPeriodicPrimitive)
+    let ellipsoid: Primitive = Primitive(name: "E", shape: .ellipsoid, isPeriodic: false)
+    XCTAssertNotNil(ellipsoid.rkEllipsoidObjectsSource)
+    XCTAssertNil(ellipsoid.rkCylinderObjectsSource)
+    XCTAssertNil(ellipsoid.rkCrystalEllipsoidObjectsSource)
+    XCTAssertNil(ellipsoid.unitCellEditor)
+    XCTAssertNil(ellipsoid.rkUnitCellSource)
+    
+    let cryCyl: Primitive = Primitive(name: "CC", shape: .cylinder, isPeriodic: true)
+    XCTAssertNotNil(cryCyl.rkCrystalCylinderObjectsSource)
+    XCTAssertNil(cryCyl.rkCylinderObjectsSource)
+    XCTAssertNotNil(cryCyl.unitCellEditor)
+    XCTAssertNotNil(cryCyl.rkUnitCellSource)
+    
+    // Dynamic in-place composition: attaching PeriodicDomain to a Molecule promotes it to a Crystal live
+    let dynamic: Structure = Structure.molecule(name: "Dynamic")
+    XCTAssertEqual(dynamic.materialType, .molecule)
+    XCTAssertNil(dynamic.spaceGroupEditor)
+    dynamic.periodicDomain = PeriodicDomain(spaceGroup: SKSpacegroup(HallNumber: 523))
+    XCTAssertEqual(dynamic.materialType, .crystal)
+    XCTAssertNotNil(dynamic.spaceGroupEditor)
+    XCTAssertNotNil(dynamic.rkVolumetricDataSource)
   }
   
   // MARK: - 2. PeriodicDomain Symmetry & Transformations
   
   func testFractionalAndCartesianSymmetryExpansionMatch()
   {
-    let crystal: Crystal = makeCubicCrystal(hallNumber: 523) // Fm-3m (FCC: 4 images of origin)
-    let mc: MolecularCrystal = makeMolecularCrystal(hallNumber: 523)
+    let crystal: Structure = makeCubicCrystal(hallNumber: 523) // Fm-3m (FCC: 4 images of origin)
+    let mc: Structure = makeMolecularCrystal(hallNumber: 523)
     
     let crystalCopies: [SKAtomCopy] = crystal.atomTreeController.flattenedLeafNodes().flatMap{$0.representedObject.copies}.filter{$0.type == .copy}
     let mcCopies: [SKAtomCopy] = mc.atomTreeController.flattenedLeafNodes().flatMap{$0.representedObject.copies}.filter{$0.type == .copy}
@@ -113,7 +148,6 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertTrue(crystal.canRemoveSymmetry)
     XCTAssertTrue(mc.canRemoveSymmetry)
     
-    // Render attributes must produce identical Cartesian positions (as a set) for both fractional & Cartesian periodic domains
     let crystalRender: [RKInPerInstanceAttributesAtoms] = crystal.renderAtoms
     let mcRender: [RKInPerInstanceAttributesAtoms] = mc.renderAtoms
     XCTAssertEqual(crystalRender.count, 4)
@@ -141,20 +175,18 @@ final class StructureCompositionTests: XCTestCase
   
   func testRemovedSymmetryWrapAndSuperCell()
   {
-    let crystal: Crystal = makeCubicCrystal(hallNumber: 523)
+    let crystal: Structure = makeCubicCrystal(hallNumber: 523)
     let removed = crystal.removedSymmetry
     XCTAssertEqual(removed.spaceGroup.spaceGroupSetting.number, 1)
     XCTAssertEqual(removed.atoms.flattenedLeafNodes().count, 4)
     
-    // Supercell 2x1x1 doubles the 4 FCC copies to 8
     crystal.cell.maximumReplica = SIMD3<Int32>(1, 0, 0)
     let superResult = crystal.superCell
     XCTAssertEqual(superResult.atoms.flattenedLeafNodes().count, 8)
     XCTAssertEqual(crystal.renderAtoms.count, 8)
-    XCTAssertEqual(crystal.renderUnitCellSpheres.count, 3 * 2 * 2) // (0...2) x (0...1) x (0...1)
+    XCTAssertEqual(crystal.renderUnitCellSpheres.count, 3 * 2 * 2)
     XCTAssertFalse(crystal.renderUnitCellCylinders.isEmpty)
     
-    // Wrap out-of-cell fractional coordinate back into [0, 1)^3
     crystal.cell.maximumReplica = SIMD3<Int32>(0, 0, 0)
     let leaf: SKAsymmetricAtom = crystal.atomTreeController.flattenedLeafNodes()[0].representedObject
     leaf.position = SIMD3<Double>(1.25, -0.25, 2.5)
@@ -168,7 +200,8 @@ final class StructureCompositionTests: XCTestCase
   
   func testMoleculeBondsAndMechanics()
   {
-    let water: Molecule = makeWaterMolecule()
+    let water: Structure = makeWaterMolecule()
+    XCTAssertEqual(water.materialType, .molecule)
     XCTAssertEqual(water.renderAtoms.count, 3)
     XCTAssertEqual(water.bondSetController.bonds.count, 2)
     XCTAssertEqual(water.renderInternalBonds.count, 2)
@@ -185,13 +218,15 @@ final class StructureCompositionTests: XCTestCase
   
   func testPrimitiveRenderBuilderPeriodicAndNonPeriodic()
   {
-    let ellipsoid: EllipsoidPrimitive = EllipsoidPrimitive(name: "Ell")
+    let ellipsoid: Primitive = Primitive(name: "Ell", shape: .ellipsoid, isPeriodic: false)
+    XCTAssertEqual(ellipsoid.materialType, .ellipsoidPrimitive)
     XCTAssertEqual(ellipsoid.renderEllipsoidObjects.count, 1)
     XCTAssertEqual(ellipsoid.primitiveShape, .ellipsoid)
     XCTAssertFalse(ellipsoid.isPeriodicPrimitive)
     XCTAssertGreaterThan(ellipsoid.boundingBox.widths.x, 0.0)
     
-    let crystalCyl: CrystalCylinderPrimitive = CrystalCylinderPrimitive(name: "CryCyl")
+    let crystalCyl: Primitive = Primitive(name: "CryCyl", shape: .cylinder, isPeriodic: true)
+    XCTAssertEqual(crystalCyl.materialType, .crystalCylinderPrimitive)
     crystalCyl.cell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: Double.pi / 2.0, beta: Double.pi / 2.0, gamma: Double.pi / 2.0)
     crystalCyl.cell.maximumReplica = SIMD3<Int32>(1, 1, 0) // 2x2x1 = 4 replicas
     XCTAssertEqual(crystalCyl.renderCrystalCylinderObjects.count, 4)
@@ -200,32 +235,30 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertEqual(crystalCyl.renderUnitCellSpheres.count, 3 * 3 * 2)
   }
   
-  // MARK: - 4. Default "iRC2" Composed Archive Round-Trip (All 7 Atomic + 6 Primitives)
+  // MARK: - 4. Default "iRC2" Composed Archive Round-Trip (All Atomic + Primitives)
   
   func testDefaultComposedArchiveRoundTripAllAtomicTypes() throws
   {
-    let crystal: Crystal = makeCubicCrystal(hallNumber: 523)
-    let mc: MolecularCrystal = makeMolecularCrystal(hallNumber: 523)
-    let mol: Molecule = makeWaterMolecule()
+    let crystal: Structure = makeCubicCrystal(hallNumber: 523)
+    let mc: Structure = makeMolecularCrystal(hallNumber: 523)
+    let mol: Structure = makeWaterMolecule()
     
-    let protein: Protein = Protein(name: "MyProtein")
+    let protein: Structure = Structure.protein(name: "MyProtein")
     protein.drawRibbon = false
     protein.ribbonColorSet = .pymol
     protein.ribbonEdgeCueing = .contoursAndHalos
     protein.ribbonRepresentationStyle = .illustrative
     
-    let proteinCrystal: ProteinCrystal = ProteinCrystal(name: "MyProteinCrystal")
-    proteinCrystal.spaceGroup = SKSpacegroup(HallNumber: 19)
+    let proteinCrystal: Structure = Structure.proteinCrystal(name: "MyProteinCrystal", spaceGroupHallNumber: 19)
     proteinCrystal.ribbonColorSet = .chimera
     proteinCrystal.ribbonSecondaryStructureMethod = .dssp
     
-    let dna: DNA = DNA(name: "MyDNA")
+    let dna: Structure = Structure.dna(name: "MyDNA")
     dna.nucleicAcidBackboneStyle = .tube
     dna.ribbonEdgeCueing = .contours
     dna.drawRibbon = false
     
-    let dnaCrystal: DNACrystal = DNACrystal(name: "MyDNACrystal")
-    dnaCrystal.spaceGroup = SKSpacegroup(HallNumber: 4)
+    let dnaCrystal: Structure = Structure.dnaCrystal(name: "MyDNACrystal", spaceGroupHallNumber: 4)
     dnaCrystal.nucleicAcidBackboneStyle = .dumbbell
     dnaCrystal.nucleicAcidRingMode = .off
     
@@ -244,48 +277,59 @@ final class StructureCompositionTests: XCTestCase
       let encoder: BinaryEncoder = BinaryEncoder()
       encoder.encode(original)
       
-      // Verify default encoding starts with the "iRC2" composed envelope marker
       let peek: Int = try BinaryDecoder(data: encoder.data).decode(Int.self)
       XCTAssertEqual(peek, ComposedStructureArchive.envelopeMarker)
       
       let decoded: iRASPAObject = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, original.type)
       XCTAssertEqual(decoded.object.displayName, original.object.displayName)
-      
-      switch decoded.object
+      guard let s: Structure = decoded.object as? Structure else
       {
-      case let c as Crystal:
-        XCTAssertEqual(c.spaceGroupHallNumber, 523)
-        XCTAssertEqual(c.periodicDomain?.coordinateRepresentation, .fractional)
-        XCTAssertEqual(c.renderAtoms.count, 4)
-      case let m as MolecularCrystal:
-        XCTAssertEqual(m.spaceGroupHallNumber, 523)
-        XCTAssertEqual(m.periodicDomain?.coordinateRepresentation, .cartesian)
-        XCTAssertEqual(m.renderAtoms.count, 4)
-      case let m as Molecule:
-        XCTAssertNil(m.periodicDomain)
-        XCTAssertEqual(m.renderAtoms.count, 3)
-      case let p as Protein:
-        XCTAssertNil(p.periodicDomain)
-        XCTAssertEqual(p.drawRibbon, false)
-        XCTAssertEqual(p.ribbonColorSet, .pymol)
-        XCTAssertEqual(p.ribbonEdgeCueing, .contoursAndHalos)
-        XCTAssertEqual(p.ribbonRepresentationStyle, .illustrative)
-      case let pc as ProteinCrystal:
-        XCTAssertEqual(pc.spaceGroupHallNumber, 19)
-        XCTAssertEqual(pc.ribbonColorSet, .chimera)
-        XCTAssertEqual(pc.ribbonSecondaryStructureMethod, .dssp)
-      case let d as DNA:
-        XCTAssertNil(d.periodicDomain)
-        XCTAssertEqual(d.nucleicAcidBackboneStyle, .tube)
-        XCTAssertEqual(d.ribbonEdgeCueing, .contours)
-        XCTAssertEqual(d.drawRibbon, false)
-      case let dc as DNACrystal:
-        XCTAssertEqual(dc.spaceGroupHallNumber, 4)
-        XCTAssertEqual(dc.nucleicAcidBackboneStyle, .dumbbell)
-        XCTAssertEqual(dc.nucleicAcidRingMode, .off)
+        XCTFail("Expected Structure for \(original.type)")
+        continue
+      }
+      
+      switch decoded.type
+      {
+      case .crystal:
+        XCTAssertEqual(s.materialType, .crystal)
+        XCTAssertEqual(s.spaceGroupHallNumber, 523)
+        XCTAssertEqual(s.periodicDomain?.coordinateRepresentation, .fractional)
+        XCTAssertEqual(s.renderAtoms.count, 4)
+      case .molecularCrystal:
+        XCTAssertEqual(s.materialType, .molecularCrystal)
+        XCTAssertEqual(s.spaceGroupHallNumber, 523)
+        XCTAssertEqual(s.periodicDomain?.coordinateRepresentation, .cartesian)
+        XCTAssertEqual(s.renderAtoms.count, 4)
+      case .molecule:
+        XCTAssertEqual(s.materialType, .molecule)
+        XCTAssertNil(s.periodicDomain)
+        XCTAssertEqual(s.renderAtoms.count, 3)
+      case .protein:
+        XCTAssertEqual(s.materialType, .protein)
+        XCTAssertNil(s.periodicDomain)
+        XCTAssertEqual(s.drawRibbon, false)
+        XCTAssertEqual(s.ribbonColorSet, .pymol)
+        XCTAssertEqual(s.ribbonEdgeCueing, .contoursAndHalos)
+        XCTAssertEqual(s.ribbonRepresentationStyle, .illustrative)
+      case .proteinCrystal:
+        XCTAssertEqual(s.materialType, .proteinCrystal)
+        XCTAssertEqual(s.spaceGroupHallNumber, 19)
+        XCTAssertEqual(s.ribbonColorSet, .chimera)
+        XCTAssertEqual(s.ribbonSecondaryStructureMethod, .dssp)
+      case .dna:
+        XCTAssertEqual(s.materialType, .dna)
+        XCTAssertNil(s.periodicDomain)
+        XCTAssertEqual(s.nucleicAcidBackboneStyle, .tube)
+        XCTAssertEqual(s.ribbonEdgeCueing, .contours)
+        XCTAssertEqual(s.drawRibbon, false)
+      case .dnaCrystal:
+        XCTAssertEqual(s.materialType, .dnaCrystal)
+        XCTAssertEqual(s.spaceGroupHallNumber, 4)
+        XCTAssertEqual(s.nucleicAcidBackboneStyle, .dumbbell)
+        XCTAssertEqual(s.nucleicAcidRingMode, .off)
       default:
-        XCTFail("Unexpected decoded type: \(type(of: decoded.object))")
+        XCTFail("Unexpected decoded type: \(decoded.type)")
       }
     }
   }
@@ -293,12 +337,12 @@ final class StructureCompositionTests: XCTestCase
   func testDefaultComposedArchiveRoundTripAllPrimitives() throws
   {
     let primitives: [iRASPAObject] = [
-      iRASPAObject(ellipsoidPrimitive: EllipsoidPrimitive(name: "E")),
-      iRASPAObject(cylinderPrimitive: CylinderPrimitive(name: "C")),
-      iRASPAObject(polygonalPrismPrimitive: PolygonalPrismPrimitive(name: "P")),
-      iRASPAObject(crystalEllipsoidPrimitive: CrystalEllipsoidPrimitive(name: "CE")),
-      iRASPAObject(crystalCylinderPrimitive: CrystalCylinderPrimitive(name: "CC")),
-      iRASPAObject(crystalPolygonalPrismPrimitive: CrystalPolygonalPrismPrimitive(name: "CP"))
+      iRASPAObject(ellipsoidPrimitive: Primitive(name: "E", shape: .ellipsoid, isPeriodic: false)),
+      iRASPAObject(cylinderPrimitive: Primitive(name: "C", shape: .cylinder, isPeriodic: false)),
+      iRASPAObject(polygonalPrismPrimitive: Primitive(name: "P", shape: .polygonalPrism, isPeriodic: false)),
+      iRASPAObject(crystalEllipsoidPrimitive: Primitive(name: "CE", shape: .ellipsoid, isPeriodic: true)),
+      iRASPAObject(crystalCylinderPrimitive: Primitive(name: "CC", shape: .cylinder, isPeriodic: true)),
+      iRASPAObject(crystalPolygonalPrismPrimitive: Primitive(name: "CP", shape: .polygonalPrism, isPeriodic: true))
     ]
     
     for original in primitives
@@ -317,6 +361,7 @@ final class StructureCompositionTests: XCTestCase
       let decodedPrim: Primitive? = decoded.object as? Primitive
       XCTAssertNotNil(decodedPrim)
       XCTAssertEqual(decodedPrim?.displayName, original.object.displayName)
+      XCTAssertEqual(decodedPrim?.materialType, original.object.materialType)
       XCTAssertEqual(decodedPrim?.primitiveOpacity ?? 0.0, 0.42, accuracy: 1e-9)
       XCTAssertEqual(decodedPrim?.primitiveNumberOfSides, 8)
     }
@@ -339,7 +384,8 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .crystal)
-      let crystal: Crystal? = decoded.object as? Crystal
+      let crystal: Structure? = decoded.object as? Structure
+      XCTAssertEqual(crystal?.materialType, .crystal)
       XCTAssertEqual(crystal?.spaceGroupHallNumber, 523)
       XCTAssertEqual(crystal?.renderAtoms.count, 4)
     }
@@ -356,7 +402,8 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .molecule)
-      let mol: Molecule? = decoded.object as? Molecule
+      let mol: Structure? = decoded.object as? Structure
+      XCTAssertEqual(mol?.materialType, .molecule)
       XCTAssertNil(mol?.periodicDomain)
       XCTAssertEqual(mol?.renderAtoms.count, 3)
     }
@@ -376,19 +423,21 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .ellipsoidPrimitive)
-      let migrated: EllipsoidPrimitive? = decoded.object as? EllipsoidPrimitive
+      let migrated: Primitive? = decoded.object as? Primitive
       XCTAssertEqual(migrated?.displayName, "LegacyV1Ellipsoid")
       XCTAssertEqual(migrated?.isVisible, false)
       XCTAssertEqual(migrated?.drawUnitCell, true)
       XCTAssertEqual(migrated?.origin.x ?? 0.0, 1.5, accuracy: 1e-9)
       XCTAssertEqual(migrated?.primitiveShape, .ellipsoid)
       XCTAssertEqual(migrated?.isPeriodicPrimitive, false)
+      XCTAssertNotNil(migrated?.rkEllipsoidObjectsSource)
+      XCTAssertNil(migrated?.rkCrystalEllipsoidObjectsSource)
     }
     
     // Legacy Primitive v2 blob: kind(.crystalCylinderPrimitive) + version(2) + magic(0x6f6b6190) + Primitive
     do
     {
-      let prim: CrystalCylinderPrimitive = CrystalCylinderPrimitive(name: "LegacyV2CryCyl")
+      let prim: Primitive = Primitive(name: "LegacyV2CryCyl", shape: .cylinder, isPeriodic: true)
       prim.primitiveOpacity = 0.55
       let enc: BinaryEncoder = BinaryEncoder()
       enc.encode(SKStructure.Kind.crystalCylinderPrimitive.rawValue)
@@ -398,11 +447,12 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .crystalCylinderPrimitive)
-      let cyl: CrystalCylinderPrimitive? = decoded.object as? CrystalCylinderPrimitive
+      let cyl: Primitive? = decoded.object as? Primitive
       XCTAssertEqual(cyl?.displayName, "LegacyV2CryCyl")
       XCTAssertEqual(cyl?.primitiveOpacity ?? 0.0, 0.55, accuracy: 1e-9)
       XCTAssertEqual(cyl?.primitiveShape, .cylinder)
       XCTAssertEqual(cyl?.isPeriodicPrimitive, true)
+      XCTAssertNotNil(cyl?.rkCrystalCylinderObjectsSource)
     }
   }
   
@@ -458,7 +508,6 @@ final class StructureCompositionTests: XCTestCase
               decodedTypes.insert(frame.object.materialType)
               if let structure: Structure = frame.object as? Structure
               {
-                // Exercise unified composed render builder on real legacy gallery structures
                 _ = structure.renderAtoms
                 _ = structure.renderInternalBonds
                 _ = structure.boundingBox
@@ -481,12 +530,13 @@ final class StructureCompositionTests: XCTestCase
     let spacing: SIMD3<Double> = SIMD3<Double>(1.0, 1.0, 1.0)
     let cell: SKCell = SKCell(a: 10.0, b: 10.0, c: 10.0, alpha: 90.0 * .pi / 180.0, beta: 90.0 * .pi / 180.0, gamma: 90.0 * .pi / 180.0)
     
-    // UInt8 ingestion -> normalized [0, 1]
     let bytes: [UInt8] = [0, 51, 102, 153, 204, 255, 128, 64]
     let rawUint8: Data = Data(bytes)
-    let raspa: RASPAVolumetricData = RASPAVolumetricData(name: "TestRASPA", dimensions: dims, spacing: spacing, cell: cell, data: rawUint8, dataType: .Uint8)
+    let raspa: VolumetricData = VolumetricData(name: "TestRASPA", dimensions: dims, spacing: spacing, cell: cell, data: rawUint8, dataType: .Uint8, sourceKind: .RASPAVolumetricData)
     XCTAssertEqual(raspa.materialType, .RASPAVolumetricData)
-    XCTAssertEqual(raspa.encompassingPowerOfTwoCubicGridSize, 1) // 2^1 = 2
+    XCTAssertNotNil(raspa.rkVolumetricDataSource)
+    XCTAssertNotNil(raspa.unitCellEditor)
+    XCTAssertEqual(raspa.encompassingPowerOfTwoCubicGridSize, 1)
     XCTAssertEqual(raspa.range.0, 0.0, accuracy: 1e-6)
     XCTAssertEqual(raspa.range.1, 1.0, accuracy: 1e-6)
     XCTAssertEqual(raspa.gridData.count, 8)
@@ -494,10 +544,9 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertEqual(raspa.renderUnitCellSpheres.count, 8)
     XCTAssertEqual(raspa.renderUnitCellCylinders.count, 12)
     
-    // Double ingestion on VTKVolumetricData
     let doubles: [Double] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
     let rawDouble: Data = doubles.withUnsafeBufferPointer { Data(buffer: $0) }
-    let vtk: VTKVolumetricData = VTKVolumetricData(name: "TestVTK", dimensions: dims, spacing: spacing, cell: cell, data: rawDouble, dataType: .Double)
+    let vtk: VolumetricData = VolumetricData(name: "TestVTK", dimensions: dims, spacing: spacing, cell: cell, data: rawDouble, dataType: .Double, sourceKind: .VTKVolumetricData)
     XCTAssertEqual(vtk.materialType, .VTKVolumetricData)
     XCTAssertEqual(vtk.range.0, 0.0, accuracy: 1e-6)
     XCTAssertEqual(vtk.range.1, 7.0, accuracy: 1e-6)
@@ -514,7 +563,7 @@ final class StructureCompositionTests: XCTestCase
     let floats: [Float] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
     let floatData: Data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
     
-    let vasp: VASPVolumetricData = VASPVolumetricData(name: "CHGCAR", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0, VASPType: .ELFCAR)
+    let vasp: Structure = Structure.vaspVolumetric(name: "CHGCAR", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0, VASPType: .ELFCAR)
     vasp.drawUnitCell = true
     let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "Si1", elementId: 14, uniqueForceFieldName: "Si", position: SIMD3<Double>(0.25, 0.25, 0.25), charge: 0.0, color: .yellow, drawRadius: 1.1, bondDistanceCriteria: 1.2, occupancy: 1.0)
     let copy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: atom, position: atom.position)
@@ -522,6 +571,11 @@ final class StructureCompositionTests: XCTestCase
     atom.copies = [copy]
     vasp.atomTreeController.insertNode(SKAtomTreeNode(representedObject: atom), inItem: nil, atIndex: 0)
     
+    XCTAssertEqual(vasp.materialType, .VASPVolumetricData)
+    XCTAssertNil(vasp.spaceGroupEditor)
+    XCTAssertNotNil(vasp.volumetricDataViewer)
+    XCTAssertNil(vasp.volumetricDataEditor)
+    XCTAssertNotNil(vasp.rkVolumetricDataSource)
     XCTAssertTrue(vasp.isFractional)
     XCTAssertTrue(vasp.clipBondsAtUnitCell)
     XCTAssertEqual(vasp.VASPType, .ELFCAR)
@@ -532,7 +586,10 @@ final class StructureCompositionTests: XCTestCase
     XCTAssertEqual(vasp.gridData.count, 8)
     XCTAssertEqual(vasp.gridData[0], 1.0, accuracy: 1e-5)
     
-    let cube: GaussianCubeVolumetricData = GaussianCubeVolumetricData(name: "Cube", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0)
+    let cube: Structure = Structure.gaussianCubeVolumetric(name: "Cube", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (1.0, 8.0), average: 4.5, variance: 6.0)
+    XCTAssertEqual(cube.materialType, .GaussianCubeVolumetricData)
+    XCTAssertNotNil(cube.unitCellViewer)
+    XCTAssertNil(cube.unitCellEditor)
     cube.drawUnitCell = false
     let cAtom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "C1", elementId: 6, uniqueForceFieldName: "C", position: SIMD3<Double>(0.5, 0.5, 0.5), charge: 0.0, color: .gray, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
     let cCopy: SKAtomCopy = SKAtomCopy(asymmetricParentAtom: cAtom, position: cAtom.position)
@@ -540,7 +597,6 @@ final class StructureCompositionTests: XCTestCase
     cAtom.copies = [cCopy]
     cube.atomTreeController.insertNode(SKAtomTreeNode(representedObject: cAtom), inItem: nil, atIndex: 0)
     
-    // With drawUnitCell == false, GaussianCube boundingBox tightly wraps atom +/- radius
     let atomBB: SKBoundingBox = cube.boundingBox
     XCTAssertEqual(atomBB.minimum.x, 4.0, accuracy: 1e-5)
     XCTAssertEqual(atomBB.maximum.x, 6.0, accuracy: 1e-5)
@@ -558,10 +614,10 @@ final class StructureCompositionTests: XCTestCase
     let floats: [Float] = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5]
     let floatData: Data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
     
-    let raspa: RASPAVolumetricData = RASPAVolumetricData(name: "RASPA_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
-    let vtk: VTKVolumetricData = VTKVolumetricData(name: "VTK_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
-    let vasp: VASPVolumetricData = VASPVolumetricData(name: "VASP_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0, VASPType: .LOCPOT)
-    let cube: GaussianCubeVolumetricData = GaussianCubeVolumetricData(name: "CUBE_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0)
+    let raspa: VolumetricData = VolumetricData(name: "RASPA_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float, sourceKind: .RASPAVolumetricData)
+    let vtk: VolumetricData = VolumetricData(name: "VTK_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float, sourceKind: .VTKVolumetricData)
+    let vasp: Structure = Structure.vaspVolumetric(name: "VASP_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0, VASPType: .LOCPOT)
+    let cube: Structure = Structure.gaussianCubeVolumetric(name: "CUBE_RT", dimensions: dims, spacing: spacing, cell: cell, data: floatData, range: (0.5, 7.5), average: 4.0, variance: 6.0)
     
     let originals: [iRASPAObject] = [
       iRASPAObject(RASPADensityVolume: raspa),
@@ -581,26 +637,31 @@ final class StructureCompositionTests: XCTestCase
       let decoded: iRASPAObject = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, original.type)
       XCTAssertEqual(decoded.object.displayName, original.object.displayName)
+      XCTAssertEqual(decoded.object.materialType, original.object.materialType)
       
-      switch decoded.object
+      switch decoded.type
       {
-      case let r as RASPAVolumetricData:
-        XCTAssertEqual(r.dimensions, dims)
-        XCTAssertEqual(r.gridData[7], 7.5, accuracy: 1e-5)
-      case let v as VTKVolumetricData:
-        XCTAssertEqual(v.dimensions, dims)
-        XCTAssertEqual(v.gridData[0], 0.5, accuracy: 1e-5)
-      case let va as VASPVolumetricData:
-        XCTAssertEqual(va.dimensions, dims)
-        XCTAssertEqual(va.VASPType, .LOCPOT)
-        XCTAssertTrue(va.isFractional)
-        XCTAssertEqual(va.gridData[3], 3.5, accuracy: 1e-5)
-      case let g as GaussianCubeVolumetricData:
-        XCTAssertEqual(g.dimensions, dims)
-        XCTAssertTrue(g.isFractional)
-        XCTAssertEqual(g.gridData[4], 4.5, accuracy: 1e-5)
+      case .RASPADensityVolume:
+        let r: VolumetricData? = decoded.object as? VolumetricData
+        XCTAssertEqual(r?.dimensions, dims)
+        XCTAssertEqual(r?.gridData[7] ?? 0.0, 7.5, accuracy: 1e-5)
+      case .VTKDensityVolume:
+        let v: VolumetricData? = decoded.object as? VolumetricData
+        XCTAssertEqual(v?.dimensions, dims)
+        XCTAssertEqual(v?.gridData[0] ?? 0.0, 0.5, accuracy: 1e-5)
+      case .VASPDensityVolume:
+        let va: Structure? = decoded.object as? Structure
+        XCTAssertEqual(va?.dimensions, dims)
+        XCTAssertEqual(va?.VASPType, .LOCPOT)
+        XCTAssertTrue(va?.isFractional ?? false)
+        XCTAssertEqual(va?.gridData[3] ?? 0.0, 3.5, accuracy: 1e-5)
+      case .GaussianCubeVolume:
+        let g: Structure? = decoded.object as? Structure
+        XCTAssertEqual(g?.dimensions, dims)
+        XCTAssertTrue(g?.isFractional ?? false)
+        XCTAssertEqual(g?.gridData[4] ?? 0.0, 4.5, accuracy: 1e-5)
       default:
-        XCTFail("Unexpected volumetric decoded type: \(type(of: decoded.object))")
+        XCTFail("Unexpected volumetric decoded type: \(decoded.type)")
       }
     }
   }
@@ -613,7 +674,7 @@ final class StructureCompositionTests: XCTestCase
     let floats: [Float] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
     let floatData: Data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
     
-    // Legacy RASPA v1 blob: kind + version(1) + magic(0x6f6b6196) + VolumetricData
+    // Legacy RASPA v1 blob
     do
     {
       let base: VolumetricData = VolumetricData(name: "LegacyRASPA", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
@@ -625,13 +686,14 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .RASPADensityVolume)
-      let raspa: RASPAVolumetricData? = decoded.object as? RASPAVolumetricData
+      let raspa: VolumetricData? = decoded.object as? VolumetricData
+      XCTAssertEqual(raspa?.materialType, .RASPAVolumetricData)
       XCTAssertEqual(raspa?.displayName, "LegacyRASPA")
       XCTAssertEqual(raspa?.dimensions, dims)
       XCTAssertEqual(raspa?.gridData[7] ?? 0.0, 8.0, accuracy: 1e-5)
     }
     
-    // Legacy VTK v1 blob: kind + version(1) + magic(0x6f6b6197) + VolumetricData
+    // Legacy VTK v1 blob
     do
     {
       let base: VolumetricData = VolumetricData(name: "LegacyVTK", dimensions: dims, spacing: spacing, cell: cell, data: floatData, dataType: .Float)
@@ -643,12 +705,13 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .VTKDensityVolume)
-      let vtk: VTKVolumetricData? = decoded.object as? VTKVolumetricData
+      let vtk: VolumetricData? = decoded.object as? VolumetricData
+      XCTAssertEqual(vtk?.materialType, .VTKVolumetricData)
       XCTAssertEqual(vtk?.displayName, "LegacyVTK")
       XCTAssertEqual(vtk?.dimensions, dims)
     }
     
-    // Legacy VASP v1 blob: kind + version(1) + grid fields + magic(0x6f6b6198) + Structure
+    // Legacy VASP v1 blob
     do
     {
       let base: Structure = Structure(name: "LegacyVASP")
@@ -669,14 +732,15 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .VASPDensityVolume)
-      let vasp: VASPVolumetricData? = decoded.object as? VASPVolumetricData
+      let vasp: Structure? = decoded.object as? Structure
+      XCTAssertEqual(vasp?.materialType, .VASPVolumetricData)
       XCTAssertEqual(vasp?.displayName, "LegacyVASP")
       XCTAssertEqual(vasp?.dimensions, dims)
       XCTAssertTrue(vasp?.isFractional ?? false)
       XCTAssertEqual(vasp?.gridData[0] ?? 0.0, 1.0, accuracy: 1e-5)
     }
     
-    // Legacy GaussianCube v1 blob: kind + version(1) + grid fields + magic(0x6f6b6199) + Structure
+    // Legacy GaussianCube v1 blob
     do
     {
       let base: Structure = Structure(name: "LegacyCube")
@@ -697,7 +761,8 @@ final class StructureCompositionTests: XCTestCase
       
       let decoded: iRASPAObject = try BinaryDecoder(data: enc.data).decode(iRASPAObject.self)
       XCTAssertEqual(decoded.type, .GaussianCubeVolume)
-      let cube: GaussianCubeVolumetricData? = decoded.object as? GaussianCubeVolumetricData
+      let cube: Structure? = decoded.object as? Structure
+      XCTAssertEqual(cube?.materialType, .GaussianCubeVolumetricData)
       XCTAssertEqual(cube?.displayName, "LegacyCube")
       XCTAssertEqual(cube?.dimensions, dims)
       XCTAssertTrue(cube?.isFractional ?? false)

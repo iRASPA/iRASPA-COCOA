@@ -978,7 +978,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       }
       
       self.framesTableView?.beginUpdates()
-      let crystal = Crystal(name: "New crystal")
+      let crystal: Structure = Structure.crystal(name: "New crystal")
       crystal.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(crystal: crystal)
       self.addFrame(frame, atIndex: insertionIndex)
@@ -999,7 +999,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       }
       
       self.framesTableView?.beginUpdates()
-      let molecularCrystal = MolecularCrystal(name: "New molecular crystal")
+      let molecularCrystal: Structure = Structure.molecularCrystal(name: "New molecular crystal")
       molecularCrystal.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(molecularCrystal: molecularCrystal)
       self.addFrame(frame, atIndex: insertionIndex)
@@ -1020,7 +1020,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       }
       
       self.framesTableView?.beginUpdates()
-      let molecule = Molecule(name: "New molecule")
+      let molecule: Structure = Structure.molecule(name: "New molecule")
       molecule.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(molecule: molecule)
       self.addFrame(frame, atIndex: insertionIndex)
@@ -1041,7 +1041,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       }
       
       self.framesTableView?.beginUpdates()
-      let protein = Protein(name: "New protein")
+      let protein: Structure = Structure.protein(name: "New protein")
       protein.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(protein: protein)
       self.addFrame(frame, atIndex: insertionIndex)
@@ -1062,7 +1062,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       }
       
       self.framesTableView?.beginUpdates()
-      let proteinCrystal = ProteinCrystal(name: "New protein crystal")
+      let proteinCrystal: Structure = Structure.proteinCrystal(name: "New protein crystal")
       proteinCrystal.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(proteinCrystal: proteinCrystal)
       self.addFrame(frame, atIndex: insertionIndex)

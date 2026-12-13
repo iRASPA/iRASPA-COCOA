@@ -104,7 +104,7 @@ class MetalRibbonShader
         {
           for structure in structures
           {
-            if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+            if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
                ribbonSource.drawRibbon,
                !ribbonSource.renderRibbonVertices.isEmpty,
                !ribbonSource.renderRibbonIndices.isEmpty
@@ -163,7 +163,7 @@ class MetalRibbonShader
       let structures: [RKRenderObject] = self.renderStructures[i]
       for (j, structure) in structures.enumerated()
       {
-        if let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+        if let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
            let ribbonVertexBuffer: MTLBuffer = metalBuffer(vertexBuffer, sceneIndex: i, movieIndex: j),
            let ribbonIndexBuffer: MTLBuffer = metalBuffer(indexBuffer, sceneIndex: i, movieIndex: j),
            ribbonSource.drawRibbon,

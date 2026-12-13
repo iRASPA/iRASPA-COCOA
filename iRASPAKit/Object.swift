@@ -94,6 +94,28 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
     return .object
   }
   
+  // MARK: - Dynamic Composition Capability Views
+  
+  /// Editing/viewing capabilities driven by live composed components rather than concrete subclasses.
+  public var spaceGroupEditor: SpaceGroupEditor? { return nil }
+  public var unitCellViewer: UnitCellViewer? { return nil }
+  public var unitCellEditor: UnitCellEditor? { return nil }
+  public var proteinRibbonEditor: ProteinRibbonStructureEditor? { return nil }
+  public var dnaRibbonEditor: DNARibbonStructureEditor? { return nil }
+  public var volumetricDataViewer: VolumetricDataViewer? { return nil }
+  public var volumetricDataEditor: VolumetricDataEditor? { return nil }
+  
+  /// `RKRenderObject` dynamic rendering capability views driven by live composed components.
+  public var rkUnitCellSource: RKRenderUnitCellSource? { return nil }
+  public var rkRibbonSource: RKRenderRibbonSource? { return nil }
+  public var rkVolumetricDataSource: RKRenderVolumetricDataSource? { return nil }
+  public var rkEllipsoidObjectsSource: RKRenderEllipsoidObjectsSource? { return nil }
+  public var rkCylinderObjectsSource: RKRenderCylinderObjectsSource? { return nil }
+  public var rkPolygonalPrismObjectsSource: RKRenderPolygonalPrismObjectsSource? { return nil }
+  public var rkCrystalEllipsoidObjectsSource: RKRenderCrystalEllipsoidObjectsSource? { return nil }
+  public var rkCrystalCylinderObjectsSource: RKRenderCrystalCylinderObjectsSource? { return nil }
+  public var rkCrystalPolygonalPrismObjectsSource: RKRenderCrystalPolygonalPrismObjectsSource? { return nil }
+  
   public init(copy object: Object)
   {
     super.init()

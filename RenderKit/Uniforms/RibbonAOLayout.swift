@@ -100,7 +100,7 @@ extension RKRenderObject
   {
     let atomSource: RKRenderAtomSource? = self as? RKRenderAtomSource
     let includeAtomShadows: Bool = (atomSource?.atomAmbientOcclusion ?? false) && (atomSource?.drawAtoms ?? false)
-    let ribbonSource: RKRenderRibbonSource? = self as? RKRenderRibbonSource
+    let ribbonSource: RKRenderRibbonSource? = self.rkRibbonSource
     let ribbonAOEnabled: Bool = ribbonSource?.ribbonAmbientOcclusion ?? false
     let textureWidth: Int = ribbonSource?.ribbonAmbientOcclusionTextureWidth ?? 0
     let textureHeight: Int = ribbonSource?.ribbonAmbientOcclusionTextureHeight ?? 0
@@ -129,7 +129,7 @@ func ribbonColorUniformDebugOverlayText(renderStructures: [[RKRenderObject]]) ->
     for structure in scene
     {
       guard structure.isVisible,
-            let ribbonSource: RKRenderRibbonSource = structure as? RKRenderRibbonSource,
+            let ribbonSource: RKRenderRibbonSource = structure.rkRibbonSource,
             ribbonSource.drawRibbon else {continue}
       func format(_ color: SIMD3<Float>) -> String
       {

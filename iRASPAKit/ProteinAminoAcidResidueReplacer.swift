@@ -29,7 +29,7 @@ public enum ProteinAminoAcidResidueReplacer
 {
   public static func isProteinStructure(_ structure: Structure) -> Bool
   {
-    return structure is Protein || structure is ProteinCrystal
+    return structure.proteinRibbon != nil
   }
   
   public static func isKnownAminoAcidResidueName(_ residueName: String) -> Bool
@@ -239,7 +239,7 @@ public enum ProteinAminoAcidResidueReplacer
     bondEditor.bondSetController.tag()
     structure.reComputeBoundingBox()
     
-    if let ribbonEditor: ProteinRibbonStructureEditor = structure as? ProteinRibbonStructureEditor
+    if let ribbonEditor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor
     {
       ribbonEditor.rebuildBackbone()
     }

@@ -218,7 +218,7 @@ class MetalEnergyVolumeRenderedSurfaceShader
           movieIndex < self.renderStructures[sceneIndex].count,
           sceneIndex < self.textureData.count,
           movieIndex < self.textureData[sceneIndex].count,
-          let structure: RKRenderVolumetricDataSource = self.renderStructures[sceneIndex][movieIndex] as? RKRenderVolumetricDataSource,
+          let structure: RKRenderVolumetricDataSource = self.renderStructures[sceneIndex][movieIndex].rkVolumetricDataSource,
           let vertexBuffer = vertexBuffer,
           let indexBuffer = indexBuffer,
           let texture = textureData[sceneIndex][movieIndex],
@@ -272,7 +272,7 @@ class MetalEnergyVolumeRenderedSurfaceShader
           movieIndex < self.renderStructures[sceneIndex].count,
           sceneIndex < self.textureData.count,
           movieIndex < self.textureData[sceneIndex].count,
-          let structure: RKRenderVolumetricDataSource = self.renderStructures[sceneIndex][movieIndex] as? RKRenderVolumetricDataSource,
+          let structure: RKRenderVolumetricDataSource = self.renderStructures[sceneIndex][movieIndex].rkVolumetricDataSource,
           let vertexBuffer = vertexBuffer,
           let indexBuffer = indexBuffer,
           let texture = textureData[sceneIndex][movieIndex],
@@ -343,7 +343,7 @@ class MetalEnergyVolumeRenderedSurfaceShader
         
         for (j, structure) in structures.enumerated()
         {
-          if let structure = structure as? RKRenderVolumetricDataSource,
+          if let structure = structure.rkVolumetricDataSource,
               structure.drawAdsorptionSurface,
               structure.adsorptionSurfaceRenderingMethod == .volumeRendering
           {

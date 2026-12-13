@@ -12,7 +12,7 @@ extension StructureAppearanceDetailViewController
 {
   private var hasDNARibbonEditors: Bool
   {
-    return !iRASPAObjects.filter({ $0.object is DNARibbonStructureEditor }).isEmpty
+    return !iRASPAObjects.filter({ $0.object.dnaRibbonEditor != nil }).isEmpty
   }
 
   private func dnaRibbonEditable(_ enabled: Bool) -> Bool
@@ -374,7 +374,7 @@ extension StructureAppearanceDetailViewController
     updateOutlineView(identifiers: updateIdentifiers)
     for treeNode in iRASPAObjects
     {
-      (treeNode.object as? DNARibbonStructureEditor)?.rebuildRibbonMesh()
+      treeNode.object.dnaRibbonEditor?.rebuildRibbonMesh()
     }
     windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
     windowController?.detailTabViewController?.renderViewController?.reloadData()
@@ -389,7 +389,7 @@ extension StructureAppearanceDetailViewController
     updateOutlineView(identifiers: updateIdentifiers)
     for treeNode in iRASPAObjects
     {
-      if let editor = treeNode.object as? DNARibbonStructureEditor
+      if let editor = treeNode.object.dnaRibbonEditor
       {
         editor.rebuildBackbone()
         editor.rebuildRibbonMesh()
@@ -408,13 +408,13 @@ extension StructureAppearanceDetailViewController
 
   func getDNABackboneStyle() -> NucleicAcidBackboneStyle?
   {
-    let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidBackboneStyle })
+    let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidBackboneStyle })
     return set.count == 1 ? set.first : nil
   }
 
   func getDNATraceMode() -> NucleicAcidTraceMode?
   {
-    let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidTraceMode })
+    let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidTraceMode })
     return set.count == 1 ? set.first : nil
   }
 
@@ -422,12 +422,12 @@ extension StructureAppearanceDetailViewController
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.drawRibbon })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.drawRibbon })
       return set.count == 1 ? set.first : nil
     }
     set(newValue)
     {
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.drawRibbon = newValue ?? true }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.drawRibbon = newValue ?? true }
     }
   }
 
@@ -435,12 +435,12 @@ extension StructureAppearanceDetailViewController
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonScaleFactor })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonScaleFactor })
       return set.count == 1 ? set.first : nil
     }
     set(newValue)
     {
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonScaleFactor = newValue ?? 1.0 }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonScaleFactor = newValue ?? 1.0 }
     }
   }
 
@@ -450,8 +450,8 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       iRASPAObjects.forEach {
-        ($0.object as? DNARibbonStructureEditor)?.ribbonScaleFactor = newValue ?? 1.0
-        ($0.object as? RKRenderRibbonSource)?.rebuildRibbonMesh()
+        $0.object.dnaRibbonEditor?.ribbonScaleFactor = newValue ?? 1.0
+        $0.object.rkRibbonSource?.rebuildRibbonMesh()
       }
     }
   }
@@ -462,7 +462,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       guard let newValue = newValue else { return }
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidBackboneStyle = newValue }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.nucleicAcidBackboneStyle = newValue }
     }
   }
 
@@ -472,7 +472,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       guard let newValue = newValue else { return }
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidTraceMode = newValue }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.nucleicAcidTraceMode = newValue }
     }
   }
 
@@ -480,12 +480,12 @@ extension StructureAppearanceDetailViewController
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidOvalLength })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidOvalLength })
       return set.count == 1 ? set.first : nil
     }
     set(newValue)
     {
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidOvalLength = newValue ?? 0.2 }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.nucleicAcidOvalLength = newValue ?? 0.2 }
     }
   }
 
@@ -493,12 +493,12 @@ extension StructureAppearanceDetailViewController
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidOvalWidth })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.nucleicAcidOvalWidth })
       return set.count == 1 ? set.first : nil
     }
     set(newValue)
     {
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.nucleicAcidOvalWidth = newValue ?? 0.2 }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.nucleicAcidOvalWidth = newValue ?? 0.2 }
     }
   }
 
@@ -507,7 +507,7 @@ extension StructureAppearanceDetailViewController
     get
     {
       let set: Set<Int> = Set(iRASPAObjects.compactMap {
-        guard $0.object is DNARibbonStructureEditor else { return nil }
+        guard $0.object.dnaRibbonEditor != nil else { return nil }
         return ($0.object as? AtomStructureEditor)?.atomSelectionStyle.rawValue
       })
       return set.count == 1 ? RKSelectionStyle(rawValue: set.first!) : nil
@@ -515,7 +515,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       iRASPAObjects.forEach {
-        guard $0.object is DNARibbonStructureEditor else { return }
+        guard $0.object.dnaRibbonEditor != nil else { return }
         ($0.object as? AtomStructureEditor)?.atomSelectionStyle = newValue ?? .WorleyNoise3D
       }
     }
@@ -526,7 +526,7 @@ extension StructureAppearanceDetailViewController
     get
     {
       let set: Set<Double> = Set(iRASPAObjects.compactMap {
-        guard $0.object is DNARibbonStructureEditor else { return nil }
+        guard $0.object.dnaRibbonEditor != nil else { return nil }
         return ($0.object as? AtomStructureEditor)?.renderAtomSelectionFrequency
       })
       return set.count == 1 ? set.first : nil
@@ -534,7 +534,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       iRASPAObjects.forEach {
-        guard $0.object is DNARibbonStructureEditor else { return }
+        guard $0.object.dnaRibbonEditor != nil else { return }
         ($0.object as? AtomStructureEditor)?.renderAtomSelectionFrequency = newValue ?? 4.0
       }
     }
@@ -545,7 +545,7 @@ extension StructureAppearanceDetailViewController
     get
     {
       let set: Set<Double> = Set(iRASPAObjects.compactMap {
-        guard $0.object is DNARibbonStructureEditor else { return nil }
+        guard $0.object.dnaRibbonEditor != nil else { return nil }
         return ($0.object as? AtomStructureEditor)?.renderAtomSelectionDensity
       })
       return set.count == 1 ? set.first : nil
@@ -553,7 +553,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       iRASPAObjects.forEach {
-        guard $0.object is DNARibbonStructureEditor else { return }
+        guard $0.object.dnaRibbonEditor != nil else { return }
         ($0.object as? AtomStructureEditor)?.renderAtomSelectionDensity = newValue ?? 4.0
       }
     }
@@ -564,7 +564,7 @@ extension StructureAppearanceDetailViewController
     get
     {
       let set: Set<Double> = Set(iRASPAObjects.compactMap {
-        guard $0.object is DNARibbonStructureEditor else { return nil }
+        guard $0.object.dnaRibbonEditor != nil else { return nil }
         return ($0.object as? AtomStructureEditor)?.atomSelectionIntensity
       })
       return set.count == 1 ? set.first : nil
@@ -572,7 +572,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       iRASPAObjects.forEach {
-        guard $0.object is DNARibbonStructureEditor else { return }
+        guard $0.object.dnaRibbonEditor != nil else { return }
         ($0.object as? AtomStructureEditor)?.atomSelectionIntensity = newValue ?? 1.0
       }
     }
@@ -583,7 +583,7 @@ extension StructureAppearanceDetailViewController
     get
     {
       let set: Set<Double> = Set(iRASPAObjects.compactMap {
-        guard $0.object is DNARibbonStructureEditor else { return nil }
+        guard $0.object.dnaRibbonEditor != nil else { return nil }
         return ($0.object as? AtomStructureEditor)?.atomSelectionScaling
       })
       return set.count == 1 ? set.first : nil
@@ -591,7 +591,7 @@ extension StructureAppearanceDetailViewController
     set(newValue)
     {
       iRASPAObjects.forEach {
-        guard $0.object is DNARibbonStructureEditor else { return }
+        guard $0.object.dnaRibbonEditor != nil else { return }
         ($0.object as? AtomStructureEditor)?.atomSelectionScaling = newValue ?? 1.0
       }
     }
@@ -601,130 +601,130 @@ extension StructureAppearanceDetailViewController
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonHDR })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonHDR })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonHDR = newValue ?? false } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonHDR = newValue ?? false } }
   }
 
   var renderDNARibbonHDRExposure: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonHDRExposure })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonHDRExposure })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonHDRExposure = newValue ?? 1.5 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonHDRExposure = newValue ?? 1.5 } }
   }
 
   var renderDNARibbonHue: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonHue })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonHue })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonHue = newValue ?? 1.0 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonHue = newValue ?? 1.0 } }
   }
 
   var renderDNARibbonSaturation: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonSaturation })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonSaturation })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonSaturation = newValue ?? 1.0 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonSaturation = newValue ?? 1.0 } }
   }
 
   var renderDNARibbonValue: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonValue })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonValue })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonValue = newValue ?? 1.0 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonValue = newValue ?? 1.0 } }
   }
 
   var renderDNARibbonAmbientOcclusion: Bool?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonAmbientOcclusion })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonAmbientOcclusion })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonAmbientOcclusion = newValue ?? true } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonAmbientOcclusion = newValue ?? true } }
   }
 
   var renderDNARibbonAmbientColor: NSColor?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonAmbientColor })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonAmbientColor })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonAmbientColor = newValue ?? .white } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonAmbientColor = newValue ?? .white } }
   }
 
   var renderDNARibbonDiffuseColor: NSColor?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonDiffuseColor })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonDiffuseColor })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonDiffuseColor = newValue ?? .white } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonDiffuseColor = newValue ?? .white } }
   }
 
   var renderDNARibbonSpecularColor: NSColor?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonSpecularColor })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonSpecularColor })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonSpecularColor = newValue ?? .white } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonSpecularColor = newValue ?? .white } }
   }
 
   var renderDNARibbonAmbientIntensity: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonAmbientIntensity })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonAmbientIntensity })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonAmbientIntensity = newValue ?? 0.2 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonAmbientIntensity = newValue ?? 0.2 } }
   }
 
   var renderDNARibbonDiffuseIntensity: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonDiffuseIntensity })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonDiffuseIntensity })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonDiffuseIntensity = newValue ?? 1.0 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonDiffuseIntensity = newValue ?? 1.0 } }
   }
 
   var renderDNARibbonSpecularIntensity: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonSpecularIntensity })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonSpecularIntensity })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonSpecularIntensity = newValue ?? 1.0 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonSpecularIntensity = newValue ?? 1.0 } }
   }
 
   var renderDNARibbonShininess: Double?
   {
     get
     {
-      let set = Set(iRASPAObjects.compactMap { ($0.object as? DNARibbonStructureEditor)?.ribbonShininess })
+      let set = Set(iRASPAObjects.compactMap { $0.object.dnaRibbonEditor?.ribbonShininess })
       return set.count == 1 ? set.first : nil
     }
-    set(newValue) { iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.ribbonShininess = newValue ?? 4.0 } }
+    set(newValue) { iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.ribbonShininess = newValue ?? 4.0 } }
   }
 
   // MARK: DNA ribbon IBActions
@@ -737,7 +737,7 @@ extension StructureAppearanceDetailViewController
     renderDNADrawRibbon = drawRibbon
     if drawRibbon
     {
-      iRASPAObjects.forEach { ($0.object as? DNARibbonStructureEditor)?.rebuildBackbone() }
+      iRASPAObjects.forEach { $0.object.dnaRibbonEditor?.rebuildBackbone() }
     }
     updateOutlineView(identifiers: [ribbonsDNAScalingCell])
     windowController?.detailTabViewController?.renderViewController?.reloadVisibility()
