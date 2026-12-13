@@ -53,7 +53,7 @@ public func skInvalidateAtomVisibilityGeneration()
 
 public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertible, BinaryDecodable, BinaryEncodable, Copying
 {
-  private static var classVersionNumber: Int = 3
+  private static var classVersionNumber: Int = 4
 
   public var displayName: String = "Default"
   public var asymmetricIndex2: Int = 0
@@ -83,6 +83,14 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     }
   }
   public var isVisibleEnabled: Bool = true
+  /// Ribbon visibility for polymer residue/segment container nodes, independent of atom visibility.
+  public var isRibbonVisible: Bool = true
+  {
+    didSet
+    {
+      skInvalidateAtomVisibilityGeneration()
+    }
+  }
   
   public var serialNumber: Int = 0
   public var remotenessIndicator: Character = " "         // character 'A','B','C','D',...
@@ -261,6 +269,7 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     self.symmetryType = copy.symmetryType
     self.isVisible = copy.isVisible
     self.isVisibleEnabled = copy.isVisibleEnabled
+    self.isRibbonVisible = copy.isRibbonVisible
     self.asymetricID = copy.asymetricID
     self.displacement = copy.displacement
   
@@ -384,6 +393,7 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
     {
       encoder.encode(colorOverride)
     }
+    encoder.encode(isRibbonVisible)
   }
   
   public required init(fromBinary decoder: BinaryDecoder) throws
@@ -441,6 +451,10 @@ public final class SKAsymmetricAtom: Hashable, Equatable, CustomStringConvertibl
       {
         colorOverride = try decoder.decode(NSColor.self)
       }
+    }
+    if readVersionNumber >= 4 // introduced in version 4
+    {
+      isRibbonVisible = try decoder.decode(Bool.self)
     }
     
     for copy in copies

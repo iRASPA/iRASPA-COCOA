@@ -355,27 +355,11 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
         // group-row
         if tableColumn == nil
         {
-          let isRibbonGroup: Bool = ProteinRibbonSegmentSupport.isRibbonHierarchyGroupNode(node)
           if let checkBox: NSButton = localview?.viewWithTag(10) as? NSButton
           {
-            checkBox.isHidden = isRibbonGroup
             checkBox.state = atomNode.isVisible ? NSControl.StateValue.on : NSControl.StateValue.off
             checkBox.isEnabled = atomNode.isVisibleEnabled && proxyProject.isEnabled
-            checkBox.toolTip = isRibbonGroup ? nil : "Show this group and everything under it"
-          }
-          if let ribbonControl: NSSegmentedControl = localview?.viewWithTag(12) as? NSSegmentedControl
-          {
-            ribbonControl.isHidden = !isRibbonGroup
-            if isRibbonGroup
-            {
-              let atomsVisible: Bool? = ProteinRibbonSegmentSupport.groupAtomsVisibilityState(node)
-              ribbonControl.setSelected(atomsVisible == true, forSegment: 0)
-              ribbonControl.setSelected(atomNode.isVisible, forSegment: 1)
-              ribbonControl.setEnabled(atomNode.isVisibleEnabled && proxyProject.isEnabled, forSegment: 0)
-              ribbonControl.setEnabled(atomNode.isVisibleEnabled && proxyProject.isEnabled, forSegment: 1)
-              ribbonControl.setToolTip("Show the atoms of this group", forSegment: 0)
-              ribbonControl.setToolTip("Show the ribbon of this group", forSegment: 1)
-            }
+            checkBox.toolTip = "Show this group and everything under it"
           }
           if let textField: NSTextField = localview?.viewWithTag(11) as? NSTextField
           {
@@ -2898,49 +2882,6 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         }
       }
       self.setAtomVisibilities(changes, inStructure: structure, actionName: NSLocalizedString("Change Atom Visibility", comment: ""))
-    }
-  }
-  
-  @IBAction func ribbonGroupVisibilityAction(_ sender: NSSegmentedControl)
-  {
-    if let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
-       let row: Int = self.atomOutlineView?.row(for: sender), row >= 0,
-       let object: Object = (self.representedObject as? iRASPAObject)?.object,
-       let structure: Structure = object as? Structure,
-       let treeNode: SKAtomTreeNode = self.atomOutlineView?.item(atRow: row) as? SKAtomTreeNode
-    {
-      let atomsWereVisible: Bool = ProteinRibbonSegmentSupport.groupAtomsVisibilityState(treeNode) == true
-      let ribbonWasVisible: Bool = treeNode.representedObject.isVisible
-      let atomsNowSelected: Bool = sender.isSelected(forSegment: 0)
-      let ribbonNowSelected: Bool = sender.isSelected(forSegment: 1)
-
-      let allNodes: [SKAtomTreeNode] = treeNode.flattenedNodes()
-      let previousStates: [(atom: SKAsymmetricAtom, isVisible: Bool)] = allNodes.map { ($0.representedObject, $0.representedObject.isVisible) }
-
-      if atomsNowSelected != atomsWereVisible
-      {
-        ProteinRibbonSegmentSupport.setGroupAtomsVisibility(treeNode, isVisible: atomsNowSelected)
-      }
-      if ribbonNowSelected != ribbonWasVisible
-      {
-        ProteinRibbonSegmentSupport.setGroupRibbonVisibility(treeNode, isVisible: ribbonNowSelected)
-      }
-
-      var changes: [(atom: SKAsymmetricAtom, isVisible: Bool)] = []
-      var seen: Set<ObjectIdentifier> = []
-      for (atom, oldValue) in previousStates
-      {
-        let id: ObjectIdentifier = ObjectIdentifier(atom)
-        guard seen.insert(id).inserted else { continue }
-        let newValue: Bool = atom.isVisible
-        if newValue != oldValue
-        {
-          // Restore oldValue briefly so setAtomVisibilities snapshots the true pre-edit state cleanly.
-          atom.isVisible = oldValue
-          changes.append((atom, newValue))
-        }
-      }
-      self.setAtomVisibilities(changes, inStructure: structure, actionName: NSLocalizedString("Change Ribbon Visibility", comment: ""))
     }
   }
   

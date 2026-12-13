@@ -259,21 +259,12 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     }
   }
   
-  /// A residue of a polymer (under a secondary-structure segment or a DNA helix) carries the visibility of its piece of ribbon.
-  /// That flag does not gate the atoms of the residue, so that a residue can show its atoms without its ribbon.
-  /// The chain and segment above remain gates for everything under them.
-  public var isPolymerResidueGroup: Bool
-  {
-    guard groupKind == .residue, let parentKind: SKAtomTreeGroupKind = parentNode?.groupKind else {return false}
-    return parentKind == .secondaryStructureSegment || parentKind == .dnaHelix
-  }
-  
   public var areAllAncestorsVisible: Bool
   {
     weak var treeNode: SKAtomTreeNode? = self.parentNode
     while(treeNode?.parentNode != nil)
     {
-      if !(treeNode?.representedObject.isVisible)! && !(treeNode?.isPolymerResidueGroup ?? false)
+      if !(treeNode?.representedObject.isVisible ?? true)
       {
         return false
       }

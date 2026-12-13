@@ -60,41 +60,52 @@ public enum ProteinAtomTreeBuilder
       return false
     }
     
-    let hiddenGroupPaths: Set<String> = collectHiddenGroupPaths(controller.rootNodes, prefix: "")
+    let hiddenGroupPaths: (atoms: Set<String>, ribbons: Set<String>) = collectHiddenGroupPaths(controller.rootNodes, prefix: "")
     controller.rootNodes = rebuilt
-    if !hiddenGroupPaths.isEmpty
+    if !hiddenGroupPaths.atoms.isEmpty || !hiddenGroupPaths.ribbons.isEmpty
     {
-      applyHiddenGroupPaths(controller.rootNodes, prefix: "", hiddenPaths: hiddenGroupPaths)
+      applyHiddenGroupPaths(controller.rootNodes, prefix: "", hiddenAtomPaths: hiddenGroupPaths.atoms, hiddenRibbonPaths: hiddenGroupPaths.ribbons)
     }
     controller.tag()
     return true
   }
   
-  private static func collectHiddenGroupPaths(_ nodes: [SKAtomTreeNode], prefix: String) -> Set<String>
+  private static func collectHiddenGroupPaths(_ nodes: [SKAtomTreeNode], prefix: String) -> (atoms: Set<String>, ribbons: Set<String>)
   {
-    var hiddenPaths: Set<String> = []
+    var hiddenAtoms: Set<String> = []
+    var hiddenRibbons: Set<String> = []
     for node in nodes where node.isGroup
     {
       let path: String = prefix + "/" + node.displayName
       if !node.representedObject.isVisible
       {
-        hiddenPaths.insert(path)
+        hiddenAtoms.insert(path)
       }
-      hiddenPaths.formUnion(collectHiddenGroupPaths(node.childNodes, prefix: path))
+      if !node.representedObject.isRibbonVisible
+      {
+        hiddenRibbons.insert(path)
+      }
+      let childPaths: (atoms: Set<String>, ribbons: Set<String>) = collectHiddenGroupPaths(node.childNodes, prefix: path)
+      hiddenAtoms.formUnion(childPaths.atoms)
+      hiddenRibbons.formUnion(childPaths.ribbons)
     }
-    return hiddenPaths
+    return (hiddenAtoms, hiddenRibbons)
   }
   
-  private static func applyHiddenGroupPaths(_ nodes: [SKAtomTreeNode], prefix: String, hiddenPaths: Set<String>)
+  private static func applyHiddenGroupPaths(_ nodes: [SKAtomTreeNode], prefix: String, hiddenAtomPaths: Set<String>, hiddenRibbonPaths: Set<String>)
   {
     for node in nodes where node.isGroup
     {
       let path: String = prefix + "/" + node.displayName
-      if hiddenPaths.contains(path)
+      if hiddenAtomPaths.contains(path)
       {
         node.representedObject.isVisible = false
       }
-      applyHiddenGroupPaths(node.childNodes, prefix: path, hiddenPaths: hiddenPaths)
+      if hiddenRibbonPaths.contains(path)
+      {
+        node.representedObject.isRibbonVisible = false
+      }
+      applyHiddenGroupPaths(node.childNodes, prefix: path, hiddenAtomPaths: hiddenAtomPaths, hiddenRibbonPaths: hiddenRibbonPaths)
     }
   }
   

@@ -57,7 +57,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   weak var sequenceStripStructure: Structure? = nil
   var sequenceStripSelection: Set<SKAtomTreeNode> = []
   var sequenceStripTilingCache: SequenceStripTilingCache? = nil
-  var sequenceStripPaintUndoSnapshots: [ObjectIdentifier: (structure: Structure, atoms: [(atom: SKAsymmetricAtom, wasVisible: Bool)], seen: Set<ObjectIdentifier>)] = [:]
+  var sequenceStripPaintUndoSnapshots: [ObjectIdentifier: (structure: Structure, atoms: [(atom: SKAsymmetricAtom, wasVisible: Bool)], seenAtoms: Set<ObjectIdentifier>, ribbonAtoms: [(atom: SKAsymmetricAtom, wasRibbonVisible: Bool)], seenRibbonAtoms: Set<ObjectIdentifier>)] = [:]
   var transformationPanelTopLayoutConstraint : NSLayoutConstraint?
   private var transformationPanelVisibilityGeneration: UInt = 0
 

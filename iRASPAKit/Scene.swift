@@ -726,7 +726,7 @@ fileprivate func applyImportedStructureRibbonSelectionDefaults(_ structure: Stru
 
 fileprivate func hideAtomsBehindImportedRibbon(_ object: Object, residueCount: Int)
 {
-  // Leaves only. Group placeholders carry ribbon visibility; hiding those would hide the ribbon.
+  // Hide leaf atoms behind the imported ribbon while keeping group containers enabled.
   guard residueCount > 0,
         let atomViewer: AtomViewer = object as? AtomViewer else {return}
   for node in atomViewer.atomTreeController.flattenedLeafNodes()

@@ -407,21 +407,37 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   {
     let structureID: ObjectIdentifier = ObjectIdentifier(structure)
     let atomID: ObjectIdentifier = ObjectIdentifier(atom)
-    var entry = sequenceStripPaintUndoSnapshots[structureID] ?? (structure: structure, atoms: [], seen: [])
-    if entry.seen.insert(atomID).inserted
+    var entry = sequenceStripPaintUndoSnapshots[structureID] ?? (structure: structure, atoms: [], seenAtoms: [], ribbonAtoms: [], seenRibbonAtoms: [])
+    if entry.seenAtoms.insert(atomID).inserted
     {
       entry.atoms.append((atom: atom, wasVisible: atom.isVisible))
       sequenceStripPaintUndoSnapshots[structureID] = entry
     }
   }
 
-  private func applyPaintedAtomVisibilities(_ changes: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)])], actionName: String)
+  private func recordPaintRibbonVisibilitySnapshot(for atom: SKAsymmetricAtom, in structure: Structure)
+  {
+    let structureID: ObjectIdentifier = ObjectIdentifier(structure)
+    let atomID: ObjectIdentifier = ObjectIdentifier(atom)
+    var entry = sequenceStripPaintUndoSnapshots[structureID] ?? (structure: structure, atoms: [], seenAtoms: [], ribbonAtoms: [], seenRibbonAtoms: [])
+    if entry.seenRibbonAtoms.insert(atomID).inserted
+    {
+      entry.ribbonAtoms.append((atom: atom, wasRibbonVisible: atom.isRibbonVisible))
+      sequenceStripPaintUndoSnapshots[structureID] = entry
+    }
+  }
+
+  private func applyPaintedAtomVisibilities(_ changes: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)], ribbonAtoms: [(atom: SKAsymmetricAtom, isRibbonVisible: Bool)])], actionName: String)
   {
     guard !changes.isEmpty,
           let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
 
-    let reverseChanges: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)])] = changes.map { entry in
-      (structure: entry.structure, atoms: entry.atoms.map { ($0.atom, $0.atom.isVisible) })
+    let reverseChanges: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)], ribbonAtoms: [(atom: SKAsymmetricAtom, isRibbonVisible: Bool)])] = changes.map { entry in
+      (
+        structure: entry.structure,
+        atoms: entry.atoms.map { ($0.atom, $0.atom.isVisible) },
+        ribbonAtoms: entry.ribbonAtoms.map { ($0.atom, $0.atom.isRibbonVisible) }
+      )
     }
     project.undoManager.registerUndo(withTarget: self, handler: { target in
       target.applyPaintedAtomVisibilities(reverseChanges, actionName: actionName)
@@ -436,6 +452,10 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       for item in entry.atoms
       {
         item.atom.isVisible = item.isVisible
+      }
+      for item in entry.ribbonAtoms
+      {
+        item.atom.isRibbonVisible = item.isRibbonVisible
       }
       entry.structure.atomTreeController.tag()
     }
@@ -465,11 +485,24 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         case .ribbon:
           for affected in node.flattenedNodes() where affected.isGroup
           {
-            recordPaintVisibilitySnapshot(for: affected.representedObject, in: target.structure)
+            recordPaintRibbonVisibilitySnapshot(for: affected.representedObject, in: target.structure)
           }
-          recordPaintVisibilitySnapshot(for: node.representedObject, in: target.structure)
+          recordPaintRibbonVisibilitySnapshot(for: node.representedObject, in: target.structure)
           ProteinRibbonSegmentSupport.setGroupRibbonVisibility(node, isVisible: on)
         case .atoms:
+          if on
+          {
+            var current: SKAtomTreeNode? = node.isGroup ? node : node.parentNode
+            while let group: SKAtomTreeNode = current, group.parentNode != nil
+            {
+              if !group.representedObject.isVisible
+              {
+                recordPaintVisibilitySnapshot(for: group.representedObject, in: target.structure)
+                group.representedObject.isVisible = true
+              }
+              current = group.parentNode
+            }
+          }
           for leafNode in node.flattenedLeafNodes()
           {
             recordPaintVisibilitySnapshot(for: leafNode.representedObject, in: target.structure)
@@ -493,6 +526,12 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       {
         originalVisibility[ObjectIdentifier(item.atom)] = item.wasVisible
       }
+      var originalRibbonVisibility: [ObjectIdentifier: Bool] = [:]
+      originalRibbonVisibility.reserveCapacity(entry.ribbonAtoms.count)
+      for item in entry.ribbonAtoms
+      {
+        originalRibbonVisibility[ObjectIdentifier(item.atom)] = item.wasRibbonVisible
+      }
 
       for node in target.nodes
       {
@@ -501,16 +540,20 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         case .ribbon:
           for affected in node.flattenedNodes() where affected.isGroup
           {
-            if let wasVisible: Bool = originalVisibility[ObjectIdentifier(affected.representedObject)]
+            if let wasVisible: Bool = originalRibbonVisibility[ObjectIdentifier(affected.representedObject)]
             {
-              affected.representedObject.isVisible = wasVisible
+              affected.representedObject.isRibbonVisible = wasVisible
             }
           }
-          if let wasVisible: Bool = originalVisibility[ObjectIdentifier(node.representedObject)]
+          if let wasVisible: Bool = originalRibbonVisibility[ObjectIdentifier(node.representedObject)]
+          {
+            node.representedObject.isRibbonVisible = wasVisible
+          }
+        case .atoms:
+          if node.isGroup, let wasVisible: Bool = originalVisibility[ObjectIdentifier(node.representedObject)]
           {
             node.representedObject.isVisible = wasVisible
           }
-        case .atoms:
           for leafNode in node.flattenedLeafNodes()
           {
             if let wasVisible: Bool = originalVisibility[ObjectIdentifier(leafNode.representedObject)]
@@ -531,16 +574,19 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     sequenceStripPaintUndoSnapshots.removeAll()
     guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
 
-    var undoChanges: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)])] = []
+    var undoChanges: [(structure: Structure, atoms: [(atom: SKAsymmetricAtom, isVisible: Bool)], ribbonAtoms: [(atom: SKAsymmetricAtom, isRibbonVisible: Bool)])] = []
     var modifiedStructures: [Structure] = []
     for (_, entry) in snapshots
     {
       let changedAtoms: [(atom: SKAsymmetricAtom, isVisible: Bool)] = entry.atoms.compactMap { item in
         item.atom.isVisible == item.wasVisible ? nil : (atom: item.atom, isVisible: item.wasVisible)
       }
-      if !changedAtoms.isEmpty
+      let changedRibbonAtoms: [(atom: SKAsymmetricAtom, isRibbonVisible: Bool)] = entry.ribbonAtoms.compactMap { item in
+        item.atom.isRibbonVisible == item.wasRibbonVisible ? nil : (atom: item.atom, isRibbonVisible: item.wasRibbonVisible)
+      }
+      if !changedAtoms.isEmpty || !changedRibbonAtoms.isEmpty
       {
-        undoChanges.append((structure: entry.structure, atoms: changedAtoms))
+        undoChanges.append((structure: entry.structure, atoms: changedAtoms, ribbonAtoms: changedRibbonAtoms))
         modifiedStructures.append(entry.structure)
       }
     }
@@ -704,10 +750,28 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
   {
     let structure: Structure
     let groupVisibilities: [(node: SKAtomTreeNode, isVisible: Bool)]
+    let ribbonVisibilities: [(node: SKAtomTreeNode, isRibbonVisible: Bool)]
     let leafVisibilities: [(node: SKAtomTreeNode, isVisible: Bool)]
     let drawRibbon: Bool?
     let drawAtoms: Bool?
     let drawBonds: Bool?
+
+    init(structure: Structure,
+         groupVisibilities: [(node: SKAtomTreeNode, isVisible: Bool)] = [],
+         ribbonVisibilities: [(node: SKAtomTreeNode, isRibbonVisible: Bool)] = [],
+         leafVisibilities: [(node: SKAtomTreeNode, isVisible: Bool)] = [],
+         drawRibbon: Bool? = nil,
+         drawAtoms: Bool? = nil,
+         drawBonds: Bool? = nil)
+    {
+      self.structure = structure
+      self.groupVisibilities = groupVisibilities
+      self.ribbonVisibilities = ribbonVisibilities
+      self.leafVisibilities = leafVisibilities
+      self.drawRibbon = drawRibbon
+      self.drawAtoms = drawAtoms
+      self.drawBonds = drawBonds
+    }
   }
 
   private func drawsRibbon(for structure: Structure) -> Bool
@@ -730,6 +794,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     let hasAnyChange: Bool = batches.contains { batch in
       batch.groupVisibilities.contains { $0.node.representedObject.isVisible != $0.isVisible } ||
+      batch.ribbonVisibilities.contains { $0.node.representedObject.isRibbonVisible != $0.isRibbonVisible } ||
       batch.leafVisibilities.contains { $0.node.representedObject.isVisible != $0.isVisible } ||
       (batch.drawRibbon != nil && batch.drawRibbon != drawsRibbon(for: batch.structure)) ||
       (batch.drawAtoms != nil && batch.drawAtoms != batch.structure.drawAtoms) ||
@@ -741,6 +806,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       StructureVisibilityBatch(
         structure: batch.structure,
         groupVisibilities: batch.groupVisibilities.map{($0.node, $0.node.representedObject.isVisible)},
+        ribbonVisibilities: batch.ribbonVisibilities.map{($0.node, $0.node.representedObject.isRibbonVisible)},
         leafVisibilities: batch.leafVisibilities.map{($0.node, $0.node.representedObject.isVisible)},
         drawRibbon: batch.drawRibbon != nil ? drawsRibbon(for: batch.structure) : nil,
         drawAtoms: batch.drawAtoms != nil ? batch.structure.drawAtoms : nil,
@@ -759,6 +825,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     for batch in batches
     {
       for (node, visible) in batch.groupVisibilities {node.representedObject.isVisible = visible}
+      for (node, visible) in batch.ribbonVisibilities {node.representedObject.isRibbonVisible = visible}
       for (node, visible) in batch.leafVisibilities {node.representedObject.isVisible = visible}
       if let ribbonFlag: Bool = batch.drawRibbon
       {
@@ -829,7 +896,12 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     for target in targets where !target.nodes.isEmpty
     {
       let structure: Structure = target.structure
-      let groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: target.nodes)
+      var groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: target.nodes)
+      var seenGroups: Set<ObjectIdentifier> = Set(groupChanges.map{ObjectIdentifier($0.node)})
+      for node in target.nodes where node.isGroup && !node.representedObject.isVisible
+      {
+        if seenGroups.insert(ObjectIdentifier(node)).inserted {groupChanges.append((node, true))}
+      }
       var leafChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = []
       var seenLeaf: Set<ObjectIdentifier> = []
 
@@ -889,7 +961,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       var seenGroups: Set<ObjectIdentifier> = Set(groupChanges.map{ObjectIdentifier($0.node)})
       if visible
       {
-        for node in target.nodes where node.isGroup && !node.isPolymerResidueGroup && !node.representedObject.isVisible
+        for node in target.nodes where node.isGroup && !node.representedObject.isVisible
         {
           if seenGroups.insert(ObjectIdentifier(node)).inserted {groupChanges.append((node, true))}
         }
@@ -934,32 +1006,29 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       let structure: Structure = target.structure
       let targetNodes: [SKAtomTreeNode] = indices.sorted().map{target.residues[$0].node}
       let activatingRibbon: Bool = visible && !drawsRibbon(for: structure)
-      var groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = visible ? ancestorGroupsToUnhide(for: targetNodes) : []
-      var seen: Set<ObjectIdentifier> = Set(groupChanges.map{ObjectIdentifier($0.node)})
+      var ribbonChanges: [(node: SKAtomTreeNode, isRibbonVisible: Bool)] = []
+      var seen: Set<ObjectIdentifier> = []
 
       if activatingRibbon
       {
         let wantedSet: Set<SKAtomTreeNode> = Set(targetNodes)
         for r in target.residues where seen.insert(ObjectIdentifier(r.node)).inserted
         {
-          groupChanges.append((r.node, wantedSet.contains(r.node)))
+          ribbonChanges.append((r.node, wantedSet.contains(r.node)))
         }
       }
       else
       {
         for node in targetNodes where seen.insert(ObjectIdentifier(node)).inserted
         {
-          groupChanges.append((node, visible))
+          ribbonChanges.append((node, visible))
         }
       }
 
       batches.append(StructureVisibilityBatch(
         structure: structure,
-        groupVisibilities: groupChanges,
-        leafVisibilities: [],
-        drawRibbon: activatingRibbon ? true : nil,
-        drawAtoms: nil,
-        drawBonds: nil))
+        ribbonVisibilities: ribbonChanges,
+        drawRibbon: activatingRibbon ? true : nil))
     }
 
     applyVisibilityBatches(batches, actionName: visible ? NSLocalizedString("Show Ribbon", comment: "") : NSLocalizedString("Hide Ribbon", comment: ""))
@@ -978,20 +1047,17 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       let structure: Structure = target.structure
       let targetNodes: [SKAtomTreeNode] = indices.sorted().map{target.residues[$0].node}
       let targetSet: Set<SKAtomTreeNode> = Set(targetNodes)
-      var groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: targetNodes)
-      var seen: Set<ObjectIdentifier> = Set(groupChanges.map{ObjectIdentifier($0.node)})
+      var ribbonChanges: [(node: SKAtomTreeNode, isRibbonVisible: Bool)] = []
+      var seen: Set<ObjectIdentifier> = []
       for r in target.residues where seen.insert(ObjectIdentifier(r.node)).inserted
       {
-        groupChanges.append((r.node, targetSet.contains(r.node)))
+        ribbonChanges.append((r.node, targetSet.contains(r.node)))
       }
       let activatingRibbon: Bool = !drawsRibbon(for: structure)
       batches.append(StructureVisibilityBatch(
         structure: structure,
-        groupVisibilities: groupChanges,
-        leafVisibilities: [],
-        drawRibbon: activatingRibbon ? true : nil,
-        drawAtoms: nil,
-        drawBonds: nil))
+        ribbonVisibilities: ribbonChanges,
+        drawRibbon: activatingRibbon ? true : nil))
     }
 
     applyVisibilityBatches(batches, actionName: actionTitle)
@@ -1004,19 +1070,16 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     for target in targets
     {
       let structure: Structure = target.structure
-      var groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = []
-      for node in structure.atomTreeController.flattenedNodes() where node.isGroup && !node.representedObject.isVisible
+      var ribbonChanges: [(node: SKAtomTreeNode, isRibbonVisible: Bool)] = []
+      for node in structure.atomTreeController.flattenedNodes() where node.isGroup && !node.representedObject.isRibbonVisible
       {
-        groupChanges.append((node, true))
+        ribbonChanges.append((node, true))
       }
       let activatingRibbon: Bool = !drawsRibbon(for: structure)
       batches.append(StructureVisibilityBatch(
         structure: structure,
-        groupVisibilities: groupChanges,
-        leafVisibilities: [],
-        drawRibbon: activatingRibbon ? true : nil,
-        drawAtoms: nil,
-        drawBonds: nil))
+        ribbonVisibilities: ribbonChanges,
+        drawRibbon: activatingRibbon ? true : nil))
     }
     applyVisibilityBatches(batches, actionName: NSLocalizedString("Show Entire Protein", comment: ""))
   }
@@ -1550,9 +1613,9 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     let activatingAtoms: Bool = !structure.drawAtoms
     var groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: pocket + Array(pill.nodes))
     var seenGroups: Set<ObjectIdentifier> = Set(groupChanges.map{ObjectIdentifier($0.node)})
-    for ligNode in pill.nodes where ligNode.isGroup && !ligNode.representedObject.isVisible
+    for node in (Array(pill.nodes) + pocket) where node.isGroup && !node.representedObject.isVisible
     {
-      if seenGroups.insert(ObjectIdentifier(ligNode)).inserted {groupChanges.append((ligNode, true))}
+      if seenGroups.insert(ObjectIdentifier(node)).inserted {groupChanges.append((node, true))}
     }
 
     var targetLeafVisible: [ObjectIdentifier: Bool] = [:]
@@ -1618,13 +1681,15 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
     var groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = ancestorGroupsToUnhide(for: pocket + Array(pill.nodes))
     var seenGroups: Set<ObjectIdentifier> = Set(groupChanges.map{ObjectIdentifier($0.node)})
-    for ligNode in pill.nodes where ligNode.isGroup && seenGroups.insert(ObjectIdentifier(ligNode)).inserted
+    for node in (Array(pill.nodes) + pocket) where node.isGroup && !node.representedObject.isVisible
     {
-      groupChanges.append((ligNode, true))
+      if seenGroups.insert(ObjectIdentifier(node)).inserted {groupChanges.append((node, true))}
     }
-    for r in stripView.residues where seenGroups.insert(ObjectIdentifier(r.node)).inserted
+    var ribbonChanges: [(node: SKAtomTreeNode, isRibbonVisible: Bool)] = []
+    var seenRibbon: Set<ObjectIdentifier> = []
+    for r in stripView.residues where seenRibbon.insert(ObjectIdentifier(r.node)).inserted
     {
-      groupChanges.append((r.node, pocketSet.contains(r.node)))
+      ribbonChanges.append((r.node, pocketSet.contains(r.node)))
     }
 
     var targetLeafVisible: [ObjectIdentifier: Bool] = [:]
@@ -1645,6 +1710,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     applyVisibilityBatches([StructureVisibilityBatch(
       structure: structure,
       groupVisibilities: groupChanges,
+      ribbonVisibilities: ribbonChanges,
       leafVisibilities: leafChanges,
       drawRibbon: !drawsRibbon(for: structure) ? true : nil,
       drawAtoms: !structure.drawAtoms ? true : nil,
@@ -1716,7 +1782,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     case .atoms:
       if stripView.content == .polymer
       {
-        let currentlyVisible: Bool = structure.drawAtoms && structure.atomTreeController.flattenedLeafNodes().contains(where: {$0.representedObject.isVisible})
+        let currentlyVisible: Bool = structure.drawAtoms && structure.atomTreeController.flattenedLeafNodes().contains(where: {$0.representedObject.isVisible && $0.representedObject.isVisibleEnabled})
         let batches: [StructureVisibilityBatch] = sequenceStripTargets().map { target in
           if currentlyVisible
           {
@@ -1725,9 +1791,10 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
           else
           {
             let allLeaves: [SKAtomTreeNode] = target.structure.atomTreeController.flattenedLeafNodes()
-            let anyLeafOn: Bool = allLeaves.contains(where: {$0.representedObject.isVisible})
+            let anyLeafOn: Bool = allLeaves.contains(where: {$0.representedObject.isVisible && $0.representedObject.isVisibleEnabled})
             let leafChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = anyLeafOn ? [] : allLeaves.map{($0, true)}
-            return StructureVisibilityBatch(structure: target.structure, groupVisibilities: [], leafVisibilities: leafChanges, drawRibbon: nil, drawAtoms: true, drawBonds: true)
+            let groupChanges: [(node: SKAtomTreeNode, isVisible: Bool)] = anyLeafOn ? [] : ancestorGroupsToUnhide(for: allLeaves)
+            return StructureVisibilityBatch(structure: target.structure, groupVisibilities: groupChanges, leafVisibilities: leafChanges, drawRibbon: nil, drawAtoms: true, drawBonds: true)
           }
         }
         applyVisibilityBatches(batches, actionName: currentlyVisible ? NSLocalizedString("Hide Atoms", comment: "") : NSLocalizedString("Show Atoms", comment: ""))

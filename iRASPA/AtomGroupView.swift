@@ -36,7 +36,6 @@ class AtomGroupStackView: NSStackView
 {
   @IBOutlet private weak var textField: NSTextField?
   @IBOutlet private weak var checkBox: NSButton?
-  @IBOutlet private weak var ribbonVisibilityControl: NSSegmentedControl?
   
 
   var isSelected: Bool = false
@@ -65,8 +64,6 @@ class AtomGroupStackView: NSStackView
     
     checkBox?.setContentHuggingPriority(.required, for: .horizontal)
     checkBox?.setContentCompressionResistancePriority(.required, for: .horizontal)
-    ribbonVisibilityControl?.setContentHuggingPriority(.required, for: .horizontal)
-    ribbonVisibilityControl?.setContentCompressionResistancePriority(.required, for: .horizontal)
     
     textField?.alignment = .left
     textField?.setContentHuggingPriority(.defaultLow, for: .horizontal)

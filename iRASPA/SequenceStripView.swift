@@ -270,9 +270,9 @@ final class SequenceStripView: NSView
   // MARK: Residue state
   // =====================================================================
 
-  private func isGatedOff(_ residue: SequenceStripResidue) -> Bool
+  private func areAtomsGatedOff(_ residue: SequenceStripResidue) -> Bool
   {
-    return !residue.node.areAllAncestorsVisible
+    return !residue.node.representedObject.isVisible || !residue.node.areAllAncestorsVisible
   }
 
   private func isOn(_ lane: SequenceStripLane, _ residue: SequenceStripResidue) -> Bool
@@ -280,13 +280,13 @@ final class SequenceStripView: NSView
     switch lane
     {
     case .ribbon:
-      return residue.node.representedObject.isVisible
+      return residue.node.representedObject.isRibbonVisible
     case .atoms:
       if residue.node.isLeaf
       {
-        return residue.node.representedObject.isVisible
+        return residue.node.representedObject.isVisible && residue.node.representedObject.isVisibleEnabled
       }
-      return ProteinRibbonSegmentSupport.groupAtomsVisibilityState(residue.node) == true
+      return !areAtomsGatedOff(residue) && ProteinRibbonSegmentSupport.groupAtomsVisibilityState(residue.node) == true
     case .ribbonColor, .atomColor:
       return residueColor(lane, residue) != nil
     }
@@ -446,7 +446,7 @@ final class SequenceStripView: NSView
     {
       let residue: SequenceStripResidue = residues[index]
       let x: CGFloat = cellX[index]
-      let gatedOff: Bool = isGatedOff(residue)
+      let atomsGatedOff: Bool = areAtomsGatedOff(residue)
 
       if content == .polymer && residue.hasSequenceBreakBefore
       {
@@ -483,7 +483,7 @@ final class SequenceStripView: NSView
         NSRect(x: x, y: letterRect.maxY - 1.5, width: cellWidth, height: 1.5).fill()
       }
 
-      let letterColor: NSColor = state == 2 ? NSColor.alternateSelectedControlTextColor : (gatedOff ? NSColor.tertiaryLabelColor : NSColor.labelColor)
+      let letterColor: NSColor = state == 2 ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor
       NSString(string: residue.letter).draw(in: letterRect.offsetBy(dx: 0.0, dy: 0.5), withAttributes: [.font: letterFont, .foregroundColor: letterColor, .paragraphStyle: paragraphStyle])
 
       if residue.disulfidePartner != nil
@@ -493,7 +493,6 @@ final class SequenceStripView: NSView
         NSBezierPath(ovalIn: NSRect(x: x + cellWidth - 3.0, y: letterY + 1.0, width: 2.5, height: 2.5)).fill()
       }
 
-      let alpha: CGFloat = gatedOff ? 0.25 : 1.0
       for lane in content.lanes where !lane.isColorLane
       {
         let laneRect: (y: CGFloat, height: CGFloat) = SequenceStripView.laneRect(lane, content: content)
@@ -501,9 +500,10 @@ final class SequenceStripView: NSView
         NSColor.labelColor.withAlphaComponent(0.08).setFill()
         cellRect.insetBy(dx: 0.0, dy: 2.5).fill()
 
+        let laneAlpha: CGFloat = (lane == .atoms && atomsGatedOff) ? 0.25 : 1.0
         var isFilled: Bool = isOn(lane, residue)
         var isPartial: Bool = false
-        if lane == .atoms && !isFilled && ProteinRibbonSegmentSupport.groupAtomsVisibilityState(residue.node) == nil
+        if lane == .atoms && !isFilled && !atomsGatedOff && ProteinRibbonSegmentSupport.groupAtomsVisibilityState(residue.node) == nil
         {
           isFilled = true
           isPartial = true
@@ -511,7 +511,7 @@ final class SequenceStripView: NSView
         if isFilled
         {
           let globalScale: CGFloat = (lane == .ribbon ? (drawsRibbonGlobally ? 1.0 : 0.35) : (drawsAtomsGlobally ? 1.0 : 0.35))
-          (lane == .ribbon ? NSColor.systemTeal : NSColor.systemOrange).withAlphaComponent(alpha * globalScale).setFill()
+          (lane == .ribbon ? NSColor.systemTeal : NSColor.systemOrange).withAlphaComponent(laneAlpha * globalScale).setFill()
           (isPartial ? cellRect.insetBy(dx: 0.0, dy: 2.0) : cellRect).fill()
         }
       }
@@ -520,9 +520,10 @@ final class SequenceStripView: NSView
       {
         let colorLane: (y: CGFloat, height: CGFloat) = SequenceStripView.laneRect(lane, content: content)
         let colorRect: NSRect = NSRect(x: x, y: colorLane.y, width: cellWidth, height: colorLane.height)
+        let laneAlpha: CGFloat = (lane == .atomColor && atomsGatedOff) ? 0.25 : 1.0
         if let color: NSColor = residueColor(lane, residue)
         {
-          color.withAlphaComponent(alpha).setFill()
+          color.withAlphaComponent(laneAlpha).setFill()
           colorRect.fill()
         }
         else

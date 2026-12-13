@@ -126,23 +126,6 @@ public enum ProteinRibbonSegmentSupport
     return node.groupKind == .dnaHelix
   }
   
-  public static func isProteinHierarchyGroupNode(_ node: SKAtomTreeNode) -> Bool
-  {
-    if isChainGroupNode(node) || isSecondaryStructureSegmentNode(node) {return true}
-    // A residue of the polymer is swept into the ribbon; one under HETATM has only its atoms.
-    guard let parentNode: SKAtomTreeNode = node.parentNode else {return false}
-    return isResidueGroupNode(node) && isSecondaryStructureSegmentNode(parentNode)
-  }
-  
-  /// Chain / helix / polymer residue groups that expose separate Atoms (A) and Ribbon (R) visibility.
-  public static func isRibbonHierarchyGroupNode(_ node: SKAtomTreeNode) -> Bool
-  {
-    if isProteinHierarchyGroupNode(node) {return true}
-    if isChainGroupNode(node) || isDNAHelixGroupNode(node) {return true}
-    guard let parentNode: SKAtomTreeNode = node.parentNode else {return false}
-    return isResidueGroupNode(node) && isDNAHelixGroupNode(parentNode)
-  }
-  
   public static func orderedSegmentTreeNodes(in controller: SKAtomTreeController) -> [SKAtomTreeNode]
   {
     var segmentNodes: [SKAtomTreeNode] = []
@@ -206,10 +189,17 @@ public enum ProteinRibbonSegmentSupport
     }
   }
   
-  /// The ribbon of a group and nothing else. Nesting is read back through `isRibbonResidueVisible`.
+  /// The ribbon visibility of a residue group (or of all descendant groups under a chain/segment).
   public static func setGroupRibbonVisibility(_ node: SKAtomTreeNode, isVisible: Bool)
   {
-    node.representedObject.isVisible = isVisible
+    node.representedObject.isRibbonVisible = isVisible
+    if !isResidueGroupNode(node)
+    {
+      for descendant in node.descendantNodes() where descendant.isGroup
+      {
+        descendant.representedObject.isRibbonVisible = isVisible
+      }
+    }
   }
   
   /// The atoms under a group; switching the group is switching all of them.
@@ -254,31 +244,17 @@ public enum ProteinRibbonSegmentSupport
   
   public static func isRibbonSegmentVisible(_ node: SKAtomTreeNode) -> Bool
   {
-    return isRibbonHierarchyNodeVisible(node)
+    let residues: [SKAtomTreeNode] = residueGroupNodes(in: node)
+    if !residues.isEmpty
+    {
+      return residues.contains(where: {$0.representedObject.isRibbonVisible})
+    }
+    return node.representedObject.isRibbonVisible
   }
   
   public static func isRibbonResidueVisible(_ node: SKAtomTreeNode) -> Bool
   {
-    return isRibbonHierarchyNodeVisible(node)
-  }
-  
-  /// Node and outline ancestors must be visible. The controller hidden root is ignored.
-  private static func isRibbonHierarchyNodeVisible(_ node: SKAtomTreeNode) -> Bool
-  {
-    var current: SKAtomTreeNode? = node
-    while let treeNode: SKAtomTreeNode = current
-    {
-      if treeNode.parentNode == nil
-      {
-        break
-      }
-      if !treeNode.representedObject.isVisible
-      {
-        return false
-      }
-      current = treeNode.parentNode
-    }
-    return true
+    return node.representedObject.isRibbonVisible
   }
   
   /// Pick buffer object type written by `RibbonPickingFragmentShader`.
@@ -575,19 +551,19 @@ public enum ProteinRibbonSegmentSupport
     
     let nodesByTag: [Int: SKAtomTreeNode] = leafNodesByTag(in: controller)
     
-    func mask(forTags tags: [Int], enclosing: (SKAtomTreeNode) -> SKAtomTreeNode?) -> [Bool]
+    func mask(forTags tags: [Int], enclosing: (SKAtomTreeNode) -> SKAtomTreeNode?, isVisible: (SKAtomTreeNode) -> Bool) -> [Bool]
     {
       return tags.map
       { tag in
         guard tag >= 0, let leaf: SKAtomTreeNode = nodesByTag[tag],
               let node: SKAtomTreeNode = enclosing(leaf) else {return true}
-        return isRibbonHierarchyNodeVisible(node)
+        return isVisible(node)
       }
     }
     
     var masks: RibbonVisibilityMasks = RibbonVisibilityMasks()
-    masks.residues = mask(forTags: residueAlphaCarbonTags, enclosing: enclosingResidueGroupNode)
-    masks.segments = mask(forTags: segmentAlphaCarbonTags, enclosing: enclosingSecondaryStructureSegmentNode)
+    masks.residues = mask(forTags: residueAlphaCarbonTags, enclosing: enclosingResidueGroupNode, isVisible: isRibbonResidueVisible)
+    masks.segments = mask(forTags: segmentAlphaCarbonTags, enclosing: enclosingSecondaryStructureSegmentNode, isVisible: isRibbonSegmentVisible)
     return masks
   }
   
@@ -595,7 +571,7 @@ public enum ProteinRibbonSegmentSupport
   /// draw ranges line up with the tree groups by count alone.
   public static func visibilityMask(forNodes nodes: [SKAtomTreeNode]) -> [Bool]
   {
-    return nodes.map {isRibbonHierarchyNodeVisible($0)}
+    return nodes.map { isResidueGroupNode($0) ? isRibbonResidueVisible($0) : isRibbonSegmentVisible($0) }
   }
 }
 
