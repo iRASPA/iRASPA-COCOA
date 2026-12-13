@@ -78,9 +78,17 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     NotificationCenter.default.removeObserver(self)
   }
 
+  private func removeCustomNotificationObservers()
+  {
+    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: nil)
+    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.AtomsShouldReloadNotification), object: nil)
+  }
+
   private func updateNotificationObservers()
   {
-    NotificationCenter.default.removeObserver(self)
+    // Remove only our custom notifications; calling removeObserver(self) would also strip
+    // NSOutlineView's delegate notification subscriptions (e.g. selectionDidChange).
+    self.removeCustomNotificationObservers()
     self.observedObject = nil
 
     guard self.isViewVisible,
@@ -190,7 +198,7 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     self.atomOutlineView?.dataSource = nil
     self.atomOutlineView?.delegate = nil
     
-    NotificationCenter.default.removeObserver(self)
+    self.removeCustomNotificationObservers()
   }
   
   
@@ -397,9 +405,9 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
           if let segmentedControl: NSLabelSegmentedControl = view?.viewWithTag(11) as? NSLabelSegmentedControl
           {
             segmentedControl.label = NSString(string: String(atomNode.tag))
-            segmentedControl.setLabel(String(""), forSegment: 0)
-            segmentedControl.setLabel(String(atomNode.tag), forSegment: 1)
-            segmentedControl.setLabel(String(""), forSegment: 2)
+            segmentedControl.setLabel("", forSegment: 0)
+            segmentedControl.setLabel("", forSegment: 1)
+            segmentedControl.setLabel("", forSegment: 2)
             segmentedControl.setSelected(atomNode.isFixed.x, forSegment: 0)
             segmentedControl.setSelected(atomNode.isFixed.y, forSegment: 1)
             segmentedControl.setSelected(atomNode.isFixed.z, forSegment: 2)

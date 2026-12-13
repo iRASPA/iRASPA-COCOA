@@ -68,9 +68,17 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     NotificationCenter.default.removeObserver(self)
   }
 
+  private func removeCustomNotificationObservers()
+  {
+    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.RendererSelectionDidChangeNotification), object: nil)
+    NotificationCenter.default.removeObserver(self, name: NSNotification.Name(rawValue: NotificationStrings.BondsShouldReloadNotification), object: nil)
+  }
+
   private func updateNotificationObservers()
   {
-    NotificationCenter.default.removeObserver(self)
+    // Remove only our custom notifications; calling removeObserver(self) would also strip
+    // NSTableView's delegate notification subscriptions (e.g. selectionDidChange).
+    self.removeCustomNotificationObservers()
     self.observedObject = nil
 
     guard self.isViewVisible else { return }
@@ -146,7 +154,7 @@ class StructureBondDetailViewController: NSViewController, NSMenuItemValidation,
     self.bondTableView?.dataSource = nil
     self.bondTableView?.delegate = nil
     
-    NotificationCenter.default.removeObserver(self)
+    self.removeCustomNotificationObservers()
   }
   
   
