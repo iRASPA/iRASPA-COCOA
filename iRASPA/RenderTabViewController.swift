@@ -449,6 +449,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     reloadSequenceStrip()
     self.currentRenderViewController?.reloadData()
   }
+
+  func reloadMovieFrame()
+  {
+    reloadSequenceStrip()
+    self.currentRenderViewController?.reloadMovieFrame()
+  }
   
   func reloadVisibility()
   {

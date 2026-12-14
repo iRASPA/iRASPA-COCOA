@@ -1255,7 +1255,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     for node in self.draggedNodes
     {
       if let data: Data = node.pasteboardPropertyList(forType: NSPasteboardTypeProjectTreeNode) as? Data,
-         let compressedData: Data = data.compress(withAlgorithm: .lzma)
+         let compressedData: Data = data.compressProjectArchiveData()
       {
         let displayName: String = node.object.displayName
         let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension

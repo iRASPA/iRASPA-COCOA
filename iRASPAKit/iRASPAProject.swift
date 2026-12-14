@@ -260,6 +260,58 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
     return projectType.rawValue
   }
   
+  public var editRevision: UInt64
+  {
+    return project.editRevision
+  }
+
+  /// True when this loaded project has no cached compressed blob or has been edited since its last save.
+  public var needsReserialization: Bool
+  {
+    guard lazyStatus == .loaded else { return false }
+    if data == nil { return true }
+    return isEdited || project.hasOpenUndoGroup
+  }
+
+  /// Counts total atoms across all frames of this loaded project, stopping early once `limit` is exceeded.
+  public func atomCount(upTo limit: Int) -> Int
+  {
+    guard lazyStatus == .loaded,
+          let structureProject: ProjectStructureNode = project as? ProjectStructureNode else
+    {
+      return 0
+    }
+    var total: Int = 0
+    for object in structureProject.sceneList.allObjects
+    {
+      if let structure: Structure = object as? Structure
+      {
+        total += structure.numberOfAtoms
+        if total > limit
+        {
+          return total
+        }
+      }
+    }
+    return total
+  }
+
+  /// Encodes the uncompressed binary payload of this loaded project without mutating dirty state.
+  public func encodedProjectPayload() -> Data
+  {
+    let binaryEncoder: BinaryEncoder = BinaryEncoder()
+    binaryEncoder.encode(project)
+    return Data(binaryEncoder.data)
+  }
+
+  /// Stores the compressed blob from a completed save and clears `isEdited` only if no newer edits occurred.
+  public func cacheSavedData(_ compressedData: Data, forRevision revision: UInt64)
+  {
+    guard project.editRevision == revision else { return }
+    self.data = compressedData
+    project.markClean(forRevision: revision)
+  }
+
   // save the lazy-part (the project)
   // used for saving the document and all projects as separate files that can can be lazily loaded
   public func projectData() -> Data
@@ -269,11 +321,33 @@ public final class iRASPAProject: NSObject, BinaryDecodable, BinaryEncodable, Bi
       // project not yet loaded, preserve the untouched lazy data
       return data ?? Data()
     }
+    if !needsReserialization, let cached: Data = data
+    {
+      return cached
+    }
     
-    let binaryEncoder: BinaryEncoder = BinaryEncoder()
-    binaryEncoder.encode(project)
-    
-    let encoded: Data = Data(binaryEncoder.data)
+    let encoded: Data = encodedProjectPayload()
+    return encoded.compressProjectArchiveData() ?? encoded
+  }
+
+  /// Compresses this project with LZMA for compact premade/CloudKit uploads (100% compatible with all clients).
+  public func cloudProjectData() -> Data
+  {
+    if lazyStatus != .loaded
+    {
+      let raw: Data = data ?? Data()
+      if raw.isLZMACompressed
+      {
+        return raw
+      }
+      if let decompressed: Data = raw.decompressProjectArchiveData()
+      {
+        return decompressed.compress(withAlgorithm: .lzma) ?? raw
+      }
+      return raw
+    }
+
+    let encoded: Data = encodedProjectPayload()
     return encoded.compress(withAlgorithm: .lzma) ?? encoded
   }
   

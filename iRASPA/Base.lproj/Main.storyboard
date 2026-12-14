@@ -203,9 +203,21 @@
                                                 <action selector="saveDocument:" target="Ady-hI-5gd" id="teZ-XB-qJY"/>
                                             </connections>
                                         </menuItem>
+                                        <menuItem title="Save Compact (LZMA)…" keyEquivalent="s" alternate="YES" id="sCm-pA-lzm">
+                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                            <connections>
+                                                <action selector="saveDocumentCompact:" target="Ady-hI-5gd" id="sCm-pA-ac1"/>
+                                            </connections>
+                                        </menuItem>
                                         <menuItem title="Save As…" keyEquivalent="S" id="Bw7-FT-i3A">
                                             <connections>
                                                 <action selector="saveDocumentAs:" target="Ady-hI-5gd" id="mDf-zr-I0C"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Save As Compact (LZMA)…" keyEquivalent="S" alternate="YES" id="sAc-pA-lzm">
+                                            <modifierMask key="keyEquivalentModifierMask" shift="YES" option="YES" command="YES"/>
+                                            <connections>
+                                                <action selector="saveDocumentAsCompact:" target="Ady-hI-5gd" id="sAc-pA-ac1"/>
                                             </connections>
                                         </menuItem>
                                         <menuItem title="Revert to Saved" keyEquivalent="r" id="KaW-ft-85H">

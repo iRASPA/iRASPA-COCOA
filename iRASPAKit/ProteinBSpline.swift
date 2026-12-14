@@ -131,13 +131,7 @@ public final class ProteinBSpline
     
     let clampedT: Double = min(max(t, knots[degree]), knots[controlPoints.count] - 1.0e-12)
     let span: Int = ProteinBSpline.findSpan(u: clampedT, degree: degree, knots: knots, controlPointCount: controlPoints.count)
-    let basis: [Double] = ProteinBSpline.basisFunctions(span: span, u: clampedT, degree: degree, knots: knots)
-    
-    var orientation: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
-    for i in 0...degree
-    {
-      orientation += basis[i] * orientationVectors[span - degree + i]
-    }
+    var orientation: SIMD3<Double> = ProteinBSpline.evaluateWithSpan(span: span, u: clampedT, controlPoints: orientationVectors, degree: degree, knots: knots)
     
     let tangent: SIMD3<Double> = derivative(t)
     orientation = -cross(tangent, cross(tangent, orientation))
@@ -188,12 +182,90 @@ public final class ProteinBSpline
     
     let clampedT: Double = min(max(t, knots[degree]), knots[controlPoints.count] - 1.0e-12)
     let span: Int = findSpan(u: clampedT, degree: degree, knots: knots, controlPointCount: controlPoints.count)
-    let basis: [Double] = basisFunctions(span: span, u: clampedT, degree: degree, knots: knots)
-    
+    return evaluateWithSpan(span: span, u: clampedT, controlPoints: controlPoints, degree: degree, knots: knots)
+  }
+
+  /// Zero-allocation B-spline basis evaluation for degree 0...3 (Piegl & Tiller, Alg. A2.2).
+  private static func evaluateWithSpan(span: Int, u: Double, controlPoints: [SIMD3<Double>], degree: Int, knots: [Double]) -> SIMD3<Double>
+  {
+    let baseIdx: Int = span - degree
+    if degree == 0
+    {
+      return controlPoints[baseIdx]
+    }
+    if degree == 1
+    {
+      let l1: Double = u - knots[span]
+      let r1: Double = knots[span + 1] - u
+      let denom: Double = r1 + l1
+      let temp: Double = abs(denom) > 1.0e-18 ? 1.0 / denom : 0.0
+      return (r1 * temp) * controlPoints[baseIdx] + (l1 * temp) * controlPoints[baseIdx + 1]
+    }
+    if degree == 2
+    {
+      let l1: Double = u - knots[span]
+      let r1: Double = knots[span + 1] - u
+      let d1: Double = r1 + l1
+      let t1: Double = abs(d1) > 1.0e-18 ? 1.0 / d1 : 0.0
+      var b0: Double = r1 * t1
+      var b1: Double = l1 * t1
+
+      let l2: Double = u - knots[span - 1]
+      let r2: Double = knots[span + 2] - u
+      let d20: Double = r1 + l2
+      let t20: Double = abs(d20) > 1.0e-18 ? b0 / d20 : 0.0
+      b0 = r1 * t20
+      let saved0: Double = l2 * t20
+
+      let d21: Double = r2 + l1
+      let t21: Double = abs(d21) > 1.0e-18 ? b1 / d21 : 0.0
+      b1 = saved0 + r2 * t21
+      let b2: Double = l1 * t21
+
+      return b0 * controlPoints[baseIdx] + b1 * controlPoints[baseIdx + 1] + b2 * controlPoints[baseIdx + 2]
+    }
+    if degree == 3
+    {
+      let l1: Double = u - knots[span]
+      let r1: Double = knots[span + 1] - u
+      let d1: Double = r1 + l1
+      let t1: Double = abs(d1) > 1.0e-18 ? 1.0 / d1 : 0.0
+      var b0: Double = r1 * t1
+      var b1: Double = l1 * t1
+
+      let l2: Double = u - knots[span - 1]
+      let r2: Double = knots[span + 2] - u
+      let d20: Double = r1 + l2
+      let t20: Double = abs(d20) > 1.0e-18 ? b0 / d20 : 0.0
+      b0 = r1 * t20
+      let s20: Double = l2 * t20
+      let d21: Double = r2 + l1
+      let t21: Double = abs(d21) > 1.0e-18 ? b1 / d21 : 0.0
+      b1 = s20 + r2 * t21
+      var b2: Double = l1 * t21
+
+      let l3: Double = u - knots[span - 2]
+      let r3: Double = knots[span + 3] - u
+      let d30: Double = r1 + l3
+      let t30: Double = abs(d30) > 1.0e-18 ? b0 / d30 : 0.0
+      b0 = r1 * t30
+      let s30: Double = l3 * t30
+      let d31: Double = r2 + l2
+      let t31: Double = abs(d31) > 1.0e-18 ? b1 / d31 : 0.0
+      b1 = s30 + r2 * t31
+      let s31: Double = l2 * t31
+      let d32: Double = r3 + l1
+      let t32: Double = abs(d32) > 1.0e-18 ? b2 / d32 : 0.0
+      b2 = s31 + r3 * t32
+      let b3: Double = l1 * t32
+
+      return b0 * controlPoints[baseIdx] + b1 * controlPoints[baseIdx + 1] + b2 * controlPoints[baseIdx + 2] + b3 * controlPoints[baseIdx + 3]
+    }
+    let basis: [Double] = basisFunctions(span: span, u: u, degree: degree, knots: knots)
     var point: SIMD3<Double> = SIMD3<Double>(0.0, 0.0, 0.0)
     for i in 0...degree
     {
-      point += basis[i] * controlPoints[span - degree + i]
+      point += basis[i] * controlPoints[baseIdx + i]
     }
     return point
   }
@@ -282,13 +354,15 @@ public final class ProteinBSpline
     var cache: [Double] = [0.0]
     cache.reserveCapacity(numberOfSamples + 1)
     let dt: Double = 1.0 / Double(numberOfSamples)
-    for i in 0..<numberOfSamples
+    var prevPoint: SIMD3<Double> = evaluatePoint(t: 0.0, controlPoints: controlPoints, degree: degree, knots: knots)
+    var accum: Double = 0.0
+    for i in 1...numberOfSamples
     {
-      let t1: Double = Double(i) * dt
-      let t2: Double = Double(i + 1) * dt
-      let p1: SIMD3<Double> = evaluatePoint(t: t1, controlPoints: controlPoints, degree: degree, knots: knots)
+      let t2: Double = Double(i) * dt
       let p2: SIMD3<Double> = evaluatePoint(t: t2, controlPoints: controlPoints, degree: degree, knots: knots)
-      cache.append(cache[cache.count - 1] + length(p2 - p1))
+      accum += length(p2 - prevPoint)
+      cache.append(accum)
+      prevPoint = p2
     }
     return cache
   }

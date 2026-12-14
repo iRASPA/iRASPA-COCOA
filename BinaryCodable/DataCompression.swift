@@ -54,6 +54,65 @@ public extension Data
     })
   }
   
+  /// True when the payload starts with the XZ/LZMA container magic bytes (`FD 37 7A 58 5A 00`).
+  var isLZMACompressed: Bool
+  {
+    return self.count >= 6 &&
+           self[self.startIndex] == 0xFD &&
+           self[self.startIndex + 1] == 0x37 &&
+           self[self.startIndex + 2] == 0x7A &&
+           self[self.startIndex + 3] == 0x58 &&
+           self[self.startIndex + 4] == 0x5A &&
+           self[self.startIndex + 5] == 0x00
+  }
+
+  /// Compresses iRASPA project/archive payload data using LZFSE (cross-platform via Apple Compression / vcpkg lzfse).
+  func compressProjectArchiveData() -> Data?
+  {
+    guard !self.isEmpty else { return Data() }
+    return self.compress(withAlgorithm: .lzfse)
+  }
+
+  /// Decompresses iRASPA project/archive payload data, auto-detecting LZFSE, XZ/LZMA, and zlib magic headers
+  /// so both newly saved LZFSE files and legacy LZMA files open seamlessly.
+  func decompressProjectArchiveData() -> Data?
+  {
+    guard !self.isEmpty else { return Data() }
+
+    if self.count >= 4
+    {
+      let b0: UInt8 = self[self.startIndex]
+      let b1: UInt8 = self[self.startIndex + 1]
+      let b2: UInt8 = self[self.startIndex + 2]
+      let b3: UInt8 = self[self.startIndex + 3]
+
+      // LZFSE block magic: "bvx2", "bvx1", "bvx-", "bvxn"
+      if b0 == 0x62 && b1 == 0x76 && b2 == 0x78 && (b3 == 0x32 || b3 == 0x31 || b3 == 0x2D || b3 == 0x6E)
+      {
+        return self.decompress(withAlgorithm: .lzfse)
+      }
+
+      // XZ / LZMA container magic: FD 37 7A 58 5A 00
+      if self.count >= 6 && b0 == 0xFD && b1 == 0x37 && b2 == 0x7A && b3 == 0x58 &&
+         self[self.startIndex + 4] == 0x5A && self[self.startIndex + 5] == 0x00
+      {
+        return self.decompress(withAlgorithm: .lzma)
+      }
+
+      // Zlib header magic (RFC 1950): 0x78 followed by 0x01 / 0x5E / 0x9C / 0xDA
+      if b0 == 0x78 && (b1 == 0x01 || b1 == 0x5E || b1 == 0x9C || b1 == 0xDA)
+      {
+        if let unzipped: Data = self.unzip()
+        {
+          return unzipped
+        }
+      }
+    }
+
+    // Fallback for headerless streams
+    return self.decompress(withAlgorithm: .lzfse) ?? self.decompress(withAlgorithm: .lzma)
+  }
+
   /// Please consider the [libcompression documentation](https://developer.apple.com/reference/compression/1665429-data_compression)
   /// for further details. Short info:
   /// zlib  : Aka deflate. Fast with a good compression rate. Proved itself ofer time and is supported everywhere.

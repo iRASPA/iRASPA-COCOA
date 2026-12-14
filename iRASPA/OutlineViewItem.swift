@@ -35,7 +35,7 @@ import Foundation
 class OutlineViewItem
 {
   let title: String
-  let children: [OutlineViewItem]
+  var children: [OutlineViewItem]
   
   var allTitles: [String]
   {

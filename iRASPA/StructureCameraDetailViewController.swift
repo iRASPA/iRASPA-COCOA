@@ -2918,6 +2918,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       self?.updateCameraMovieCell()
     })
     self.movieTimer = timer
+    self.windowController?.isPlayingMovie = true
     timer.resume()
   }
 
@@ -2926,6 +2927,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     self.movieTimer?.setEventHandler(handler: nil)
     self.movieTimer?.cancel()
     self.movieTimer = nil
+    self.windowController?.isPlayingMovie = false
   }
   
   @IBAction func setNumberOfFramesPerSeconds(_ sender: NSTextField)
@@ -2974,7 +2976,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       }
       
       self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadMovieFrame()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
     }
   }
@@ -2985,7 +2987,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       guard let self = self, self.movieTimer != nil,
             let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode else { return }
       project.sceneList.advanceAllMovieFrames()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+      self.windowController?.detailTabViewController?.renderViewController?.reloadMovieFrame()
       self.windowController?.detailTabViewController?.renderViewController?.redraw()
     })
   }

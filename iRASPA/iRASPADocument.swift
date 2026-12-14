@@ -79,6 +79,55 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
   var documentData: DocumentData = DocumentData()
   var colorSets: SKColorSets = SKColorSets()
   var forceFieldSets: SKForceFieldSets = SKForceFieldSets()
+
+  /// Periodic background autosaves are skipped when dirty projects exceed this atom count
+  /// so large multi-frame trajectories do not stall the UI; explicit Save / Close / Quit still save normally.
+  private static let periodicAutosaveMaxDirtyAtoms: Int = 50_000
+  private var lastDeferredAutosaveSignature: UInt64? = nil
+  private var useLZMAForNextExplicitSave: Bool = false
+  private var activeSaveUsesLZMA: Bool = false
+
+  override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool
+  {
+    if item.action == #selector(saveDocumentCompact(_:)) ||
+       item.action == #selector(saveDocumentAsCompact(_:))
+    {
+      return true
+    }
+    return super.validateUserInterfaceItem(item)
+  }
+
+  override func save(_ sender: Any?)
+  {
+    self.useLZMAForNextExplicitSave = false
+    super.save(sender)
+  }
+
+  override func saveAs(_ sender: Any?)
+  {
+    self.useLZMAForNextExplicitSave = false
+    super.saveAs(sender)
+  }
+
+  @IBAction func saveDocumentCompact(_ sender: Any?)
+  {
+    self.useLZMAForNextExplicitSave = true
+    super.save(sender)
+  }
+
+  @IBAction func saveDocumentAsCompact(_ sender: Any?)
+  {
+    self.useLZMAForNextExplicitSave = true
+    super.saveAs(sender)
+  }
+
+  override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType, completionHandler: @escaping (Error?) -> Void)
+  {
+    let isExplicitSave: Bool = (saveOperation == .saveOperation || saveOperation == .saveAsOperation || saveOperation == .saveToOperation)
+    self.activeSaveUsesLZMA = isExplicitSave && (self.useLZMAForNextExplicitSave || NSEvent.modifierFlags.contains(.option))
+    self.useLZMAForNextExplicitSave = false
+    super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+  }
   
   override class var autosavesInPlace: Bool
   {
@@ -87,9 +136,9 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
   
   override func canAsynchronouslyWrite(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) -> Bool
   {
-    // Writing reads live model graphs, `project.undoManager.canUndo`, and updates `project.data`/`isEdited`,
-    // so run on the main thread to avoid concurrent mutation races with UI/undo operations.
-    return false
+    // Snapshot dirty project bytes while user interaction is blocked, then call `unblockUserInteraction()`
+    // and perform LZFSE compression + ZIP writing on the background thread.
+    return true
   }
   
   override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool
@@ -138,106 +187,204 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
         completionHandler(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
         return
       }
+
+      if self.windowControllers.contains(where: { ($0 as? iRASPAWindowController)?.isPlayingMovie == true })
+      {
+        completionHandler(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
+        return
+      }
+
+      var dirtyAtomCount: Int = 0
+      var dirtySignature: UInt64 = 0
+      let limit: Int = Self.periodicAutosaveMaxDirtyAtoms
+      for node in self.documentData.projectLocalRootNode.descendantNodes()
+      {
+        let project: iRASPAProject = node.representedObject
+        guard project.needsReserialization else { continue }
+        dirtySignature = dirtySignature &* 1099511628211 ^ (project.editRevision &+ 1)
+        dirtyAtomCount += project.atomCount(upTo: limit - dirtyAtomCount)
+        if dirtyAtomCount > limit
+        {
+          if self.lastDeferredAutosaveSignature != dirtySignature
+          {
+            self.lastDeferredAutosaveSignature = dirtySignature
+            LogQueue.shared.info(destination: self.windowControllers.first, message: "Postponing periodic autosave for large edited trajectory (use File ▸ Save to save manually)")
+          }
+          completionHandler(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
+          return
+        }
+      }
     }
     
     // autosaving is being done because the document is being closed (not cancelable)
     LogQueue.shared.info(destination: self.windowControllers.first, message: NSLocalizedString("Autosaving....", bundle: Bundle(for: iRASPADocument.self),  comment: ""))
     super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
   }
+
+  private enum ProjectWritePayload
+  {
+    case cachedCompressed(Data)
+    case rawToCompress(Data)
+    case recompressToLZMA(Data)
+  }
+
+  private struct ProjectWriteSnapshot
+  {
+    let project: iRASPAProject
+    let fileNameUUID: String
+    let snapshotRevision: UInt64
+    let payload: ProjectWritePayload
+  }
   
   override func write(to url: URL, ofType typeName: String) throws
   {
-    if let archive: Archive = Archive(url: url, accessMode: Archive.AccessMode.create)
+    var info: mach_timebase_info_data_t = mach_timebase_info_data_t()
+    mach_timebase_info(&info)
+    let startTime: UInt64 = mach_absolute_time()
+
+    // Phase 1: Snapshot live model graphs while NSDocument holds user-interaction block.
+    let useLZMA: Bool = self.activeSaveUsesLZMA
+    self.activeSaveUsesLZMA = false
+
+    let binaryEncoder: BinaryEncoder = BinaryEncoder()
+    binaryEncoder.encode(documentData)
+    let mainData: Data = Data(binaryEncoder.data)
+
+    let colorBinaryEncoder: BinaryEncoder = BinaryEncoder()
+    colorBinaryEncoder.encode(colorSets)
+    let colorData: Data = Data(colorBinaryEncoder.data)
+
+    let forceFieldBinaryEncoder: BinaryEncoder = BinaryEncoder()
+    forceFieldBinaryEncoder.encode(forceFieldSets)
+    let forceFieldData: Data = Data(forceFieldBinaryEncoder.data)
+
+    let projectTreeNodeNodes: [ProjectTreeNode] = self.documentData.projectLocalRootNode.descendantNodes()
+    var projectSnapshots: [ProjectWriteSnapshot] = []
+    projectSnapshots.reserveCapacity(projectTreeNodeNodes.count)
+
+    for projectTreeNode in projectTreeNodeNodes
     {
-      var info: mach_timebase_info_data_t = mach_timebase_info_data_t()
-      mach_timebase_info(&info)
-      
-      let startTime: UInt64  = mach_absolute_time()
-      
-      let binaryEncoder: BinaryEncoder = BinaryEncoder.init()
-      binaryEncoder.encode(documentData)
-      let mainData: Data = Data(binaryEncoder.data)
-      
-      // add the main-entry "nl.darkwing.iRASPA_projectData"
-      try archive.addEntry(with: "nl.darkwing.iRASPA_projectData", type: Entry.EntryType.file, uncompressedSize: UInt32(mainData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-        return mainData.subdata(in: position ..< position+size)
-      })
-      
-      let colorBinaryEncoder: BinaryEncoder = BinaryEncoder()
-      colorBinaryEncoder.encode(colorSets)
-      let colorData: Data = Data(colorBinaryEncoder.data)
-      
-      // add the colorData-entry "nl.darkwing.iRASPA_colorData"
-      try archive.addEntry(with: "nl.darkwing.iRASPA_colorData", type: Entry.EntryType.file, uncompressedSize: UInt32(colorData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-        return colorData.subdata(in: position ..< position+size)
-      })
-      
-      let forceFieldBinaryEncoder: BinaryEncoder = BinaryEncoder.init()
-      forceFieldBinaryEncoder.encode(forceFieldSets)
-      let forceFieldData: Data = Data(forceFieldBinaryEncoder.data)
-      
-      // add the forceField-entry "nl.darkwing.iRASPA_forceFieldData"
-      try archive.addEntry(with: "nl.darkwing.iRASPA_forceFieldData", type: Entry.EntryType.file, uncompressedSize: UInt32(forceFieldData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-        return forceFieldData.subdata(in: position ..< position+size)
-      })
-      
-      // archive all the individual projects in individual files
-      let projectTreeNodeNodes: [ProjectTreeNode] = self.documentData.projectLocalRootNode.descendantNodes()
-      
-      for projectTreeNode in projectTreeNodeNodes
+      let project: iRASPAProject = projectTreeNode.representedObject
+      let revision: UInt64 = project.editRevision
+      if project.lazyStatus != .loaded
       {
-        // only archive projects that have changes
-        let project: iRASPAProject = projectTreeNode.representedObject
-        
-        if (project.undoManager.canUndo || project.isEdited)
+        let cached: Data = project.data ?? Data()
+        if useLZMA && !cached.isEmpty && !cached.isLZMACompressed
         {
-          let wasEdited: Bool = project.isEdited
-          project.isEdited = false
-          let compressedData: Data = project.projectData()
-          project.data = compressedData
-        
-          do
-          {
-            try archive.addEntry(with: "nl.darkwing.iRASPA_Project_" + project.fileNameUUID, type: Entry.EntryType.file, uncompressedSize: UInt32(compressedData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-              return compressedData.subdata(in: position ..< position+size)
-            })
-          }
-          catch
-          {
-            project.isEdited = wasEdited
-            throw error
-          }
+          projectSnapshots.append(ProjectWriteSnapshot(project: project, fileNameUUID: project.fileNameUUID, snapshotRevision: revision, payload: .recompressToLZMA(cached)))
         }
         else
         {
-          let compressedData: Data = project.projectData()
-          
-          try archive.addEntry(with: "nl.darkwing.iRASPA_Project_" + project.fileNameUUID, type: Entry.EntryType.file, uncompressedSize: UInt32(compressedData.count), compressionMethod: .none, provider: { (position, size) -> Data in
-              return compressedData.subdata(in: position ..< position+size)
-          })
+          projectSnapshots.append(ProjectWriteSnapshot(project: project, fileNameUUID: project.fileNameUUID, snapshotRevision: revision, payload: .cachedCompressed(cached)))
         }
       }
-      let endTime: UInt64  = mach_absolute_time()
-      let time: Double = Double((endTime - startTime) * UInt64(info.numer)) / Double(info.denom) * 0.000000001
-      //let formattedTime = String(format: "%.3f", time)
-      
-      let formatter = MeasurementFormatter()
-      formatter.unitStyle = .short
-      formatter.unitOptions = .providedUnit
-      let string = formatter.string(from: Measurement(value: time, unit: UnitDuration.seconds))
-      let message: String = String.localizedStringWithFormat(NSLocalizedString("Saving to Archive (%@)", comment: ""), string)
-      
-      LogQueue.shared.verbose(destination: self.windowControllers.first, message: message)
+      else if !project.needsReserialization, let cachedData: Data = project.data
+      {
+        if useLZMA && !cachedData.isEmpty && !cachedData.isLZMACompressed
+        {
+          projectSnapshots.append(ProjectWriteSnapshot(project: project, fileNameUUID: project.fileNameUUID, snapshotRevision: revision, payload: .recompressToLZMA(cachedData)))
+        }
+        else
+        {
+          projectSnapshots.append(ProjectWriteSnapshot(project: project, fileNameUUID: project.fileNameUUID, snapshotRevision: revision, payload: .cachedCompressed(cachedData)))
+        }
+      }
+      else
+      {
+        let rawPayload: Data = project.encodedProjectPayload()
+        projectSnapshots.append(ProjectWriteSnapshot(project: project, fileNameUUID: project.fileNameUUID, snapshotRevision: revision, payload: .rawToCompress(rawPayload)))
+      }
     }
-    else
+
+    // Release UI interaction before slow compression and disk I/O.
+    self.unblockUserInteraction()
+
+    // Phase 2: Compress dirty payloads (LZFSE by default, or LZMA on Option+Save) and write the ZIP archive off the main thread.
+    guard let archive: Archive = Archive(url: url, accessMode: Archive.AccessMode.create) else
     {
-      LogQueue.shared.error(destination: self.windowControllers.first, message: "Failed to create archive \(url.absoluteString) of type \(typeName)")
+      DispatchQueue.main.async { [weak self] in
+        LogQueue.shared.error(destination: self?.windowControllers.first, message: "Failed to create archive \(url.absoluteString) of type \(typeName)")
+      }
       throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: [
         NSLocalizedDescriptionKey: NSLocalizedString("Failed to Create Document Archive", comment: ""),
         NSLocalizedFailureReasonErrorKey: url.lastPathComponent
       ])
     }
-    
+
+    // add the main-entry "nl.darkwing.iRASPA_projectData"
+    try archive.addEntry(with: "nl.darkwing.iRASPA_projectData", type: Entry.EntryType.file, uncompressedSize: UInt32(mainData.count), compressionMethod: .none, provider: { (position, size) -> Data in
+      return mainData.subdata(in: position ..< position+size)
+    })
+
+    // add the colorData-entry "nl.darkwing.iRASPA_colorData"
+    try archive.addEntry(with: "nl.darkwing.iRASPA_colorData", type: Entry.EntryType.file, uncompressedSize: UInt32(colorData.count), compressionMethod: .none, provider: { (position, size) -> Data in
+      return colorData.subdata(in: position ..< position+size)
+    })
+
+    // add the forceField-entry "nl.darkwing.iRASPA_forceFieldData"
+    try archive.addEntry(with: "nl.darkwing.iRASPA_forceFieldData", type: Entry.EntryType.file, uncompressedSize: UInt32(forceFieldData.count), compressionMethod: .none, provider: { (position, size) -> Data in
+      return forceFieldData.subdata(in: position ..< position+size)
+    })
+
+    var newlyCompressed: [(project: iRASPAProject, revision: UInt64, data: Data)] = []
+    for snapshot in projectSnapshots
+    {
+      let compressedData: Data
+      switch snapshot.payload
+      {
+      case .cachedCompressed(let cached):
+        compressedData = cached
+      case .rawToCompress(let raw):
+        let compressed: Data
+        if useLZMA
+        {
+          compressed = raw.compress(withAlgorithm: .lzma) ?? raw
+        }
+        else
+        {
+          compressed = raw.compressProjectArchiveData() ?? raw
+        }
+        newlyCompressed.append((project: snapshot.project, revision: snapshot.snapshotRevision, data: compressed))
+        compressedData = compressed
+      case .recompressToLZMA(let existing):
+        let raw: Data = existing.decompressProjectArchiveData() ?? existing
+        let compressed: Data = raw.compress(withAlgorithm: .lzma) ?? existing
+        newlyCompressed.append((project: snapshot.project, revision: snapshot.snapshotRevision, data: compressed))
+        compressedData = compressed
+      }
+
+      try archive.addEntry(with: "nl.darkwing.iRASPA_Project_" + snapshot.fileNameUUID, type: Entry.EntryType.file, uncompressedSize: UInt32(compressedData.count), compressionMethod: .none, provider: { (position, size) -> Data in
+        return compressedData.subdata(in: position ..< position+size)
+      })
+    }
+
+    let endTime: UInt64 = mach_absolute_time()
+    let time: Double = Double((endTime - startTime) * UInt64(info.numer)) / Double(info.denom) * 0.000000001
+    let formatter = MeasurementFormatter()
+    formatter.unitStyle = .short
+    formatter.unitOptions = .providedUnit
+    let string = formatter.string(from: Measurement(value: time, unit: UnitDuration.seconds))
+    let formatLabel: String = useLZMA ? "LZMA, \(string)" : "LZFSE, \(string)"
+    let message: String = String.localizedStringWithFormat(NSLocalizedString("Saving to Archive (%@)", comment: ""), formatLabel)
+
+    // Phase 3: Update per-project compressed caches and dirty flags on the main thread
+    // (only for projects whose editRevision has not advanced during the background write).
+    let applyCacheUpdates: () -> Void = { [weak self] in
+      for item in newlyCompressed
+      {
+        item.project.cacheSavedData(item.data, forRevision: item.revision)
+      }
+      self?.lastDeferredAutosaveSignature = nil
+      LogQueue.shared.verbose(destination: self?.windowControllers.first, message: message)
+    }
+    if Thread.isMainThread
+    {
+      applyCacheUpdates()
+    }
+    else
+    {
+      DispatchQueue.main.async(execute: applyCacheUpdates)
+    }
   }
   
   
@@ -423,7 +570,7 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
   {
     // read single-project ".iraspa" format
     let data: Data = try Data(contentsOf: url)
-    guard let compressedData: Data = data.decompress(withAlgorithm: .lzma) else
+    guard let compressedData: Data = data.decompressProjectArchiveData() else
     {
       throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError, userInfo: [
         NSLocalizedDescriptionKey: NSLocalizedString("Could Not Read Main Database File", comment: ""),

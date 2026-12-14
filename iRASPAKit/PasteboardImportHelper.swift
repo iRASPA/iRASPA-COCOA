@@ -70,7 +70,7 @@ internal enum PasteboardImportHelper
   
   internal static func decodeCompressedProjectNode(from data: Data) -> ProjectTreeNode?
   {
-    guard let decompressed: Data = data.decompress(withAlgorithm: .lzma) else { return nil }
+    guard let decompressed: Data = data.decompressProjectArchiveData() else { return nil }
     let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](decompressed))
     guard let node: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self,
                                                                   decodeRepresentedObject: true,
@@ -237,7 +237,7 @@ internal enum PasteboardImportHelper
     let url: URL = directoryURL.appendingPathComponent(displayName).appendingPathExtension(pathExtension)
     
     let rawData: Data = encodeProjectTreeNode(node, encodeChildren: encodeChildren)
-    guard let compressed: Data = rawData.compress(withAlgorithm: .lzma) else
+    guard let compressed: Data = rawData.compressProjectArchiveData() else
     {
       LogQueue.shared.error(destination: nil, message: "Could not compress data during encoding of \(displayName)")
       return nil

@@ -176,7 +176,7 @@ public class ImportProjectFromCloudOperation: CloudKitGroupOperation, @unchecked
         {
           do
           {
-            guard let data: Data = try Data(contentsOf: fileURL).decompress(withAlgorithm: .lzma) else { throw BinaryCodableError.invalidArchiveData }
+            guard let data: Data = try Data(contentsOf: fileURL).decompressProjectArchiveData() else { throw BinaryCodableError.invalidArchiveData }
             let decoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
             let project: iRASPAProject = try decoder.decode(iRASPAProject.self, decodeRepresentedObject: true)
             project.volumetricSurfaceArea = projectTreeNode.representedObject.volumetricSurfaceArea

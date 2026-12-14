@@ -125,8 +125,11 @@ class DecodePasteboardItem: FKOperation
           switch(type)
           {
           case _ where NSWorkspace.shared.type(type, conformsToType: iRASPAProjectUTI):
-            debugPrint("HERE!!!")
-            let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data.decompress(withAlgorithm: .lzma)!))
+            guard let decompressed: Data = data.decompressProjectArchiveData() else
+            {
+              throw BinaryCodableError.invalidArchiveData
+            }
+            let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](decompressed))
             let node: ProjectTreeNode = try binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: false)
             node.isEditable = true
             return node

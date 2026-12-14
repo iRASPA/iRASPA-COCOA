@@ -87,7 +87,7 @@ extension ProjectTreeNode
 
   internal convenience init?(iraspa data: Data)
   {
-    guard let data = data.decompress(withAlgorithm: .lzma) else { return nil }
+    guard let data = data.decompressProjectArchiveData() else { return nil }
     let binaryDecoder: BinaryDecoder = BinaryDecoder(data: [UInt8](data))
     guard let node: ProjectTreeNode = try? binaryDecoder.decode(ProjectTreeNode.self, decodeRepresentedObject: true, decodeChildren: true) else { return nil }
     self.init(treeNode: node)
@@ -297,7 +297,7 @@ extension ProjectTreeNode
 
   private func decodeLazyLocalProject(from rawData: Data, forceFieldSets: SKForceFieldSets? = nil) throws -> iRASPAProject
   {
-    let data: Data = rawData.decompress(withAlgorithm: .lzma) ?? rawData
+    let data: Data = rawData.decompressProjectArchiveData() ?? rawData
     let projectType: iRASPAProject.ProjectType = self.representedObject.projectType
     let fileNameUUID: String = self.representedObject.fileNameUUID
     let decodedProject: iRASPAProject
@@ -331,6 +331,8 @@ extension ProjectTreeNode
     }
 
     decodedProject.fileNameUUID = fileNameUUID
+    decodedProject.data = rawData
+    decodedProject.isEdited = false
     return decodedProject
   }
 

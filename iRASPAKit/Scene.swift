@@ -120,6 +120,8 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
     
     let defaultForceField: SKForceFieldSet = SKForceFieldSet()
     let defaultColorSet: SKColorSet = SKColorSet(colorScheme: SKColorSets.ColorScheme.jmol)
+    // Warm up shared read-only singletons before any concurrent frame construction.
+    _ = PredefinedElements.sharedInstance
     
     for movies in parser
     {
@@ -127,299 +129,366 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
       movie.displayName = movies.first?.displayName ?? "new"
       self.displayName = movie.displayName
       
-      for frame in movies
+      let frameCount: Int = movies.count
+      if frameCount >= 4
       {
-        let spaceGroupHallNumber: Int = frame.spaceGroupHallNumber ?? 1
-        let spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: spaceGroupHallNumber, cifSymmetryOperations: frame.cifSymmetryOperations)
-        
-        let atoms: [SKAsymmetricAtom] = frame.atoms
-        let cell: SKCell = frame.cell ?? SKCell(a: 20.0, b: 20.0, c: 20.0, alpha: 90.0*Double.pi/180.0, beta: 90.0*Double.pi/180.0, gamma: 90.0*Double.pi/180.0)
-        
-        // create the appropriate type of structure
-        let displayName: String = frame.displayName ?? "new"
-        let iRASPAstructure: iRASPAObject
-        var expectsFractionalCoordinates: Bool? = nil
-        switch(frame.kind)
-        {
-        case .molecule:
-          let molecule: Structure = Structure.molecule(name: displayName)
-          molecule.cell = cell
-          molecule.drawUnitCell = false
-          iRASPAstructure = iRASPAObject(structure: molecule)
-          expectsFractionalCoordinates = false
-        case .protein:
-          let protein: Structure = Structure.protein(name: displayName)
-          protein.cell = cell
-          protein.drawUnitCell = false
-          iRASPAstructure = iRASPAObject(structure: protein)
-          expectsFractionalCoordinates = false
-        case .dna:
-          let dna: Structure = Structure.dna(name: displayName)
-          dna.cell = cell
-          dna.drawUnitCell = false
-          iRASPAstructure = iRASPAObject(structure: dna)
-          expectsFractionalCoordinates = false
-        case .crystal:
-          let crystal: Structure = Structure.crystal(name: displayName)
-          crystal.cell = cell
-          crystal.drawUnitCell = true
-          crystal.spaceGroup = spaceGroup
-          iRASPAstructure = iRASPAObject(structure: crystal)
-          expectsFractionalCoordinates = true
-        case .molecularCrystal:
-          let molecularCrystal: Structure = Structure.molecularCrystal(name: displayName)
-          molecularCrystal.cell = cell
-          molecularCrystal.spaceGroup = spaceGroup
-          molecularCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(structure: molecularCrystal)
-          expectsFractionalCoordinates = false
-        case .proteinCrystal:
-          let proteinCrystal: Structure = Structure.proteinCrystal(name: displayName)
-          proteinCrystal.cell = cell
-          proteinCrystal.spaceGroup = spaceGroup
-          proteinCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(structure: proteinCrystal)
-          expectsFractionalCoordinates = false
-        case .dnaCrystal:
-          let dnaCrystal: Structure = Structure.dnaCrystal(name: displayName)
-          dnaCrystal.cell = cell
-          dnaCrystal.spaceGroup = spaceGroup
-          dnaCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(structure: dnaCrystal)
-          expectsFractionalCoordinates = false
-        case .proteinCrystalSolvent:
-          let proteinCrystal: Structure = Structure.proteinCrystal(name: "SOLVENT")
-          movie.displayName = "SOLVENT"
-          proteinCrystal.cell = cell
-          proteinCrystal.spaceGroup = spaceGroup
-          proteinCrystal.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(structure: proteinCrystal)
-          expectsFractionalCoordinates = false
-        case .crystalSolvent, .structure:
-          iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
-        case .RASPADensityVolume:
-          let RASPADensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .RASPAVolumetricData)
-          iRASPAstructure = iRASPAObject(volumetricData: RASPADensityVolume)
-        case .VTKDensityVolume:
-          let VTKDensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .VTKVolumetricData)
-          iRASPAstructure = iRASPAObject(volumetricData: VTKDensityVolume)
-        case .VASPDensityVolume:
-          let VASPDensityVolume: Structure = Structure.vaspVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance, VASPType: frame.VASPType)
-          VASPDensityVolume.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(structure: VASPDensityVolume)
-          expectsFractionalCoordinates = true
-        case .GaussianCubeVolume:
-          let GaussianCubeVolume: Structure = Structure.gaussianCubeVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance)
-          GaussianCubeVolume.drawUnitCell = true
-          iRASPAstructure = iRASPAObject(structure: GaussianCubeVolume)
-          expectsFractionalCoordinates = true
-        default:
-          LogQueue.shared.warning(destination: nil, message: "\(displayName): unrecognized structure kind \(frame.kind); importing as generic structure")
-          iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
-        }
-        
-        if let wantsFractional: Bool = expectsFractionalCoordinates
-        {
-          for i in 0..<atoms.count
-          {
-            if wantsFractional && !atoms[i].fractional
-            {
-              atoms[i].fractional = true
-              atoms[i].position = cell.inverseFullCell * atoms[i].position
-            }
-            else if !wantsFractional && atoms[i].fractional
-            {
-              atoms[i].fractional = false
-              atoms[i].position = cell.fullCell * atoms[i].position
+        var builtFrames: [iRASPAObject?] = Array(repeating: nil, count: frameCount)
+        var overrideNames: [String?] = Array(repeating: nil, count: frameCount)
+        builtFrames.withUnsafeMutableBufferPointer
+        { framesBuf in
+          overrideNames.withUnsafeMutableBufferPointer
+          { namesBuf in
+            DispatchQueue.concurrentPerform(iterations: frameCount)
+            { frameIndex in
+              let result = Scene.buildImportedFrame(movies[frameIndex],
+                                                    frameIndex: frameIndex,
+                                                    totalFramesInMovie: frameCount,
+                                                    defaultForceField: defaultForceField,
+                                                    defaultColorSet: defaultColorSet)
+              framesBuf[frameIndex] = result.object
+              namesBuf[frameIndex] = result.overrideMovieName
             }
           }
         }
-        
-        for unknownAtom in frame.unknownAtoms
+        movie.frames.reserveCapacity(frameCount)
+        for frameIndex in 0..<frameCount
         {
-          LogQueue.shared.warning(destination: nil, message: "\(displayName): unknown chemical element of atom-name \(unknownAtom)")
-        }
-        
-        var structureAtoms: [SKAsymmetricAtom] = []
-        for atom in atoms
-        {
-          let atomicNumber: Int = atom.elementIdentifier
-          let elementString: String = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
-          let color: NSColor = defaultColorSet[elementString] ?? NSColor.black
-          let drawRadius: Double = (iRASPAstructure.object as? Structure)?.drawRadius(elementId: atomicNumber) ?? 1.0
-          let bondDistanceCriteria: Double = defaultForceField[elementString]?.userDefinedRadius ?? 1.0
-          
-          let structureAtom: SKAsymmetricAtom = SKAsymmetricAtom(modelAtom: atom, color: color, drawRadius: drawRadius, bondDistanceCriteria: bondDistanceCriteria)
-          structureAtoms.append(structureAtom)
-        }
-        
-        let useProteinHierarchy: Bool = iRASPAstructure.object.proteinRibbonEditor != nil
-        let useDnaHierarchy: Bool = iRASPAstructure.object.dnaRibbonEditor != nil
-        let atomTreeNodes: [SKAtomTreeNode]
-        if useProteinHierarchy
-        {
-          atomTreeNodes = ProteinAtomTreeBuilder.build(from: structureAtoms)
-        }
-        else if useDnaHierarchy
-        {
-          atomTreeNodes = DNAAtomTreeBuilder.build(from: structureAtoms)
-        }
-        else
-        {
-          atomTreeNodes = structureAtoms.map{SKAtomTreeNode(representedObject: $0)}
-        }
-        
-        if let atomViewer = iRASPAstructure.object as? AtomViewer
-        {
-          atomViewer.atomTreeController.rootNodes = atomTreeNodes
-        }
-        
-        rebuildImportedRibbonBackbone(iRASPAstructure.object)
-        
-        if let structureViewer = iRASPAstructure.object as? Structure
-        {
-          structureViewer.expandSymmetry()
-          
-          if let drawUnitCell: Bool = frame.drawUnitCell
+          if let overrideName: String = overrideNames[frameIndex]
           {
-            structureViewer.drawUnitCell = drawUnitCell
+            movie.displayName = overrideName
           }
-          
-          if let numberOfChannels: Int = frame.numberOfChannels
+          if let obj: iRASPAObject = builtFrames[frameIndex]
           {
-            structureViewer.structureNumberOfChannelSystems = numberOfChannels
-          }
-          
-          if let numberOfPockets: Int = frame.numberOfPockets
-          {
-            structureViewer.structureNumberOfInaccessiblePockets = numberOfPockets
-          }
-          
-          if let dimensionality: Int = frame.dimensionality
-          {
-            structureViewer.structureDimensionalityOfPoreSystem = dimensionality
-          }
-          
-          if let Di: Double = frame.Di
-          {
-            structureViewer.structureLargestCavityDiameter = Di
-          }
-          
-          if let Df: Double = frame.Df
-          {
-            structureViewer.structureRestrictingPoreLimitingDiameter = Df
-          }
-          
-          if let Dif: Double = frame.Dif
-          {
-            structureViewer.structureLargestCavityDiameterAlongAViablePath = Dif
-          }
-          
-         
-          
-          if frame.materialType == .unspecified
-          {
-            frame.applyInferredMaterialType()
-          }
-          structureViewer.structureMaterialType = frame.materialType.displayName
-          structureViewer.setRepresentationStyle(style: .default)
-          
-          let forceFieldName: String = SKForceFieldSets.suggestedDisplayName(for: frame.materialType)
-          let forceFieldSet: SKForceFieldSet = SKForceFieldSet.predefined(named: forceFieldName)
-          structureViewer.setRepresentationForceField(forceField: forceFieldName, forceFieldSet: forceFieldSet)
-          structureViewer.setRepresentationColorScheme(colorSet: defaultColorSet)
-        }
-        
-        applyImportedRibbonDefaults(iRASPAstructure.object)
-        
-        // Refine the material type using the expanded periodic bond graph (e.g. distinguishing perovskites,
-        // Si-containing COFs, ZIFs vs. N-containing MOFs, 1D polymers, clays, and 0D molecular crystals),
-        // then reuse the same computed bonds to lay out the building blocks of that material.
-        if let structure: Structure = iRASPAstructure.object as? Structure,
-           let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates
-        {
-          structure.atomTreeController.tag()
-          let importedBonds: [SKBondNode] = structure.computeBonds()
-
-          if frame.kind != .protein && frame.kind != .proteinCrystal && frame.kind != .dna && frame.kind != .dnaCrystal
-          {
-            var names: [String] = frame.materialTypeNameHints
-            if let displayName: String = frame.displayName, !displayName.isEmpty
-            {
-              names.append(displayName)
-            }
-            let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map{$0.representedObject}
-            let refined: SKStructure.MaterialType = SKStructure.MaterialType.infer(
-              from: asymmetricAtoms,
-              cell: structure.cell,
-              bonds: importedBonds,
-              coordinates: coordinates,
-              kind: structure.periodic ? .crystal : frame.kind,
-              names: names)
-            if refined != .unspecified && refined != frame.materialType
-            {
-              let previousForceField: String = SKForceFieldSets.suggestedDisplayName(for: frame.materialType)
-              frame.materialType = refined
-              structure.structureMaterialType = refined.displayName
-              let updatedForceField: String = SKForceFieldSets.suggestedDisplayName(for: refined)
-              if updatedForceField != previousForceField
-              {
-                let updatedForceFieldSet: SKForceFieldSet = SKForceFieldSet.predefined(named: updatedForceField)
-                structure.setRepresentationForceField(forceField: updatedForceField, forceFieldSet: updatedForceFieldSet)
-              }
-            }
-          }
-
-          if structure.chemicalMaterialType == .polymer,
-             structure.proteinRibbon == nil,
-             structure.dnaRibbon == nil,
-             structure.polymerRibbon == nil
-          {
-            attachImportedPolymerRibbonIfApplicable(structure)
-          }
-
-          if structure.canAssignBuildingBlocks,
-             !structure.atomTreeController.rootNodes.contains(where: {$0.isGroup})
-          {
-            SKBuildingBlockAssigner.assignBuildingBlocks(in: structure.atomTreeController, bonds: importedBonds, materialType: structure.chemicalMaterialType, coordinates: coordinates)
+            movie.frames.append(obj)
           }
         }
-        
-        if let structure: Structure = iRASPAstructure.object as? Structure,
-           structure.chemicalMaterialType == .polymer,
-           structure.proteinRibbon == nil,
-           structure.dnaRibbon == nil,
-           structure.polymerRibbon == nil
+      }
+      else
+      {
+        for (frameIndex, frame) in movies.enumerated()
         {
-          attachImportedPolymerRibbonIfApplicable(structure)
+          let result = Scene.buildImportedFrame(frame,
+                                                frameIndex: frameIndex,
+                                                totalFramesInMovie: frameCount,
+                                                defaultForceField: defaultForceField,
+                                                defaultColorSet: defaultColorSet)
+          if let overrideName: String = result.overrideMovieName
+          {
+            movie.displayName = overrideName
+          }
+          movie.frames.append(result.object)
         }
-        
-        // compute the bounding-box of the atoms
-        iRASPAstructure.object.reComputeBoundingBox()
-        
-        if let atomViewer = iRASPAstructure.object as? AtomViewer
-        {
-          atomViewer.atomTreeController.tag()
-        }
-        
-        if let bondViewer = iRASPAstructure.object as? BondViewer,
-           let structure: Structure = iRASPAstructure.object as? Structure,
-           structure.drawBonds
-        {
-          bondViewer.bondSetController.tag()
-          bondViewer.reComputeBonds()
-        }
-        
-        if let structuralPropertyViewer = iRASPAstructure.object as?  StructuralPropertyViewer
-        {
-          structuralPropertyViewer.recomputeDensityProperties()
-        }
-        
-        
-        movie.frames.append(iRASPAstructure)
       }
       self.movies.append(movie)
     }
+  }
+
+  private static func buildImportedFrame(_ frame: SKStructure,
+                                         frameIndex: Int,
+                                         totalFramesInMovie: Int,
+                                         defaultForceField: SKForceFieldSet,
+                                         defaultColorSet: SKColorSet) -> (object: iRASPAObject, overrideMovieName: String?)
+  {
+    let spaceGroupHallNumber: Int = frame.spaceGroupHallNumber ?? 1
+    let spaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: spaceGroupHallNumber, cifSymmetryOperations: frame.cifSymmetryOperations)
+    
+    let atoms: [SKAsymmetricAtom] = frame.atoms
+    let cell: SKCell = frame.cell ?? SKCell(a: 20.0, b: 20.0, c: 20.0, alpha: 90.0*Double.pi/180.0, beta: 90.0*Double.pi/180.0, gamma: 90.0*Double.pi/180.0)
+    
+    // create the appropriate type of structure
+    let displayName: String = frame.displayName ?? "new"
+    var overrideMovieName: String? = nil
+    let iRASPAstructure: iRASPAObject
+    var expectsFractionalCoordinates: Bool? = nil
+    switch(frame.kind)
+    {
+    case .molecule:
+      let molecule: Structure = Structure.molecule(name: displayName)
+      molecule.cell = cell
+      molecule.drawUnitCell = false
+      iRASPAstructure = iRASPAObject(structure: molecule)
+      expectsFractionalCoordinates = false
+    case .protein:
+      let protein: Structure = Structure.protein(name: displayName)
+      protein.cell = cell
+      protein.drawUnitCell = false
+      iRASPAstructure = iRASPAObject(structure: protein)
+      expectsFractionalCoordinates = false
+    case .dna:
+      let dna: Structure = Structure.dna(name: displayName)
+      dna.cell = cell
+      dna.drawUnitCell = false
+      iRASPAstructure = iRASPAObject(structure: dna)
+      expectsFractionalCoordinates = false
+    case .crystal:
+      let crystal: Structure = Structure.crystal(name: displayName)
+      crystal.cell = cell
+      crystal.drawUnitCell = true
+      crystal.spaceGroup = spaceGroup
+      iRASPAstructure = iRASPAObject(structure: crystal)
+      expectsFractionalCoordinates = true
+    case .molecularCrystal:
+      let molecularCrystal: Structure = Structure.molecularCrystal(name: displayName)
+      molecularCrystal.cell = cell
+      molecularCrystal.spaceGroup = spaceGroup
+      molecularCrystal.drawUnitCell = true
+      iRASPAstructure = iRASPAObject(structure: molecularCrystal)
+      expectsFractionalCoordinates = false
+    case .proteinCrystal:
+      let proteinCrystal: Structure = Structure.proteinCrystal(name: displayName)
+      proteinCrystal.cell = cell
+      proteinCrystal.spaceGroup = spaceGroup
+      proteinCrystal.drawUnitCell = true
+      iRASPAstructure = iRASPAObject(structure: proteinCrystal)
+      expectsFractionalCoordinates = false
+    case .dnaCrystal:
+      let dnaCrystal: Structure = Structure.dnaCrystal(name: displayName)
+      dnaCrystal.cell = cell
+      dnaCrystal.spaceGroup = spaceGroup
+      dnaCrystal.drawUnitCell = true
+      iRASPAstructure = iRASPAObject(structure: dnaCrystal)
+      expectsFractionalCoordinates = false
+    case .proteinCrystalSolvent:
+      let proteinCrystal: Structure = Structure.proteinCrystal(name: "SOLVENT")
+      overrideMovieName = "SOLVENT"
+      proteinCrystal.cell = cell
+      proteinCrystal.spaceGroup = spaceGroup
+      proteinCrystal.drawUnitCell = true
+      iRASPAstructure = iRASPAObject(structure: proteinCrystal)
+      expectsFractionalCoordinates = false
+    case .crystalSolvent, .structure:
+      iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
+    case .RASPADensityVolume:
+      let RASPADensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .RASPAVolumetricData)
+      iRASPAstructure = iRASPAObject(volumetricData: RASPADensityVolume)
+    case .VTKDensityVolume:
+      let VTKDensityVolume: VolumetricData = VolumetricData(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, dataType: frame.dataType, sourceKind: .VTKVolumetricData)
+      iRASPAstructure = iRASPAObject(volumetricData: VTKDensityVolume)
+    case .VASPDensityVolume:
+      let VASPDensityVolume: Structure = Structure.vaspVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance, VASPType: frame.VASPType)
+      VASPDensityVolume.drawUnitCell = true
+      iRASPAstructure = iRASPAObject(structure: VASPDensityVolume)
+      expectsFractionalCoordinates = true
+    case .GaussianCubeVolume:
+      let GaussianCubeVolume: Structure = Structure.gaussianCubeVolumetric(name: displayName, dimensions: frame.dimensions, spacing: frame.spacing, cell: cell, data: frame.gridData, range: frame.range, average: frame.average, variance: frame.variance)
+      GaussianCubeVolume.drawUnitCell = true
+      iRASPAstructure = iRASPAObject(structure: GaussianCubeVolume)
+      expectsFractionalCoordinates = true
+    default:
+      LogQueue.shared.warning(destination: nil, message: "\(displayName): unrecognized structure kind \(frame.kind); importing as generic structure")
+      iRASPAstructure = iRASPAObject(structure: Structure(name: displayName))
+    }
+    
+    if let wantsFractional: Bool = expectsFractionalCoordinates
+    {
+      for i in 0..<atoms.count
+      {
+        if wantsFractional && !atoms[i].fractional
+        {
+          atoms[i].fractional = true
+          atoms[i].position = cell.inverseFullCell * atoms[i].position
+        }
+        else if !wantsFractional && atoms[i].fractional
+        {
+          atoms[i].fractional = false
+          atoms[i].position = cell.fullCell * atoms[i].position
+        }
+      }
+    }
+    
+    for unknownAtom in frame.unknownAtoms
+    {
+      LogQueue.shared.warning(destination: nil, message: "\(displayName): unknown chemical element of atom-name \(unknownAtom)")
+    }
+    
+    let elementSet: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    let structureRef: Structure? = iRASPAstructure.object as? Structure
+    var structureAtoms: [SKAsymmetricAtom] = []
+    structureAtoms.reserveCapacity(atoms.count)
+    for atom in atoms
+    {
+      let atomicNumber: Int = atom.elementIdentifier
+      let elementString: String = elementSet[atomicNumber].chemicalSymbol
+      let color: NSColor = defaultColorSet[elementString] ?? NSColor.black
+      let drawRadius: Double = structureRef?.drawRadius(elementId: atomicNumber) ?? 1.0
+      let bondDistanceCriteria: Double = defaultForceField[elementString]?.userDefinedRadius ?? 1.0
+      
+      let structureAtom: SKAsymmetricAtom = SKAsymmetricAtom(modelAtom: atom, color: color, drawRadius: drawRadius, bondDistanceCriteria: bondDistanceCriteria)
+      structureAtoms.append(structureAtom)
+    }
+    
+    let useProteinHierarchy: Bool = iRASPAstructure.object.proteinRibbonEditor != nil
+    let useDnaHierarchy: Bool = iRASPAstructure.object.dnaRibbonEditor != nil
+    let atomTreeNodes: [SKAtomTreeNode]
+    if useProteinHierarchy
+    {
+      atomTreeNodes = ProteinAtomTreeBuilder.build(from: structureAtoms)
+    }
+    else if useDnaHierarchy
+    {
+      atomTreeNodes = DNAAtomTreeBuilder.build(from: structureAtoms)
+    }
+    else
+    {
+      atomTreeNodes = structureAtoms.map{SKAtomTreeNode(representedObject: $0)}
+    }
+    
+    if let atomViewer = iRASPAstructure.object as? AtomViewer
+    {
+      atomViewer.atomTreeController.rootNodes = atomTreeNodes
+    }
+    
+    rebuildImportedRibbonBackbone(iRASPAstructure.object)
+    
+    if let structureViewer = iRASPAstructure.object as? Structure
+    {
+      structureViewer.expandSymmetry()
+      
+      if let drawUnitCell: Bool = frame.drawUnitCell
+      {
+        structureViewer.drawUnitCell = drawUnitCell
+      }
+      
+      if let numberOfChannels: Int = frame.numberOfChannels
+      {
+        structureViewer.structureNumberOfChannelSystems = numberOfChannels
+      }
+      
+      if let numberOfPockets: Int = frame.numberOfPockets
+      {
+        structureViewer.structureNumberOfInaccessiblePockets = numberOfPockets
+      }
+      
+      if let dimensionality: Int = frame.dimensionality
+      {
+        structureViewer.structureDimensionalityOfPoreSystem = dimensionality
+      }
+      
+      if let Di: Double = frame.Di
+      {
+        structureViewer.structureLargestCavityDiameter = Di
+      }
+      
+      if let Df: Double = frame.Df
+      {
+        structureViewer.structureRestrictingPoreLimitingDiameter = Df
+      }
+      
+      if let Dif: Double = frame.Dif
+      {
+        structureViewer.structureLargestCavityDiameterAlongAViablePath = Dif
+      }
+      
+      if frame.materialType == .unspecified
+      {
+        frame.applyInferredMaterialType()
+      }
+      structureViewer.structureMaterialType = frame.materialType.displayName
+      structureViewer.setRepresentationStyle(style: .default)
+      
+      let forceFieldName: String = SKForceFieldSets.suggestedDisplayName(for: frame.materialType)
+      let forceFieldSet: SKForceFieldSet = SKForceFieldSet.predefined(named: forceFieldName)
+      structureViewer.setRepresentationForceField(forceField: forceFieldName, forceFieldSet: forceFieldSet)
+      structureViewer.setRepresentationColorScheme(colorSet: defaultColorSet)
+    }
+    
+    let deferRibbonMesh: Bool = (totalFramesInMovie > 1 && frameIndex > 0)
+    let isLargeMovie: Bool = (totalFramesInMovie >= 20)
+    applyImportedRibbonDefaults(iRASPAstructure.object, deferMeshBuild: deferRibbonMesh, isLargeMovie: isLargeMovie)
+    
+    // Refine the material type using the expanded periodic bond graph (for non-protein/non-DNA structures),
+    // then reuse the same computed bonds both for building blocks and for the bondSetController.
+    var precomputedBonds: [SKBondNode]? = nil
+    let needsMaterialRefinement: Bool = (frame.kind != .protein && frame.kind != .proteinCrystal && frame.kind != .dna && frame.kind != .dnaCrystal)
+    if needsMaterialRefinement,
+       let structure: Structure = iRASPAstructure.object as? Structure,
+       let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates
+    {
+      structure.atomTreeController.tag()
+      let importedBonds: [SKBondNode] = structure.computeBonds()
+      precomputedBonds = importedBonds
+
+      var names: [String] = frame.materialTypeNameHints
+      if let displayName: String = frame.displayName, !displayName.isEmpty
+      {
+        names.append(displayName)
+      }
+      let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map{$0.representedObject}
+      let refined: SKStructure.MaterialType = SKStructure.MaterialType.infer(
+        from: asymmetricAtoms,
+        cell: structure.cell,
+        bonds: importedBonds,
+        coordinates: coordinates,
+        kind: structure.periodic ? .crystal : frame.kind,
+        names: names)
+      if refined != .unspecified && refined != frame.materialType
+      {
+        let previousForceField: String = SKForceFieldSets.suggestedDisplayName(for: frame.materialType)
+        frame.materialType = refined
+        structure.structureMaterialType = refined.displayName
+        let updatedForceField: String = SKForceFieldSets.suggestedDisplayName(for: refined)
+        if updatedForceField != previousForceField
+        {
+          let updatedForceFieldSet: SKForceFieldSet = SKForceFieldSet.predefined(named: updatedForceField)
+          structure.setRepresentationForceField(forceField: updatedForceField, forceFieldSet: updatedForceFieldSet)
+          precomputedBonds = nil
+        }
+      }
+
+      if structure.chemicalMaterialType == .polymer,
+         structure.proteinRibbon == nil,
+         structure.dnaRibbon == nil,
+         structure.polymerRibbon == nil
+      {
+        attachImportedPolymerRibbonIfApplicable(structure, deferMeshBuild: deferRibbonMesh, isLargeMovie: isLargeMovie)
+      }
+
+      if structure.canAssignBuildingBlocks,
+         !structure.atomTreeController.rootNodes.contains(where: {$0.isGroup})
+      {
+        SKBuildingBlockAssigner.assignBuildingBlocks(in: structure.atomTreeController, bonds: importedBonds, materialType: structure.chemicalMaterialType, coordinates: coordinates)
+      }
+    }
+    
+    if let structure: Structure = iRASPAstructure.object as? Structure,
+       structure.chemicalMaterialType == .polymer,
+       structure.proteinRibbon == nil,
+       structure.dnaRibbon == nil,
+       structure.polymerRibbon == nil
+    {
+      attachImportedPolymerRibbonIfApplicable(structure, deferMeshBuild: deferRibbonMesh, isLargeMovie: isLargeMovie)
+    }
+    
+    // compute the bounding-box of the atoms
+    iRASPAstructure.object.reComputeBoundingBox()
+    
+    if let atomViewer = iRASPAstructure.object as? AtomViewer
+    {
+      atomViewer.atomTreeController.tag()
+    }
+    
+    if let bondViewer = iRASPAstructure.object as? BondViewer,
+       let structure: Structure = iRASPAstructure.object as? Structure,
+       structure.drawBonds
+    {
+      if let reusedBonds: [SKBondNode] = precomputedBonds
+      {
+        bondViewer.bondSetController.bonds = reusedBonds
+        bondViewer.bondSetController.tag()
+      }
+      else
+      {
+        bondViewer.bondSetController.tag()
+        bondViewer.reComputeBonds()
+      }
+    }
+    
+    if let structuralPropertyViewer = iRASPAstructure.object as? StructuralPropertyViewer
+    {
+      structuralPropertyViewer.recomputeDensityProperties()
+    }
+    
+    return (object: iRASPAstructure, overrideMovieName: overrideMovieName)
   }
   
   public var allObjects: [Object]
@@ -754,7 +823,7 @@ fileprivate func hideAtomsBehindImportedRibbon(_ object: Object, residueCount: I
 
 /// Imported proteins open as a ribbon with licorice atoms (hidden behind the ribbon) and Default
 /// ribbon lighting.
-fileprivate func applyImportedProteinRibbonDefaults(_ object: Object)
+fileprivate func applyImportedProteinRibbonDefaults(_ object: Object, deferMeshBuild: Bool = false, isLargeMovie: Bool = false)
 {
   guard let structure: Structure = object as? Structure,
         let proteinRibbon: ProteinRibbonComponent = structure.proteinRibbon else {return}
@@ -781,15 +850,28 @@ fileprivate func applyImportedProteinRibbonDefaults(_ object: Object)
   
   if let ribbonEditor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor
   {
-    ribbonEditor.ribbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: residueCount)
+    var params: ProteinRibbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: residueCount)
+    if isLargeMovie
+    {
+      params.subdivisionsPerSegment = min(params.subdivisionsPerSegment, 12)
+      params.crossSectionRingResolution = min(params.crossSectionRingResolution, 16)
+    }
+    ribbonEditor.ribbonMeshParameters = params
     ribbonEditor.applyRibbonRepresentationStyle(.default)
   }
   
   hideAtomsBehindImportedRibbon(structure, residueCount: residueCount)
-  structure.rebuildBackbone()
+  if deferMeshBuild
+  {
+    proteinRibbon.deferRibbonMeshBuild()
+  }
+  else
+  {
+    structure.rebuildBackbone()
+  }
 }
 
-fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
+fileprivate func applyImportedDNARibbonDefaults(_ object: Object, deferMeshBuild: Bool = false, isLargeMovie: Bool = false)
 {
   guard let structure: Structure = object as? Structure,
         let dnaRibbon: DNARibbonComponent = structure.dnaRibbon else {return}
@@ -814,7 +896,13 @@ fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
   
   if let ribbonEditor: DNARibbonStructureEditor = structure.dnaRibbonEditor
   {
-    ribbonEditor.dnaRibbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: sizingCount)
+    var params: ProteinRibbonMeshParameters = ProteinRibbonMeshParameters.forImportedStructure(atomCount: atomCount, residueCount: sizingCount)
+    if isLargeMovie
+    {
+      params.subdivisionsPerSegment = min(params.subdivisionsPerSegment, 12)
+      params.crossSectionRingResolution = min(params.crossSectionRingResolution, 16)
+    }
+    ribbonEditor.dnaRibbonMeshParameters = params
     ribbonEditor.applyRibbonRepresentationStyle(.default)
     ribbonEditor.ribbonColorSet = .ndbStandard
     ribbonEditor.ribbonScaleFactor = 1.0
@@ -829,10 +917,17 @@ fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
   }
   
   hideAtomsBehindImportedRibbon(structure, residueCount: nucleotideCount)
-  structure.rebuildBackbone()
+  if deferMeshBuild
+  {
+    dnaRibbon.deferRibbonMeshBuild()
+  }
+  else
+  {
+    structure.rebuildBackbone()
+  }
 }
 
-fileprivate func applyImportedPolymerRibbonDefaults(_ object: Object)
+fileprivate func applyImportedPolymerRibbonDefaults(_ object: Object, deferMeshBuild: Bool = false, isLargeMovie: Bool = false)
 {
   guard let structure: Structure = object as? Structure,
         let polymerRibbon: PolymerRibbonComponent = structure.polymerRibbon else {return}
@@ -860,13 +955,27 @@ fileprivate func applyImportedPolymerRibbonDefaults(_ object: Object)
     ribbonEditor.ribbonScaleFactor = 1.0
     ribbonEditor.polymerRibbonStyle = .tubeAndRings
     ribbonEditor.polymerColorScheme = .byChain
+    if isLargeMovie
+    {
+      ribbonEditor.ribbonSubdivisionsPerSegment = min(ribbonEditor.ribbonSubdivisionsPerSegment, 6)
+      ribbonEditor.ribbonCrossSectionRingResolution = min(ribbonEditor.ribbonCrossSectionRingResolution, 12)
+    }
   }
   
-  polymerRibbon.rebuildBackbone(from: structure)
-  hideAtomsBehindImportedRibbon(structure, residueCount: polymerRibbon.backbone.nodeCount)
+  if deferMeshBuild
+  {
+    polymerRibbon.rebuildBackboneStructure()
+    hideAtomsBehindImportedRibbon(structure, residueCount: polymerRibbon.backbone.nodeCount)
+    polymerRibbon.deferRibbonMeshBuild()
+  }
+  else
+  {
+    polymerRibbon.rebuildBackbone(from: structure)
+    hideAtomsBehindImportedRibbon(structure, residueCount: polymerRibbon.backbone.nodeCount)
+  }
 }
 
-fileprivate func attachImportedPolymerRibbonIfApplicable(_ structure: Structure)
+fileprivate func attachImportedPolymerRibbonIfApplicable(_ structure: Structure, deferMeshBuild: Bool = false, isLargeMovie: Bool = false)
 {
   guard !structure.containsOnlySolventAtoms() else { return }
   let atoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map { $0.representedObject }
@@ -882,22 +991,22 @@ fileprivate func attachImportedPolymerRibbonIfApplicable(_ structure: Structure)
                                                 isPeriodic: isPeriodic,
                                                 isFractional: isFractional)
   structure.polymerRibbon = PolymerRibbonComponent()
-  applyImportedPolymerRibbonDefaults(structure)
+  applyImportedPolymerRibbonDefaults(structure, deferMeshBuild: deferMeshBuild, isLargeMovie: isLargeMovie)
 }
 
-fileprivate func applyImportedRibbonDefaults(_ object: Object)
+fileprivate func applyImportedRibbonDefaults(_ object: Object, deferMeshBuild: Bool = false, isLargeMovie: Bool = false)
 {
   if object.dnaRibbonEditor != nil
   {
-    applyImportedDNARibbonDefaults(object)
+    applyImportedDNARibbonDefaults(object, deferMeshBuild: deferMeshBuild, isLargeMovie: isLargeMovie)
   }
   else if object.proteinRibbonEditor != nil
   {
-    applyImportedProteinRibbonDefaults(object)
+    applyImportedProteinRibbonDefaults(object, deferMeshBuild: deferMeshBuild, isLargeMovie: isLargeMovie)
   }
   else if object.polymerRibbonEditor != nil
   {
-    applyImportedPolymerRibbonDefaults(object)
+    applyImportedPolymerRibbonDefaults(object, deferMeshBuild: deferMeshBuild, isLargeMovie: isLargeMovie)
   }
 }
 

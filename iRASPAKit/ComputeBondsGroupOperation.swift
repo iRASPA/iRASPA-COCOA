@@ -45,19 +45,25 @@ class ComputeBondsGroupOperation: FKGroupOperation, @unchecked Sendable
     super.init()
     
     // create a new Progress-object (Progress-objects can not be resused)
-    //self.progress = progress
-    progress = Progress.discreteProgress(totalUnitCount: Int64(structures.count))
+    let operations: [FKOperation] = structures.compactMap({ $0 as? Structure }).compactMap
+    { structure in
+      // Ribbon structures (proteins, DNA, synthetic polymers) already had their bonds computed during Scene import
+      // with unchanged force-field criteria, so skip recomputing them a second time.
+      if structure.rkRibbonSource != nil && !structure.bondSetController.bonds.isEmpty
+      {
+        return nil
+      }
+      return structure.computeBondsOperation(structure: structure, windowController: windowController)
+    }
+    progress = Progress.discreteProgress(totalUnitCount: Int64(max(operations.count, 1)))
     progress.completedUnitCount = 0
-    
-   
-    let operations: [FKOperation] = structures.compactMap({$0 as? Structure}).compactMap{$0.computeBondsOperation(structure: $0, windowController: windowController)}
     for operation in operations
     {
       progress.addChild(operation.progress, withPendingUnitCount: 1)
     }
     self.addOperations(operations)
     
-    let totalCount: Int64 = Int64(structures.count)
+    let totalCount: Int64 = Int64(max(operations.count, 1))
     completionBlock = { [weak self] in
       self?.progress.completedUnitCount = totalCount
     }

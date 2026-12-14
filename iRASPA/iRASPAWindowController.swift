@@ -87,6 +87,7 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   // detailTabViewController: controls the detail-view (for Structure, DirectoryViewer, VASP etc)
   weak var masterTabViewController: (MasterTabViewController & Reloadable)?
   weak var detailTabViewController: (DetailTabViewController & Reloadable)?
+  var isPlayingMovie: Bool = false
   
   lazy var projectSerialQueue: FKOperationQueue = {
     var queue = FKOperationQueue()

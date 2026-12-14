@@ -397,6 +397,32 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     }
   }
   
+  /// Fast path for movie frame changes: preserves cached ribbon meshes and screen-sized textures.
+  public func reloadMovieFrame()
+  {
+    if let device = self.device,
+       let view: MetalView = self.view as? MetalView,
+       let commandQueue: MTLCommandQueue = self.renderCommandQueue
+    {
+      invalidateRibbonAmbientOcclusionCache()
+      self.renderer.reloadMovieFrame(device: device)
+
+      self.renderer.isosurfaceShader.buildVertexBuffers()
+      self.renderer.volumeRenderedSurfaceShader.buildVertexBuffers(device: device)
+
+      self.renderer.ambientOcclusionShader.updateAmbientOcclusionTextures(device: device, commandQueue, quality: .medium, atomShader: renderer.atomShader, atomOrthographicImposterShader: renderer.atomOrthographicImposterShader, ribbonShader: renderer.ribbonShader, internalBondShader: renderer.internalBondShader, externalBondShader: renderer.externalBondShader)
+      self.renderer.buildStructureUniforms(device: device)
+
+      self.renderer.isosurfaceShader.updateAdsorptionSurface(device: device, commandQueue: commandQueue, windowController: hostWindowController, completionHandler: {})
+      self.renderer.geometricSurfaceShader.updateGeometricSurface(device: device, windowController: hostWindowController)
+      self.renderer.volumeRenderedSurfaceShader.updateAdsorptionSurface(device: device, commandQueue: commandQueue, windowController: hostWindowController, completionHandler: {})
+
+      view.renderQuality = RKRenderQuality.high
+      invalidatePickingTexture()
+      setViewNeedsDisplay()
+    }
+  }
+
   public func reloadRenderData()
   {
     if let device = self.device,

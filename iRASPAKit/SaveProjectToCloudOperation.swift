@@ -64,7 +64,7 @@ public class SaveProjectToCloudOperation: CloudKitGroupOperation, @unchecked Sen
           record["type"] = proxyProject.representedObject.projectType.rawValue as CKRecordValue
 
           let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(proxyProject.representedObject.fileNameUUID)
-          let data: Data = proxyProject.representedObject.projectData()
+          let data: Data = proxyProject.representedObject.cloudProjectData()
 
           try data.write(to: url, options: .atomicWrite)
           temporaryFileURLs.append(url)

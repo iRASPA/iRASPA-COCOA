@@ -317,8 +317,33 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
   public var ribbonSheetArrowPeakWidthFactor: Double = 2.5
   public var ribbonNormalSmoothingRadius: Int = 4
   
-  public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  private var _ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  public internal(set) var isRibbonMeshDeferred: Bool = false
+  public var ribbonMesh: RKRibbonMesh
+  {
+    get
+    {
+      if isRibbonMeshDeferred && drawRibbon, let structure: Structure = owner
+      {
+        isRibbonMeshDeferred = false
+        rebuildRibbonMesh(from: structure)
+      }
+      return _ribbonMesh
+    }
+    set
+    {
+      _ribbonMesh = newValue
+      isRibbonMeshDeferred = false
+    }
+  }
   public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
+
+  public func deferRibbonMeshBuild()
+  {
+    _ribbonMesh = RKRibbonMesh()
+    isRibbonMeshDeferred = true
+    ribbonVisibilityCache.invalidate()
+  }
   
   public init() {}
   
@@ -403,12 +428,13 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
     let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
     let residueCount: Int = backbone.alphaCarbonResidueCount
     let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount, residueCount: residueCount)
-    ribbonMesh = ProteinRibbonMeshBuilder.build(from: backbone,
-                                                radius: ribbonScaleFactor,
-                                                contentShift: structure.cell.contentShift,
-                                                parameters: effectiveParameters,
-                                                secondaryStructureMethod: ribbonSecondaryStructureMethod)
-    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &ribbonMesh, controller: structure.atomTreeController)
+    isRibbonMeshDeferred = false
+    _ribbonMesh = ProteinRibbonMeshBuilder.build(from: backbone,
+                                                 radius: ribbonScaleFactor,
+                                                 contentShift: structure.cell.contentShift,
+                                                 parameters: effectiveParameters,
+                                                 secondaryStructureMethod: ribbonSecondaryStructureMethod)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &_ribbonMesh, controller: structure.atomTreeController)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
   }
@@ -501,8 +527,33 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     set { nucleicAcidBaseStyle = NucleicAcidBaseStyle.fromLegacy(ringMode: nucleicAcidRingMode, ladderMode: newValue) }
   }
   
-  public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  private var _ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  public internal(set) var isRibbonMeshDeferred: Bool = false
+  public var ribbonMesh: RKRibbonMesh
+  {
+    get
+    {
+      if isRibbonMeshDeferred && drawRibbon, let structure: Structure = owner
+      {
+        isRibbonMeshDeferred = false
+        rebuildRibbonMesh(from: structure)
+      }
+      return _ribbonMesh
+    }
+    set
+    {
+      _ribbonMesh = newValue
+      isRibbonMeshDeferred = false
+    }
+  }
   public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
+
+  public func deferRibbonMeshBuild()
+  {
+    _ribbonMesh = RKRibbonMesh()
+    isRibbonMeshDeferred = true
+    ribbonVisibilityCache.invalidate()
+  }
   
   public init() {}
   
@@ -584,12 +635,13 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     let atomCount: Int = atoms.count
     let residueCount: Int = backbone.nucleotideResidueCount
     let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount, residueCount: residueCount)
-    ribbonMesh = ProteinRibbonMeshBuilder.buildNucleicAcidRibbon(from: backbone,
-                                                                 atoms: atoms,
-                                                                 radius: ribbonScaleFactor,
-                                                                 contentShift: structure.cell.contentShift,
-                                                                 parameters: effectiveParameters)
-    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &ribbonMesh, controller: structure.atomTreeController)
+    isRibbonMeshDeferred = false
+    _ribbonMesh = ProteinRibbonMeshBuilder.buildNucleicAcidRibbon(from: backbone,
+                                                                  atoms: atoms,
+                                                                  radius: ribbonScaleFactor,
+                                                                  contentShift: structure.cell.contentShift,
+                                                                  parameters: effectiveParameters)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &_ribbonMesh, controller: structure.atomTreeController)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
   }
@@ -675,8 +727,33 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
   public var polymerRibbonStyle: PolymerRibbonStyle = .tubeAndRings
   public var polymerColorScheme: PolymerRibbonColorScheme = .byChain
   
-  public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  private var _ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  public internal(set) var isRibbonMeshDeferred: Bool = false
+  public var ribbonMesh: RKRibbonMesh
+  {
+    get
+    {
+      if isRibbonMeshDeferred && drawRibbon, let structure: Structure = owner
+      {
+        isRibbonMeshDeferred = false
+        rebuildRibbonMesh(from: structure)
+      }
+      return _ribbonMesh
+    }
+    set
+    {
+      _ribbonMesh = newValue
+      isRibbonMeshDeferred = false
+    }
+  }
   public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
+
+  public func deferRibbonMeshBuild()
+  {
+    _ribbonMesh = RKRibbonMesh()
+    isRibbonMeshDeferred = true
+    ribbonVisibilityCache.invalidate()
+  }
   
   public init() {}
   
@@ -751,13 +828,14 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
     let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount,
                                                                                               residueCount: backbone.nodeCount)
     let shift: SIMD3<Double> = isFractional ? SIMD3<Double>(0.0, 0.0, 0.0) : structure.cell.contentShift
-    ribbonMesh = PolymerRibbonMeshBuilder.build(from: backbone,
-                                                radius: ribbonScaleFactor,
-                                                contentShift: shift,
-                                                parameters: effectiveParameters,
-                                                style: polymerRibbonStyle,
-                                                colorScheme: polymerColorScheme)
-    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &ribbonMesh, controller: structure.atomTreeController)
+    isRibbonMeshDeferred = false
+    _ribbonMesh = PolymerRibbonMeshBuilder.build(from: backbone,
+                                                 radius: ribbonScaleFactor,
+                                                 contentShift: shift,
+                                                 parameters: effectiveParameters,
+                                                 style: polymerRibbonStyle,
+                                                 colorScheme: polymerColorScheme)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &_ribbonMesh, controller: structure.atomTreeController)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
   }

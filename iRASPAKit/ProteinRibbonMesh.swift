@@ -252,25 +252,36 @@ public struct ProteinRibbonMeshBuilder
   /// Fills stripeST.x with arc-length fraction along each residue span (0–1); stripeST.y is set during mesh generation.
   static func applyRibbonStripeCoordinates(mesh: inout RKRibbonMesh)
   {
-    for drawRange in mesh.residueDrawRanges
-    {
-      guard drawRange.indexCount > 0 else {continue}
-      let end: Int = drawRange.indexStart + drawRange.indexCount
-      var minU: Float = Float.greatestFiniteMagnitude
-      var maxU: Float = -Float.greatestFiniteMagnitude
-      for indexOffset in drawRange.indexStart..<end
-      {
-        let vertexIndex: Int = Int(mesh.indices[indexOffset])
-        let alongChain: Float = mesh.vertices[vertexIndex].st.x
-        minU = min(minU, alongChain)
-        maxU = max(maxU, alongChain)
-      }
-      let span: Float = max(maxU - minU, 1.0e-6)
-      for indexOffset in drawRange.indexStart..<end
-      {
-        let vertexIndex: Int = Int(mesh.indices[indexOffset])
-        let alongChain: Float = mesh.vertices[vertexIndex].st.x
-        mesh.vertices[vertexIndex].stripeST.x = (alongChain - minU) / span
+    let ranges: [RKRibbonChainDrawRange] = mesh.residueDrawRanges
+    mesh.indices.withUnsafeBufferPointer
+    { idxBuf in
+      mesh.vertices.withUnsafeMutableBufferPointer
+      { vtxBuf in
+        guard let idxPtr = idxBuf.baseAddress, let vtxPtr = vtxBuf.baseAddress else { return }
+        for drawRange in ranges
+        {
+          guard drawRange.indexCount > 0 else { continue }
+          let start: Int = drawRange.indexStart
+          let end: Int = start + drawRange.indexCount
+          var minU: Float = Float.greatestFiniteMagnitude
+          var maxU: Float = -Float.greatestFiniteMagnitude
+          var i: Int = start
+          while i < end
+          {
+            let alongChain: Float = vtxPtr[Int(idxPtr[i])].st.x
+            if alongChain < minU { minU = alongChain }
+            if alongChain > maxU { maxU = alongChain }
+            i += 1
+          }
+          let invSpan: Float = 1.0 / max(maxU - minU, 1.0e-6)
+          i = start
+          while i < end
+          {
+            let vIdx: Int = Int(idxPtr[i])
+            vtxPtr[vIdx].stripeST.x = (vtxPtr[vIdx].st.x - minU) * invSpan
+            i += 1
+          }
+        }
       }
     }
   }
@@ -278,24 +289,39 @@ public struct ProteinRibbonMeshBuilder
   /// Writes global segment and residue draw-range indices into each vertex for ribbon picking.
   static func applyPickingIndices(mesh: inout RKRibbonMesh)
   {
-    for (segmentIndex, drawRange) in mesh.segmentDrawRanges.enumerated()
-    {
-      guard drawRange.indexCount > 0 else {continue}
-      let end: Int = drawRange.indexStart + drawRange.indexCount
-      for indexOffset in drawRange.indexStart..<end
-      {
-        let vertexIndex: Int = Int(mesh.indices[indexOffset])
-        mesh.vertices[vertexIndex].normal.w = Float(segmentIndex)
-      }
-    }
-    for (residueIndex, drawRange) in mesh.residueDrawRanges.enumerated()
-    {
-      guard drawRange.indexCount > 0 else {continue}
-      let end: Int = drawRange.indexStart + drawRange.indexCount
-      for indexOffset in drawRange.indexStart..<end
-      {
-        let vertexIndex: Int = Int(mesh.indices[indexOffset])
-        mesh.vertices[vertexIndex].pad.y = Float(residueIndex)
+    let segRanges: [RKRibbonChainDrawRange] = mesh.segmentDrawRanges
+    let resRanges: [RKRibbonChainDrawRange] = mesh.residueDrawRanges
+    mesh.indices.withUnsafeBufferPointer
+    { idxBuf in
+      mesh.vertices.withUnsafeMutableBufferPointer
+      { vtxBuf in
+        guard let idxPtr = idxBuf.baseAddress, let vtxPtr = vtxBuf.baseAddress else { return }
+        for (segmentIndex, drawRange) in segRanges.enumerated()
+        {
+          guard drawRange.indexCount > 0 else { continue }
+          let segF: Float = Float(segmentIndex)
+          let start: Int = drawRange.indexStart
+          let end: Int = start + drawRange.indexCount
+          var i: Int = start
+          while i < end
+          {
+            vtxPtr[Int(idxPtr[i])].normal.w = segF
+            i += 1
+          }
+        }
+        for (residueIndex, drawRange) in resRanges.enumerated()
+        {
+          guard drawRange.indexCount > 0 else { continue }
+          let resF: Float = Float(residueIndex)
+          let start: Int = drawRange.indexStart
+          let end: Int = start + drawRange.indexCount
+          var i: Int = start
+          while i < end
+          {
+            vtxPtr[Int(idxPtr[i])].pad.y = resF
+            i += 1
+          }
+        }
       }
     }
   }
@@ -651,187 +677,232 @@ public struct ProteinRibbonMeshBuilder
     let verticesPerRing: Int = loopResolution + 1
     let totalVertices: Int = splineSamples * verticesPerRing
     
-    var ringPositions: [[SIMD3<Double>]] = []
-    ringPositions.reserveCapacity(splineSamples)
-    var ringStructureTypes: [Float] = []
-    ringStructureTypes.reserveCapacity(splineSamples)
-    
-    for station in stations
+    // Precompute trig table once for the cross-section ring (eliminates ~50k+ sin/cos calls per chain).
+    let seamAngleOffset: Double = 0.5 * Double.pi
+    var cosTable: [Double] = [Double](repeating: 0.0, count: loopResolution)
+    var sinTable: [Double] = [Double](repeating: 0.0, count: loopResolution)
+    var angleTable: [Double] = [Double](repeating: 0.0, count: loopResolution)
+    for segment in 0..<loopResolution
     {
-      let profile: CrossSectionProfile = crossSectionProfile(for: station, parameters: parameters)
-      let structureType: Float = parameters.nucleicAcidRendering
-        ? SKNucleotideBase.vertexStructureTypeCode(.unknown, backbone: true)
-        : structureTypeCode(station.secondaryStructure)
-      var ring: [SIMD3<Double>] = []
-      ring.reserveCapacity(loopResolution)
-      
-      // Lightmap UV seam is at segment 0 / loopResolution. Both flattened ovals (cos clamp)
-      // and rectangles (max-norm square) place angle 0 at the center of a wide face, which
-      // shows up as a dark AO stripe. Offset by π/2 so the seam sits on a thin lateral edge.
-      let seamAngleOffset: Double = 0.5 * Double.pi
-      
-      for segment in 0..<loopResolution
+      let angle: Double = 2.0 * Double.pi * Double(segment) / Double(loopResolution) + seamAngleOffset
+      angleTable[segment] = angle
+      cosTable[segment] = cos(angle)
+      sinTable[segment] = sin(angle)
+    }
+
+    var flatRingPositions: [SIMD3<Double>] = [SIMD3<Double>](repeating: .zero, count: splineSamples * loopResolution)
+    var ringStructureTypes: [Float] = [Float](repeating: 0.0, count: splineSamples)
+    
+    flatRingPositions.withUnsafeMutableBufferPointer
+    { posBuf in
+      guard let posPtr = posBuf.baseAddress else { return }
+      for (ringIdx, station) in stations.enumerated()
       {
-        let angle: Double = 2.0 * Double.pi * Double(segment) / Double(loopResolution) + seamAngleOffset
-        let offset: SIMD3<Double>
-        if parameters.nucleicAcidRendering
+        let profile: CrossSectionProfile = crossSectionProfile(for: station, parameters: parameters)
+        ringStructureTypes[ringIdx] = parameters.nucleicAcidRendering
+          ? SKNucleotideBase.vertexStructureTypeCode(.unknown, backbone: true)
+          : structureTypeCode(station.secondaryStructure)
+        let ringBase: Int = ringIdx * loopResolution
+        let isHelix: Bool = (station.secondaryStructure == .helix)
+        let scaledRadius: Double = profile.radiusScale * radius
+        let scaledWidthDir: SIMD3<Double> = scaledRadius * station.widthDirection
+        let scaledFaceNorm: SIMD3<Double> = scaledRadius * station.faceNormal
+
+        for segment in 0..<loopResolution
         {
-          let crossSection: (alongWidthDirection: Double, alongFaceNormal: Double) =
-            ProteinNucleicAcidRibbonMeshSupport.nucleicAcidCrossSectionOffset(angle: angle,
-                                                                              radius: radius,
-                                                                              parameters: parameters)
-          offset = (crossSection.alongWidthDirection * station.sheetArrowWidthFactor) * station.widthDirection +
-                   (crossSection.alongFaceNormal * station.sheetArrowFactor) * station.faceNormal
-        }
-        else
-        {
-          let angleCos: Double = cos(angle)
-          let angleSin: Double = sin(angle)
-          let d: Double
-          let n: Double
-          
-          if profile.rectangular
+          let offset: SIMD3<Double>
+          if parameters.nucleicAcidRendering
           {
-            // Unit square via max-norm: flat faces in the sheet plane (PyMOL ExtrudeRectangle).
-            // widthClamp is in-plane half-width (body 1, arrow peak > 1, tip → 0).
-            let m: Double = max(abs(angleCos), abs(angleSin))
-            let scale: Double = m > 1.0e-12 ? 1.0 / m : 1.0
-            d = angleSin * scale * profile.widthClamp
-            n = angleCos * scale * profile.normalScale
-          }
-          else if station.secondaryStructure == .helix
-          {
-            // Thin along faceNormal (orientation); wide along widthDirection.
-            var helixN: Double = angleCos
-            if profile.normalScale < 1.0
-            {
-              helixN = max(-profile.normalScale, min(profile.normalScale, helixN))
-            }
-            d = angleSin * profile.widthClamp
-            n = helixN
+            let crossSection: (alongWidthDirection: Double, alongFaceNormal: Double) =
+              ProteinNucleicAcidRibbonMeshSupport.nucleicAcidCrossSectionOffset(angle: angleTable[segment],
+                                                                                radius: radius,
+                                                                                parameters: parameters)
+            offset = (crossSection.alongWidthDirection * station.sheetArrowWidthFactor) * station.widthDirection +
+                     (crossSection.alongFaceNormal * station.sheetArrowFactor) * station.faceNormal
           }
           else
           {
-            var width: Double = angleSin
-            var normal: Double = angleCos
-            if profile.widthClamp < 1.0
+            let angleCos: Double = cosTable[segment]
+            let angleSin: Double = sinTable[segment]
+            let d: Double
+            let n: Double
+            
+            if profile.rectangular
             {
-              width = max(-profile.widthClamp, min(profile.widthClamp, width))
+              let m: Double = max(abs(angleCos), abs(angleSin))
+              let scale: Double = m > 1.0e-12 ? 1.0 / m : 1.0
+              d = angleSin * scale * profile.widthClamp
+              n = angleCos * scale * profile.normalScale
             }
-            normal *= profile.normalScale
-            d = width
-            n = normal
+            else if isHelix
+            {
+              var helixN: Double = angleCos
+              if profile.normalScale < 1.0
+              {
+                helixN = max(-profile.normalScale, min(profile.normalScale, helixN))
+              }
+              d = angleSin * profile.widthClamp
+              n = helixN
+            }
+            else
+            {
+              var width: Double = angleSin
+              var normal: Double = angleCos
+              if profile.widthClamp < 1.0
+              {
+                width = max(-profile.widthClamp, min(profile.widthClamp, width))
+              }
+              normal *= profile.normalScale
+              d = width
+              n = normal
+            }
+            offset = d * scaledWidthDir + n * scaledFaceNorm
           }
-          
-          offset = profile.radiusScale * radius * (d * station.widthDirection + n * station.faceNormal)
+          posPtr[ringBase + segment] = station.center + offset
         }
-        ring.append(station.center + offset)
       }
-      ringPositions.append(ring)
-      ringStructureTypes.append(structureType)
     }
     
     var meshVertices: [RKVertex] = Array(repeating: RKVertex(), count: totalVertices)
     var vertexNormals: [SIMD3<Double>] = Array(repeating: SIMD3<Double>(0.0, 0.0, 0.0), count: totalVertices)
     var normalCounts: [Int] = Array(repeating: 0, count: totalVertices)
+    var distAroundRing: [Double] = Array(repeating: 0.0, count: verticesPerRing)
     
-    for ringIndex in 0..<splineSamples
-    {
-      var distAroundRing: [Double] = Array(repeating: 0.0, count: verticesPerRing)
-      var previousPosition: SIMD3<Double> = ringPositions[ringIndex][0]
-      for segment in 1...loopResolution
-      {
-        let wrappedSegment: Int = segment % loopResolution
-        let position: SIMD3<Double> = ringPositions[ringIndex][wrappedSegment]
-        distAroundRing[segment] = distAroundRing[segment - 1] + length(position - previousPosition)
-        previousPosition = position
-      }
-      let totalRingDistance: Double = distAroundRing[loopResolution]
-      
-      for segment in 0...loopResolution
-      {
-        let vertexIndex: Int = ringIndex * verticesPerRing + segment
-        let wrappedSegment: Int = segment % loopResolution
-        let position: SIMD3<Double> = ringPositions[ringIndex][wrappedSegment]
-        let arcLengthFraction: Float = totalRingDistance > 1.0e-12 ? Float(distAroundRing[segment] / totalRingDistance) : 0.0
-        
-        meshVertices[vertexIndex].position = SIMD4<Float>(Float(position.x), Float(position.y), Float(position.z), 1.0)
-        meshVertices[vertexIndex].st = parametricLightmapUV(ringIndex: ringOffsetWithinChain + ringIndex,
-                                                            splineSamples: lightmapRingTotal,
-                                                            arcLengthFraction: arcLengthFraction,
-                                                            chainIndex: chainIndex,
-                                                            totalChains: totalChains)
-        meshVertices[vertexIndex].pad = SIMD2<Float>(ringStructureTypes[ringIndex], 0.0)
-        meshVertices[vertexIndex].stripeST = SIMD2<Float>(0.0, arcLengthFraction)
-      }
-    }
-    
-    func accumulateNormal(vertexIndex: Int, normal: SIMD3<Double>)
-    {
-      vertexNormals[vertexIndex] += normal
-      normalCounts[vertexIndex] += 1
-    }
-    
-    for ringIndex in 0..<(splineSamples - 1)
-    {
-      for segment in 0..<loopResolution
-      {
-        let v0: Int = ringIndex * verticesPerRing + segment
-        let v1Base: Int = ringIndex * verticesPerRing + (segment + 1) % loopResolution
-        let v2: Int = (ringIndex + 1) * verticesPerRing + segment
-        let v3Base: Int = (ringIndex + 1) * verticesPerRing + (segment + 1) % loopResolution
-        
-        let pos0: SIMD3<Double> = ringPositions[ringIndex][segment]
-        let pos1: SIMD3<Double> = ringPositions[ringIndex][(segment + 1) % loopResolution]
-        let pos2: SIMD3<Double> = ringPositions[ringIndex + 1][segment]
-        let pos3: SIMD3<Double> = ringPositions[ringIndex + 1][(segment + 1) % loopResolution]
-        
-        let normal1: SIMD3<Double> = safeNormalize(cross(pos1 - pos0, pos2 - pos0), fallback: SIMD3<Double>(0.0, 0.0, 1.0))
-        accumulateNormal(vertexIndex: v0, normal: normal1)
-        accumulateNormal(vertexIndex: v1Base, normal: normal1)
-        accumulateNormal(vertexIndex: v2, normal: normal1)
-        
-        let normal2: SIMD3<Double> = safeNormalize(cross(pos3 - pos1, pos2 - pos1), fallback: SIMD3<Double>(0.0, 0.0, 1.0))
-        accumulateNormal(vertexIndex: v1Base, normal: normal2)
-        accumulateNormal(vertexIndex: v3Base, normal: normal2)
-        accumulateNormal(vertexIndex: v2, normal: normal2)
+    flatRingPositions.withUnsafeBufferPointer
+    { posBuf in
+      meshVertices.withUnsafeMutableBufferPointer
+      { vtxBuf in
+        guard let posPtr = posBuf.baseAddress, let vtxPtr = vtxBuf.baseAddress else { return }
+        for ringIndex in 0..<splineSamples
+        {
+          let ringBase: Int = ringIndex * loopResolution
+          distAroundRing[0] = 0.0
+          var previousPosition: SIMD3<Double> = posPtr[ringBase]
+          for segment in 1...loopResolution
+          {
+            let wrappedSegment: Int = (segment == loopResolution) ? 0 : segment
+            let position: SIMD3<Double> = posPtr[ringBase + wrappedSegment]
+            distAroundRing[segment] = distAroundRing[segment - 1] + length(position - previousPosition)
+            previousPosition = position
+          }
+          let totalRingDistance: Double = distAroundRing[loopResolution]
+          let invTotalRingDist: Double = totalRingDistance > 1.0e-12 ? (1.0 / totalRingDistance) : 0.0
+          let stType: Float = ringStructureTypes[ringIndex]
+          let vtxBase: Int = ringIndex * verticesPerRing
+          
+          for segment in 0...loopResolution
+          {
+            let vertexIndex: Int = vtxBase + segment
+            let wrappedSegment: Int = (segment == loopResolution) ? 0 : segment
+            let position: SIMD3<Double> = posPtr[ringBase + wrappedSegment]
+            let arcLengthFraction: Float = Float(distAroundRing[segment] * invTotalRingDist)
+            
+            vtxPtr[vertexIndex].position = SIMD4<Float>(Float(position.x), Float(position.y), Float(position.z), 1.0)
+            vtxPtr[vertexIndex].st = parametricLightmapUV(ringIndex: ringOffsetWithinChain + ringIndex,
+                                                          splineSamples: lightmapRingTotal,
+                                                          arcLengthFraction: arcLengthFraction,
+                                                          chainIndex: chainIndex,
+                                                          totalChains: totalChains)
+            vtxPtr[vertexIndex].pad = SIMD2<Float>(stType, 0.0)
+            vtxPtr[vertexIndex].stripeST = SIMD2<Float>(0.0, arcLengthFraction)
+          }
+        }
       }
     }
     
-    for vertexIndex in 0..<totalVertices
-    {
-      var baseIndex: Int = vertexIndex
-      if vertexIndex % verticesPerRing == loopResolution
-      {
-        baseIndex -= loopResolution
+    flatRingPositions.withUnsafeBufferPointer
+    { posBuf in
+      vertexNormals.withUnsafeMutableBufferPointer
+      { normBuf in
+        normalCounts.withUnsafeMutableBufferPointer
+        { countBuf in
+          guard let posPtr = posBuf.baseAddress, let normPtr = normBuf.baseAddress, let countPtr = countBuf.baseAddress else { return }
+          for ringIndex in 0..<(splineSamples - 1)
+          {
+            let row0: Int = ringIndex * loopResolution
+            let row1: Int = row0 + loopResolution
+            let vRow0: Int = ringIndex * verticesPerRing
+            let vRow1: Int = vRow0 + verticesPerRing
+            for segment in 0..<loopResolution
+            {
+              let nextSeg: Int = (segment + 1 == loopResolution) ? 0 : (segment + 1)
+              let v0: Int = vRow0 + segment
+              let v1Base: Int = vRow0 + nextSeg
+              let v2: Int = vRow1 + segment
+              let v3Base: Int = vRow1 + nextSeg
+              
+              let pos0: SIMD3<Double> = posPtr[row0 + segment]
+              let pos1: SIMD3<Double> = posPtr[row0 + nextSeg]
+              let pos2: SIMD3<Double> = posPtr[row1 + segment]
+              let pos3: SIMD3<Double> = posPtr[row1 + nextSeg]
+              
+              let normal1: SIMD3<Double> = safeNormalize(cross(pos1 - pos0, pos2 - pos0), fallback: SIMD3<Double>(0.0, 0.0, 1.0))
+              normPtr[v0] += normal1; countPtr[v0] += 1
+              normPtr[v1Base] += normal1; countPtr[v1Base] += 1
+              normPtr[v2] += normal1; countPtr[v2] += 1
+              
+              let normal2: SIMD3<Double> = safeNormalize(cross(pos3 - pos1, pos2 - pos1), fallback: SIMD3<Double>(0.0, 0.0, 1.0))
+              normPtr[v1Base] += normal2; countPtr[v1Base] += 1
+              normPtr[v3Base] += normal2; countPtr[v3Base] += 1
+              normPtr[v2] += normal2; countPtr[v2] += 1
+            }
+          }
+        }
       }
-      if normalCounts[baseIndex] > 0
-      {
-        let averagedNormal: SIMD3<Double> = safeNormalize(vertexNormals[baseIndex] / Double(normalCounts[baseIndex]),
-                                                        fallback: SIMD3<Double>(0.0, 0.0, 1.0))
-        meshVertices[vertexIndex].normal = SIMD4<Float>(Float(averagedNormal.x), Float(averagedNormal.y), Float(averagedNormal.z), 0.0)
+    }
+    
+    meshVertices.withUnsafeMutableBufferPointer
+    { vtxBuf in
+      vertexNormals.withUnsafeBufferPointer
+      { normBuf in
+        normalCounts.withUnsafeBufferPointer
+        { countBuf in
+          guard let vtxPtr = vtxBuf.baseAddress, let normPtr = normBuf.baseAddress, let countPtr = countBuf.baseAddress else { return }
+          for ringIndex in 0..<splineSamples
+          {
+            let vRow: Int = ringIndex * verticesPerRing
+            for segment in 0...loopResolution
+            {
+              let vertexIndex: Int = vRow + segment
+              let baseIndex: Int = (segment == loopResolution) ? vRow : vertexIndex
+              let cnt: Int = countPtr[baseIndex]
+              if cnt > 0
+              {
+                let averagedNormal: SIMD3<Double> = safeNormalize(normPtr[baseIndex] / Double(cnt),
+                                                                  fallback: SIMD3<Double>(0.0, 0.0, 1.0))
+                vtxPtr[vertexIndex].normal = SIMD4<Float>(Float(averagedNormal.x), Float(averagedNormal.y), Float(averagedNormal.z), 0.0)
+              }
+            }
+          }
+        }
       }
     }
     
     var indices: [UInt32] = Array(repeating: 0, count: (splineSamples - 1) * loopResolution * 6)
-    var indexOffset: Int = 0
-    
-    for ringIndex in 0..<(splineSamples - 1)
-    {
-      for segment in 0..<loopResolution
+    indices.withUnsafeMutableBufferPointer
+    { idxBuf in
+      guard let idxPtr = idxBuf.baseAddress else { return }
+      var indexOffset: Int = 0
+      for ringIndex in 0..<(splineSamples - 1)
       {
-        let v0: UInt32 = UInt32(ringIndex * verticesPerRing + segment)
-        let v1: UInt32 = UInt32(ringIndex * verticesPerRing + segment + 1)
-        let v2: UInt32 = UInt32((ringIndex + 1) * verticesPerRing + segment)
-        let v3: UInt32 = UInt32((ringIndex + 1) * verticesPerRing + segment + 1)
-        
-        indices[indexOffset] = v0
-        indices[indexOffset + 1] = v1
-        indices[indexOffset + 2] = v2
-        indices[indexOffset + 3] = v1
-        indices[indexOffset + 4] = v3
-        indices[indexOffset + 5] = v2
-        indexOffset += 6
+        let vRow0: UInt32 = UInt32(ringIndex * verticesPerRing)
+        let vRow1: UInt32 = UInt32((ringIndex + 1) * verticesPerRing)
+        for segment in 0..<loopResolution
+        {
+          let seg: UInt32 = UInt32(segment)
+          let v0: UInt32 = vRow0 &+ seg
+          let v1: UInt32 = v0 &+ 1
+          let v2: UInt32 = vRow1 &+ seg
+          let v3: UInt32 = v2 &+ 1
+          
+          idxPtr[indexOffset] = v0
+          idxPtr[indexOffset + 1] = v1
+          idxPtr[indexOffset + 2] = v2
+          idxPtr[indexOffset + 3] = v1
+          idxPtr[indexOffset + 4] = v3
+          idxPtr[indexOffset + 5] = v2
+          indexOffset += 6
+        }
       }
     }
     

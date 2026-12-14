@@ -38,14 +38,96 @@ public class ProjectNode: NSObject, BinaryDecodable, BinaryEncodable
   private static var classVersionNumber: Int = 1
   public var displayName: String = "Default"
   
+  private var _undoManager: UndoManager? = nil
+  private var undoObservers: [NSObjectProtocol] = []
+
   // each project has its own undo-manager
-  public lazy var undoManager: UndoManager = UndoManager()
+  public var undoManager: UndoManager
+  {
+    get
+    {
+      if let existing: UndoManager = _undoManager
+      {
+        return existing
+      }
+      let manager: UndoManager = UndoManager()
+      attachUndoManager(manager)
+      return manager
+    }
+    set(newValue)
+    {
+      guard _undoManager !== newValue else { return }
+      attachUndoManager(newValue)
+    }
+  }
+
+  private func attachUndoManager(_ manager: UndoManager)
+  {
+    let center: NotificationCenter = NotificationCenter.default
+    for observer in undoObservers
+    {
+      center.removeObserver(observer)
+    }
+    _undoManager = manager
+    let names: [Notification.Name] = [
+      .NSUndoManagerDidCloseUndoGroup,
+      .NSUndoManagerDidUndoChange,
+      .NSUndoManagerDidRedoChange
+    ]
+    undoObservers = names.map { name in
+      center.addObserver(forName: name, object: manager, queue: nil) { [weak self] notification in
+        if name == .NSUndoManagerDidCloseUndoGroup,
+           let discardable: Bool = notification.userInfo?[NSUndoManagerGroupIsDiscardableKey] as? Bool,
+           discardable
+        {
+          return
+        }
+        self?.isEdited = true
+      }
+    }
+  }
+
+  public var hasOpenUndoGroup: Bool
+  {
+    return (_undoManager?.groupingLevel ?? 0) > 0
+  }
+
   public var fileName: String = UUID().uuidString
+
+  /// Monotonic counter incremented whenever this project is marked edited.
+  /// Used to ensure asynchronous saves only cache/clear dirty state if no newer edit occurred.
+  public private(set) var editRevision: UInt64 = 0
   
   /// A Boolean value indicating whether the project has changes that have not been saved
   ///
   /// - returns: true if the project is edited, otherwise false
   public var isEdited: Bool = false
+  {
+    didSet
+    {
+      if isEdited
+      {
+        editRevision &+= 1
+      }
+    }
+  }
+
+  public func markClean(forRevision revision: UInt64)
+  {
+    if editRevision == revision
+    {
+      isEdited = false
+    }
+  }
+
+  deinit
+  {
+    let center: NotificationCenter = NotificationCenter.default
+    for observer in undoObservers
+    {
+      center.removeObserver(observer)
+    }
+  }
 
   public init(name: String)
   {
@@ -64,7 +146,7 @@ public class ProjectNode: NSObject, BinaryDecodable, BinaryEncodable
   {
     encoder.encode(ProjectNode.classVersionNumber)
     encoder.encode(self.displayName)
-    encoder.encode(self.isEdited)
+    encoder.encode(false)
   }
   
   // MARK: -

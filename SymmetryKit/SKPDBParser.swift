@@ -52,7 +52,7 @@ import MathKit
 public final class SKPDBParser: SKParser, ProgressReporting
 {
   var displayName: String
-  let fileLines: [String]
+  let rawData: Data
   
   var periodic: Bool = false
   var onlyAsymmetricUnitMolecule: Bool = false
@@ -110,10 +110,24 @@ public final class SKPDBParser: SKParser, ProgressReporting
     var carbonyl: SIMD3<Double> = .zero
   }
   
+  private struct CachedResidueLookup
+  {
+    let isAminoAcid: Bool
+    let isBackbone: Bool
+    let isNucleotide: Bool
+    let elementIdentifier: Int
+    let elementSymbol: String
+  }
+
   private var polymerChains: Set<Character> = []
   private var modifiedResidues: Set<String> = []
   private var residues: [ResidueKey: ResidueRecord] = [:]
   private var titleHints: [String] = []
+  private var internedStrings4: [UInt32: String] = [:]
+  private var internedTrimmed4: [UInt32: String] = [:]
+  private var residueLookupCache: [UInt64: CachedResidueLookup] = [:]
+  private var element2Cache: [UInt16: Int] = [:]
+  private let asciiChars: [Character] = (0..<128).map { Character(UnicodeScalar($0)!) }
   
   public var progress: Progress
   let totalProgressCount: Int
@@ -370,254 +384,503 @@ public final class SKPDBParser: SKParser, ProgressReporting
     self.preview = preview
     self.separatePolymerChains = separatePolymerChains
     
-    guard let string: String = String(data: data, encoding: String.Encoding.utf8) ?? String(data: data, encoding: String.Encoding.ascii) else
+    // Validate decodability on a small prefix (or full data if small) without allocating 800k Strings.
+    let probeLength: Int = min(data.count, 65536)
+    let probeData: Data = data.prefix(probeLength)
+    if String(data: probeData, encoding: .utf8) == nil && String(data: probeData, encoding: .ascii) == nil
     {
       throw SKParserError.failedDecoding
     }
-    
-    self.fileLines = string.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+    self.rawData = data
     
     progress = Progress()
     progress.totalUnitCount = 10
     
-    totalProgressCount = fileLines.count
-    percentageFinishedStep = 10.0/Double(max(totalProgressCount - 1, 1))
+    totalProgressCount = max(data.count, 1)
+    percentageFinishedStep = 10.0 / Double(totalProgressCount)
     
-    atoms.reserveCapacity(min(max(data.count / 50, 256), 1_000_000))
-    
+    atoms.reserveCapacity(min(max(data.count / 80, 256), 200_000))
+    internedStrings4.reserveCapacity(128)
+    internedTrimmed4.reserveCapacity(128)
+    residueLookupCache.reserveCapacity(512)
+    element2Cache.reserveCapacity(128)
   }
   
   private func pdbField(_ line: String, _ location: Int, _ length: Int) -> String
   {
-    guard line.count > location else {return ""}
+    guard line.count > location else { return "" }
     let start: String.Index = line.index(line.startIndex, offsetBy: location)
     let clampedLength: Int = min(length, line.count - location)
     let end: String.Index = line.index(start, offsetBy: clampedLength)
     return String(line[start..<end])
   }
-  
-  private func updateParseProgress(_ lineNumber: Int)
+
+  @inline(__always)
+  private func asciiCharacter(_ byte: UInt8) -> Character
   {
-    currentProgressCount = Double(lineNumber)
-    if Int(currentProgressCount * percentageFinishedStep) > Int((currentProgressCount - 1.0) * percentageFinishedStep)
-    {
-      progress.completedUnitCount += 1
-    }
+    return byte < 128 ? asciiChars[Int(byte)] : Character(" ")
   }
-  
-  private func parseAndAppendAtomRecord(line: String, isHetatm: Bool)
+
+  @inline(__always)
+  private func isASCIIWhitespace(_ byte: UInt8) -> Bool
   {
-    numberOfAtoms += 1
-    
-    if isHetatm
+    return byte == 32 || byte == 9 || byte == 13 || byte == 10
+  }
+
+  @inline(__always)
+  private func pack4Bytes(_ ptr: UnsafePointer<UInt8>, start: Int, count: Int) -> UInt32
+  {
+    var key: UInt32 = 0
+    for i in 0..<4
     {
-      numberOfSolventAtoms += 1
+      let b: UInt8 = (i < count) ? ptr[start + i] : 32
+      key = (key << 8) | UInt32(b)
     }
-    
-    guard line.count >= 11 else {return}
-    
-    let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "new", elementId: 0, uniqueForceFieldName: "C", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: 0.0, color: NSColor.black, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
-    atom.solvent = isHetatm
-    
-    if let integerValue: Int = Int(pdbField(line, 6, 5).trimmingCharacters(in: CharacterSet.whitespaces))
+    return key
+  }
+
+  @inline(__always)
+  private func internedString(_ ptr: UnsafePointer<UInt8>, start: Int, count: Int) -> String
+  {
+    let key: UInt32 = pack4Bytes(ptr, start: start, count: count)
+    if let cached: String = internedStrings4[key] { return cached }
+    let s: String = String(decoding: UnsafeBufferPointer(start: ptr + start, count: count), as: UTF8.self)
+    internedStrings4[key] = s
+    return s
+  }
+
+  @inline(__always)
+  private func internedTrimmedString(_ ptr: UnsafePointer<UInt8>, start: Int, count: Int) -> String
+  {
+    let key: UInt32 = pack4Bytes(ptr, start: start, count: count)
+    if let cached: String = internedTrimmed4[key] { return cached }
+    var lo: Int = start
+    var hi: Int = start + count
+    while lo < hi && isASCIIWhitespace(ptr[lo]) { lo += 1 }
+    while hi > lo && isASCIIWhitespace(ptr[hi - 1]) { hi -= 1 }
+    let s: String = (hi > lo) ? String(decoding: UnsafeBufferPointer(start: ptr + lo, count: hi - lo), as: UTF8.self) : ""
+    internedTrimmed4[key] = s
+    return s
+  }
+
+  @inline(__always)
+  private func parseASCIIInt(_ ptr: UnsafePointer<UInt8>, start: Int, length: Int) -> Int?
+  {
+    var i: Int = start
+    let end: Int = start + length
+    while i < end && isASCIIWhitespace(ptr[i]) { i += 1 }
+    guard i < end else { return nil }
+    var sign: Int = 1
+    if ptr[i] == 45 { sign = -1; i += 1 }
+    else if ptr[i] == 43 { i += 1 }
+    var value: Int = 0
+    var hasDigit: Bool = false
+    while i < end
     {
-      atom.serialNumber = integerValue
-    }
-    guard line.count >= 17 else {return}
-    
-    let atomName: String = pdbField(line, 12, 4)
-    let atomDisplayName: String = atomName.trimmingCharacters(in: CharacterSet.whitespaces)
-    atom.displayName = atomDisplayName
-    if atomName.count >= 3
-    {
-      atom.remotenessIndicator = atomName[atomName.index(atomName.startIndex, offsetBy: 2)]
-    }
-    if atomName.count >= 4
-    {
-      atom.branchDesignator = atomName[atomName.index(atomName.startIndex, offsetBy: 3)]
-    }
-    if atomName.count >= 2
-    {
-      let prefixTwo: String = String(atomName.prefix(2))
-      let atomNameString: String = prefixTwo.trimmingCharacters(in: CharacterSet.whitespaces)
-      // Standard PDB 4-char hydrogen names place a digit in column 13 and 'H' in column 14 (e.g. "1HG1", "2HE1"):
-      // recognize H before stripping digits so "1HG1" does not collide with Hg (mercury) or "2HE1" with He (helium).
-      if prefixTwo.count == 2,
-         let c0: Character = prefixTwo.first, c0.isNumber,
-         let c1: Character = prefixTwo.last, c1 == "H" || c1 == "h"
+      let b: UInt8 = ptr[i]
+      if b >= 48 && b <= 57
       {
-        atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[1].chemicalSymbol
-        atom.elementIdentifier = 1
+        value = value &* 10 &+ Int(b - 48)
+        hasDigit = true
+        i += 1
       }
-      else if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: atomNameString)
+      else if isASCIIWhitespace(b)
       {
-        atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
-        atom.elementIdentifier = atomicNumber
+        break
       }
       else
       {
-        let letters: CharacterSet = CharacterSet.letters
-        let symbolFromName: String = String(atomName.unicodeScalars.filter{letters.contains($0)})
-        if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: symbolFromName), atomicNumber > 0
+        return nil
+      }
+    }
+    return hasDigit ? (sign * value) : nil
+  }
+
+  @inline(__always)
+  private func parseASCIIDouble(_ ptr: UnsafePointer<UInt8>, start: Int, length: Int) -> Double?
+  {
+    var i: Int = start
+    let end: Int = start + length
+    while i < end && isASCIIWhitespace(ptr[i]) { i += 1 }
+    guard i < end else { return nil }
+    var sign: Double = 1.0
+    if ptr[i] == 45 { sign = -1.0; i += 1 }
+    else if ptr[i] == 43 { i += 1 }
+
+    var intPart: UInt64 = 0
+    var fracPart: UInt64 = 0
+    var fracDiv: Double = 1.0
+    var hasDigit: Bool = false
+    var inFrac: Bool = false
+
+    while i < end
+    {
+      let b: UInt8 = ptr[i]
+      if b >= 48 && b <= 57
+      {
+        hasDigit = true
+        let d: UInt64 = UInt64(b - 48)
+        if !inFrac
         {
-          atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
-          atom.elementIdentifier = atomicNumber
+          if intPart < 1_000_000_000_000_000
+          {
+            intPart = intPart &* 10 &+ d
+          }
+          else
+          {
+            // Fallback for unusually long numbers
+            return Double(String(decoding: UnsafeBufferPointer(start: ptr + start, count: length), as: UTF8.self).trimmingCharacters(in: .whitespaces))
+          }
         }
-        else if let firstLetter: Character = symbolFromName.first,
-                let atomicNumber: Int = SKElement.atomicNumber(forSymbol: String(firstLetter)), atomicNumber > 0
+        else if fracDiv < 1.0e15
         {
-          atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
+          fracPart = fracPart &* 10 &+ d
+          fracDiv *= 10.0
+        }
+        i += 1
+      }
+      else if b == 46 && !inFrac // '.'
+      {
+        inFrac = true
+        i += 1
+      }
+      else if b == 101 || b == 69 // 'e' or 'E' scientific notation
+      {
+        return Double(String(decoding: UnsafeBufferPointer(start: ptr + start, count: length), as: UTF8.self).trimmingCharacters(in: .whitespaces))
+      }
+      else if isASCIIWhitespace(b)
+      {
+        break
+      }
+      else
+      {
+        return nil
+      }
+    }
+    guard hasDigit else { return nil }
+    return sign * (Double(intPart) + Double(fracPart) / fracDiv)
+  }
+
+  @inline(__always)
+  private func cachedElementFrom2Bytes(_ ptr: UnsafePointer<UInt8>, start: Int, count: Int) -> Int
+  {
+    let b0: UInt8 = count >= 1 ? ptr[start] : 32
+    let b1: UInt8 = count >= 2 ? ptr[start + 1] : 32
+    let key: UInt16 = (UInt16(b0) << 8) | UInt16(b1)
+    if let cached: Int = element2Cache[key] { return cached }
+    let s: String = internedTrimmedString(ptr, start: start, count: count)
+    let atomicNumber: Int = SKElement.atomicNumber(forSymbol: s) ?? 0
+    element2Cache[key] = atomicNumber
+    return atomicNumber
+  }
+
+  private func updateParseProgress(_ byteOffset: Int)
+  {
+    let nextStep: Int = Int(Double(byteOffset) * percentageFinishedStep)
+    let prevStep: Int = Int(currentProgressCount * percentageFinishedStep)
+    currentProgressCount = Double(byteOffset)
+    if nextStep > prevStep
+    {
+      progress.completedUnitCount = Int64(min(nextStep, 10))
+    }
+  }
+
+  private func parseAndAppendAtomRecord(ptr: UnsafePointer<UInt8>, lineStart: Int, lineLength: Int, isHetatm: Bool, elementSet: [SKElement])
+  {
+    numberOfAtoms += 1
+    if isHetatm { numberOfSolventAtoms += 1 }
+    guard lineLength >= 11 else { return }
+
+    let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: "new", elementId: 0, uniqueForceFieldName: "C", position: SIMD3<Double>(0.0, 0.0, 0.0), charge: 0.0, color: NSColor.black, drawRadius: 1.0, bondDistanceCriteria: 1.0, occupancy: 1.0)
+    atom.solvent = isHetatm
+
+    if let serial: Int = parseASCIIInt(ptr, start: lineStart + 6, length: min(5, lineLength - 6))
+    {
+      atom.serialNumber = serial
+    }
+    guard lineLength >= 17 else { return }
+
+    let nameStart: Int = lineStart + 12
+    let nameLen: Int = min(4, lineLength - 12)
+    let atomDisplayName: String = internedTrimmedString(ptr, start: nameStart, count: nameLen)
+    atom.displayName = atomDisplayName
+    if nameLen >= 3 { atom.remotenessIndicator = asciiCharacter(ptr[nameStart + 2]) }
+    if nameLen >= 4 { atom.branchDesignator = asciiCharacter(ptr[nameStart + 3]) }
+
+    if nameLen >= 2
+    {
+      let b0: UInt8 = ptr[nameStart]
+      let b1: UInt8 = ptr[nameStart + 1]
+      // Standard PDB 4-char hydrogen names place a digit in column 13 and 'H' in column 14 (e.g. "1HG1", "2HE1").
+      if b0 >= 48 && b0 <= 57 && (b1 == 72 || b1 == 104)
+      {
+        atom.elementIdentifier = 1
+        atom.uniqueForceFieldName = elementSet[1].chemicalSymbol
+      }
+      else
+      {
+        let atomicNumber: Int = cachedElementFrom2Bytes(ptr, start: nameStart, count: 2)
+        if atomicNumber > 0
+        {
           atom.elementIdentifier = atomicNumber
+          atom.uniqueForceFieldName = elementSet[atomicNumber].chemicalSymbol
+        }
+        else
+        {
+          let atomName: String = internedString(ptr, start: nameStart, count: nameLen)
+          let letters: CharacterSet = CharacterSet.letters
+          let symbolFromName: String = String(atomName.unicodeScalars.filter { letters.contains($0) })
+          if let z: Int = SKElement.atomicNumber(forSymbol: symbolFromName), z > 0
+          {
+            atom.elementIdentifier = z
+            atom.uniqueForceFieldName = elementSet[z].chemicalSymbol
+          }
+          else if let firstLetter: Character = symbolFromName.first,
+                  let z: Int = SKElement.atomicNumber(forSymbol: String(firstLetter)), z > 0
+          {
+            atom.elementIdentifier = z
+            atom.uniqueForceFieldName = elementSet[z].chemicalSymbol
+          }
         }
       }
     }
-    
-    guard line.count >= 18 else {return}
-    atom.alternateLocationIndicator = Character(pdbField(line, 16, 1))
-    
-    guard line.count >= 21 else {return}
-    let residueName: String = pdbField(line, 17, 3)
+
+    guard lineLength >= 18 else { return }
+    atom.alternateLocationIndicator = asciiCharacter(ptr[lineStart + 16])
+
+    guard lineLength >= 21 else { return }
+    let resStart: Int = lineStart + 17
+    let resLen: Int = min(3, lineLength - 17)
+    let residueName: String = internedString(ptr, start: resStart, count: resLen)
     atom.residueName = residueName
-    
-    if let residueData: SKResidueAtomDefinition = SKElement.residueDefinitions[residueName.uppercased() + "+" + atomDisplayName.uppercased()]
+
+    let resKey: UInt32 = pack4Bytes(ptr, start: resStart, count: resLen)
+    let atomKey: UInt32 = pack4Bytes(ptr, start: nameStart, count: nameLen)
+    let combinedKey: UInt64 = (UInt64(resKey) << 32) | UInt64(atomKey)
+    let lookup: CachedResidueLookup
+    if let cached: CachedResidueLookup = residueLookupCache[combinedKey]
+    {
+      lookup = cached
+    }
+    else
+    {
+      if let residueData: SKResidueAtomDefinition = SKElement.residueDefinitions[residueName.uppercased() + "+" + atomDisplayName.uppercased()]
+      {
+        let z: Int = SKElement.atomicNumber(forSymbol: residueData.element) ?? 0
+        let sym: String = (z > 0 && z < elementSet.count) ? elementSet[z].chemicalSymbol : ""
+        lookup = CachedResidueLookup(isAminoAcid: true,
+                                     isBackbone: SKElement.isBackboneAtomType(residueData.type),
+                                     isNucleotide: false,
+                                     elementIdentifier: z,
+                                     elementSymbol: sym)
+      }
+      else
+      {
+        lookup = CachedResidueLookup(isAminoAcid: false,
+                                     isBackbone: false,
+                                     isNucleotide: SKNucleotide.isNucleotideResidueName(residueName),
+                                     elementIdentifier: 0,
+                                     elementSymbol: "")
+      }
+      residueLookupCache[combinedKey] = lookup
+    }
+
+    if lookup.isAminoAcid
     {
       numberOfAminoAcidAtoms += 1
-      atom.backBoneAtom = SKElement.isBackboneAtomType(residueData.type)
-      if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: residueData.element),
-         atomicNumber > 0
+      atom.backBoneAtom = lookup.isBackbone
+      if lookup.elementIdentifier > 0
       {
-        atom.elementIdentifier = atomicNumber
-        atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
+        atom.elementIdentifier = lookup.elementIdentifier
+        atom.uniqueForceFieldName = lookup.elementSymbol
       }
     }
-    else if SKNucleotide.isNucleotideResidueName(residueName)
+    else if lookup.isNucleotide
     {
       numberOfNucleicAcidAtoms += 1
     }
-    
-    guard line.count >= 23 else {return}
-    atom.chainIdentifier = Character(pdbField(line, 21, 1))
-    
-    guard line.count >= 27 else {return}
-    if let residueSequenceNumber: Int = Int(pdbField(line, 22, 4).trimmingCharacters(in: CharacterSet.whitespaces))
+
+    guard lineLength >= 23 else { return }
+    atom.chainIdentifier = asciiCharacter(ptr[lineStart + 21])
+
+    guard lineLength >= 27 else { return }
+    if let residueSequenceNumber: Int = parseASCIIInt(ptr, start: lineStart + 22, length: min(4, lineLength - 22))
     {
       atom.residueSequenceNumber = residueSequenceNumber
     }
-    
-    guard line.count >= 28 else {return}
-    atom.codeForInsertionOfResidues = Character(pdbField(line, 26, 1))
-    
-    guard line.count >= 54 else {return}
-    if let orthogonalXCoordinate: Double = Double(pdbField(line, 30, 8).trimmingCharacters(in: CharacterSet.whitespaces)),
-       let orthogonalYCoordinate: Double = Double(pdbField(line, 38, 8).trimmingCharacters(in: CharacterSet.whitespaces)),
-       let orthogonalZCoordinate: Double = Double(pdbField(line, 46, 8).trimmingCharacters(in: CharacterSet.whitespaces))
+
+    guard lineLength >= 28 else { return }
+    atom.codeForInsertionOfResidues = asciiCharacter(ptr[lineStart + 26])
+
+    guard lineLength >= 54 else { return }
+    if let x: Double = parseASCIIDouble(ptr, start: lineStart + 30, length: 8),
+       let y: Double = parseASCIIDouble(ptr, start: lineStart + 38, length: 8),
+       let z: Double = parseASCIIDouble(ptr, start: lineStart + 46, length: 8)
     {
       atom.fractional = false
-      atom.position = SIMD3<Double>(x: orthogonalXCoordinate, y: orthogonalYCoordinate, z: orthogonalZCoordinate)
+      atom.position = SIMD3<Double>(x: x, y: y, z: z)
     }
-    
-    if line.count >= 60,
-       let occupancy: Double = Double(pdbField(line, 54, 6).trimmingCharacters(in: CharacterSet.whitespaces))
+
+    if lineLength >= 60,
+       let occupancy: Double = parseASCIIDouble(ptr, start: lineStart + 54, length: 6)
     {
       atom.occupancy = occupancy
     }
-    
-    if line.count >= 66,
-       let temperatureFactor: Double = Double(pdbField(line, 60, 6).trimmingCharacters(in: CharacterSet.whitespaces))
+
+    if lineLength >= 66,
+       let temperatureFactor: Double = parseASCIIDouble(ptr, start: lineStart + 60, length: 6)
     {
       atom.temperaturefactor = temperatureFactor
     }
-    
-    if line.count >= 77
+
+    if lineLength >= 77
     {
-      let elementSymbolString: String = pdbField(line, 76, 2).trimmingCharacters(in: CharacterSet.whitespaces)
-      if let atomicNumber: Int = SKElement.atomicNumber(forSymbol: elementSymbolString), atomicNumber > 0
+      let elemLen: Int = min(2, lineLength - 76)
+      let z: Int = cachedElementFrom2Bytes(ptr, start: lineStart + 76, count: elemLen)
+      if z > 0
       {
-        atom.elementIdentifier = atomicNumber
-        atom.uniqueForceFieldName = PredefinedElements.sharedInstance.elementSet[atomicNumber].chemicalSymbol
+        atom.elementIdentifier = z
+        atom.uniqueForceFieldName = elementSet[z].chemicalSymbol
       }
     }
-    
-    if line.count >= 79
+
+    if lineLength >= 79
     {
-      let chargeToken: String = pdbField(line, 78, 2).trimmingCharacters(in: CharacterSet.whitespaces)
-      if let chargeValue: Double = Double(chargeToken)
+      let chgLen: Int = min(2, lineLength - 78)
+      let b0: UInt8 = ptr[lineStart + 78]
+      let b1: UInt8 = chgLen >= 2 ? ptr[lineStart + 79] : 32
+      if !(isASCIIWhitespace(b0) && isASCIIWhitespace(b1))
       {
-        atom.charge = chargeValue
-      }
-      else if chargeToken.hasSuffix("+")
-      {
-        let magnitude: Double = Double(chargeToken.dropLast()) ?? 1.0
-        atom.charge = magnitude
-      }
-      else if chargeToken.hasSuffix("-")
-      {
-        let magnitude: Double = Double(chargeToken.dropLast()) ?? 1.0
-        atom.charge = -magnitude
+        let chargeToken: String = internedTrimmedString(ptr, start: lineStart + 78, count: chgLen)
+        if let chargeValue: Double = Double(chargeToken)
+        {
+          atom.charge = chargeValue
+        }
+        else if chargeToken.hasSuffix("+")
+        {
+          atom.charge = Double(chargeToken.dropLast()) ?? 1.0
+        }
+        else if chargeToken.hasSuffix("-")
+        {
+          atom.charge = -(Double(chargeToken.dropLast()) ?? 1.0)
+        }
       }
     }
-    
+
     if atom.elementIdentifier == 0
     {
       unknownAtoms.insert(atom.displayName)
     }
-    
+
     noteResidueAtom(atom)
     atoms.append(atom)
   }
-  
+
   public override func startParsing() throws
   {
-    var lineNumber: Int = 0
-    
-    for line in fileLines
-    {
-      lineNumber += 1
-      
-      let length: Int = line.count
-      guard length >= 3 else {continue}
-      
-      if line.hasPrefix("TER")
+    let elementSet: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    let byteCount: Int = rawData.count
+    guard byteCount > 0 else { return }
+
+    rawData.withUnsafeBytes
+    { rawBuffer in
+      guard let basePtr: UnsafePointer<UInt8> = rawBuffer.bindMemory(to: UInt8.self).baseAddress else { return }
+
+      var offset: Int = 0
+      var lineCounter: Int = 0
+
+      while offset < byteCount
       {
-        // TER marks the end of a polymer chain. Splitting on it puts each chain
-        // in its own movie; with Separate polymer chains off, keep reading.
-        if separatePolymerChains, atoms.count > 0
+        let lineStart: Int = offset
+        while offset < byteCount && basePtr[offset] != 10 && basePtr[offset] != 13
         {
-          addFrameToStructure()
-          currentMovie += 1
-          if preview
-          {
-            return
-          }
+          offset += 1
         }
-        updateParseProgress(lineNumber)
-        continue
-      }
-      
-      if line.hasPrefix("ATOM  ")
-      {
-        parseAndAppendAtomRecord(line: line, isHetatm: false)
-        updateParseProgress(lineNumber)
-        continue
-      }
-      if line.hasPrefix("HETATM")
-      {
-        parseAndAppendAtomRecord(line: line, isHetatm: true)
-        updateParseProgress(lineNumber)
-        continue
-      }
-      
-      guard length >= 6 else
-      {
-        updateParseProgress(lineNumber)
-        continue
-      }
-      
-      let scannedLine: NSString = line as NSString
-      let keyword: String = scannedLine.substring(with: NSRange(location: 0, length: 6))
-      
-      switch(keyword)
-      {
+        let lineLength: Int = offset - lineStart
+        if offset < byteCount && basePtr[offset] == 13 { offset += 1 }
+        if offset < byteCount && basePtr[offset] == 10 { offset += 1 }
+
+        lineCounter += 1
+        if (lineCounter & 4095) == 0
+        {
+          updateParseProgress(offset)
+        }
+
+        guard lineLength >= 3 else { continue }
+        let b0: UInt8 = basePtr[lineStart]
+        let b1: UInt8 = basePtr[lineStart + 1]
+        let b2: UInt8 = basePtr[lineStart + 2]
+
+        // Hot path 1: "ATOM  "
+        if lineLength >= 6 && b0 == 65 && b1 == 84 && b2 == 79 && basePtr[lineStart + 3] == 77 && basePtr[lineStart + 4] == 32 && basePtr[lineStart + 5] == 32
+        {
+          parseAndAppendAtomRecord(ptr: basePtr, lineStart: lineStart, lineLength: lineLength, isHetatm: false, elementSet: elementSet)
+          continue
+        }
+        // Hot path 2: "HETATM"
+        if lineLength >= 6 && b0 == 72 && b1 == 69 && b2 == 84 && basePtr[lineStart + 3] == 65 && basePtr[lineStart + 4] == 84 && basePtr[lineStart + 5] == 77
+        {
+          parseAndAppendAtomRecord(ptr: basePtr, lineStart: lineStart, lineLength: lineLength, isHetatm: true, elementSet: elementSet)
+          continue
+        }
+        // Hot path 3: "TER"
+        if b0 == 84 && b1 == 69 && b2 == 82
+        {
+          if separatePolymerChains, atoms.count > 0
+          {
+            addFrameToStructure()
+            currentMovie += 1
+            if preview
+            {
+              return
+            }
+          }
+          continue
+        }
+        guard lineLength >= 6 else { continue }
+        let b3: UInt8 = basePtr[lineStart + 3]
+        let b4: UInt8 = basePtr[lineStart + 4]
+        let b5: UInt8 = basePtr[lineStart + 5]
+
+        // Hot path 4: "MODEL "
+        if b0 == 77 && b1 == 79 && b2 == 68 && b3 == 69 && b4 == 76 && b5 == 32
+        {
+          if !atoms.isEmpty
+          {
+            addFrameToStructure()
+            currentFrame += 1
+          }
+          currentMovie = 0
+          currentFrame = (currentMovie < scene.count) ? scene[currentMovie].count : 0
+          continue
+        }
+        // Hot path 5: "ENDMDL"
+        if b0 == 69 && b1 == 78 && b2 == 68 && b3 == 77 && b4 == 68 && b5 == 76
+        {
+          if !atoms.isEmpty
+          {
+            addFrameToStructure()
+            currentFrame += 1
+          }
+          continue
+        }
+        // Skip very common ignored records without creating Strings ("REMARK", "CONECT", "ANISOU", "MASTER", "END   ")
+        if (b0 == 82 && b1 == 69 && b2 == 77 && b3 == 65 && b4 == 82 && b5 == 75) ||
+           (b0 == 67 && b1 == 79 && b2 == 78 && b3 == 69 && b4 == 67 && b5 == 84) ||
+           (b0 == 65 && b1 == 78 && b2 == 73 && b3 == 83 && b4 == 79 && b5 == 85) ||
+           (b0 == 77 && b1 == 65 && b2 == 83 && b3 == 84 && b4 == 69 && b5 == 82)
+        {
+          continue
+        }
+
+        // Rare header / cell / metadata records: decode just this line to String.
+        let line: String = String(decoding: UnsafeBufferPointer(start: basePtr + lineStart, count: lineLength), as: UTF8.self)
+        let scannedLine: NSString = line as NSString
+        let keyword: String = scannedLine.substring(with: NSRange(location: 0, length: 6))
+        let length: Int = scannedLine.length
+
+        switch(keyword)
+        {
       case "HEADER", "TITLE ", "COMPND":
         let text: String = scannedLine.substring(from: 6).trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty
@@ -644,31 +907,6 @@ public final class SKPDBParser: SKParser, ProgressReporting
         parseSeqres(line)
       case "MODRES":
         parseModres(line)
-      case "MODEL ":
-        // Flush any previous model that lacked an ENDMDL record, then append sequentially
-        // (avoids blank placeholder frames when trajectory MODEL numbers are non-contiguous, e.g. 10, 20).
-        if !atoms.isEmpty
-        {
-          addFrameToStructure()
-          currentFrame += 1
-        }
-        currentMovie = 0
-        if currentMovie < scene.count
-        {
-          currentFrame = scene[currentMovie].count
-        }
-        else
-        {
-          currentFrame = 0
-        }
-      case "ENDMDL":
-        if !atoms.isEmpty
-        {
-          addFrameToStructure()
-          currentFrame += 1
-        }
-        updateParseProgress(lineNumber)
-        continue
         case "SCALE1":
           guard (length > 20) else
           {
@@ -929,9 +1167,9 @@ public final class SKPDBParser: SKParser, ProgressReporting
         default:
           break
         }
-      
-      updateParseProgress(lineNumber)
+      }
     }
+    progress.completedUnitCount = 10
     
     if atoms.count > 0
     {

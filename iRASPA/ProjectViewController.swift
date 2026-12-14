@@ -1558,7 +1558,7 @@ class ProjectViewController: NSViewController, NSMenuItemValidation, NSOutlineVi
     for node in self.draggedNodes
     {
       if let data: Data = node.pasteboardPropertyList(forType: NSPasteboardTypeProjectTreeNode) as? Data,
-         let compressedData: Data = data.compress(withAlgorithm: .lzma)
+         let compressedData: Data = data.compressProjectArchiveData()
       {
         let pathExtension: String = URL(fileURLWithPath: NSPasteboardTypeProjectTreeNode.rawValue).pathExtension
         let url: URL = dropDestination.appendingPathComponent(node.displayName).appendingPathExtension(pathExtension)

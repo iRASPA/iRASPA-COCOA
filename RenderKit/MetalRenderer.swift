@@ -360,6 +360,32 @@ public class MetalRenderer
     buildBlockingPocketUniforms(device: device)
     buildLightUniforms(device: device)
   }
+
+  /// Fast path for switching movie frames: updates per-frame vertex, selection, and uniform buffers
+  /// while preserving cached ribbon meshes (lazy-built once on first visit) and screen-sized render textures.
+  public func reloadMovieFrame(device: MTLDevice)
+  {
+    var renderStructures: [[RKRenderObject]] = [[]]
+    if let renderDataSource: RKRenderDataSource = renderDataSource
+    {
+      renderStructures = []
+      self.textShader.renderTextFontString = []
+      for i in 0..<renderDataSource.numberOfScenes
+      {
+        let structures: [RKRenderObject] = renderDataSource.renderStructuresForScene(i)
+        renderStructures.append(structures)
+        self.textShader.renderTextFontString.append(structures.map{($0 as? RKRenderAtomSource)?.atomTextFont ?? ""})
+      }
+
+      setDataSources(renderDataSource: renderDataSource, renderStructures: renderStructures)
+    }
+
+    buildVertexBuffers(device: device)
+    rebuildSelectionInstanceBuffers(device: device)
+    buildStructureUniforms(device: device)
+    buildIsosurfaceUniforms(device: device)
+    buildBlockingPocketUniforms(device: device)
+  }
   
   public func reloadRenderData(device: MTLDevice, rebuildRibbonMesh: Bool = true)
   {

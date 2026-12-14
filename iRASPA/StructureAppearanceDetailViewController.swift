@@ -689,7 +689,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ribbonChildren.append(ribbonsPolymerCell)
       }
       ribbonChildren.append(contentsOf: [ribbonsSelectionCell, ribbonsHDRCell, ribbonsLightingCell])
-      ribbonsVisualAppearanceItem = OutlineViewItem(title: "ProteinRibbonsVisualAppearanceGroup", children: ribbonChildren)
+      ribbonsVisualAppearanceItem.children = ribbonChildren
       items.append(ribbonsVisualAppearanceItem)
     }
     items.append(contentsOf: [atomsVisualAppearanceItem, bondsVisualAppearanceItem, unitCellVisualAppearanceItem, localAxesAppearanceItem, adsorptionVisualAppearanceItem, blockingPocketsVisualAppearanceItem, annotationVisualAppearanceItem])
@@ -733,8 +733,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     assert(Thread.isMainThread)
     
     storeExpandedItems()
-    rebuildAppearanceOutlineItems()
     refreshAppearanceRowHeightsIfNeeded()
+    rebuildAppearanceOutlineItems()
     self.appearanceOutlineView?.reloadData()
     
     NSAnimationContext.runAnimationGroup({context in
