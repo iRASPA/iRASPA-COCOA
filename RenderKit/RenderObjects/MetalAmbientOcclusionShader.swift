@@ -40,7 +40,14 @@ class MetalAmbientOcclusionShader
   var renderDataSource: RKRenderDataSource? = nil
   var renderStructures: [[RKRenderObject]] = [[]]
   
-  public let cachedAmbientOcclusionTextures: NSCache<AnyObject, AnyObject> = NSCache()
+  public static let defaultAmbientOcclusionCacheCostLimit: Int = 1 * 1024 * 1024 * 1024 // 1 GB
+
+  public let cachedAmbientOcclusionTextures: NSCache<AnyObject, AnyObject> = {
+    let cache: NSCache<AnyObject, AnyObject> = NSCache<AnyObject, AnyObject>()
+    cache.name = "iRASPA.AmbientOcclusionTextureCache"
+    cache.totalCostLimit = MetalAmbientOcclusionShader.defaultAmbientOcclusionCacheCostLimit
+    return cache
+  }()
   
   var shadowMapFrameUniformBuffer: MTLBuffer! = nil
   var shadowMapPipeLine: MTLRenderPipelineState! = nil
@@ -744,7 +751,7 @@ class MetalAmbientOcclusionShader
               
               // store ambient-occlusion texture for reuse (i.e. it is too expensive to recompute everytime a user switches projects)
               let ambientOcclusionTextureData: Data = Data(bytes: textureBuffer.contents().assumingMemoryBound(to: UInt8.self), count: dataLength)
-              self.cachedAmbientOcclusionTextures.setObject(ambientOcclusionTextureData as AnyObject, forKey: structure)
+              self.cachedAmbientOcclusionTextures.setObject(ambientOcclusionTextureData as AnyObject, forKey: structure, cost: ambientOcclusionTextureData.count)
               }
               
               if needFreshBondBake
@@ -761,7 +768,7 @@ class MetalAmbientOcclusionShader
                   commandBuffer.waitUntilCompleted()
                 }
                 let bondTextureData: Data = Data(bytes: bondTextureBuffer.contents().assumingMemoryBound(to: UInt8.self), count: bondDataLength)
-                self.cachedAmbientOcclusionTextures.setObject(bondTextureData as AnyObject, forKey: structure.bondAmbientOcclusionCacheKey)
+                self.cachedAmbientOcclusionTextures.setObject(bondTextureData as AnyObject, forKey: structure.bondAmbientOcclusionCacheKey, cost: bondTextureData.count)
                 synchronizeManagedTextureToGPU(device: device, commandQueue: commandQueue, texture: self.bondTextures[i][j])
               }
               
@@ -787,7 +794,7 @@ class MetalAmbientOcclusionShader
                 let ribbonTextureData: Data = Data(bytes: ribbonTextureBuffer.contents().assumingMemoryBound(to: UInt8.self), count: ribbonDataLength)
                 if ribbonAmbientOcclusionTextureHasContent(ribbonTextureData, texelCount: ribbonTextureWidth * ribbonTextureHeight)
                 {
-                  self.cachedAmbientOcclusionTextures.setObject(ribbonTextureData as AnyObject, forKey: structure.ribbonAmbientOcclusionCacheKey)
+                  self.cachedAmbientOcclusionTextures.setObject(ribbonTextureData as AnyObject, forKey: structure.ribbonAmbientOcclusionCacheKey, cost: ribbonTextureData.count)
                 }
                 synchronizeManagedTextureToGPU(device: device, commandQueue: commandQueue, texture: self.ribbonTextures[i][j])
               }

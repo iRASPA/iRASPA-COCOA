@@ -293,6 +293,78 @@ extension RibbonAppearanceBacked
   public var ribbonNumberOfRings: Int { return ribbonMesh.numberOfRings }
 }
 
+// MARK: - Ribbon Mesh Cache
+
+private final class RibbonMeshCacheEntry
+{
+  let mesh: RKRibbonMesh
+
+  init(_ mesh: RKRibbonMesh)
+  {
+    self.mesh = mesh
+  }
+}
+
+public enum RibbonMeshCache
+{
+  public static let defaultTotalCostLimit: Int = 1 * 1024 * 1024 * 1024 // 1 GB
+
+  fileprivate static let shared: NSCache<NSNumber, RibbonMeshCacheEntry> = {
+    let cache: NSCache<NSNumber, RibbonMeshCacheEntry> = NSCache<NSNumber, RibbonMeshCacheEntry>()
+    cache.name = "iRASPA.RibbonMeshCache"
+    cache.totalCostLimit = defaultTotalCostLimit
+    return cache
+  }()
+
+  private static let keyLock: NSLock = NSLock()
+  private static var nextKeyValue: Int64 = 0
+
+  public static var totalCostLimit: Int
+  {
+    get { return shared.totalCostLimit }
+    set { shared.totalCostLimit = newValue }
+  }
+
+  public static func removeAllObjects()
+  {
+    shared.removeAllObjects()
+  }
+
+  public static func byteCost(of mesh: RKRibbonMesh) -> Int
+  {
+    let vertexBytes: Int = mesh.vertices.count * MemoryLayout<RKVertex>.stride
+    let indexBytes: Int = mesh.indices.count * MemoryLayout<UInt32>.stride
+    let rangeBytes: Int = (mesh.chainDrawRanges.count + mesh.segmentDrawRanges.count + mesh.residueDrawRanges.count) * MemoryLayout<RKRibbonChainDrawRange>.stride
+    return max(1, vertexBytes + indexBytes + rangeBytes)
+  }
+
+  fileprivate static func makeKey() -> NSNumber
+  {
+    keyLock.lock()
+    nextKeyValue &+= 1
+    let value: Int64 = nextKeyValue
+    keyLock.unlock()
+    return NSNumber(value: value)
+  }
+
+  fileprivate static func mesh(forKey key: NSNumber?) -> RKRibbonMesh?
+  {
+    guard let key: NSNumber = key else { return nil }
+    return shared.object(forKey: key)?.mesh
+  }
+
+  fileprivate static func store(_ mesh: RKRibbonMesh, forKey key: NSNumber)
+  {
+    shared.setObject(RibbonMeshCacheEntry(mesh), forKey: key, cost: byteCost(of: mesh))
+  }
+
+  fileprivate static func remove(forKey key: NSNumber?)
+  {
+    guard let key: NSNumber = key else { return }
+    shared.removeObject(forKey: key)
+  }
+}
+
 // MARK: - ProteinRibbonComponent
 
 /// Composed protein cartoon/ribbon state, editor, and render source shared by `Protein` and `ProteinCrystal`.
@@ -335,31 +407,55 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
   public var ribbonSheetArrowPeakWidthFactor: Double = 2.5
   public var ribbonNormalSmoothingRadius: Int = 4
   
-  private var _ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  private var ribbonMeshCacheKey: NSNumber? = nil
+  private var hasBuiltRibbonMesh: Bool = false
   public internal(set) var isRibbonMeshDeferred: Bool = false
+  public var isRibbonMeshCached: Bool
+  {
+    return !isRibbonMeshDeferred && RibbonMeshCache.mesh(forKey: ribbonMeshCacheKey) != nil
+  }
   public var ribbonMesh: RKRibbonMesh
   {
     get
     {
-      if isRibbonMeshDeferred && drawRibbon, let structure: Structure = owner
+      if !isRibbonMeshDeferred, let cachedMesh: RKRibbonMesh = RibbonMeshCache.mesh(forKey: ribbonMeshCacheKey)
       {
-        isRibbonMeshDeferred = false
-        rebuildRibbonMesh(from: structure)
+        return cachedMesh
       }
-      return _ribbonMesh
+      if (isRibbonMeshDeferred || hasBuiltRibbonMesh) && drawRibbon, let structure: Structure = owner
+      {
+        return buildAndCacheRibbonMesh(from: structure)
+      }
+      return RKRibbonMesh()
     }
     set
     {
-      _ribbonMesh = newValue
       isRibbonMeshDeferred = false
+      hasBuiltRibbonMesh = false
+      if newValue.vertices.isEmpty && newValue.indices.isEmpty
+      {
+        RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+      }
+      else
+      {
+        let key: NSNumber = ribbonMeshCacheKey ?? RibbonMeshCache.makeKey()
+        ribbonMeshCacheKey = key
+        RibbonMeshCache.store(newValue, forKey: key)
+      }
     }
   }
   public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
 
+  deinit
+  {
+    RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+  }
+
   public func deferRibbonMeshBuild()
   {
-    _ribbonMesh = RKRibbonMesh()
+    RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
     isRibbonMeshDeferred = true
+    hasBuiltRibbonMesh = false
     ribbonVisibilityCache.invalidate()
   }
 
@@ -441,27 +537,40 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
   
   public func rebuildRibbonMesh(from structure: Structure)
   {
+    _ = buildAndCacheRibbonMesh(from: structure)
+  }
+
+  @discardableResult
+  private func buildAndCacheRibbonMesh(from structure: Structure) -> RKRibbonMesh
+  {
     guard drawRibbon else
     {
       backbone = ProteinBackbone()
-      ribbonMesh = RKRibbonMesh()
+      RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+      isRibbonMeshDeferred = false
+      hasBuiltRibbonMesh = false
       ribbonVisibilityCache.invalidate()
-      return
+      return RKRibbonMesh()
     }
     rebuildBackboneStructure(from: structure.atomTreeController)
     migrateLegacySheetArrowDefaultsIfNeeded()
     let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
     let residueCount: Int = backbone.alphaCarbonResidueCount
     let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount, residueCount: residueCount)
+    var builtMesh: RKRibbonMesh = ProteinRibbonMeshBuilder.build(from: backbone,
+                                                                 radius: ribbonScaleFactor,
+                                                                 contentShift: structure.cell.contentShift,
+                                                                 parameters: effectiveParameters,
+                                                                 secondaryStructureMethod: ribbonSecondaryStructureMethod)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &builtMesh, controller: structure.atomTreeController)
+    let key: NSNumber = ribbonMeshCacheKey ?? RibbonMeshCache.makeKey()
+    ribbonMeshCacheKey = key
     isRibbonMeshDeferred = false
-    _ribbonMesh = ProteinRibbonMeshBuilder.build(from: backbone,
-                                                 radius: ribbonScaleFactor,
-                                                 contentShift: structure.cell.contentShift,
-                                                 parameters: effectiveParameters,
-                                                 secondaryStructureMethod: ribbonSecondaryStructureMethod)
-    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &_ribbonMesh, controller: structure.atomTreeController)
+    hasBuiltRibbonMesh = true
+    RibbonMeshCache.store(builtMesh, forKey: key)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
+    return builtMesh
   }
   
   // MARK: Composed Binary Archive Codec
@@ -570,31 +679,55 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     set { nucleicAcidBaseStyle = NucleicAcidBaseStyle.fromLegacy(ringMode: nucleicAcidRingMode, ladderMode: newValue) }
   }
   
-  private var _ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  private var ribbonMeshCacheKey: NSNumber? = nil
+  private var hasBuiltRibbonMesh: Bool = false
   public internal(set) var isRibbonMeshDeferred: Bool = false
+  public var isRibbonMeshCached: Bool
+  {
+    return !isRibbonMeshDeferred && RibbonMeshCache.mesh(forKey: ribbonMeshCacheKey) != nil
+  }
   public var ribbonMesh: RKRibbonMesh
   {
     get
     {
-      if isRibbonMeshDeferred && drawRibbon, let structure: Structure = owner
+      if !isRibbonMeshDeferred, let cachedMesh: RKRibbonMesh = RibbonMeshCache.mesh(forKey: ribbonMeshCacheKey)
       {
-        isRibbonMeshDeferred = false
-        rebuildRibbonMesh(from: structure)
+        return cachedMesh
       }
-      return _ribbonMesh
+      if (isRibbonMeshDeferred || hasBuiltRibbonMesh) && drawRibbon, let structure: Structure = owner
+      {
+        return buildAndCacheRibbonMesh(from: structure)
+      }
+      return RKRibbonMesh()
     }
     set
     {
-      _ribbonMesh = newValue
       isRibbonMeshDeferred = false
+      hasBuiltRibbonMesh = false
+      if newValue.vertices.isEmpty && newValue.indices.isEmpty
+      {
+        RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+      }
+      else
+      {
+        let key: NSNumber = ribbonMeshCacheKey ?? RibbonMeshCache.makeKey()
+        ribbonMeshCacheKey = key
+        RibbonMeshCache.store(newValue, forKey: key)
+      }
     }
   }
   public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
 
+  deinit
+  {
+    RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+  }
+
   public func deferRibbonMeshBuild()
   {
-    _ribbonMesh = RKRibbonMesh()
+    RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
     isRibbonMeshDeferred = true
+    hasBuiltRibbonMesh = false
     ribbonVisibilityCache.invalidate()
   }
 
@@ -673,27 +806,40 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
   
   public func rebuildRibbonMesh(from structure: Structure)
   {
+    _ = buildAndCacheRibbonMesh(from: structure)
+  }
+
+  @discardableResult
+  private func buildAndCacheRibbonMesh(from structure: Structure) -> RKRibbonMesh
+  {
     guard drawRibbon else
     {
       backbone = DNABackbone()
-      ribbonMesh = RKRibbonMesh()
+      RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+      isRibbonMeshDeferred = false
+      hasBuiltRibbonMesh = false
       ribbonVisibilityCache.invalidate()
-      return
+      return RKRibbonMesh()
     }
     rebuildBackboneStructure(from: structure.atomTreeController)
     let atoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map{$0.representedObject}
     let atomCount: Int = atoms.count
     let residueCount: Int = backbone.nucleotideResidueCount
     let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount, residueCount: residueCount)
+    var builtMesh: RKRibbonMesh = ProteinRibbonMeshBuilder.buildNucleicAcidRibbon(from: backbone,
+                                                                                  atoms: atoms,
+                                                                                  radius: ribbonScaleFactor,
+                                                                                  contentShift: structure.cell.contentShift,
+                                                                                  parameters: effectiveParameters)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &builtMesh, controller: structure.atomTreeController)
+    let key: NSNumber = ribbonMeshCacheKey ?? RibbonMeshCache.makeKey()
+    ribbonMeshCacheKey = key
     isRibbonMeshDeferred = false
-    _ribbonMesh = ProteinRibbonMeshBuilder.buildNucleicAcidRibbon(from: backbone,
-                                                                  atoms: atoms,
-                                                                  radius: ribbonScaleFactor,
-                                                                  contentShift: structure.cell.contentShift,
-                                                                  parameters: effectiveParameters)
-    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &_ribbonMesh, controller: structure.atomTreeController)
+    hasBuiltRibbonMesh = true
+    RibbonMeshCache.store(builtMesh, forKey: key)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
+    return builtMesh
   }
   
   // MARK: Composed Binary Archive Codec
@@ -795,31 +941,55 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
   public var polymerRibbonStyle: PolymerRibbonStyle = .tubeAndRings
   public var polymerColorScheme: PolymerRibbonColorScheme = .byChain
   
-  private var _ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  private var ribbonMeshCacheKey: NSNumber? = nil
+  private var hasBuiltRibbonMesh: Bool = false
   public internal(set) var isRibbonMeshDeferred: Bool = false
+  public var isRibbonMeshCached: Bool
+  {
+    return !isRibbonMeshDeferred && RibbonMeshCache.mesh(forKey: ribbonMeshCacheKey) != nil
+  }
   public var ribbonMesh: RKRibbonMesh
   {
     get
     {
-      if isRibbonMeshDeferred && drawRibbon, let structure: Structure = owner
+      if !isRibbonMeshDeferred, let cachedMesh: RKRibbonMesh = RibbonMeshCache.mesh(forKey: ribbonMeshCacheKey)
       {
-        isRibbonMeshDeferred = false
-        rebuildRibbonMesh(from: structure)
+        return cachedMesh
       }
-      return _ribbonMesh
+      if (isRibbonMeshDeferred || hasBuiltRibbonMesh) && drawRibbon, let structure: Structure = owner
+      {
+        return buildAndCacheRibbonMesh(from: structure)
+      }
+      return RKRibbonMesh()
     }
     set
     {
-      _ribbonMesh = newValue
       isRibbonMeshDeferred = false
+      hasBuiltRibbonMesh = false
+      if newValue.vertices.isEmpty && newValue.indices.isEmpty
+      {
+        RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+      }
+      else
+      {
+        let key: NSNumber = ribbonMeshCacheKey ?? RibbonMeshCache.makeKey()
+        ribbonMeshCacheKey = key
+        RibbonMeshCache.store(newValue, forKey: key)
+      }
     }
   }
   public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
 
+  deinit
+  {
+    RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+  }
+
   public func deferRibbonMeshBuild()
   {
-    _ribbonMesh = RKRibbonMesh()
+    RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
     isRibbonMeshDeferred = true
+    hasBuiltRibbonMesh = false
     ribbonVisibilityCache.invalidate()
   }
 
@@ -886,12 +1056,20 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
   
   public func rebuildRibbonMesh(from structure: Structure)
   {
+    _ = buildAndCacheRibbonMesh(from: structure)
+  }
+
+  @discardableResult
+  private func buildAndCacheRibbonMesh(from structure: Structure) -> RKRibbonMesh
+  {
     guard drawRibbon else
     {
       backbone = PolymerBackbone()
-      ribbonMesh = RKRibbonMesh()
+      RibbonMeshCache.remove(forKey: ribbonMeshCacheKey)
+      isRibbonMeshDeferred = false
+      hasBuiltRibbonMesh = false
       ribbonVisibilityCache.invalidate()
-      return
+      return RKRibbonMesh()
     }
     let isPeriodic: Bool = structure.periodicDomain != nil
     let isFractional: Bool = structure.periodicDomain?.isFractional ?? false
@@ -903,16 +1081,21 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
     let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount,
                                                                                               residueCount: backbone.nodeCount)
     let shift: SIMD3<Double> = isFractional ? SIMD3<Double>(0.0, 0.0, 0.0) : structure.cell.contentShift
+    var builtMesh: RKRibbonMesh = PolymerRibbonMeshBuilder.build(from: backbone,
+                                                                 radius: ribbonScaleFactor,
+                                                                 contentShift: shift,
+                                                                 parameters: effectiveParameters,
+                                                                 style: polymerRibbonStyle,
+                                                                 colorScheme: polymerColorScheme)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &builtMesh, controller: structure.atomTreeController)
+    let key: NSNumber = ribbonMeshCacheKey ?? RibbonMeshCache.makeKey()
+    ribbonMeshCacheKey = key
     isRibbonMeshDeferred = false
-    _ribbonMesh = PolymerRibbonMeshBuilder.build(from: backbone,
-                                                 radius: ribbonScaleFactor,
-                                                 contentShift: shift,
-                                                 parameters: effectiveParameters,
-                                                 style: polymerRibbonStyle,
-                                                 colorScheme: polymerColorScheme)
-    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &_ribbonMesh, controller: structure.atomTreeController)
+    hasBuiltRibbonMesh = true
+    RibbonMeshCache.store(builtMesh, forKey: key)
     ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
     ribbonVisibilityCache.invalidate()
+    return builtMesh
   }
   
   // MARK: Composed Binary Archive Codec
