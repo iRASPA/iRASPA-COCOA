@@ -397,14 +397,13 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     }
   }
   
-  /// Fast path for movie frame changes: preserves cached ribbon meshes and screen-sized textures.
+  /// Fast path for movie frame changes: preserves cached ribbon meshes, per-frame AO textures, and screen-sized textures.
   public func reloadMovieFrame()
   {
     if let device = self.device,
        let view: MetalView = self.view as? MetalView,
        let commandQueue: MTLCommandQueue = self.renderCommandQueue
     {
-      invalidateRibbonAmbientOcclusionCache()
       self.renderer.reloadMovieFrame(device: device)
 
       self.renderer.isosurfaceShader.buildVertexBuffers()
