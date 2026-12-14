@@ -70,26 +70,6 @@
 		930DD6211E26B96A00B8FE9B /* iRASPAKit.h in Headers */ = {isa = PBXBuildFile; fileRef = 930DD6111E26B96A00B8FE9B /* iRASPAKit.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		930DD6241E26B96A00B8FE9B /* iRASPAKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 930DD60F1E26B96A00B8FE9B /* iRASPAKit.framework */; };
 		930DD6251E26B96A00B8FE9B /* iRASPAKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 930DD60F1E26B96A00B8FE9B /* iRASPAKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		93C0D0011F00005C00CMP001 /* PeriodicDomain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */; };
-		93C0D0011F00005C00CMP002 /* RibbonComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP002 /* RibbonComponents.swift */; };
-		93C0D0011F00005C00CMP003 /* StructureRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */; };
-		93C0D0011F00005C00CMP004 /* PrimitiveRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */; };
-		93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */; };
-		93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */; };
-		93C0D0011F00005C00CMP007 /* VolumetricGridComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */; };
-		93C0D0011F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */; };
-		93C0D0011F00005C00CMP011 /* Structure+Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */; };
-		93C0D0011F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */; };
-		93C0D0011F00005C00CMP016 /* PasteboardImportHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */; };
-		93C0D0011F00005C00CMP017 /* NumberFormatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP017 /* NumberFormatters.swift */; };
-		93C0D0011F00005C00CMP018 /* StructureComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP018 /* StructureComponents.swift */; };
-		93C0D0011F00005C00CMP019 /* CloudKitGroupOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */; };
-		93C0D0011F00005C00CMP020 /* Structure+Factories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP020 /* Structure+Factories.swift */; };
-		93C0D0011F00005C00CMP021 /* Structure+Measurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */; };
-		93C0D0011F00005C00CMP022 /* Structure+BondTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */; };
-		93C0D0011F00005C00CMP023 /* Structure+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */; };
-		93C0D0011F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */; };
-		93C0D0011F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */; };
 		930DD64B1E26BA5D00B8FE9B /* Structure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6441E26BA5D00B8FE9B /* Structure.swift */; };
 		930DD6581E26BAAD00B8FE9B /* ProjectGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */; };
 		930DD65B1E26BAAD00B8FE9B /* ProjectNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */; };
@@ -114,12 +94,6 @@
 		930DD6FA1E28079900B8FE9B /* ViewControllerVASP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6F81E28079900B8FE9B /* ViewControllerVASP.swift */; };
 		930DD70C1E28083700B8FE9B /* CustomPathControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD6FE1E28083700B8FE9B /* CustomPathControl.swift */; };
 		930DD7161E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7081E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift */; };
-		93C0DE022F00000100A1B2C3 /* SequenceStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */; };
-		93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */; };
-		93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */; };
-		93C0DE182F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */; };
-		93C0DE1A2F00001400A1B2C3 /* MoviePlayerPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */; };
-		93C0DE1C2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */; };
 		930DD7231E2808B700B8FE9B /* AtomOutlineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */; };
 		930DD7241E2808B700B8FE9B /* AtomSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7191E2808B700B8FE9B /* AtomSearchField.swift */; };
 		930DD7251E2808B700B8FE9B /* AtomTableRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */; };
@@ -429,8 +403,6 @@
 		93AA00021FD2FB9D00B34D07 /* SourceListStyledTableRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA00011FD2FB9D00B34D07 /* SourceListStyledTableRowView.swift */; };
 		93AA0003000000000000B002 /* MetalBlockingPocketsShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0003000000000000B001 /* MetalBlockingPocketsShader.swift */; };
 		93AA0003000000000000B004 /* BlockingPocketShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0003000000000000B003 /* BlockingPocketShader.metal */; };
-		93AA0008000000000000P002 /* MetalPolyhedraShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P001 /* MetalPolyhedraShader.swift */; };
-		93AA0008000000000000P004 /* PolyhedraShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P003 /* PolyhedraShader.metal */; };
 		93AA0003000000000000B006 /* RKBlockingPocketUniforms.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0003000000000000B005 /* RKBlockingPocketUniforms.swift */; };
 		93AA00032F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */; };
 		93AA0004000000000000A002 /* SKVoronoi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000A001 /* SKVoronoi.swift */; };
@@ -441,17 +413,15 @@
 		93AA0004000000000000G006 /* RKGeometricSurfacePatchInstance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000G005 /* RKGeometricSurfacePatchInstance.swift */; };
 		93AA0004000000000000S002 /* SKSphereSweep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000S001 /* SKSphereSweep.swift */; };
 		93AA0004000000000000S004 /* SKGeometricSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0004000000000000S003 /* SKGeometricSurface.swift */; };
+		93AA0005000000000000C102 /* SKCellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000C101 /* SKCellTests.swift */; };
+		93AA0005000000000000C104 /* SKPOSCARParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000C103 /* SKPOSCARParserTests.swift */; };
 		93AA0005000000000000M002 /* SKMaterialType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M001 /* SKMaterialType.swift */; };
 		93AA0005000000000000M004 /* SKMaterialTypeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M003 /* SKMaterialTypeTests.swift */; };
-		93C0CA4E1F00006000BST002 /* SKBondSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */; };
-		93C0CA4E1F00006000SBT002 /* SKSecondaryBuildingUnitAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */; };
-		93C0CA4E1F00006000CBT002 /* SKCompositeBuildingUnitAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */; };
-		93C0CA4E1F00006000NTT002 /* SKNaturalTilingAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */; };
 		93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */; };
-		93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */; };
 		93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F001 /* SymmetryFixesTests.swift */; };
-		93AA0005000000000000C104 /* SKPOSCARParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000C103 /* SKPOSCARParserTests.swift */; };
-		93AA0005000000000000C102 /* SKCellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000C101 /* SKCellTests.swift */; };
+		93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */; };
+		93AA0008000000000000P002 /* MetalPolyhedraShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P001 /* MetalPolyhedraShader.swift */; };
+		93AA0008000000000000P004 /* PolyhedraShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P003 /* PolyhedraShader.metal */; };
 		93ACDD451FBF266900D6527C /* CommandLinePreferenceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93ACDD441FBF266900D6527C /* CommandLinePreferenceViewController.swift */; };
 		93B0BF1D1E2BCEB40089D292 /* iRASPAHelp.help in Resources */ = {isa = PBXBuildFile; fileRef = 930DD75C1E280F1300B8FE9B /* iRASPAHelp.help */; };
 		93B1ECAF261E0FAF002E9069 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 93B1ECB1261E0FAF002E9069 /* Localizable.strings */; };
@@ -541,7 +511,6 @@
 		93C0CA0C1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0B1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift */; };
 		93C0CA0E1F00000800BACK01 /* ProteinAtomTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */; };
 		93C0CA101F00000900BACK01 /* ProteinRibbonSegmentSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */; };
-		93C0DE122F00001000A1B2C3 /* ProteinStripSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */; };
 		93C0CA121F00001700RIBN01 /* MetalRibbonSelectionShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA111F00001600RIBN01 /* MetalRibbonSelectionShader.swift */; };
 		93C0CA141F00001900RIBN01 /* RibbonSelectionShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA131F00001800RIBN01 /* RibbonSelectionShader.metal */; };
 		93C0CA161F00002000BACK01 /* ProteinRibbonColorSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA151F00002000BACK01 /* ProteinRibbonColorSet.swift */; };
@@ -556,16 +525,6 @@
 		93C0CA2E1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA2D1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift */; };
 		93C0CA301F00005200SSM001 /* ProteinRibbonSecondaryStructureMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA2F1F00005200SSM001 /* ProteinRibbonSecondaryStructureMethod.swift */; };
 		93C0CA321F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA311F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift */; };
-		93C0CA4E1F00006000SBU002 /* SKSecondaryBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */; };
-		93C0CA4E1F00006000CBU002 /* SKCompositeBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */; };
-		93C0CA4E1F00006000NTL002 /* SKNaturalTilingAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */; };
-		93C0CA4E1F00006000CPL002 /* SKCoordinationPolyhedraAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */; };
-		93C0CA4E1F00006000BND002 /* SKBondSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BND001 /* SKBondSearch.swift */; };
-		93C0CA4E1F00006000BBP002 /* SKBuildingBlockAssigner+Perovskite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */; };
-		93C0CA4E1F00006000BBC002 /* SKBuildingBlockAssigner+CovalentOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */; };
-		93C0CA4E1F00006000BBZ002 /* SKBuildingBlockAssigner+Zeolite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */; };
-		93C0CA4E1F00006000BBM002 /* SKBuildingBlockAssigner+MetalOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */; };
-		93C0CA4E1F00006000BBA002 /* SKBuildingBlockAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */; };
 		93C0CA341F00005400GEOM1 /* SKSecondaryStructureGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA331F00005400GEOM1 /* SKSecondaryStructureGeometry.swift */; };
 		93C0CA361F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA351F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift */; };
 		93C0CA381F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA371F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift */; };
@@ -575,12 +534,55 @@
 		93C0CA3E1F00005900DNA003 /* DNAAtomTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA3D1F00005900DNA003 /* DNAAtomTreeBuilder.swift */; };
 		93C0CA441F00005C00DNA006 /* SKNucleotide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA431F00005C00DNA006 /* SKNucleotide.swift */; };
 		93C0CA461F00005C00DNA007 /* SKNucleotideBase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA451F00005C00DNA007 /* SKNucleotideBase.swift */; };
+		93C0CA4E1F00006000BBA002 /* SKBuildingBlockAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */; };
+		93C0CA4E1F00006000BBC002 /* SKBuildingBlockAssigner+CovalentOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */; };
+		93C0CA4E1F00006000BBM002 /* SKBuildingBlockAssigner+MetalOrganic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */; };
+		93C0CA4E1F00006000BBP002 /* SKBuildingBlockAssigner+Perovskite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */; };
+		93C0CA4E1F00006000BBZ002 /* SKBuildingBlockAssigner+Zeolite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */; };
+		93C0CA4E1F00006000BND002 /* SKBondSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BND001 /* SKBondSearch.swift */; };
+		93C0CA4E1F00006000BST002 /* SKBondSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */; };
+		93C0CA4E1F00006000CBT002 /* SKCompositeBuildingUnitAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */; };
+		93C0CA4E1F00006000CBU002 /* SKCompositeBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */; };
+		93C0CA4E1F00006000CPL002 /* SKCoordinationPolyhedraAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */; };
+		93C0CA4E1F00006000NTL002 /* SKNaturalTilingAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */; };
+		93C0CA4E1F00006000NTT002 /* SKNaturalTilingAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */; };
+		93C0CA4E1F00006000SBT002 /* SKSecondaryBuildingUnitAssignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */; };
+		93C0CA4E1F00006000SBU002 /* SKSecondaryBuildingUnitAssigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */; };
 		93C0CA511F00006000DNA010 /* DNANucleotideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA501F00006000DNA010 /* DNANucleotideGeometry.swift */; };
 		93C0CA531F00006100DNA011 /* ProteinNucleicAcidMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA521F00006100DNA011 /* ProteinNucleicAcidMesh.swift */; };
 		93C0CA551F00006200DNA012 /* ProteinNucleicAcidRibbonMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CA541F00006200DNA012 /* ProteinNucleicAcidRibbonMesh.swift */; };
 		93C0CB051F00001000A001 /* RKRibbonMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CB041F00001000A001 /* RKRibbonMesh.swift */; };
 		93C0CB071F00001000A002 /* RibbonAOLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CB061F00001000A002 /* RibbonAOLayout.swift */; };
 		93C0CB091F00001000A003 /* RibbonAOTexturePostProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0CB081F00001000A003 /* RibbonAOTexturePostProcess.swift */; };
+		93C0D0011F00005C00CMP001 /* PeriodicDomain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */; };
+		93C0D0011F00005C00CMP002 /* RibbonComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP002 /* RibbonComponents.swift */; };
+		93C0D0011F00005C00CMP003 /* StructureRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */; };
+		93C0D0011F00005C00CMP004 /* PrimitiveRenderBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */; };
+		93C0D0011F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */; };
+		93C0D0011F00005C00CMP006 /* ComposedStructureArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */; };
+		93C0D0011F00005C00CMP007 /* VolumetricGridComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */; };
+		93C0D0011F00005C00CMP008 /* MetalPrimitiveShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */; };
+		93C0D0011F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */; };
+		93C0D0011F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */; };
+		93C0D0011F00005C00CMP011 /* Structure+Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */; };
+		93C0D0011F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */; };
+		93C0D0011F00005C00CMP016 /* PasteboardImportHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */; };
+		93C0D0011F00005C00CMP017 /* NumberFormatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP017 /* NumberFormatters.swift */; };
+		93C0D0011F00005C00CMP018 /* StructureComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP018 /* StructureComponents.swift */; };
+		93C0D0011F00005C00CMP019 /* CloudKitGroupOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */; };
+		93C0D0011F00005C00CMP020 /* Structure+Factories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP020 /* Structure+Factories.swift */; };
+		93C0D0011F00005C00CMP021 /* Structure+Measurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */; };
+		93C0D0011F00005C00CMP022 /* Structure+BondTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */; };
+		93C0D0011F00005C00CMP023 /* Structure+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */; };
+		93C0D0011F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */; };
+		93C0D0011F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */; };
+		93C0DE022F00000100A1B2C3 /* SequenceStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */; };
+		93C0DE122F00001000A1B2C3 /* ProteinStripSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */; };
+		93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */; };
+		93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */; };
+		93C0DE182F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */; };
+		93C0DE1A2F00001400A1B2C3 /* MoviePlayerPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */; };
+		93C0DE1C2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */; };
 		93C5E24023EEB1D8002BA929 /* CopyingProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C5E23F23EEB1D8002BA929 /* CopyingProtocol.swift */; };
 		93C5E24223F1A264002BA929 /* SKAsymmetricBond.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C5E24123F1A264002BA929 /* SKAsymmetricBond.swift */; };
 		93C71B762694544400F67DEE /* SpaceGroupChangeOfBasistests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C71B752694544400F67DEE /* SpaceGroupChangeOfBasistests.swift */; };
@@ -798,8 +800,6 @@
 		93E67A8A2785A356007550D3 /* PictureCreationServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E67A772785A2A0007550D3 /* PictureCreationServiceProtocol.swift */; };
 		93E67A8B2785A356007550D3 /* PictureCreationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E67A782785A2A0007550D3 /* PictureCreationService.swift */; };
 		93E7594B21DBC056009B9C5C /* iRASPADocumentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E7594A21DBC056009B9C5C /* iRASPADocumentController.swift */; };
-		93C0D0011F00005C00CMP008 /* MetalPrimitiveShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */; };
-		93C0D0011F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */; };
 		93E92DF321F6359600A0DBE6 /* MetalBondCylinderGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E92DF221F6359600A0DBE6 /* MetalBondCylinderGeometry.swift */; };
 		93EA0C361E69EA810051E911 /* AtomGroupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EA0C351E69EA810051E911 /* AtomGroupView.swift */; };
 		93EA79EB242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EA79EA242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift */; };
@@ -1301,6 +1301,27 @@
 			remoteGlobalIDString = 930DD60E1E26B96A00B8FE9B;
 			remoteInfo = iRASPAKit;
 		};
+		93C0D0041F00005C00CMP013 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 938388001E26A4A800112FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93F697B32181D9C1003273A8;
+			remoteInfo = ZIPFoundation;
+		};
+		93C0D0041F00005C00CMP014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 938388001E26A4A800112FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93F697B32181D9C1003273A8;
+			remoteInfo = ZIPFoundation;
+		};
+		93C0D0041F00005C00CMP015 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 938388001E26A4A800112FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93F697B32181D9C1003273A8;
+			remoteInfo = ZIPFoundation;
+		};
 		93CE77EF1EA0EA3900D068E1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 938388001E26A4A800112FBA /* Project object */;
@@ -1440,27 +1461,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = 938388201E26A4FB00112FBA;
 			remoteInfo = MathKit;
-		};
-		93C0D0041F00005C00CMP013 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 938388001E26A4A800112FBA /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 93F697B32181D9C1003273A8;
-			remoteInfo = ZIPFoundation;
-		};
-		93C0D0041F00005C00CMP014 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 938388001E26A4A800112FBA /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 93F697B32181D9C1003273A8;
-			remoteInfo = ZIPFoundation;
-		};
-		93C0D0041F00005C00CMP015 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 938388001E26A4A800112FBA /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 93F697B32181D9C1003273A8;
-			remoteInfo = ZIPFoundation;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -1670,26 +1670,6 @@
 		930DD60F1E26B96A00B8FE9B /* iRASPAKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = iRASPAKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		930DD6111E26B96A00B8FE9B /* iRASPAKit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = iRASPAKit.h; sourceTree = "<group>"; };
 		930DD6121E26B96A00B8FE9B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodicDomain.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP002 /* RibbonComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RibbonComponents.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureRenderBuilder.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimitiveRenderBuilder.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyStructureArchiveAdapter.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposedStructureArchive.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumetricGridComponent.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsorptionSurfaceAppearance.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Appearance.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+PolyhedraAndPockets.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardImportHelper.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP017 /* NumberFormatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberFormatters.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP018 /* StructureComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureComponents.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitGroupOperation.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP020 /* Structure+Factories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Factories.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Measurements.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BondTyping.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BinaryCodable.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+PasteboardAndImport.swift"; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+BinaryCodable.swift"; sourceTree = "<group>"; };
 		930DD6441E26BA5D00B8FE9B /* Structure.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Structure.swift; sourceTree = "<group>"; };
 		930DD6541E26BAAD00B8FE9B /* ProjectGroup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectGroup.swift; sourceTree = "<group>"; };
 		930DD6571E26BAAD00B8FE9B /* ProjectNode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProjectNode.swift; sourceTree = "<group>"; };
@@ -1713,12 +1693,6 @@
 		930DD6F81E28079900B8FE9B /* ViewControllerVASP.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ViewControllerVASP.swift; sourceTree = "<group>"; };
 		930DD6FE1E28083700B8FE9B /* CustomPathControl.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CustomPathControl.swift; sourceTree = "<group>"; };
 		930DD7081E28083700B8FE9B /* NSStaticViewBasedOutlineView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NSStaticViewBasedOutlineView.swift; sourceTree = "<group>"; };
-		93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripView.swift; sourceTree = "<group>"; };
-		93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripModel.swift; sourceTree = "<group>"; };
-		93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripBars.swift; sourceTree = "<group>"; };
-		93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+SequenceStrip.swift"; sourceTree = "<group>"; };
-		93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MoviePlayerPanel.swift; sourceTree = "<group>"; };
-		93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+MoviePlayer.swift"; sourceTree = "<group>"; };
 		930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomOutlineView.swift; sourceTree = "<group>"; };
 		930DD7191E2808B700B8FE9B /* AtomSearchField.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomSearchField.swift; sourceTree = "<group>"; };
 		930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomTableRowView.swift; sourceTree = "<group>"; };
@@ -2153,8 +2127,6 @@
 		93AA00022F02000100AA001 /* SKAminoAcidIdealGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKAminoAcidIdealGeometry.swift; sourceTree = "<group>"; };
 		93AA0003000000000000B001 /* MetalBlockingPocketsShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalBlockingPocketsShader.swift; sourceTree = "<group>"; };
 		93AA0003000000000000B003 /* BlockingPocketShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = BlockingPocketShader.metal; sourceTree = "<group>"; };
-		93AA0008000000000000P001 /* MetalPolyhedraShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolyhedraShader.swift; sourceTree = "<group>"; };
-		93AA0008000000000000P003 /* PolyhedraShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = PolyhedraShader.metal; sourceTree = "<group>"; };
 		93AA0003000000000000B005 /* RKBlockingPocketUniforms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RKBlockingPocketUniforms.swift; sourceTree = "<group>"; };
 		93AA0004000000000000A001 /* SKVoronoi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKVoronoi.swift; sourceTree = "<group>"; };
 		93AA0004000000000000A003 /* SKApolloniusDiagram.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKApolloniusDiagram.swift; sourceTree = "<group>"; };
@@ -2166,17 +2138,15 @@
 		93AA0004000000000000S003 /* SKGeometricSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKGeometricSurface.swift; sourceTree = "<group>"; };
 		93AA0004000000000000S005 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		93AA00042F02000100AA001 /* ProteinAminoAcidResidueReplacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinAminoAcidResidueReplacer.swift; sourceTree = "<group>"; };
+		93AA0005000000000000C101 /* SKCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCellTests.swift; sourceTree = "<group>"; };
+		93AA0005000000000000C103 /* SKPOSCARParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPOSCARParserTests.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M001 /* SKMaterialType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialType.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M003 /* SKMaterialTypeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialTypeTests.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKBondSearchTests.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssignerTests.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssignerTests.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssignerTests.swift; sourceTree = "<group>"; };
 		93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupDatabaseTests.swift; sourceTree = "<group>"; };
-		93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSpaceGroupTests.swift; sourceTree = "<group>"; };
 		93AA0007000000000000F001 /* SymmetryFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymmetryFixesTests.swift; sourceTree = "<group>"; };
-		93AA0005000000000000C103 /* SKPOSCARParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPOSCARParserTests.swift; sourceTree = "<group>"; };
-		93AA0005000000000000C101 /* SKCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCellTests.swift; sourceTree = "<group>"; };
+		93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSpaceGroupTests.swift; sourceTree = "<group>"; };
+		93AA0008000000000000P001 /* MetalPolyhedraShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolyhedraShader.swift; sourceTree = "<group>"; };
+		93AA0008000000000000P003 /* PolyhedraShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = PolyhedraShader.metal; sourceTree = "<group>"; };
 		93ACDD431FBB5DC200D6527C /* iRASPA-CLI.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; path = "iRASPA-CLI.entitlements"; sourceTree = "<group>"; };
 		93ACDD441FBF266900D6527C /* CommandLinePreferenceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandLinePreferenceViewController.swift; sourceTree = "<group>"; };
 		93B1EC72261DD6DF002E9069 /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nl; path = nl.lproj/AboutWindow.strings; sourceTree = "<group>"; };
@@ -2304,7 +2274,6 @@
 		93C0CA0B1F00000600BACK01 /* ProteinRibbonSecondaryStructure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSecondaryStructure.swift; sourceTree = "<group>"; };
 		93C0CA0D1F00000800BACK01 /* ProteinAtomTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinAtomTreeBuilder.swift; sourceTree = "<group>"; };
 		93C0CA0F1F00000900BACK01 /* ProteinRibbonSegmentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSegmentSupport.swift; sourceTree = "<group>"; };
-		93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProteinStripSupport.swift; sourceTree = "<group>"; };
 		93C0CA111F00001600RIBN01 /* MetalRibbonSelectionShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRibbonSelectionShader.swift; sourceTree = "<group>"; };
 		93C0CA131F00001800RIBN01 /* RibbonSelectionShader.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = RibbonSelectionShader.metal; sourceTree = "<group>"; };
 		93C0CA151F00002000BACK01 /* ProteinRibbonColorSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonColorSet.swift; sourceTree = "<group>"; };
@@ -2319,16 +2288,6 @@
 		93C0CA2D1F00005100DSS001 /* SKDssSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKDssSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
 		93C0CA2F1F00005200SSM001 /* ProteinRibbonSecondaryStructureMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinRibbonSecondaryStructureMethod.swift; sourceTree = "<group>"; };
 		93C0CA311F00005300DSSP1 /* SKDsspSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKDsspSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssigner.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssigner.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssigner.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCoordinationPolyhedraAssigner.swift; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BND001 /* SKBondSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBondSearch.swift"; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Perovskite.swift"; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+CovalentOrganic.swift"; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Zeolite.swift"; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+MetalOrganic.swift"; sourceTree = "<group>"; };
-		93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner.swift"; sourceTree = "<group>"; };
 		93C0CA331F00005400GEOM1 /* SKSecondaryStructureGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryStructureGeometry.swift; sourceTree = "<group>"; };
 		93C0CA351F00005500PSEA1 /* SKPSeaSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPSeaSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
 		93C0CA371F00005600SEQO1 /* SKSequoiaSecondaryStructureAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSequoiaSecondaryStructureAssigner.swift; sourceTree = "<group>"; };
@@ -2338,12 +2297,55 @@
 		93C0CA3D1F00005900DNA003 /* DNAAtomTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNAAtomTreeBuilder.swift; sourceTree = "<group>"; };
 		93C0CA431F00005C00DNA006 /* SKNucleotide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNucleotide.swift; sourceTree = "<group>"; };
 		93C0CA451F00005C00DNA007 /* SKNucleotideBase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNucleotideBase.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBA001 /* SKBuildingBlockAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKBuildingBlockAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBC001 /* SKBuildingBlockAssigner+CovalentOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+CovalentOrganic.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBM001 /* SKBuildingBlockAssigner+MetalOrganic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+MetalOrganic.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBP001 /* SKBuildingBlockAssigner+Perovskite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Perovskite.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BBZ001 /* SKBuildingBlockAssigner+Zeolite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SKBuildingBlockAssigner+Zeolite.swift"; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BND001 /* SKBondSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKBondSearch.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000BST001 /* SKBondSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKBondSearchTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssignerTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000CBU001 /* SKCompositeBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCompositeBuildingUnitAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000CPL001 /* SKCoordinationPolyhedraAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKCoordinationPolyhedraAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000NTL001 /* SKNaturalTilingAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssigner.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKNaturalTilingAssignerTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000SBT001 /* SKSecondaryBuildingUnitAssignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssignerTests.swift; sourceTree = "<group>"; };
+		93C0CA4D1F00006000SBU001 /* SKSecondaryBuildingUnitAssigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKSecondaryBuildingUnitAssigner.swift; sourceTree = "<group>"; };
 		93C0CA501F00006000DNA010 /* DNANucleotideGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNANucleotideGeometry.swift; sourceTree = "<group>"; };
 		93C0CA521F00006100DNA011 /* ProteinNucleicAcidMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinNucleicAcidMesh.swift; sourceTree = "<group>"; };
 		93C0CA541F00006200DNA012 /* ProteinNucleicAcidRibbonMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProteinNucleicAcidRibbonMesh.swift; sourceTree = "<group>"; };
 		93C0CB041F00001000A001 /* RKRibbonMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RKRibbonMesh.swift; sourceTree = "<group>"; };
 		93C0CB061F00001000A002 /* RibbonAOLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RibbonAOLayout.swift; sourceTree = "<group>"; };
 		93C0CB081F00001000A003 /* RibbonAOTexturePostProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RibbonAOTexturePostProcess.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP001 /* PeriodicDomain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodicDomain.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP002 /* RibbonComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RibbonComponents.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP003 /* StructureRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureRenderBuilder.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP004 /* PrimitiveRenderBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimitiveRenderBuilder.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP005 /* LegacyStructureArchiveAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyStructureArchiveAdapter.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP006 /* ComposedStructureArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposedStructureArchive.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP007 /* VolumetricGridComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumetricGridComponent.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPrimitiveShader.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPrimitiveSelectionShader.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP010 /* AdsorptionSurfaceAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsorptionSurfaceAppearance.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP011 /* Structure+Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Appearance.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP012 /* Structure+PolyhedraAndPockets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+PolyhedraAndPockets.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP016 /* PasteboardImportHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardImportHelper.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP017 /* NumberFormatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberFormatters.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP018 /* StructureComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureComponents.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP019 /* CloudKitGroupOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitGroupOperation.swift; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP020 /* Structure+Factories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Factories.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP021 /* Structure+Measurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+Measurements.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP022 /* Structure+BondTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BondTyping.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP023 /* Structure+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Structure+BinaryCodable.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+PasteboardAndImport.swift"; sourceTree = "<group>"; };
+		93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+BinaryCodable.swift"; sourceTree = "<group>"; };
+		93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripView.swift; sourceTree = "<group>"; };
+		93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProteinStripSupport.swift; sourceTree = "<group>"; };
+		93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripModel.swift; sourceTree = "<group>"; };
+		93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripBars.swift; sourceTree = "<group>"; };
+		93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+SequenceStrip.swift"; sourceTree = "<group>"; };
+		93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MoviePlayerPanel.swift; sourceTree = "<group>"; };
+		93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+MoviePlayer.swift"; sourceTree = "<group>"; };
 		93C5E23F23EEB1D8002BA929 /* CopyingProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyingProtocol.swift; sourceTree = "<group>"; };
 		93C5E24123F1A264002BA929 /* SKAsymmetricBond.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKAsymmetricBond.swift; sourceTree = "<group>"; };
 		93C71B752694544400F67DEE /* SpaceGroupChangeOfBasistests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupChangeOfBasistests.swift; sourceTree = "<group>"; };
@@ -2624,8 +2626,6 @@
 		93E67A7B2785A2A0007550D3 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		93E67A7D2785A2A0007550D3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		93E7594A21DBC056009B9C5C /* iRASPADocumentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iRASPADocumentController.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP008 /* MetalPrimitiveShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPrimitiveShader.swift; sourceTree = "<group>"; };
-		93C0D0021F00005C00CMP009 /* MetalPrimitiveSelectionShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPrimitiveSelectionShader.swift; sourceTree = "<group>"; };
 		93E92DF221F6359600A0DBE6 /* MetalBondCylinderGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalBondCylinderGeometry.swift; sourceTree = "<group>"; };
 		93EA0C351E69EA810051E911 /* AtomGroupView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomGroupView.swift; sourceTree = "<group>"; };
 		93EA79EA242372180027D14B /* MetalInternalBondSelectionWorleyNoise3DShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalInternalBondSelectionWorleyNoise3DShader.swift; sourceTree = "<group>"; };
@@ -5066,7 +5066,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 1250;
-				LastUpgradeCheck = 2610;
+				LastUpgradeCheck = 2720;
 				ORGANIZATIONNAME = "David Dubbeldam";
 				TargetAttributes = {
 					930DD48A1E26A80E00B8FE9B = {
@@ -6484,6 +6484,21 @@
 			target = 930DD60E1E26B96A00B8FE9B /* iRASPAKit */;
 			targetProxy = 93BF30CA1FB372D400FFCCB0 /* PBXContainerItemProxy */;
 		};
+		93C0D0031F00005C00CMP013 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
+			targetProxy = 93C0D0041F00005C00CMP013 /* PBXContainerItemProxy */;
+		};
+		93C0D0031F00005C00CMP014 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
+			targetProxy = 93C0D0041F00005C00CMP014 /* PBXContainerItemProxy */;
+		};
+		93C0D0031F00005C00CMP015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
+			targetProxy = 93C0D0041F00005C00CMP015 /* PBXContainerItemProxy */;
+		};
 		93CE77F01EA0EA3900D068E1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 93CE77E91EA0EA3900D068E1 /* CatchObjectiveCExceptions */;
@@ -6583,21 +6598,6 @@
 			isa = PBXTargetDependency;
 			target = 938388201E26A4FB00112FBA /* MathKit */;
 			targetProxy = A10SYMMATH0000000000001 /* PBXContainerItemProxy */;
-		};
-		93C0D0031F00005C00CMP013 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
-			targetProxy = 93C0D0041F00005C00CMP013 /* PBXContainerItemProxy */;
-		};
-		93C0D0031F00005C00CMP014 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
-			targetProxy = 93C0D0041F00005C00CMP014 /* PBXContainerItemProxy */;
-		};
-		93C0D0031F00005C00CMP015 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 93F697B32181D9C1003273A8 /* ZIPFoundation */;
-			targetProxy = 93C0D0041F00005C00CMP015 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -7098,7 +7098,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7145,7 +7145,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7189,7 +7189,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7234,7 +7234,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7277,7 +7277,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7324,7 +7324,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7370,7 +7370,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7417,7 +7417,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7452,7 +7452,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.MathKitTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -7477,7 +7477,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.MathKitTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -7517,7 +7517,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/PythonKit",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULEMAP_FILE = $SRCROOT/PythonKit/PythonKit.modulemap;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -7566,7 +7566,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/PythonKit",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULEMAP_FILE = $SRCROOT/PythonKit/PythonKit.modulemap;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -7607,7 +7607,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -7645,7 +7645,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -7674,7 +7674,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.SymmetryKitTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -7699,7 +7699,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.SymmetryKitTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -7869,7 +7869,7 @@
 					"$(PROJECT_DIR)",
 					"$(PROJECT_DIR)/PythonKit",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				OTHER_LDFLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS;
@@ -7912,7 +7912,7 @@
 					"$(PROJECT_DIR)",
 					"$(PROJECT_DIR)/PythonKit",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				OTHER_LDFLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS;
@@ -7951,7 +7951,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -7996,7 +7996,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -8035,7 +8035,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS.iRASPAThumbnailExtension;
@@ -8067,7 +8067,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS.iRASPAThumbnailExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8098,7 +8098,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS.iRASPAQuickLookExtension;
@@ -8130,7 +8130,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS.iRASPAQuickLookExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8170,7 +8170,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -8219,7 +8219,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -8263,7 +8263,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -8308,7 +8308,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -8346,7 +8346,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "${SYMROOT}/Debug/iRASPA.app/Contents/Frameworks/";
 				LIBRARY_SEARCH_PATHS = "";
 				MACH_O_TYPE = mh_execute;
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "nl.darkwing.iRASPA-CLI";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8378,7 +8378,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../../Frameworks/";
 				LIBRARY_SEARCH_PATHS = "";
 				MACH_O_TYPE = mh_execute;
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "nl.darkwing.iRASPA-CLI";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8416,7 +8416,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -8460,7 +8460,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu99 gnu++11";
@@ -8496,7 +8496,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = MovieCreationService;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022 David Dubbeldam. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = "@loader_path/../../../../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.MovieCreationService;
@@ -8529,7 +8529,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = MovieCreationService;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022 David Dubbeldam. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = "@loader_path/../../../../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.MovieCreationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8561,7 +8561,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = PictureCreationService;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022 David Dubbeldam. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = "@loader_path/../../../../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.PictureCreationService;
@@ -8593,7 +8593,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = PictureCreationService;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022 David Dubbeldam. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = "@loader_path/../../../../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.PictureCreationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8636,7 +8636,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -8687,7 +8687,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -8736,7 +8736,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -8787,7 +8787,7 @@
 					"@loader_path/Frameworks",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
 				MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS = "gnu11 gnu++14";
@@ -8825,6 +8825,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -8858,6 +8859,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MARKETING_VERSION = 2.3.14;
 				PRODUCT_BUNDLE_IDENTIFIER = nl.darkwing.iRASPA.macOS;
 				PRODUCT_NAME = "$(TARGET_NAME)";
