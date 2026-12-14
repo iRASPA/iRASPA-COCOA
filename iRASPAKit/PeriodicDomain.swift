@@ -368,8 +368,115 @@ public final class PeriodicDomain
     let cloned: Structure = Structure(clone: structure)
     cloned.atomTreeController.selectedTreeNodes = []
     cloned.bondSetController.selectedObjects = []
+
+    let targetSpaceGroup: SKSpacegroup = SKSpacegroup(HallNumber: number)
+    let currentSpaceGroup: SKSpacegroup = self.spaceGroup
+    let hasAtoms: Bool = !structure.atomTreeController.flattenedLeafNodes().isEmpty
+
+    // When lowering symmetry to an exact subgroup H <= G on a populated crystal, decompose each
+    // G-orbit into H-orbits so the unit cell keeps the exact same physical atomic positions.
+    if hasAtoms && targetSpaceGroup.isSubgroup(of: currentSpaceGroup)
+    {
+      let unitCell: double3x3 = cloned.cell.unitCell
+      let inverseCell: double3x3 = cloned.cell.inverseUnitCell
+      let fractionalMode: Bool = (self.coordinateRepresentation == .fractional)
+
+      let newAtomController: SKAtomTreeController = SKAtomTreeController()
+      newAtomController.selectedTreeNodes = []
+
+      func fracEqualsModZ(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Bool
+      {
+        var d: SIMD3<Double> = a - b
+        d -= round(d)
+        return max(abs(d.x), max(abs(d.y), abs(d.z))) < 1e-3
+      }
+
+      func rebuildNode(_ sourceNode: SKAtomTreeNode, into parentGroup: SKAtomTreeNode?)
+      {
+        if sourceNode.isGroup
+        {
+          let groupAtom: SKAsymmetricAtom = SKAsymmetricAtom(atom: sourceNode.representedObject)
+          groupAtom.isVisible = sourceNode.representedObject.isVisible
+          groupAtom.isVisibleEnabled = sourceNode.representedObject.isVisibleEnabled
+          groupAtom.copies = []
+          let newGroup: SKAtomTreeNode = SKAtomTreeNode(name: sourceNode.displayName, representedObject: groupAtom, isGroup: true, groupKind: sourceNode.groupKind)
+          if let parent: SKAtomTreeNode = parentGroup
+          {
+            newGroup.append(inParent: parent)
+          }
+          else
+          {
+            newAtomController.appendNode(newGroup, atArrangedObjectIndexPath: [])
+          }
+          for child in sourceNode.childNodes
+          {
+            rebuildNode(child, into: newGroup)
+          }
+          return
+        }
+
+        let atom: SKAsymmetricAtom = sourceNode.representedObject
+        let asymFrac: SIMD3<Double> = fract(fractionalMode ? atom.position : (inverseCell * atom.position))
+
+        // Gather all unique physical positions of this asymmetric atom in [0, 1)^3 (starting with asymFrac)
+        var uniqueFracs: [SIMD3<Double>] = [asymFrac]
+        let images: [SIMD3<Double>] = currentSpaceGroup.listOfSymmetricPositions(asymFrac)
+        for image in images
+        {
+          let f: SIMD3<Double> = fract(image)
+          if !uniqueFracs.contains(where: { fracEqualsModZ($0, f) })
+          {
+            uniqueFracs.append(f)
+          }
+        }
+
+        // Partition uniqueFracs into orbits under the target subgroup H
+        var remaining: [SIMD3<Double>] = uniqueFracs
+        while !remaining.isEmpty
+        {
+          let seed: SIMD3<Double> = remaining.removeFirst()
+          let newAtom: SKAsymmetricAtom = SKAsymmetricAtom(atom: atom)
+          newAtom.position = fractionalMode ? seed : (unitCell * seed)
+          newAtom.isVisible = atom.isVisible
+          newAtom.isVisibleEnabled = atom.isVisibleEnabled
+          newAtom.symmetryType = .asymmetric
+          newAtom.copies = []
+
+          let orbitH: [SIMD3<Double>] = targetSpaceGroup.listOfSymmetricPositions(seed).map { fract($0) }
+          remaining.removeAll { candidate in
+            orbitH.contains(where: { fracEqualsModZ($0, candidate) })
+          }
+
+          let newNode: SKAtomTreeNode = SKAtomTreeNode(name: sourceNode.displayName, representedObject: newAtom, isGroup: false)
+          if let parent: SKAtomTreeNode = parentGroup
+          {
+            newNode.append(inParent: parent)
+          }
+          else
+          {
+            newAtomController.appendNode(newNode, atArrangedObjectIndexPath: [])
+          }
+        }
+      }
+
+      for rootNode in structure.atomTreeController.rootNodes
+      {
+        rebuildNode(rootNode, into: nil)
+      }
+
+      cloned.atomTreeController = newAtomController
+      cloned.periodicDomain?.spaceGroup = targetSpaceGroup
+      cloned.expandSymmetry()
+      cloned.reComputeBoundingBox()
+      cloned.reComputeBonds()
+      cloned.atomTreeController.tag()
+      cloned.bondSetController.tag()
+      cloned.invalidatePolyhedraCache()
+      return (cell: cloned.cell, spaceGroup: targetSpaceGroup, atoms: cloned.atomTreeController, bonds: cloned.bondSetController)
+    }
+
     cloned.spaceGroupHallNumber = number
-    return (cell: cloned.cell, spaceGroup: cloned.periodicDomain?.spaceGroup ?? SKSpacegroup(HallNumber: number), atoms: cloned.atomTreeController, bonds: cloned.bondSetController)
+    return (cell: cloned.cell, spaceGroup: cloned.periodicDomain?.spaceGroup ?? targetSpaceGroup, atoms: cloned.atomTreeController, bonds: cloned.bondSetController)
   }
   
   public func primitive(of structure: Structure, colorSets: SKColorSets, forceFieldSets: SKForceFieldSets) -> (cell: SKCell, spaceGroup: SKSpacegroup, atoms: SKAtomTreeController, bonds: SKBondSetController)?

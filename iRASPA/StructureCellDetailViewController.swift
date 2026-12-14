@@ -1732,6 +1732,47 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     }
   }
   
+  private func compatibleSpaceGroupHallNumbersForCurrentSelection() -> Set<Int>?
+  {
+    let populatedPeriodicStructures: [Structure] = iRASPAObjects.compactMap { $0.object as? Structure }.filter {
+      $0.periodicDomain != nil && !$0.atomTreeController.flattenedLeafNodes().isEmpty
+    }
+    guard let first: Structure = populatedPeriodicStructures.first,
+          let firstPeriodic: PeriodicDomain = first.periodicDomain else
+    {
+      return nil
+    }
+    var intersection: Set<Int> = firstPeriodic.spaceGroup.compatibleSubgroupHallNumbers()
+    for structure in populatedPeriodicStructures.dropFirst()
+    {
+      if let periodic: PeriodicDomain = structure.periodicDomain
+      {
+        intersection.formIntersection(periodic.spaceGroup.compatibleSubgroupHallNumbers())
+      }
+    }
+    return intersection
+  }
+
+  private func applySpaceGroupCompatibilityStyling(to popUp: NSPopUpButton, isCompatible: (Int) -> Bool)
+  {
+    let menuFont: NSFont = popUp.menu?.font ?? NSFont.menuFont(ofSize: popUp.font?.pointSize ?? NSFont.systemFontSize)
+    let dimmedAttrs: [NSAttributedString.Key: Any] = [
+      .font: menuFont,
+      .foregroundColor: NSColor.tertiaryLabelColor
+    ]
+    for (idx, item) in popUp.itemArray.enumerated()
+    {
+      if isCompatible(idx)
+      {
+        item.attributedTitle = nil
+      }
+      else
+      {
+        item.attributedTitle = NSAttributedString(string: item.title, attributes: dimmedAttrs)
+      }
+    }
+  }
+
   func setPropertiesSymmetryTableCells(on view: NSTableCellView, identifier: String, enabled: Bool)
   {
     switch(identifier)
@@ -1774,6 +1815,20 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
         {
           HallSpaceGroupPopUpButton.isEditable = enabled
           spaceGroupNumberPopUpButton.isEditable = enabled
+
+          let compatibleHallNumbers: Set<Int>? = self.compatibleSpaceGroupHallNumbersForCurrentSelection()
+          let compatibleNumbers: Set<Int>? = compatibleHallNumbers.map { SKSpacegroup.compatibleSpaceGroupNumbers(from: $0) }
+
+          if let compatibleHalls: Set<Int> = compatibleHallNumbers,
+             let compatibleNums: Set<Int> = compatibleNumbers
+          {
+            applySpaceGroupCompatibilityStyling(to: HallSpaceGroupPopUpButton) { idx in
+              return idx > 0 && compatibleHalls.contains(idx)
+            }
+            applySpaceGroupCompatibilityStyling(to: spaceGroupNumberPopUpButton) { idx in
+              return idx > 0 && compatibleNums.contains(idx)
+            }
+          }
           
           if let spaceGroupHallNumber: Int = self.spaceGroupHallNumber
           {
@@ -1783,6 +1838,13 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
             let spaceGroupNumber: Int = SKSpacegroup.SpaceGroupNumberForHallNumber(spaceGroupHallNumber)
             let qualifiers: [String] = SKSpacegroup.spacegroupQualifiers(number: spaceGroupNumber)
             spaceGroupQualifierPopUpButton.addItems(withTitles: qualifiers)
+            if let compatibleHalls: Set<Int> = compatibleHallNumbers
+            {
+              let baseHall: Int = SKSpacegroup.BaseHallSymbolForSpaceGroupNumber(spaceGroupNumber)
+              applySpaceGroupCompatibilityStyling(to: spaceGroupQualifierPopUpButton) { idx in
+                return compatibleHalls.contains(baseHall + idx)
+              }
+            }
             if qualifiers.count <= 1
             {
               spaceGroupQualifierPopUpButton.isEditable = false
@@ -4061,9 +4123,18 @@ class StructureCellDetailViewController: NSViewController, NSOutlineViewDelegate
     if let projectTreeNode: ProjectTreeNode = self.proxyProject, projectTreeNode.isEnabled
     {
       self.windowController?.window?.makeFirstResponder(self.cellOutlineView)
-      let HallNumber: Int = SKSpacegroup.HallSymbolForConventionalSpaceGroupNumber(sender.indexOfSelectedItem)
+      let selectedNumber: Int = sender.indexOfSelectedItem
       let structures: [Structure] = iRASPAObjects.compactMap({$0.object as? Structure})
-      self.setSpaceGroupHallNumber(structures: structures, number: Array(repeating: HallNumber, count: structures.count))
+      let hallNumbers: [Int] = structures.map { structure in
+        if let periodic: PeriodicDomain = structure.periodicDomain,
+           !structure.atomTreeController.flattenedLeafNodes().isEmpty
+        {
+          let compatible: Set<Int> = periodic.spaceGroup.compatibleSubgroupHallNumbers()
+          return SKSpacegroup.preferredCompatibleHallNumber(forSpaceGroupNumber: selectedNumber, compatibleHallNumbers: compatible)
+        }
+        return SKSpacegroup.HallSymbolForConventionalSpaceGroupNumber(selectedNumber)
+      }
+      self.setSpaceGroupHallNumber(structures: structures, number: hallNumbers)
     }
   }
   

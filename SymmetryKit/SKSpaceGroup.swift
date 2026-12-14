@@ -650,6 +650,123 @@ public struct SKSpacegroup
     return self.spaceGroupSetting.fullSeitzMatrices.operations.count <= 1
   }
 
+  private static let allHallOperationSets: [Set<SKSeitzIntegerMatrix>] = {
+    return SKSpacegroup.spaceGroupData.enumerated().map { (index, setting) in
+      if index == 0 { return Set<SKSeitzIntegerMatrix>() }
+      return Set(setting.fullSeitzMatrices.operations)
+    }
+  }()
+
+  private static let subgroupCacheLock: NSLock = NSLock()
+  private static var compatibleSubgroupCache: [Int: Set<Int>] = [:]
+
+  /// Exact set of Seitz integer operations defining this spacegroup.
+  public func operationSet() -> Set<SKSeitzIntegerMatrix>
+  {
+    if let cifOps: [SKSeitzIntegerMatrix] = self.cifSymmetryOperations
+    {
+      return Set(cifOps)
+    }
+    let hall: Int = self.spaceGroupSetting.number
+    if hall > 0 && hall < Self.allHallOperationSets.count
+    {
+      return Self.allHallOperationSets[hall]
+    }
+    return Set(self.spaceGroupSetting.fullSeitzMatrices.operations)
+  }
+
+  /// True when every symmetry operation of `self` is contained in `parent` (exact same-cell subgroup `H <= G`).
+  public func isSubgroup(of parent: SKSpacegroup) -> Bool
+  {
+    let childOps: Set<SKSeitzIntegerMatrix> = self.operationSet()
+    let parentOps: Set<SKSeitzIntegerMatrix> = parent.operationSet()
+    guard !childOps.isEmpty, parentOps.count >= childOps.count, parentOps.count % childOps.count == 0 else
+    {
+      return false
+    }
+    return childOps.isSubset(of: parentOps)
+  }
+
+  /// Returns all Hall numbers (1...530) whose spacegroups are exact subgroups of `self` in the same cell setting
+  /// (`ops(H) ⊆ ops(G)`), so reducing symmetry to any of them preserves the exact same atomic positions.
+  public func compatibleSubgroupHallNumbers() -> Set<Int>
+  {
+    let hallNumber: Int = self.spaceGroupSetting.number
+    if self.cifSymmetryOperations == nil && hallNumber > 0 && hallNumber < Self.allHallOperationSets.count
+    {
+      Self.subgroupCacheLock.lock()
+      if let cached: Set<Int> = Self.compatibleSubgroupCache[hallNumber]
+      {
+        Self.subgroupCacheLock.unlock()
+        return cached
+      }
+      Self.subgroupCacheLock.unlock()
+    }
+
+    let parentOps: Set<SKSeitzIntegerMatrix> = self.operationSet()
+    let parentOrder: Int = parentOps.count
+    var compatible: Set<Int> = []
+    if parentOrder > 0
+    {
+      for h in 1..<Self.allHallOperationSets.count
+      {
+        let candidateOps: Set<SKSeitzIntegerMatrix> = Self.allHallOperationSets[h]
+        let candidateOrder: Int = candidateOps.count
+        if candidateOrder > 0 && candidateOrder <= parentOrder && parentOrder % candidateOrder == 0
+        {
+          if candidateOps.isSubset(of: parentOps)
+          {
+            compatible.insert(h)
+          }
+        }
+      }
+    }
+
+    if self.cifSymmetryOperations == nil && hallNumber > 0 && hallNumber < Self.allHallOperationSets.count
+    {
+      Self.subgroupCacheLock.lock()
+      Self.compatibleSubgroupCache[hallNumber] = compatible
+      Self.subgroupCacheLock.unlock()
+    }
+    return compatible
+  }
+
+  /// Returns the IT spacegroup numbers (1...230) that have at least one Hall setting in `compatibleHallNumbers`.
+  public static func compatibleSpaceGroupNumbers(from compatibleHallNumbers: Set<Int>) -> Set<Int>
+  {
+    var numbers: Set<Int> = []
+    for h in compatibleHallNumbers where h > 0 && h < SKSpacegroup.spaceGroupData.count
+    {
+      numbers.insert(SKSpacegroup.spaceGroupData[h].spaceGroupNumber)
+    }
+    return numbers
+  }
+
+  /// Returns the conventional Hall setting for `spaceGroupNumber` if it is compatible, otherwise the first
+  /// compatible Hall setting for that spacegroup number, falling back to the conventional setting if none are compatible.
+  public static func preferredCompatibleHallNumber(forSpaceGroupNumber number: Int, compatibleHallNumbers: Set<Int>) -> Int
+  {
+    let conventional: Int = SKSpacegroup.HallSymbolForConventionalSpaceGroupNumber(number)
+    if compatibleHallNumbers.contains(conventional)
+    {
+      return conventional
+    }
+    let base: Int = SKSpacegroup.BaseHallSymbolForSpaceGroupNumber(number)
+    let count: Int = SKSpacegroup.spacegroupQualifiers(number: number).count
+    if base > 0 && count > 0
+    {
+      for offset in 0..<count
+      {
+        let h: Int = base + offset
+        if compatibleHallNumbers.contains(h)
+        {
+          return h
+        }
+      }
+    }
+    return conventional
+  }
+
   /// Returns all spacegroup symmetry operations `(R_frac, t_frac)` in fractional coordinates,
   /// using the same operation set as `listOfSymmetricPositions(_:)`.
   public func symmetryOperationsFractional() -> [(rotation: double3x3, translation: SIMD3<Double>)]
