@@ -312,8 +312,19 @@ extension ProjectTreeNode
       decodedProject.lazyStatus = .loaded
       if let forceFieldSets = forceFieldSets
       {
-        decodedProject.loadedProjectStructureNode?.allObjects.compactMap({ $0 as? Structure }).forEach {
-          $0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: forceFieldSets)
+        let structures: [Structure] = decodedProject.loadedProjectStructureNode?.allObjects.compactMap({ $0 as? Structure }) ?? []
+        if structures.count >= 4
+        {
+          DispatchQueue.concurrentPerform(iterations: structures.count) { index in
+            let structure: Structure = structures[index]
+            structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: forceFieldSets)
+          }
+        }
+        else
+        {
+          structures.forEach {
+            $0.setRepresentationForceField(forceField: $0.atomForceFieldIdentifier, forceFieldSets: forceFieldSets)
+          }
         }
       }
     case .group:

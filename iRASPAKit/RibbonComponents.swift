@@ -303,7 +303,25 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
   /// Owning structure; wired automatically when assigned to `Structure.proteinRibbon`.
   public weak var owner: Structure? = nil
   
-  public var backbone: ProteinBackbone = ProteinBackbone()
+  private var _backbone: ProteinBackbone = ProteinBackbone()
+  public internal(set) var isBackboneDeferred: Bool = false
+  public var backbone: ProteinBackbone
+  {
+    get
+    {
+      if isBackboneDeferred, let structure: Structure = owner
+      {
+        isBackboneDeferred = false
+        rebuildBackboneStructure(from: structure.atomTreeController)
+      }
+      return _backbone
+    }
+    set
+    {
+      _backbone = newValue
+      isBackboneDeferred = false
+    }
+  }
   public var appearance: RibbonAppearance = .proteinDefaults
   
   public var ribbonColorSet: ProteinRibbonColorSet = .standardAcademic
@@ -343,6 +361,13 @@ public final class ProteinRibbonComponent: RibbonAppearanceBacked
     _ribbonMesh = RKRibbonMesh()
     isRibbonMeshDeferred = true
     ribbonVisibilityCache.invalidate()
+  }
+
+  public func deferBackboneAndRibbonMeshBuild()
+  {
+    _backbone = ProteinBackbone()
+    isBackboneDeferred = true
+    deferRibbonMeshBuild()
   }
   
   public init() {}
@@ -501,7 +526,25 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
   /// Owning structure; wired automatically when assigned to `Structure.dnaRibbon`.
   public weak var owner: Structure? = nil
   
-  public var backbone: DNABackbone = DNABackbone()
+  private var _backbone: DNABackbone = DNABackbone()
+  public internal(set) var isBackboneDeferred: Bool = false
+  public var backbone: DNABackbone
+  {
+    get
+    {
+      if isBackboneDeferred, let structure: Structure = owner
+      {
+        isBackboneDeferred = false
+        rebuildBackboneStructure(from: structure.atomTreeController)
+      }
+      return _backbone
+    }
+    set
+    {
+      _backbone = newValue
+      isBackboneDeferred = false
+    }
+  }
   public var appearance: RibbonAppearance = .dnaDefaults
   
   public var ribbonColorSet: DNARibbonColorSet = .ndbStandard
@@ -553,6 +596,13 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
     _ribbonMesh = RKRibbonMesh()
     isRibbonMeshDeferred = true
     ribbonVisibilityCache.invalidate()
+  }
+
+  public func deferBackboneAndRibbonMeshBuild()
+  {
+    _backbone = DNABackbone()
+    isBackboneDeferred = true
+    deferRibbonMeshBuild()
   }
   
   public init() {}
@@ -720,7 +770,25 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
   /// Owning structure; wired automatically when assigned to `Structure.polymerRibbon`.
   public weak var owner: Structure? = nil
   
-  public var backbone: PolymerBackbone = PolymerBackbone()
+  private var _backbone: PolymerBackbone = PolymerBackbone()
+  public internal(set) var isBackboneDeferred: Bool = false
+  public var backbone: PolymerBackbone
+  {
+    get
+    {
+      if isBackboneDeferred
+      {
+        isBackboneDeferred = false
+        rebuildBackboneStructure()
+      }
+      return _backbone
+    }
+    set
+    {
+      _backbone = newValue
+      isBackboneDeferred = false
+    }
+  }
   public var appearance: RibbonAppearance = .polymerDefaults
   
   public var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle = .default
@@ -753,6 +821,13 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
     _ribbonMesh = RKRibbonMesh()
     isRibbonMeshDeferred = true
     ribbonVisibilityCache.invalidate()
+  }
+
+  public func deferBackboneAndRibbonMeshBuild()
+  {
+    _backbone = PolymerBackbone()
+    isBackboneDeferred = true
+    deferRibbonMeshBuild()
   }
   
   public init() {}
@@ -1126,6 +1201,13 @@ extension Structure
     if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildRibbonMesh(from: self) }
     else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildRibbonMesh(from: self) }
     else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.rebuildRibbonMesh(from: self) }
+  }
+
+  public func deferBackboneAndRibbonMeshBuild()
+  {
+    if let dna: DNARibbonComponent = dnaRibbon { dna.deferBackboneAndRibbonMeshBuild() }
+    else if let protein: ProteinRibbonComponent = proteinRibbon { protein.deferBackboneAndRibbonMeshBuild() }
+    else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.deferBackboneAndRibbonMeshBuild() }
   }
   
   public func applyFancyRibbonAppearance()

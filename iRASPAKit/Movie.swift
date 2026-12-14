@@ -50,7 +50,7 @@ public let NSPasteboardTypeMovie: NSPasteboard.PasteboardType = NSPasteboard.Pas
 
 public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPasteboardReading, BinaryDecodable, BinaryEncodable
 {
-  private static var classVersionNumber: Int = 1
+  private static var classVersionNumber: Int = 2
   
   public var displayName : String = ""
   
@@ -351,9 +351,44 @@ public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPastebo
   
   public func binaryEncode(to encoder: BinaryEncoder)
   {
-    encoder.encode(Movie.classVersionNumber)
-    encoder.encode(self.displayName)
-    encoder.encode(self.frames)
+    let frameCount: Int = self.frames.count
+    if frameCount >= 4
+    {
+      // Version 2: length-prefixed per-frame blobs enabling parallel multi-core encode and decode.
+      encoder.encode(Movie.classVersionNumber)
+      encoder.encode(self.displayName)
+      encoder.encode(frameCount)
+
+      let framesSnapshot: [iRASPAObject] = self.frames
+      var encodedFrames: [[UInt8]] = Array(repeating: [], count: frameCount)
+      encodedFrames.withUnsafeMutableBufferPointer { buffer in
+        guard let base: UnsafeMutablePointer<[UInt8]> = buffer.baseAddress else { return }
+        DispatchQueue.concurrentPerform(iterations: frameCount) { index in
+          let frameEncoder: BinaryEncoder = BinaryEncoder()
+          frameEncoder.encode(framesSnapshot[index])
+          base[index] = frameEncoder.data
+        }
+      }
+
+      var totalBytes: Int = 0
+      for bytes in encodedFrames
+      {
+        encoder.encode(bytes.count)
+        totalBytes += bytes.count
+      }
+      encoder.data.reserveCapacity(encoder.data.count + totalBytes)
+      for bytes in encodedFrames
+      {
+        encoder.data.append(contentsOf: bytes)
+      }
+    }
+    else
+    {
+      // Version 1: compact sequential format for small movies (1-3 frames).
+      encoder.encode(1)
+      encoder.encode(self.displayName)
+      encoder.encode(self.frames)
+    }
   }
 
   public required init(fromBinary decoder: BinaryDecoder) throws
@@ -365,7 +400,88 @@ public final class Movie: NSObject, ObjectViewer, NSPasteboardWriting, NSPastebo
     }
     
     self.displayName = try decoder.decode(String.self)
-    self.frames = try decoder.decode([iRASPAObject].self)
+
+    if readVersionNumber >= 2
+    {
+      let frameCount: Int = try decoder.decode(Int.self)
+      guard frameCount >= 0 else { throw BinaryDecoder.Error.prematureEndOfData }
+      if frameCount == 0
+      {
+        self.frames = []
+        return
+      }
+
+      var frameLengths: [Int] = []
+      frameLengths.reserveCapacity(frameCount)
+      var frameOffsets: [Int] = []
+      frameOffsets.reserveCapacity(frameCount)
+      var totalBytes: Int = 0
+      for _ in 0..<frameCount
+      {
+        let length: Int = try decoder.decode(Int.self)
+        guard length >= 0 else { throw BinaryDecoder.Error.prematureEndOfData }
+        frameLengths.append(length)
+        totalBytes += length
+      }
+
+      let baseOffset: Int = decoder.currentOffset
+      var runningOffset: Int = baseOffset
+      for length in frameLengths
+      {
+        frameOffsets.append(runningOffset)
+        runningOffset += length
+      }
+      try decoder.skipBytes(totalBytes)
+
+      // Warm up shared read-only singletons before concurrent frame decoding.
+      _ = PredefinedElements.sharedInstance
+      _ = SKSpacegroup(HallNumber: 1)
+
+      var decodedFrames: [iRASPAObject?] = Array(repeating: nil, count: frameCount)
+      let errorLock: NSLock = NSLock()
+      var firstError: Error? = nil
+
+      let workerCount: Int = min(frameCount, max(1, ProcessInfo.processInfo.activeProcessorCount))
+      let chunkSize: Int = (frameCount + workerCount - 1) / workerCount
+
+      decodedFrames.withUnsafeMutableBufferPointer { buffer in
+        guard let base: UnsafeMutablePointer<iRASPAObject?> = buffer.baseAddress else { return }
+        DispatchQueue.concurrentPerform(iterations: workerCount) { workerIndex in
+          let startFrame: Int = workerIndex * chunkSize
+          let endFrame: Int = min(startFrame + chunkSize, frameCount)
+          guard startFrame < endFrame else { return }
+          do
+          {
+            // One sub-decoder per worker keeps thread-local color & short-ASCII string caches hot across frames.
+            let workerDecoder: BinaryDecoder = try decoder.subDecoder(offset: frameOffsets[startFrame], length: frameLengths[startFrame])
+            for index in startFrame..<endFrame
+            {
+              if index > startFrame
+              {
+                try workerDecoder.resetWindow(offset: frameOffsets[index], length: frameLengths[index])
+              }
+              base[index] = try workerDecoder.decode(iRASPAObject.self)
+            }
+          }
+          catch
+          {
+            errorLock.lock()
+            if firstError == nil { firstError = error }
+            errorLock.unlock()
+          }
+        }
+      }
+
+      if let error: Error = firstError
+      {
+        throw error
+      }
+      self.frames = decodedFrames.compactMap { $0 }
+    }
+    else
+    {
+      self.frames = try decoder.decode([iRASPAObject].self)
+    }
   }
 }
 

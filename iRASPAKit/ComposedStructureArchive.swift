@@ -307,7 +307,7 @@ public enum ComposedStructureArchive
     case .protein:
       if base.proteinRibbon == nil { base.proteinRibbon = ProteinRibbonComponent() }
       base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
-      base.rebuildBackbone()
+      base.deferBackboneAndRibbonMeshBuild()
       return base
     case .proteinCrystal:
       if base.periodicDomain == nil
@@ -319,13 +319,13 @@ public enum ComposedStructureArchive
       }
       if base.proteinRibbon == nil { base.proteinRibbon = ProteinRibbonComponent() }
       base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
-      base.rebuildBackbone()
+      base.deferBackboneAndRibbonMeshBuild()
       return base
     case .dna:
       if base.dnaRibbon == nil { base.dnaRibbon = DNARibbonComponent() }
       base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
       _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController)
-      base.rebuildBackbone()
+      base.deferBackboneAndRibbonMeshBuild()
       return base
     case .dnaCrystal:
       if base.periodicDomain == nil
@@ -338,7 +338,7 @@ public enum ComposedStructureArchive
       if base.dnaRibbon == nil { base.dnaRibbon = DNARibbonComponent() }
       base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
       _ = DNAAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController)
-      base.rebuildBackbone()
+      base.deferBackboneAndRibbonMeshBuild()
       return base
     case .VASPDensityVolume:
       if base.periodicDomain == nil
@@ -375,7 +375,7 @@ public enum ComposedStructureArchive
                                                         cell: base.cell,
                                                         isPeriodic: isPeriodic,
                                                         isFractional: isFractional)
-      base.rebuildBackbone()
+      base.deferBackboneAndRibbonMeshBuild()
     }
     return base
   }

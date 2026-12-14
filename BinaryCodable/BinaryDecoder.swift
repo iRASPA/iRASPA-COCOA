@@ -70,11 +70,66 @@ public struct BinaryDecodableError
 public class BinaryDecoder
 {
   fileprivate let data: [UInt8]
-  fileprivate var cursor = 0
+  fileprivate let rawBase: UnsafePointer<UInt8>?
+  fileprivate var cursor: Int
+  fileprivate var endIndex: Int
+  fileprivate var colorCache: [UInt64: PlatformColor] = [:]
+  fileprivate var shortASCIIStringCache: [UInt64: String] = [:]
   
   public init(data: [UInt8])
   {
     self.data = data
+    self.rawBase = data.withUnsafeBufferPointer { $0.baseAddress }
+    self.cursor = 0
+    self.endIndex = data.count
+  }
+
+  private init(data: [UInt8], rawBase: UnsafePointer<UInt8>?, cursor: Int, endIndex: Int)
+  {
+    self.data = data
+    self.rawBase = rawBase
+    self.cursor = cursor
+    self.endIndex = endIndex
+  }
+
+  public var currentOffset: Int
+  {
+    return cursor
+  }
+
+  public var endOffset: Int
+  {
+    return endIndex
+  }
+
+  /// Creates a zero-copy sub-decoder sharing the same immutable byte storage over `[offset, offset + length)`.
+  public func subDecoder(offset: Int, length: Int) throws -> BinaryDecoder
+  {
+    guard offset >= 0 && length >= 0 && offset + length <= endIndex else
+    {
+      throw Error.prematureEndOfData
+    }
+    return BinaryDecoder(data: data, rawBase: rawBase, cursor: offset, endIndex: offset + length)
+  }
+
+  /// Repositions this decoder's window over its backing storage while preserving hot color/string caches.
+  public func resetWindow(offset: Int, length: Int) throws
+  {
+    guard offset >= 0 && length >= 0 && offset + length <= data.count else
+    {
+      throw Error.prematureEndOfData
+    }
+    self.cursor = offset
+    self.endIndex = offset + length
+  }
+
+  public func skipBytes(_ byteCount: Int) throws
+  {
+    guard byteCount >= 0 && cursor + byteCount <= endIndex else
+    {
+      throw Error.prematureEndOfData
+    }
+    cursor += byteCount
   }
 }
 
@@ -276,22 +331,82 @@ public extension BinaryDecoder
   func decode(_ type: String.Type) throws -> String
   {
     let count: UInt32 = try self.decode(UInt32.self)
-    if(count != 0xFFFFFFFF)
+    if count == 0xFFFFFFFF || count == 0
     {
-      var array: [UInt8] = []
-      array.reserveCapacity(Int(count))
-      for _ in 0..<Int(count)
+      return ""
+    }
+    let byteCount: Int = Int(count)
+    guard cursor + byteCount <= endIndex, let base: UnsafePointer<UInt8> = rawBase else
+    {
+      throw Error.prematureEndOfData
+    }
+    let start: Int = cursor
+    cursor += byteCount
+
+    if (byteCount & 1) == 0
+    {
+      let charCount: Int = byteCount >> 1
+      if charCount <= 7
       {
-        let utf8 = try self.decode(UInt8.self)
-        array.append(utf8)
+        var key: UInt64 = UInt64(charCount) << 56
+        var isASCII: Bool = true
+        for i in 0..<charCount
+        {
+          let hi: UInt8 = base[start + (i << 1)]
+          let lo: UInt8 = base[start + (i << 1) + 1]
+          if hi != 0 || lo >= 128
+          {
+            isASCII = false
+            break
+          }
+          key |= UInt64(lo) << UInt64(i << 3)
+        }
+        if isASCII
+        {
+          if let cached: String = shortASCIIStringCache[key]
+          {
+            return cached
+          }
+          let created: String = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: charCount) { buf in
+            for i in 0..<charCount
+            {
+              buf[i] = base[start + (i << 1) + 1]
+            }
+            return String(decoding: buf, as: UTF8.self)
+          }
+          if shortASCIIStringCache.count < 4096
+          {
+            shortASCIIStringCache[key] = created
+          }
+          return created
+        }
       }
-    
-      if let str = String(bytes: array, encoding: .utf16BigEndian)
+      else
       {
-        return str
+        var isASCII: Bool = true
+        for i in 0..<charCount
+        {
+          if base[start + (i << 1)] != 0 || base[start + (i << 1) + 1] >= 128
+          {
+            isASCII = false
+            break
+          }
+        }
+        if isASCII
+        {
+          return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: charCount) { buf in
+            for i in 0..<charCount
+            {
+              buf[i] = base[start + (i << 1) + 1]
+            }
+            return String(decoding: buf, as: UTF8.self)
+          }
+        }
       }
     }
-     return String("")
+
+    let slice = UnsafeBufferPointer(start: base + start, count: byteCount)
+    return String(bytes: slice, encoding: .utf16BigEndian) ?? ""
   }
   
   func decode(_ type: Data.Type) throws -> Data
@@ -328,31 +443,32 @@ public extension BinaryDecoder
   
   func decode(_ type: PlatformColor.Type) throws -> PlatformColor
   {
-    var swappedSpec = Int8()
-    try read(into: &swappedSpec)
-    let _ = Int8(bigEndian: swappedSpec)
-    
-    var swappedA = UInt16()
-    try read(into: &swappedA)
-    let a = UInt16(bigEndian: swappedA)
-    
-    var swappedR = UInt16()
-    try read(into: &swappedR)
-    let r = UInt16(bigEndian: swappedR)
-    
-    var swappedG = UInt16()
-    try read(into: &swappedG)
-    let g = UInt16(bigEndian: swappedG)
-    
-    var swappedB = UInt16()
-    try read(into: &swappedB)
-    let b = UInt16(bigEndian: swappedB)
-    
-    var swappedP = UInt16()
-    try read(into: &swappedP)
-    let _ = UInt16(bigEndian: swappedP)
-    
-    return PlatformColor(red: CGFloat(r)/65535.0, green: CGFloat(g)/65535.0, blue: CGFloat(b)/65535.0, alpha: CGFloat(a)/65535.0)
+    guard cursor + 11 <= endIndex, let base: UnsafePointer<UInt8> = rawBase else
+    {
+      throw Error.prematureEndOfData
+    }
+    let s: Int = cursor
+    cursor += 11
+    // byte s+0 is spec; bytes s+1..s+10 are big-endian UInt16 a, r, g, b, pad
+    let a: UInt16 = (UInt16(base[s + 1]) << 8) | UInt16(base[s + 2])
+    let r: UInt16 = (UInt16(base[s + 3]) << 8) | UInt16(base[s + 4])
+    let g: UInt16 = (UInt16(base[s + 5]) << 8) | UInt16(base[s + 6])
+    let b: UInt16 = (UInt16(base[s + 7]) << 8) | UInt16(base[s + 8])
+
+    let key: UInt64 = (UInt64(a) << 48) | (UInt64(r) << 32) | (UInt64(g) << 16) | UInt64(b)
+    if let cached: PlatformColor = colorCache[key]
+    {
+      return cached
+    }
+    let color: PlatformColor = PlatformColor(red: CGFloat(r) / 65535.0,
+                                             green: CGFloat(g) / 65535.0,
+                                             blue: CGFloat(b) / 65535.0,
+                                             alpha: CGFloat(a) / 65535.0)
+    if colorCache.count < 2048
+    {
+      colorCache[key] = color
+    }
+    return color
   }
   
   
@@ -404,19 +520,16 @@ extension BinaryDecoder
 {
   /// Read the given number of bytes into the given pointer, advancing the cursor
   /// appropriately.
+  @inline(__always)
   public func read(_ byteCount: Int, into: UnsafeMutableRawPointer) throws
   {
-    if cursor + byteCount > data.count
+    let next: Int = cursor + byteCount
+    guard next <= endIndex, let base: UnsafePointer<UInt8> = rawBase else
     {
       throw Error.prematureEndOfData
     }
-    
-    data.withUnsafeBytes({
-      let from = $0.baseAddress! + cursor
-      memcpy(into, from, byteCount)
-    })
-    
-    cursor += byteCount
+    memcpy(into, base + cursor, byteCount)
+    cursor = next
   }
 }
 
