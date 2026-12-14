@@ -85,7 +85,72 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
   private static let periodicAutosaveMaxDirtyAtoms: Int = 50_000
   private var lastDeferredAutosaveSignature: UInt64? = nil
   private var useLZMAForNextExplicitSave: Bool = false
-  private var activeSaveUsesLZMA: Bool = false
+
+  private struct PendingSaveMode
+  {
+    let id: UInt64
+    let useLZMA: Bool
+  }
+
+  private struct PendingCacheCommit
+  {
+    let project: iRASPAProject
+    let revision: UInt64
+    let data: Data
+  }
+
+  private let saveStateLock: NSLock = NSLock()
+  private var nextSaveTokenID: UInt64 = 0
+  private var pendingSaveModes: [PendingSaveMode] = []
+  private var pendingCacheCommits: [PendingCacheCommit] = []
+
+  private func enqueueSaveMode(useLZMA: Bool) -> UInt64
+  {
+    saveStateLock.lock()
+    defer { saveStateLock.unlock() }
+    nextSaveTokenID &+= 1
+    let id: UInt64 = nextSaveTokenID
+    pendingSaveModes.append(PendingSaveMode(id: id, useLZMA: useLZMA))
+    return id
+  }
+
+  private func dequeueSaveMode() -> Bool
+  {
+    saveStateLock.lock()
+    defer { saveStateLock.unlock() }
+    guard !pendingSaveModes.isEmpty else { return false }
+    return pendingSaveModes.removeFirst().useLZMA
+  }
+
+  private func removePendingSaveMode(id: UInt64)
+  {
+    saveStateLock.lock()
+    defer { saveStateLock.unlock() }
+    pendingSaveModes.removeAll(where: { $0.id == id })
+  }
+
+  private func enqueueCacheCommits(_ commits: [PendingCacheCommit])
+  {
+    guard !commits.isEmpty else { return }
+    saveStateLock.lock()
+    pendingCacheCommits.append(contentsOf: commits)
+    saveStateLock.unlock()
+  }
+
+  private func flushPendingCacheCommits(discard: Bool = false)
+  {
+    saveStateLock.lock()
+    let commits: [PendingCacheCommit] = pendingCacheCommits
+    pendingCacheCommits.removeAll(keepingCapacity: false)
+    if !discard
+    {
+      for commit in commits
+      {
+        commit.project.cacheSavedData(commit.data, forRevision: commit.revision)
+      }
+    }
+    saveStateLock.unlock()
+  }
 
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool
   {
@@ -124,9 +189,22 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
   override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType, completionHandler: @escaping (Error?) -> Void)
   {
     let isExplicitSave: Bool = (saveOperation == .saveOperation || saveOperation == .saveAsOperation || saveOperation == .saveToOperation)
-    self.activeSaveUsesLZMA = isExplicitSave && (self.useLZMAForNextExplicitSave || NSEvent.modifierFlags.contains(.option))
+    let useLZMA: Bool = isExplicitSave && (self.useLZMAForNextExplicitSave || NSEvent.modifierFlags.contains(.option))
     self.useLZMAForNextExplicitSave = false
-    super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+    let tokenID: UInt64 = self.enqueueSaveMode(useLZMA: useLZMA)
+
+    super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
+      if let self = self
+      {
+        self.removePendingSaveMode(id: tokenID)
+        self.flushPendingCacheCommits(discard: error != nil)
+        if error == nil
+        {
+          self.lastDeferredAutosaveSignature = nil
+        }
+      }
+      completionHandler(error)
+    }
   }
   
   override class var autosavesInPlace: Bool
@@ -194,6 +272,8 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
         return
       }
 
+      self.flushPendingCacheCommits()
+
       var dirtyAtomCount: Int = 0
       var dirtySignature: UInt64 = 0
       let limit: Int = Self.periodicAutosaveMaxDirtyAtoms
@@ -243,8 +323,9 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     let startTime: UInt64 = mach_absolute_time()
 
     // Phase 1: Snapshot live model graphs while NSDocument holds user-interaction block.
-    let useLZMA: Bool = self.activeSaveUsesLZMA
-    self.activeSaveUsesLZMA = false
+    // Flush any cache commits from a prior completed background write before inspecting `project.data`/`isEdited`.
+    self.flushPendingCacheCommits()
+    let useLZMA: Bool = self.dequeueSaveMode()
 
     let binaryEncoder: BinaryEncoder = BinaryEncoder()
     binaryEncoder.encode(documentData)
@@ -326,7 +407,7 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
       return forceFieldData.subdata(in: position ..< position+size)
     })
 
-    var newlyCompressed: [(project: iRASPAProject, revision: UInt64, data: Data)] = []
+    var newlyCompressed: [PendingCacheCommit] = []
     for snapshot in projectSnapshots
     {
       let compressedData: Data
@@ -344,12 +425,12 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
         {
           compressed = raw.compressProjectArchiveData() ?? raw
         }
-        newlyCompressed.append((project: snapshot.project, revision: snapshot.snapshotRevision, data: compressed))
+        newlyCompressed.append(PendingCacheCommit(project: snapshot.project, revision: snapshot.snapshotRevision, data: compressed))
         compressedData = compressed
       case .recompressToLZMA(let existing):
         let raw: Data = existing.decompressProjectArchiveData() ?? existing
         let compressed: Data = raw.compress(withAlgorithm: .lzma) ?? existing
-        newlyCompressed.append((project: snapshot.project, revision: snapshot.snapshotRevision, data: compressed))
+        newlyCompressed.append(PendingCacheCommit(project: snapshot.project, revision: snapshot.snapshotRevision, data: compressed))
         compressedData = compressed
       }
 
@@ -367,23 +448,20 @@ class iRASPADocument: NSDocument, ForceFieldViewer, NSSharingServicePickerDelega
     let formatLabel: String = useLZMA ? "LZMA, \(string)" : "LZFSE, \(string)"
     let message: String = String.localizedStringWithFormat(NSLocalizedString("Saving to Archive (%@)", comment: ""), formatLabel)
 
-    // Phase 3: Update per-project compressed caches and dirty flags on the main thread
-    // (only for projects whose editRevision has not advanced during the background write).
-    let applyCacheUpdates: () -> Void = { [weak self] in
-      for item in newlyCompressed
-      {
-        item.project.cacheSavedData(item.data, forRevision: item.revision)
-      }
-      self?.lastDeferredAutosaveSignature = nil
-      LogQueue.shared.verbose(destination: self?.windowControllers.first, message: message)
-    }
+    // Phase 3: Stage compressed cache commits under lock; flushed either by `save(to:)` completionHandler
+    // on the main thread or immediately at Phase 1 of a back-to-back queued write.
+    self.enqueueCacheCommits(newlyCompressed)
     if Thread.isMainThread
     {
-      applyCacheUpdates()
+      self.flushPendingCacheCommits()
+      self.lastDeferredAutosaveSignature = nil
+      LogQueue.shared.verbose(destination: self.windowControllers.first, message: message)
     }
     else
     {
-      DispatchQueue.main.async(execute: applyCacheUpdates)
+      DispatchQueue.main.async { [weak self] in
+        LogQueue.shared.verbose(destination: self?.windowControllers.first, message: message)
+      }
     }
   }
   
