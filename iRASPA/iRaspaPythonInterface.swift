@@ -31,6 +31,8 @@
  *************************************************************************************************************/
 
 import Cocoa
+import Metal
+import UniformTypeIdentifiers
 import simd
 import PythonKit
 import SymmetryKit
@@ -64,6 +66,87 @@ final class PythonBridgeContext
   var batchDepth: Int = 0
   /// Stack of active `with iraspa.all_frames(frames=None):` scopes; `nil` entry means all frames.
   var allFramesStack: [[Int]?] = []
+  /// User-selected working directory (defaults to real ~/Downloads in sandboxed app).
+  var workingDirectoryURL: URL? = nil
+  private var securityScopedURLs: [URL] = []
+
+  deinit
+  {
+    for url in securityScopedURLs
+    {
+      url.stopAccessingSecurityScopedResource()
+    }
+  }
+
+  func trackSecurityScopedURL(_ url: URL)
+  {
+    if url.startAccessingSecurityScopedResource()
+    {
+      securityScopedURLs.append(url)
+    }
+  }
+
+  static var isSandboxed: Bool
+  {
+    return ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+  }
+
+  static var realDownloadsDirectoryURL: URL
+  {
+    if let url: URL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+    {
+      return url.resolvingSymlinksInPath()
+    }
+    return FileManager.default.temporaryDirectory
+  }
+
+  static var realHomeDirectoryPath: String
+  {
+    if isSandboxed
+    {
+      if let pw: UnsafeMutablePointer<passwd> = getpwuid(getuid()),
+         let dir: UnsafeMutablePointer<CChar> = pw.pointee.pw_dir
+      {
+        return String(cString: dir)
+      }
+      return realDownloadsDirectoryURL.deletingLastPathComponent().path
+    }
+    return NSHomeDirectory()
+  }
+
+  var effectiveWorkingDirectoryURL: URL
+  {
+    if let custom: URL = workingDirectoryURL
+    {
+      return custom
+    }
+    return PythonBridgeContext.realDownloadsDirectoryURL
+  }
+
+  /// Resolve a user-supplied path cleanly inside and outside the macOS App Sandbox:
+  /// - `~/...` expands to the real POSIX home directory (not the hidden sandbox container),
+  ///   so `~/Downloads/...` and user-granted folders work as expected while ungranted paths fail clearly.
+  /// - Relative paths resolve against `effectiveWorkingDirectoryURL` (defaults to `~/Downloads`,
+  ///   or the folder selected via `iraspa.choose_folder()`).
+  func resolveFileURL(_ rawPath: String) -> URL
+  {
+    let trimmed: String = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed == "~"
+    {
+      return URL(fileURLWithPath: PythonBridgeContext.realHomeDirectoryPath).standardizedFileURL
+    }
+    if trimmed.hasPrefix("~/")
+    {
+      let suffix: String = String(trimmed.dropFirst(2))
+      let homeURL: URL = URL(fileURLWithPath: PythonBridgeContext.realHomeDirectoryPath)
+      return homeURL.appendingPathComponent(suffix).standardizedFileURL
+    }
+    if trimmed.hasPrefix("/")
+    {
+      return URL(fileURLWithPath: trimmed).standardizedFileURL
+    }
+    return effectiveWorkingDirectoryURL.appendingPathComponent(trimmed).standardizedFileURL
+  }
 
   var isAllFramesActive: Bool
   {
@@ -571,6 +654,23 @@ private func extractIntArray(_ obj: PyObjPtr?) -> [Int]?
   return result
 }
 
+private func extractStringArray(_ obj: PyObjPtr?) -> [String]?
+{
+  guard let obj: PyObjPtr = obj else { return nil }
+  let count: Int = PySequence_Size(obj)
+  if count < 0 { return nil }
+  var result: [String] = []
+  result.reserveCapacity(count)
+  for i in 0..<count
+  {
+    guard let item: PyObjPtr = PySequence_GetItem(obj, i) else { return nil }
+    defer { __Py_DecRef(item) }
+    guard let value: String = extractString(item) else { return nil }
+    result.append(value)
+  }
+  return result
+}
+
 private func extractDoubleArray(_ obj: PyObjPtr?) -> [Double]?
 {
   guard let obj: PyObjPtr = obj else { return nil }
@@ -705,6 +805,131 @@ private func elementMass(for atomicNumber: Int) -> Double
     return elements[atomicNumber].mass
   }
   return 1.0
+}
+
+private func elementVDWRadius(for atomicNumber: Int) -> Double
+{
+  let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+  if atomicNumber > 0 && atomicNumber < elements.count
+  {
+    let r: Double = elements[atomicNumber].VDWRadius
+    if r > 0.1 { return r }
+  }
+  return 1.70
+}
+
+private func bondAngleDegrees(_ p0: SIMD3<Double>, _ p1: SIMD3<Double>, _ p2: SIMD3<Double>) -> Double
+{
+  let v1: SIMD3<Double> = p0 - p1
+  let v2: SIMD3<Double> = p2 - p1
+  let denom: Double = simd_length(v1) * simd_length(v2)
+  guard denom > 1e-12 else { return 0.0 }
+  let cosTheta: Double = min(max(simd_dot(v1, v2) / denom, -1.0), 1.0)
+  return acos(cosTheta) * 180.0 / Double.pi
+}
+
+/// IUPAC signed dihedral angle in degrees [-180, 180].
+private func dihedralAngleDegrees(_ p0: SIMD3<Double>, _ p1: SIMD3<Double>, _ p2: SIMD3<Double>, _ p3: SIMD3<Double>) -> Double
+{
+  let b0: SIMD3<Double> = p0 - p1
+  let b1: SIMD3<Double> = p2 - p1
+  let b2: SIMD3<Double> = p3 - p2
+  let b1Len: Double = simd_length(b1)
+  guard b1Len > 1e-12 else { return 0.0 }
+  let b1Hat: SIMD3<Double> = b1 / b1Len
+  let v: SIMD3<Double> = b0 - simd_dot(b0, b1Hat) * b1Hat
+  let w: SIMD3<Double> = b2 - simd_dot(b2, b1Hat) * b1Hat
+  let x: Double = simd_dot(v, w)
+  let y: Double = simd_dot(simd_cross(b1Hat, v), w)
+  return atan2(y, x) * 180.0 / Double.pi
+}
+
+/// Computes per-atom backbone phi and psi angles (degrees) for protein residues.
+private func computeBackboneDihedrals(atoms: [SKAsymmetricAtom], positions: [SIMD3<Double>]) -> (phi: [Double], psi: [Double])
+{
+  struct ResKey: Hashable
+  {
+    let chain: Character
+    let seq: Int
+  }
+  struct BackbonePts
+  {
+    var n: SIMD3<Double>? = nil
+    var ca: SIMD3<Double>? = nil
+    var c: SIMD3<Double>? = nil
+  }
+
+  var chainOrder: [Character] = []
+  var chainResidues: [Character: [Int]] = [:]
+  var seenRes: Set<ResKey> = []
+  var pointsByRes: [ResKey: BackbonePts] = [:]
+
+  for (i, atom) in atoms.enumerated()
+  {
+    let name: String = atom.displayName.trimmingCharacters(in: .whitespaces).uppercased()
+    guard name == "N" || name == "CA" || name == "C" else { continue }
+    let key: ResKey = ResKey(chain: atom.chainIdentifier, seq: atom.residueSequenceNumber)
+    if !seenRes.contains(key)
+    {
+      seenRes.insert(key)
+      if chainResidues[atom.chainIdentifier] == nil
+      {
+        chainOrder.append(atom.chainIdentifier)
+        chainResidues[atom.chainIdentifier] = []
+      }
+      chainResidues[atom.chainIdentifier]?.append(atom.residueSequenceNumber)
+    }
+    var pts: BackbonePts = pointsByRes[key] ?? BackbonePts()
+    if name == "N" && pts.n == nil { pts.n = positions[i] }
+    else if name == "CA" && pts.ca == nil { pts.ca = positions[i] }
+    else if name == "C" && pts.c == nil { pts.c = positions[i] }
+    pointsByRes[key] = pts
+  }
+
+  var phiByRes: [ResKey: Double] = [:]
+  var psiByRes: [ResKey: Double] = [:]
+
+  for chain in chainOrder
+  {
+    guard let seqs: [Int] = chainResidues[chain] else { continue }
+    for idx in 0..<seqs.count
+    {
+      let curKey: ResKey = ResKey(chain: chain, seq: seqs[idx])
+      guard let cur: BackbonePts = pointsByRes[curKey],
+            let nPos: SIMD3<Double> = cur.n,
+            let caPos: SIMD3<Double> = cur.ca,
+            let cPos: SIMD3<Double> = cur.c else { continue }
+
+      if idx > 0
+      {
+        let prevKey: ResKey = ResKey(chain: chain, seq: seqs[idx - 1])
+        if let prevC: SIMD3<Double> = pointsByRes[prevKey]?.c,
+           simd_distance(prevC, nPos) < 2.2
+        {
+          phiByRes[curKey] = dihedralAngleDegrees(prevC, nPos, caPos, cPos)
+        }
+      }
+      if idx + 1 < seqs.count
+      {
+        let nextKey: ResKey = ResKey(chain: chain, seq: seqs[idx + 1])
+        if let nextN: SIMD3<Double> = pointsByRes[nextKey]?.n,
+           simd_distance(cPos, nextN) < 2.2
+        {
+          psiByRes[curKey] = dihedralAngleDegrees(nPos, caPos, cPos, nextN)
+        }
+      }
+    }
+  }
+
+  var phi: [Double] = [Double](repeating: 0.0, count: atoms.count)
+  var psi: [Double] = [Double](repeating: 0.0, count: atoms.count)
+  for (i, atom) in atoms.enumerated()
+  {
+    let key: ResKey = ResKey(chain: atom.chainIdentifier, seq: atom.residueSequenceNumber)
+    phi[i] = phiByRes[key] ?? 0.0
+    psi[i] = psiByRes[key] ?? 0.0
+  }
+  return (phi: phi, psi: psi)
 }
 
 private func atomicNumber(forSymbol symbol: String) -> Int?
@@ -978,6 +1203,7 @@ private struct AtomSelectionEvaluator
   private lazy var residueSecondaryStructure: [ResidueKey: ProteinRibbonSecondaryStructure] = computeSecondaryStructureMap()
   private lazy var uniqueResidueIDs: [Int] = computeUniqueResidueIDs()
   private lazy var bondTopology: (adjacency: [[Int]], fragmentIDs: [Int]) = computeBondTopology()
+  private lazy var backboneDihedrals: (phi: [Double], psi: [Double]) = computeBackboneDihedrals(atoms: atoms, positions: positions)
 
   private struct ResidueKey: Hashable
   {
@@ -1277,7 +1503,7 @@ private struct AtomSelectionEvaluator
         {
           inStringValues = true
         }
-        else if lw == "and" || lw == "or" || lw == "not" || lw == "within" || lw == "exwithin" || lw == "pbwithin" || lw == "bonded" || lw == "same"
+        else if lw == "and" || lw == "or" || lw == "not" || lw == "within" || lw == "exwithin" || lw == "pbwithin" || lw == "withinbonds" || lw == "bonded" || lw == "same"
         {
           inStringValues = false
         }
@@ -1354,6 +1580,23 @@ private struct AtomSelectionEvaluator
           }
         }
         return result
+      }
+      if lower == "withinbonds"
+      {
+        pos += 1
+        guard pos < tokens.count, case .number(let depthNum, _) = tokens[pos] else
+        {
+          throw EvalError.syntax("Expected integer bond count after 'withinbonds'")
+        }
+        let maxBonds: Int = max(0, Int(depthNum))
+        pos += 1
+        guard pos < tokens.count, case .word(let ofWord) = tokens[pos], ofWord.lowercased() == "of" else
+        {
+          throw EvalError.syntax("Expected 'of' after 'withinbonds \(maxBonds)'")
+        }
+        pos += 1
+        let targetMask: [Bool] = try parseUnary(tokens: tokens, pos: &pos)
+        return evaluateWithinBonds(maxBonds: maxBonds, targetMask: targetMask)
       }
       if lower == "bonded"
       {
@@ -1706,7 +1949,7 @@ private struct AtomSelectionEvaluator
   {
     switch kw
     {
-    case "index", "serial", "resid", "resseq", "residue", "fragment", "numbonds", "atomicnumber", "x", "y", "z", "zcoord", "charge", "occupancy", "bfactor", "beta", "radius", "mass":
+    case "index", "serial", "resid", "resseq", "residue", "fragment", "numbonds", "atomicnumber", "x", "y", "z", "zcoord", "charge", "occupancy", "bfactor", "beta", "radius", "mass", "phi", "psi":
       return true
     default:
       return false
@@ -1744,6 +1987,8 @@ private struct AtomSelectionEvaluator
     case "bfactor", "beta":  return atom.temperaturefactor
     case "radius":           return atom.drawRadius
     case "mass":             return elementMass(for: atom.elementIdentifier)
+    case "phi":              return backboneDihedrals.phi[i]
+    case "psi":              return backboneDihedrals.psi[i]
     default:                 return 0.0
     }
   }
@@ -1812,7 +2057,7 @@ private struct AtomSelectionEvaluator
 
   private func parseStringValues(tokens: [Token], pos: inout Int, keyword: String) throws -> [String]
   {
-    let stopWords: Set<String> = ["and", "or", "not", "within", "exwithin", "pbwithin", "bonded", "same", "of", "as", "to"]
+    let stopWords: Set<String> = ["and", "or", "not", "within", "exwithin", "pbwithin", "withinbonds", "bonded", "same", "of", "as", "to"]
     var values: [String] = []
     while pos < tokens.count
     {
@@ -1986,6 +2231,33 @@ private struct AtomSelectionEvaluator
       }
     }
     return result
+  }
+
+  private mutating func evaluateWithinBonds(maxBonds: Int, targetMask: [Bool]) -> [Bool]
+  {
+    let adj: [[Int]] = bondTopology.adjacency
+    var visited: [Bool] = targetMask
+    var frontier: [Int] = []
+    for (i, hit) in targetMask.enumerated() where hit
+    {
+      frontier.append(i)
+    }
+    guard maxBonds > 0 else { return visited }
+    for _ in 0..<maxBonds
+    {
+      var nextFrontier: [Int] = []
+      for u in frontier
+      {
+        for v in adj[u] where !visited[v]
+        {
+          visited[v] = true
+          nextFrontier.append(v)
+        }
+      }
+      if nextFrontier.isEmpty { break }
+      frontier = nextFrontier
+    }
+    return visited
   }
 
   private mutating func evaluateBondedTo(targetMask: [Bool]) -> [Bool]
@@ -2415,17 +2687,203 @@ private let pyMovieControl: PyCFunction = { _, args in
   return pyNone()
 }
 
+private func isSandboxPermissionError(_ error: Error) -> Bool
+{
+  let nsErr: NSError = error as NSError
+  if nsErr.domain == NSCocoaErrorDomain &&
+     (nsErr.code == NSFileWriteNoPermissionError || nsErr.code == NSFileReadNoPermissionError)
+  {
+    return true
+  }
+  if nsErr.domain == NSPOSIXErrorDomain && (nsErr.code == Int(EPERM) || nsErr.code == Int(EACCES))
+  {
+    return true
+  }
+  if let underlying: NSError = nsErr.userInfo[NSUnderlyingErrorKey] as? NSError
+  {
+    return isSandboxPermissionError(underlying)
+  }
+  return false
+}
+
+private func pySetFileIOError(operation: String, rawPath: String, resolvedURL: URL, error: Error) -> PyObjPtr?
+{
+  if isSandboxPermissionError(error)
+  {
+    let cwdPath: String = requireContext()?.effectiveWorkingDirectoryURL.path ?? PythonBridgeContext.realDownloadsDirectoryURL.path
+    let hint: String = """
+    macOS App Sandbox blocked \(operation) for '\(resolvedURL.path)'.
+    Writable options inside sandboxed iRASPA:
+      • Relative filename (uses Downloads / cwd '\(cwdPath)'): e.g. "view.png" or "out.pdb"
+      • Save/Open dialog (any folder): omit filename, e.g. render.snapshot() or iraspa.write()
+      • Grant access to a folder for this session: iraspa.choose_folder()
+      • Sandbox temp directory: iraspa.tempdir
+    """
+    return pySetError(PyExc_PermissionError, hint)
+  }
+  return pySetError(PyExc_OSError, "Failed to \(operation) '\(rawPath)' ('\(resolvedURL.path)'): \(error.localizedDescription)")
+}
+
+private func contentTypes(forExtensions exts: [String]) -> [UTType]
+{
+  var result: [UTType] = []
+  for raw in exts
+  {
+    let clean: String = raw.trimmingCharacters(in: CharacterSet(charactersIn: ". \t\n")).lowercased()
+    guard !clean.isEmpty else { continue }
+    if let t: UTType = UTType(filenameExtension: clean)
+    {
+      result.append(t)
+    }
+  }
+  return result
+}
+
+private func runSavePanel(ctx: PythonBridgeContext, defaultName: String, allowedExtensions: [String]) -> URL?
+{
+  let panel: NSSavePanel = NSSavePanel()
+  panel.nameFieldStringValue = defaultName
+  panel.directoryURL = ctx.effectiveWorkingDirectoryURL
+  panel.canCreateDirectories = true
+  panel.allowsOtherFileTypes = true
+  let types: [UTType] = contentTypes(forExtensions: allowedExtensions)
+  if !types.isEmpty
+  {
+    panel.allowedContentTypes = types
+  }
+  guard panel.runModal() == .OK, let url: URL = panel.url else { return nil }
+  ctx.trackSecurityScopedURL(url)
+  return url
+}
+
+private func runOpenPanel(ctx: PythonBridgeContext, allowedExtensions: [String]) -> URL?
+{
+  let panel: NSOpenPanel = NSOpenPanel()
+  panel.canChooseFiles = true
+  panel.canChooseDirectories = false
+  panel.allowsMultipleSelection = false
+  panel.directoryURL = ctx.effectiveWorkingDirectoryURL
+  let types: [UTType] = contentTypes(forExtensions: allowedExtensions)
+  if !types.isEmpty
+  {
+    panel.allowedContentTypes = types
+  }
+  guard panel.runModal() == .OK, let url: URL = panel.url else { return nil }
+  ctx.trackSecurityScopedURL(url)
+  return url
+}
+
+private let pyGetPaths: PyCFunction = { _, _ in
+  guard let ctx: PythonBridgeContext = requireContext() else { return nil }
+  guard let dict: PyObjPtr = __PyDict_New() else { return nil }
+  pyDictSet(dict, "cwd", pyString(ctx.effectiveWorkingDirectoryURL.path))
+  pyDictSet(dict, "downloads", pyString(PythonBridgeContext.realDownloadsDirectoryURL.path))
+  pyDictSet(dict, "tempdir", pyString(FileManager.default.temporaryDirectory.path))
+  pyDictSet(dict, "home", pyString(PythonBridgeContext.realHomeDirectoryPath))
+  pyDictSet(dict, "sandboxed", pyBool(PythonBridgeContext.isSandboxed))
+  return dict
+}
+
+private let pyResolvePath: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 1),
+        let rawPath: String = extractString(argv[0]) else { return nil }
+  return pyString(ctx.resolveFileURL(rawPath).path)
+}
+
+private let pySetCwd: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 1),
+        let rawPath: String = extractString(argv[0]) else { return nil }
+  let url: URL = ctx.resolveFileURL(rawPath)
+  var isDir: ObjCBool = false
+  guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else
+  {
+    return pySetError(PyExc_OSError, "Directory does not exist or is not accessible: '\(url.path)'")
+  }
+  ctx.workingDirectoryURL = url
+  return pyString(url.path)
+}
+
+private let pyChooseFolder: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTupleRange(args, minCount: 0, maxCount: 1) else { return nil }
+  let promptText: String = (argv.count >= 1 && !pyIsNone(argv[0])) ? (extractString(argv[0]) ?? "Choose") : "Choose"
+  let panel: NSOpenPanel = NSOpenPanel()
+  panel.canChooseFiles = false
+  panel.canChooseDirectories = true
+  panel.allowsMultipleSelection = false
+  panel.canCreateDirectories = true
+  panel.prompt = promptText
+  panel.message = "Select a working folder for iRASPA Python file I/O"
+  panel.directoryURL = ctx.effectiveWorkingDirectoryURL
+  guard panel.runModal() == .OK, let url: URL = panel.url else
+  {
+    return pyNone()
+  }
+  ctx.trackSecurityScopedURL(url)
+  ctx.workingDirectoryURL = url
+  return pyString(url.path)
+}
+
+private let pySavePanel: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTupleRange(args, minCount: 0, maxCount: 2) else { return nil }
+  let defaultName: String = (argv.count >= 1 && !pyIsNone(argv[0])) ? (extractString(argv[0]) ?? "output") : "output"
+  let exts: [String] = (argv.count >= 2 && !pyIsNone(argv[1])) ? (extractStringArray(argv[1]) ?? []) : []
+  guard let url: URL = runSavePanel(ctx: ctx, defaultName: defaultName, allowedExtensions: exts) else
+  {
+    return pyNone()
+  }
+  return pyString(url.path)
+}
+
+private let pyOpenPanel: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTupleRange(args, minCount: 0, maxCount: 1) else { return nil }
+  let exts: [String] = (argv.count >= 1 && !pyIsNone(argv[0])) ? (extractStringArray(argv[0]) ?? []) : []
+  guard let url: URL = runOpenPanel(ctx: ctx, allowedExtensions: exts) else
+  {
+    return pyNone()
+  }
+  return pyString(url.path)
+}
+
 private let pyLoadStructure: PyCFunction = { _, args in
   guard let ctx: PythonBridgeContext = requireContext(),
-        let argv: [PyObjPtr] = argTupleRange(args, minCount: 1, maxCount: 2),
-        let rawPath: String = extractString(argv[0]) else { return nil }
+        let argv: [PyObjPtr] = argTupleRange(args, minCount: 0, maxCount: 2) else { return nil }
   guard let project: ProjectStructureNode = ctx.activeProject else
   {
     return pySetError(PyExc_RuntimeError, "No active structure project")
   }
-  let explicitType: String = argv.count >= 2 ? (extractString(argv[1]) ?? "") : ""
-  let expandedPath: String = (rawPath as NSString).expandingTildeInPath
-  let url: URL = URL(fileURLWithPath: expandedPath)
+  let rawPathOpt: String?
+  if argv.count >= 1 && !pyIsNone(argv[0])
+  {
+    guard let s: String = extractString(argv[0]) else { return nil }
+    rawPathOpt = s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : s
+  }
+  else
+  {
+    rawPathOpt = nil
+  }
+  let explicitType: String = (argv.count >= 2 && !pyIsNone(argv[1])) ? (extractString(argv[1]) ?? "") : ""
+  let url: URL
+  let rawPath: String
+  if let provided: String = rawPathOpt
+  {
+    rawPath = provided
+    url = ctx.resolveFileURL(provided)
+  }
+  else
+  {
+    let allowed: [String] = explicitType.isEmpty ? ["pdb", "ent", "xyz", "cif", "mmcif"] : [explicitType]
+    guard let chosen: URL = runOpenPanel(ctx: ctx, allowedExtensions: allowed) else
+    {
+      return pyNone()
+    }
+    url = chosen
+    rawPath = chosen.path
+  }
   let displayName: String = url.deletingPathExtension().lastPathComponent
   let format: String = explicitType.isEmpty ? url.pathExtension.lowercased() : explicitType.lowercased()
 
@@ -2495,22 +2953,48 @@ private let pyLoadStructure: PyCFunction = { _, args in
   }
   catch
   {
-    return pySetError(PyExc_OSError, "Failed to load '\(rawPath)': \(error)")
+    return pySetFileIOError(operation: "read", rawPath: rawPath, resolvedURL: url, error: error)
   }
 }
 
 private let pyWriteStructure: PyCFunction = { _, args in
   guard let ctx: PythonBridgeContext = requireContext(),
         let argv: [PyObjPtr] = argTupleRange(args, minCount: 2, maxCount: 5),
-        let idx: Int = extractInt(argv[0]),
-        let rawPath: String = extractString(argv[1]) else { return nil }
-  let explicitType: String = argv.count >= 3 ? (extractString(argv[2]) ?? "") : ""
+        let idx: Int = extractInt(argv[0]) else { return nil }
+  let rawPathOpt: String?
+  if !pyIsNone(argv[1])
+  {
+    guard let s: String = extractString(argv[1]) else { return nil }
+    rawPathOpt = s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : s
+  }
+  else
+  {
+    rawPathOpt = nil
+  }
+  let explicitType: String = (argv.count >= 3 && !pyIsNone(argv[2])) ? (extractString(argv[2]) ?? "") : ""
   let indicesOpt: [Int]? = (argv.count >= 4 && !pyIsNone(argv[3])) ? extractIntArray(argv[3]) : nil
   let frame: Int = argv.count >= 5 ? (extractInt(argv[4]) ?? -1) : -1
   guard let structure: Structure = requireStructure(ctx, index: idx, frame: frame) else { return nil }
 
-  let expandedPath: String = (rawPath as NSString).expandingTildeInPath
-  let url: URL = URL(fileURLWithPath: expandedPath)
+  let url: URL
+  let rawPath: String
+  if let provided: String = rawPathOpt
+  {
+    rawPath = provided
+    url = ctx.resolveFileURL(provided)
+  }
+  else
+  {
+    let defaultExt: String = explicitType.isEmpty ? "pdb" : explicitType.lowercased()
+    let baseName: String = structure.displayName.isEmpty ? "structure" : structure.displayName
+    let allowed: [String] = explicitType.isEmpty ? ["pdb", "xyz", "cif", "mmcif"] : [defaultExt]
+    guard let chosen: URL = runSavePanel(ctx: ctx, defaultName: "\(baseName).\(defaultExt)", allowedExtensions: allowed) else
+    {
+      return pyNone()
+    }
+    url = chosen
+    rawPath = chosen.path
+  }
   let format: String = explicitType.isEmpty ? url.pathExtension.lowercased() : explicitType.lowercased()
 
   let allLeaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
@@ -2582,11 +3066,11 @@ private let pyWriteStructure: PyCFunction = { _, args in
   do
   {
     try outputText.write(to: url, atomically: true, encoding: .utf8)
-    return pyNone()
+    return pyString(url.path)
   }
   catch
   {
-    return pySetError(PyExc_OSError, "Failed to write '\(rawPath)': \(error)")
+    return pySetFileIOError(operation: "write", rawPath: rawPath, resolvedURL: url, error: error)
   }
 }
 
@@ -2872,6 +3356,14 @@ private let pyGetAtomAttr: PyCFunction = { _, args in
     numbondsCache = counts
   }
 
+  var dihedralsCache: (phi: [Double], psi: [Double])? = nil
+  if attr == "phi" || attr == "psi"
+  {
+    let atoms: [SKAsymmetricAtom] = leaves.map { $0.representedObject }
+    let positions: [SIMD3<Double>] = atoms.map { cartesianPosition(of: $0, in: structure) }
+    dihedralsCache = computeBackboneDihedrals(atoms: atoms, positions: positions)
+  }
+
   guard let list: PyObjPtr = PyList_New(indices.count) else { return nil }
   for (outIdx, atomIdx) in indices.enumerated()
   {
@@ -2930,6 +3422,10 @@ private let pyGetAtomAttr: PyCFunction = { _, args in
       item = pyDouble(elementMass(for: atom.elementIdentifier))
     case "numbonds":
       item = pyInt(numbondsCache?[atomIdx] ?? 0)
+    case "phi":
+      item = pyDouble(dihedralsCache?.phi[atomIdx] ?? 0.0)
+    case "psi":
+      item = pyDouble(dihedralsCache?.psi[atomIdx] ?? 0.0)
     case "color":
       item = nsColorToTuple(atom.color)
     case "visible":
@@ -3572,6 +4068,606 @@ private let pyAtomContacts: PyCFunction = { _, args in
   return list
 }
 
+private let pyAtomHBonds: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 8),
+        let idx1: Int = extractInt(argv[0]),
+        let indices1: [Int] = extractIntArray(argv[1]),
+        let frame1: Int = extractInt(argv[2]),
+        let idx2: Int = extractInt(argv[3]),
+        let indices2: [Int] = extractIntArray(argv[4]),
+        let frame2: Int = extractInt(argv[5]),
+        let cutoff: Double = extractDouble(argv[6]),
+        let maxAngleDeg: Double = extractDouble(argv[7]),
+        let s1: Structure = requireStructure(ctx, index: idx1, frame: frame1),
+        let s2: Structure = requireStructure(ctx, index: idx2, frame: frame2) else { return nil }
+
+  let leaves1: [SKAtomTreeNode] = s1.atomTreeController.flattenedLeafNodes()
+  let leaves2: [SKAtomTreeNode] = s2.atomTreeController.flattenedLeafNodes()
+  let atoms1: [SKAsymmetricAtom] = leaves1.map { $0.representedObject }
+  let atoms2: [SKAsymmetricAtom] = leaves2.map { $0.representedObject }
+  let pos1: [SIMD3<Double>] = atoms1.map { cartesianPosition(of: $0, in: s1) }
+  let pos2: [SIMD3<Double>] = (s1 === s2) ? pos1 : atoms2.map { cartesianPosition(of: $0, in: s2) }
+
+  let isPolarElement: (Int) -> Bool = { z in z == 7 || z == 8 || z == 9 || z == 16 }
+
+  // Build bonded-hydrogen lookup and direct-bond exclusion set on s1
+  var atom1IndexByID: [ObjectIdentifier: Int] = [:]
+  atom1IndexByID.reserveCapacity(atoms1.count)
+  var structureHasHydrogens: Bool = false
+  for (i, a) in atoms1.enumerated()
+  {
+    atom1IndexByID[ObjectIdentifier(a)] = i
+    if a.elementIdentifier == 1 { structureHasHydrogens = true }
+  }
+  var bondedH: [[Int]] = Array(repeating: [], count: atoms1.count)
+  var directBonded: [Set<Int>] = Array(repeating: [], count: atoms1.count)
+  for bond in s1.bondSetController.arrangedObjects
+  {
+    if let i: Int = atom1IndexByID[ObjectIdentifier(bond.atom1)],
+       let j: Int = atom1IndexByID[ObjectIdentifier(bond.atom2)],
+       i != j
+    {
+      directBonded[i].insert(j)
+      directBonded[j].insert(i)
+      if atoms1[j].elementIdentifier == 1 { bondedH[i].append(j) }
+      if atoms1[i].elementIdentifier == 1 { bondedH[j].append(i) }
+    }
+  }
+  // If bonds weren't computed yet but hydrogens exist, detect D-H covalent bonds by distance (<= 1.25 A)
+  if structureHasHydrogens && s1.bondSetController.arrangedObjects.isEmpty
+  {
+    for i in indices1 where i >= 0 && i < atoms1.count && isPolarElement(atoms1[i].elementIdentifier)
+    {
+      for j in 0..<atoms1.count where atoms1[j].elementIdentifier == 1
+      {
+        if simd_distance_squared(pos1[i], pos1[j]) <= 1.25 * 1.25
+        {
+          bondedH[i].append(j)
+        }
+      }
+    }
+  }
+
+  let r2: Double = cutoff * cutoff
+  let cellSize: Double = max(cutoff, 1.0)
+  let invCell: Double = 1.0 / cellSize
+  struct GridKey: Hashable { let x: Int; let y: Int; let z: Int }
+
+  var acceptorGrid: [GridKey: [Int]] = [:]
+  for i2 in indices2
+  {
+    guard i2 >= 0 && i2 < atoms2.count else { return pySetError(PyExc_IndexError, "Acceptor index out of range") }
+    guard isPolarElement(atoms2[i2].elementIdentifier) else { continue }
+    let p: SIMD3<Double> = pos2[i2]
+    let key: GridKey = GridKey(x: Int(floor(p.x * invCell)), y: Int(floor(p.y * invCell)), z: Int(floor(p.z * invCell)))
+    acceptorGrid[key, default: []].append(i2)
+  }
+
+  let sameStruct: Bool = (s1 === s2)
+  var results: [(Int, Int, Int)] = []
+  for dIdx in indices1
+  {
+    guard dIdx >= 0 && dIdx < atoms1.count else { return pySetError(PyExc_IndexError, "Donor index out of range") }
+    guard isPolarElement(atoms1[dIdx].elementIdentifier) else { continue }
+    let hydrogens: [Int] = bondedH[dIdx]
+    if structureHasHydrogens && hydrogens.isEmpty { continue }
+
+    let pd: SIMD3<Double> = pos1[dIdx]
+    let gx: Int = Int(floor(pd.x * invCell))
+    let gy: Int = Int(floor(pd.y * invCell))
+    let gz: Int = Int(floor(pd.z * invCell))
+    for dx in -1...1
+    {
+      for dy in -1...1
+      {
+        for dz in -1...1
+        {
+          guard let bucket: [Int] = acceptorGrid[GridKey(x: gx + dx, y: gy + dy, z: gz + dz)] else { continue }
+          for aIdx in bucket
+          {
+            if sameStruct && (aIdx == dIdx || directBonded[dIdx].contains(aIdx)) { continue }
+            let pa: SIMD3<Double> = pos2[aIdx]
+            let da: SIMD3<Double> = pa - pd
+            let dist2: Double = simd_length_squared(da)
+            guard dist2 > 1e-6 && dist2 <= r2 else { continue }
+
+            if structureHasHydrogens
+            {
+              for hIdx in hydrogens
+              {
+                // VMD Measure.C convention: angle(H - D, A - D) <= cutoff_angle
+                let ang: Double = bondAngleDegrees(pos1[hIdx], pd, pa)
+                if ang <= maxAngleDeg + 1e-9
+                {
+                  results.append((dIdx, aIdx, hIdx))
+                }
+              }
+            }
+            else
+            {
+              if !sameStruct || dIdx < aIdx
+              {
+                results.append((dIdx, aIdx, -1))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  guard let list: PyObjPtr = PyList_New(results.count) else { return nil }
+  for (outIdx, item) in results.enumerated()
+  {
+    guard let tup: PyObjPtr = __PyTuple_New(3),
+          let pd: PyObjPtr = pyInt(item.0),
+          let pa: PyObjPtr = pyInt(item.1),
+          let ph: PyObjPtr = pyInt(item.2) else
+    {
+      __Py_DecRef(list)
+      return nil
+    }
+    __PyTuple_SetItem(tup, 0, pd)
+    __PyTuple_SetItem(tup, 1, pa)
+    __PyTuple_SetItem(tup, 2, ph)
+    __PyList_SetItem(list, outIdx, tup)
+  }
+  return list
+}
+
+private let pyAtomSASA: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 7),
+        let idx: Int = extractInt(argv[0]),
+        let indices: [Int] = extractIntArray(argv[1]),
+        let frame: Int = extractInt(argv[2]),
+        let probeRadius: Double = extractDouble(argv[3]),
+        let sampleCountRaw: Int = extractInt(argv[4]),
+        let perAtom: Bool = extractBool(argv[6]),
+        let structure: Structure = requireStructure(ctx, index: idx, frame: frame) else { return nil }
+
+  let restrictIndices: [Int]? = pyIsNone(argv[5]) ? nil : extractIntArray(argv[5])
+  let sampleCount: Int = max(32, min(4096, sampleCountRaw))
+  let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+  let atomCount: Int = leaves.count
+
+  // Deterministic Fibonacci golden-spiral unit sphere points (Shrake-Rupley)
+  var spherePts: [SIMD3<Double>] = []
+  spherePts.reserveCapacity(sampleCount)
+  let goldenAngle: Double = Double.pi * (3.0 - sqrt(5.0))
+  for k in 0..<sampleCount
+  {
+    let y: Double = 1.0 - (Double(k) + 0.5) * (2.0 / Double(sampleCount))
+    let r: Double = sqrt(max(0.0, 1.0 - y * y))
+    let theta: Double = goldenAngle * Double(k)
+    spherePts.append(SIMD3<Double>(cos(theta) * r, y, sin(theta) * r))
+  }
+
+  var positions: [SIMD3<Double>] = []
+  var radii: [Double] = []
+  positions.reserveCapacity(indices.count)
+  radii.reserveCapacity(indices.count)
+  var maxR: Double = 1.0
+  var localByAtomIdx: [Int: Int] = [:]
+  localByAtomIdx.reserveCapacity(indices.count)
+
+  for (localIdx, atomIdx) in indices.enumerated()
+  {
+    guard atomIdx >= 0 && atomIdx < atomCount else
+    {
+      return pySetError(PyExc_IndexError, "Atom index \(atomIdx) out of range in sasa")
+    }
+    let atom: SKAsymmetricAtom = leaves[atomIdx].representedObject
+    let r: Double = elementVDWRadius(for: atom.elementIdentifier) + max(0.0, probeRadius)
+    positions.append(cartesianPosition(of: atom, in: structure))
+    radii.append(r)
+    if r > maxR { maxR = r }
+    localByAtomIdx[atomIdx] = localIdx
+  }
+
+  // Spatial hash over occluder atoms in `indices`
+  let cellSize: Double = max(2.0 * maxR, 1.0)
+  let invCell: Double = 1.0 / cellSize
+  struct GridKey: Hashable { let x: Int; let y: Int; let z: Int }
+  var grid: [GridKey: [Int]] = [:]
+  for i in 0..<positions.count
+  {
+    let p: SIMD3<Double> = positions[i]
+    let key: GridKey = GridKey(x: Int(floor(p.x * invCell)), y: Int(floor(p.y * invCell)), z: Int(floor(p.z * invCell)))
+    grid[key, default: []].append(i)
+  }
+
+  let evalList: [Int]
+  if let restrict: [Int] = restrictIndices
+  {
+    evalList = restrict.compactMap { localByAtomIdx[$0] }
+  }
+  else
+  {
+    evalList = Array(0..<positions.count)
+  }
+
+  var perAtomAreas: [Double] = [Double](repeating: 0.0, count: evalList.count)
+  var totalArea: Double = 0.0
+  var neighbors: [(pos: SIMD3<Double>, r2: Double)] = []
+  let invSamples: Double = 1.0 / Double(sampleCount)
+
+  for (outIdx, i) in evalList.enumerated()
+  {
+    let pi: SIMD3<Double> = positions[i]
+    let ri: Double = radii[i]
+    let gx: Int = Int(floor(pi.x * invCell))
+    let gy: Int = Int(floor(pi.y * invCell))
+    let gz: Int = Int(floor(pi.z * invCell))
+
+    neighbors.removeAll(keepingCapacity: true)
+    for dx in -1...1
+    {
+      for dy in -1...1
+      {
+        for dz in -1...1
+        {
+          guard let bucket: [Int] = grid[GridKey(x: gx + dx, y: gy + dy, z: gz + dz)] else { continue }
+          for j in bucket where j != i
+          {
+            let rSum: Double = ri + radii[j]
+            if simd_distance_squared(pi, positions[j]) < rSum * rSum
+            {
+              neighbors.append((pos: positions[j], r2: radii[j] * radii[j]))
+            }
+          }
+        }
+      }
+    }
+
+    var exposed: Int = 0
+    if neighbors.isEmpty
+    {
+      exposed = sampleCount
+    }
+    else
+    {
+      for u in spherePts
+      {
+        let pt: SIMD3<Double> = pi + u * ri
+        var occluded: Bool = false
+        for nb in neighbors
+        {
+          if simd_distance_squared(pt, nb.pos) < nb.r2
+          {
+            occluded = true
+            break
+          }
+        }
+        if !occluded { exposed += 1 }
+      }
+    }
+
+    let area: Double = 4.0 * Double.pi * ri * ri * (Double(exposed) * invSamples)
+    perAtomAreas[outIdx] = area
+    totalArea += area
+  }
+
+  if perAtom
+  {
+    guard let list: PyObjPtr = PyList_New(perAtomAreas.count) else { return nil }
+    for (k, val) in perAtomAreas.enumerated()
+    {
+      if let d: PyObjPtr = pyDouble(val) { __PyList_SetItem(list, k, d) }
+    }
+    return list
+  }
+  return pyDouble(totalArea)
+}
+
+private let pyAtomRMSF: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 5),
+        let idx: Int = extractInt(argv[0]),
+        let indices: [Int] = extractIntArray(argv[1]),
+        let firstRaw: Int = extractInt(argv[2]),
+        let lastRaw: Int = extractInt(argv[3]),
+        let stepRaw: Int = extractInt(argv[4]),
+        let entry: (scene: Scene, movie: Movie) = ctx.movieEntry(at: idx) else
+  {
+    if PyErr_Occurred() == nil { _ = pySetError(PyExc_IndexError, "Structure index out of range") }
+    return nil
+  }
+
+  let movie: Movie = entry.movie
+  let frameCount: Int = movie.frames.count
+  guard frameCount > 0, !indices.isEmpty else { return PyList_New(0) }
+
+  let first: Int = min(max(0, firstRaw), frameCount - 1)
+  let last: Int = (lastRaw < 0) ? (frameCount - 1) : min(max(first, lastRaw), frameCount - 1)
+  let step: Int = max(1, stepRaw)
+
+  var frameIndices: [Int] = []
+  var f: Int = first
+  while f <= last
+  {
+    frameIndices.append(f)
+    f += step
+  }
+  guard !frameIndices.isEmpty else { return PyList_New(0) }
+
+  let selCount: Int = indices.count
+  var meanPos: [SIMD3<Double>] = [SIMD3<Double>](repeating: SIMD3<Double>(0, 0, 0), count: selCount)
+  var validFrames: [Structure] = []
+  validFrames.reserveCapacity(frameIndices.count)
+
+  for fIdx in frameIndices
+  {
+    guard let s: Structure = movie.frames[fIdx].object as? Structure else { continue }
+    let leaves: [SKAtomTreeNode] = s.atomTreeController.flattenedLeafNodes()
+    guard let maxAtomIdx: Int = indices.max(), maxAtomIdx < leaves.count else
+    {
+      return pySetError(PyExc_IndexError, "Atom index out of range in frame \(fIdx) for rmsf")
+    }
+    for (k, atomIdx) in indices.enumerated()
+    {
+      meanPos[k] += cartesianPosition(of: leaves[atomIdx].representedObject, in: s)
+    }
+    validFrames.append(s)
+  }
+
+  let invF: Double = 1.0 / Double(max(1, validFrames.count))
+  for k in 0..<selCount { meanPos[k] *= invF }
+
+  var sumSq: [Double] = [Double](repeating: 0.0, count: selCount)
+  for s in validFrames
+  {
+    let leaves: [SKAtomTreeNode] = s.atomTreeController.flattenedLeafNodes()
+    for (k, atomIdx) in indices.enumerated()
+    {
+      let diff: SIMD3<Double> = cartesianPosition(of: leaves[atomIdx].representedObject, in: s) - meanPos[k]
+      sumSq[k] += simd_length_squared(diff)
+    }
+  }
+
+  guard let list: PyObjPtr = PyList_New(selCount) else { return nil }
+  for k in 0..<selCount
+  {
+    if let val: PyObjPtr = pyDouble(sqrt(sumSq[k] * invF))
+    {
+      __PyList_SetItem(list, k, val)
+    }
+  }
+  return list
+}
+
+private let pyMovieStyle: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTupleRange(args, minCount: 0, maxCount: 1) else { return nil }
+  guard let renderTab: RenderTabViewController = ctx.renderTabController else
+  {
+    return pyString("loop")
+  }
+  if argv.count == 1 && !pyIsNone(argv[0])
+  {
+    guard let modeStr: String = extractString(argv[0]) else
+    {
+      return pySetError(PyExc_TypeError, "style must be 'loop', 'rock', or 'once'")
+    }
+    switch modeStr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    {
+    case "loop":
+      renderTab.moviePlaybackMode = .loop
+    case "rock", "pingpong", "ping_pong", "ping-pong":
+      renderTab.moviePlaybackMode = .pingPong
+    case "once":
+      renderTab.moviePlaybackMode = .once
+    default:
+      return pySetError(PyExc_ValueError, "style must be 'loop', 'rock', or 'once'")
+    }
+    renderTab.updateMoviePlayerUI()
+  }
+  switch renderTab.moviePlaybackMode
+  {
+  case .loop:     return pyString("loop")
+  case .pingPong: return pyString("rock")
+  case .once:     return pyString("once")
+  }
+}
+
+private func computeMeasuredValue(kind: String,
+                                  ctx: PythonBridgeContext,
+                                  molids: [Int],
+                                  atomids: [Int],
+                                  frame: Int) -> Double?
+{
+  let expected: Int
+  switch kind
+  {
+  case "bonds", "bond", "distance": expected = 2
+  case "angles", "angle":           expected = 3
+  case "dihedrals", "dihedral":     expected = 4
+  default:
+    _ = pySetError(PyExc_ValueError, "Unknown measurement kind '\(kind)' (expected bond, angle, or dihedral)")
+    return nil
+  }
+  guard molids.count == expected && atomids.count == expected else
+  {
+    _ = pySetError(PyExc_ValueError, "'\(kind)' measurement requires \(expected) molids and \(expected) atom indices")
+    return nil
+  }
+  var pts: [SIMD3<Double>] = []
+  pts.reserveCapacity(expected)
+  for k in 0..<expected
+  {
+    guard let s: Structure = requireStructure(ctx, index: molids[k], frame: frame) else { return nil }
+    let leaves: [SKAtomTreeNode] = s.atomTreeController.flattenedLeafNodes()
+    let aIdx: Int = atomids[k]
+    guard aIdx >= 0 && aIdx < leaves.count else
+    {
+      _ = pySetError(PyExc_IndexError, "Atom index \(aIdx) out of range")
+      return nil
+    }
+    pts.append(cartesianPosition(of: leaves[aIdx].representedObject, in: s))
+  }
+  switch expected
+  {
+  case 2: return simd_distance(pts[0], pts[1])
+  case 3: return bondAngleDegrees(pts[0], pts[1], pts[2])
+  default: return dihedralAngleDegrees(pts[0], pts[1], pts[2], pts[3])
+  }
+}
+
+private let pyMeasureGeometry: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTupleRange(args, minCount: 3, maxCount: 4),
+        let kind: String = extractString(argv[0]),
+        let molids: [Int] = extractIntArray(argv[1]),
+        let atomids: [Int] = extractIntArray(argv[2]) else { return nil }
+  let frame: Int = argv.count >= 4 ? (extractInt(argv[3]) ?? -1) : -1
+  guard let val: Double = computeMeasuredValue(kind: kind.lowercased(), ctx: ctx, molids: molids, atomids: atomids, frame: frame) else { return nil }
+  return pyDouble(val)
+}
+
+private let pyMeasureSeries: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 6),
+        let kind: String = extractString(argv[0]),
+        let molids: [Int] = extractIntArray(argv[1]),
+        let atomids: [Int] = extractIntArray(argv[2]),
+        let firstRaw: Int = extractInt(argv[3]),
+        let lastRaw: Int = extractInt(argv[4]),
+        let stepRaw: Int = extractInt(argv[5]),
+        let firstMol: Int = molids.first,
+        let entry: (scene: Scene, movie: Movie) = ctx.movieEntry(at: firstMol) else
+  {
+    if PyErr_Occurred() == nil { _ = pySetError(PyExc_IndexError, "Molecule index out of range") }
+    return nil
+  }
+  let frameCount: Int = entry.movie.frames.count
+  guard frameCount > 0 else { return PyList_New(0) }
+  let first: Int = min(max(0, firstRaw), frameCount - 1)
+  let last: Int = (lastRaw < 0) ? (frameCount - 1) : min(max(first, lastRaw), frameCount - 1)
+  let step: Int = max(1, stepRaw)
+  let lowerKind: String = kind.lowercased()
+
+  var values: [Double] = []
+  var f: Int = first
+  while f <= last
+  {
+    guard let val: Double = computeMeasuredValue(kind: lowerKind, ctx: ctx, molids: molids, atomids: atomids, frame: f) else { return nil }
+    values.append(val)
+    f += step
+  }
+  guard let list: PyObjPtr = PyList_New(values.count) else { return nil }
+  for (i, v) in values.enumerated()
+  {
+    if let d: PyObjPtr = pyDouble(v) { __PyList_SetItem(list, i, d) }
+  }
+  return list
+}
+
+private let pyRenderPicture: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = requireContext(),
+        let argv: [PyObjPtr] = argTuple(args, expectedCount: 6),
+        let widthRaw: Int = extractInt(argv[1]),
+        let heightRaw: Int = extractInt(argv[2]),
+        let raytrace: Bool = extractBool(argv[3]),
+        let samplesRaw: Int = extractInt(argv[4]),
+        let bouncesRaw: Int = extractInt(argv[5]) else { return nil }
+
+  let rawPathOpt: String?
+  if !pyIsNone(argv[0])
+  {
+    guard let s: String = extractString(argv[0]) else { return nil }
+    rawPathOpt = s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : s
+  }
+  else
+  {
+    rawPathOpt = nil
+  }
+
+  let outputURL: URL
+  let rawPath: String
+  if let provided: String = rawPathOpt
+  {
+    rawPath = provided
+    outputURL = ctx.resolveFileURL(provided)
+  }
+  else
+  {
+    guard let chosen: URL = runSavePanel(ctx: ctx, defaultName: "view.png", allowedExtensions: ["png", "jpg", "jpeg", "tiff", "tif"]) else
+    {
+      return pyNone()
+    }
+    outputURL = chosen
+    rawPath = chosen.path
+  }
+
+  ctx.flush(pumpDisplay: false)
+
+  guard let project: ProjectStructureNode = ctx.activeProject,
+        let camera: RKCamera = project.renderCamera else
+  {
+    return pySetError(PyExc_RuntimeError, "No active structure project or camera to render")
+  }
+  guard let device: MTLDevice = MTLCreateSystemDefaultDevice() else
+  {
+    return pySetError(PyExc_RuntimeError, "No Metal GPU device available")
+  }
+
+  let width: Int = widthRaw > 0 ? widthRaw : max(1, project.renderImageNumberOfPixels)
+  let height: Int = heightRaw > 0 ? heightRaw : max(1, Int(round(Double(width) / max(0.1, camera.aspectRatio))))
+  let size: CGSize = CGSize(width: width, height: height)
+  let renderMode: RKRenderMode = raytrace ? .rayTracing : .rasterization
+  var ptSettings: RKPathTracerSettings = project.picturePathTracerSettings
+  if samplesRaw > 0 { ptSettings.sampleCount = samplesRaw }
+  if bouncesRaw > 0 { ptSettings.maximumBounces = bouncesRaw }
+
+  let renderer: MetalRenderer = MetalRenderer(device: device, size: size, dataSource: project, camera: camera)
+  guard let tiffData: Data = renderer.renderPicture(
+    device: device,
+    size: size,
+    imagePhysicalSizeInInches: project.renderImagePhysicalSizeInInches,
+    camera: camera,
+    imageQuality: project.renderImageQuality,
+    renderQuality: .picture,
+    renderMode: renderMode,
+    pathTracerSettings: ptSettings
+  ) else
+  {
+    return pySetError(PyExc_RuntimeError, "Metal renderer failed to generate picture")
+  }
+
+  let ext: String = outputURL.pathExtension.lowercased()
+  let outputData: Data
+  if ext == "tif" || ext == "tiff"
+  {
+    outputData = tiffData
+  }
+  else if let rep: NSBitmapImageRep = NSBitmapImageRep(data: tiffData)
+  {
+    if ext == "jpg" || ext == "jpeg"
+    {
+      outputData = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.95]) ?? tiffData
+    }
+    else
+    {
+      outputData = rep.representation(using: .png, properties: [:]) ?? tiffData
+    }
+  }
+  else
+  {
+    outputData = tiffData
+  }
+
+  do
+  {
+    try outputData.write(to: outputURL, options: .atomic)
+    return pyString(outputURL.path)
+  }
+  catch
+  {
+    return pySetFileIOError(operation: "write rendered image", rawPath: rawPath, resolvedURL: outputURL, error: error)
+  }
+}
+
 private let pySetSelection: PyCFunction = { _, args in
   guard let ctx: PythonBridgeContext = requireContext(),
         let argv: [PyObjPtr] = argTupleRange(args, minCount: 3, maxCount: 5),
@@ -3820,6 +4916,12 @@ private var nativeModuleMethods: [PyMethodDef] = [
   PyMethodDef(ml_name: strdup("set_frame"),            ml_meth: pySetFrame,            ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("set_fps"),              ml_meth: pySetFPS,              ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("movie_control"),        ml_meth: pyMovieControl,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("get_paths"),            ml_meth: pyGetPaths,            ml_flags: Int32(METH_NOARGS),  ml_doc: nil),
+  PyMethodDef(ml_name: strdup("resolve_path"),         ml_meth: pyResolvePath,         ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("set_cwd"),              ml_meth: pySetCwd,              ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("choose_folder"),        ml_meth: pyChooseFolder,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("save_panel"),           ml_meth: pySavePanel,           ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("open_panel"),           ml_meth: pyOpenPanel,           ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("load_structure"),       ml_meth: pyLoadStructure,       ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("write_structure"),      ml_meth: pyWriteStructure,      ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("delete_structure"),     ml_meth: pyDeleteStructure,     ml_flags: Int32(METH_VARARGS), ml_doc: nil),
@@ -3839,6 +4941,13 @@ private var nativeModuleMethods: [PyMethodDef] = [
   PyMethodDef(ml_name: strdup("atom_rmsd"),            ml_meth: pyAtomRMSD,            ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("atom_fit"),             ml_meth: pyAtomFit,             ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("atom_contacts"),        ml_meth: pyAtomContacts,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("atom_hbonds"),          ml_meth: pyAtomHBonds,          ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("atom_sasa"),            ml_meth: pyAtomSASA,            ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("atom_rmsf"),            ml_meth: pyAtomRMSF,            ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("movie_style"),          ml_meth: pyMovieStyle,          ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("measure_geometry"),     ml_meth: pyMeasureGeometry,     ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("measure_series"),       ml_meth: pyMeasureSeries,       ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("render_picture"),       ml_meth: pyRenderPicture,       ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("set_selection"),        ml_meth: pySetSelection,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("get_camera_info"),      ml_meth: pyGetCameraInfo,       ml_flags: Int32(METH_NOARGS),  ml_doc: nil),
   PyMethodDef(ml_name: strdup("set_camera_prop"),      ml_meth: pySetCameraProp,       ml_flags: Int32(METH_VARARGS), ml_doc: nil),

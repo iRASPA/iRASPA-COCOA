@@ -61,13 +61,22 @@ def get_periodic(molid, frame=-1):
   }
 
 
-def load(filetype, filename):
-  """Load a structure file (pdb, xyz, cif, mmcif) and return its new molid."""
-  return _native.load_structure(str(filename), str(filetype))
+def load(filetype="", filename=None):
+  """Load a structure file (pdb, xyz, cif, mmcif) and return its new molid.
+
+  Relative paths resolve in `iraspa.cwd` (defaults to ~/Downloads).
+  Pass `filename=None` to open a native macOS Open dialog.
+  """
+  target = None if filename is None else str(filename)
+  return _native.load_structure(target, str(filetype))
 
 
-def write(molid, filetype, filename, first=-1, last=-1, step=1, selection=None):
-  """Write a molecule (or atomsel subset) to pdb, xyz, cif, or mmcif."""
+def write(molid, filetype, filename=None, first=-1, last=-1, step=1, selection=None):
+  """Write a molecule (or atomsel subset) to pdb, xyz, cif, or mmcif.
+
+  Relative paths write into `iraspa.cwd` (defaults to ~/Downloads).
+  Pass `filename=None` to open a native macOS Save dialog.
+  """
   indices = None
   frame = int(first) if int(first) >= 0 else -1
   if isinstance(selection, atomsel):
@@ -76,7 +85,8 @@ def write(molid, filetype, filename, first=-1, last=-1, step=1, selection=None):
       frame = selection._sel.frame
   elif hasattr(selection, "indices"):
     indices = list(selection.indices)
-  _native.write_structure(int(molid), str(filename), str(filetype), indices, frame)
+  target = None if filename is None else str(filename)
+  return _native.write_structure(int(molid), target, str(filetype), indices, frame)
 
 
 def delete(molid):

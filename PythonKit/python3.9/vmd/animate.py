@@ -1,5 +1,6 @@
 """VMD-compatible `animate` module backed by iRASPA."""
 
+import _iraspa_native as _native
 import iraspa
 
 
@@ -40,3 +41,10 @@ def speed(fps=None):
     return iraspa.movie.fps
   iraspa.movie.fps = int(fps)
   return iraspa.movie.fps
+
+
+def style(mode=None):
+  """Get or set playback style: 'loop', 'rock' (ping-pong), or 'once'."""
+  if mode is None:
+    return _native.movie_style()
+  return _native.movie_style(str(mode))

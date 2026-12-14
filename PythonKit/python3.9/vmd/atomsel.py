@@ -7,8 +7,8 @@ import iraspa
 _READ_ATTRS = frozenset((
   "x", "y", "z", "name", "type", "element", "atomicnumber", "resname", "resid",
   "chain", "segname", "altloc", "insertion", "serial", "index", "charge",
-  "occupancy", "beta", "bfactor", "radius", "mass", "numbonds", "color",
-  "visible", "selected", "backbone", "ligand", "solvent",
+  "occupancy", "beta", "bfactor", "radius", "mass", "numbonds", "phi", "psi",
+  "color", "visible", "selected", "backbone", "ligand", "solvent",
 ))
 
 _WRITE_ATTRS = frozenset((
@@ -153,6 +153,28 @@ class atomsel:
     other_sel = other._sel if isinstance(other, atomsel) else other
     pairs = self._sel.contacts(cutoff, other=other_sel)
     return ([p[0] for p in pairs], [p[1] for p in pairs])
+
+  def hbonds(self, cutoff=3.5, angle=30.0, other=None):
+    """Find hydrogen bonds as ([donors], [acceptors], [hydrogens]) matching VMD's atomsel.hbonds()."""
+    other_sel = other._sel if isinstance(other, atomsel) else other
+    triples = self._sel.hbonds(cutoff=cutoff, angle=angle, other=other_sel)
+    return ([t[0] for t in triples], [t[1] for t in triples], [t[2] for t in triples])
+
+  def sasa(self, srad=1.4, samples=500, restrict=None):
+    """Compute solvent-accessible surface area (Angstroms^2) using Shrake-Rupley algorithm."""
+    restrict_sel = restrict._sel if isinstance(restrict, atomsel) else restrict
+    return self._sel.sasa(srad=srad, samples=samples, restrict=restrict_sel)
+
+  def rmsf(self, first=0, last=-1, step=1):
+    """Compute per-atom root-mean-square fluctuation (Angstroms) across trajectory frames."""
+    return self._sel.rmsf(first=first, last=last, step=step)
+
+  def align(self, reference, apply_to=None, weights=None):
+    """Compute Kabsch fit onto reference and apply it to apply_to (or self)."""
+    ref_sel = reference._sel if isinstance(reference, atomsel) else reference
+    target_sel = apply_to._sel if isinstance(apply_to, atomsel) else apply_to
+    weighted = (weights == "mass") or (weights is True)
+    return self._sel.align(ref_sel, apply_to=target_sel, weighted=weighted)
 
   def write(self, filetype, filename):
     self._sel.write(filename, filetype=filetype)

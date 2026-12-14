@@ -360,6 +360,14 @@ class Atom:
     return self._get("numbonds")
 
   @property
+  def phi(self):
+    return self._get("phi")
+
+  @property
+  def psi(self):
+    return self._get("psi")
+
+  @property
   def color(self):
     return self._get("color")
 
@@ -586,6 +594,29 @@ class AtomSel:
       rhs._structure_index, rhs.indices, rhs._read_frame(),
       float(cutoff)
     )
+
+  def hbonds(self, cutoff=3.5, angle=30.0, other=None):
+    """Find hydrogen bonds as [(donor_idx, acceptor_idx, h_idx), ...] using VMD's distance/angle criteria."""
+    rhs = other if other is not None else self
+    if not isinstance(rhs, AtomSel):
+      raise TypeError("hbonds() 'other' must be an AtomSel")
+    return _native.atom_hbonds(
+      self._structure_index, self.indices, self._read_frame(),
+      rhs._structure_index, rhs.indices, rhs._read_frame(),
+      float(cutoff), float(angle)
+    )
+
+  def sasa(self, srad=1.4, samples=500, restrict=None, per_atom=False):
+    """Compute Shrake-Rupley solvent-accessible surface area in Angstroms^2 (or per-atom list)."""
+    restrict_indices = restrict.indices if isinstance(restrict, AtomSel) else restrict
+    return _native.atom_sasa(
+      self._structure_index, self.indices, self._read_frame(),
+      float(srad), int(samples), restrict_indices, bool(per_atom)
+    )
+
+  def rmsf(self, first=0, last=-1, step=1):
+    """Compute per-atom root-mean-square fluctuation (Angstroms) across movie frames."""
+    return _native.atom_rmsf(self._structure_index, self.indices, int(first), int(last), int(step))
 
   def measure_distance(self, other):
     """Distance in Angstroms between the centers of two selections (or atoms/Vec3)."""
@@ -932,11 +963,16 @@ class Structure:
   def rebuild_ribbon(self):
     _native.rebuild_ribbon(self.index)
 
-  def write(self, path, filetype="", selection=None, frame=-1):
-    """Write this structure (or an AtomSel subset) to pdb, xyz, cif, or mmcif."""
+  def write(self, path=None, filetype="", selection=None, frame=-1):
+    """Write this structure (or an AtomSel subset) to pdb, xyz, cif, or mmcif.
+
+    Relative filenames save to `iraspa.cwd` (defaults to ~/Downloads).
+    Pass `path=None` (or omit it) to open a Save dialog.
+    """
     indices = selection.indices if isinstance(selection, AtomSel) else None
     fr = selection.frame if (isinstance(selection, AtomSel) and frame < 0) else int(frame)
-    _native.write_structure(self.index, str(path), str(filetype), indices, fr)
+    target = None if path is None else str(path)
+    return _native.write_structure(self.index, target, str(filetype), indices, fr)
 
   def center(self):
     return self.atoms.center()
@@ -1083,6 +1119,14 @@ class Movie:
   def fps(self, value):
     _native.set_fps(int(value))
 
+  @property
+  def style(self):
+    return _native.movie_style()
+
+  @style.setter
+  def style(self, mode):
+    _native.movie_style(str(mode))
+
   def play(self, direction="forward"):
     _native.movie_control(str(direction))
 
@@ -1135,24 +1179,81 @@ def select(query="all", struct=None, frame=-1, all_frames=False):
 atomselect = select
 
 
-def load(path, filetype=""):
-  """Load a PDB, XYZ, CIF, or mmCIF file into the active project and return its Structure."""
-  molid = _native.load_structure(str(path), str(filetype))
+def choose_folder(prompt="Choose"):
+  """Open a native macOS folder picker to grant sandbox access and set `iraspa.cwd`."""
+  return _native.choose_folder(str(prompt))
+
+
+def chdir(path=None):
+  """Change `iraspa.cwd` for relative paths (or open a folder picker if path is None)."""
+  if path is None:
+    return choose_folder()
+  return _native.set_cwd(str(path))
+
+
+def save_panel(default_name="output", allowed_types=None):
+  """Open a native macOS Save dialog (grants sandbox write access) and return the path or None."""
+  exts = list(allowed_types) if allowed_types is not None else None
+  return _native.save_panel(str(default_name), exts)
+
+
+def open_panel(allowed_types=None):
+  """Open a native macOS Open dialog (grants sandbox read access) and return the path or None."""
+  exts = list(allowed_types) if allowed_types is not None else None
+  return _native.open_panel(exts)
+
+
+def load(path=None, filetype=""):
+  """Load a PDB, XYZ, CIF, or mmCIF file (relative to `iraspa.cwd`, or Open dialog if path is None)."""
+  target = None if path is None else str(path)
+  molid = _native.load_structure(target, str(filetype))
+  if molid is None:
+    return None
   return Structure(molid)
 
 
-def write(path, struct=None, filetype="", selection=None, frame=-1):
-  """Write a structure (or AtomSel) to PDB, XYZ, CIF, or mmcif."""
+def write(path=None, struct=None, filetype="", selection=None, frame=-1):
+  """Write a structure (or AtomSel) to PDB, XYZ, CIF, or mmCIF (defaults to `iraspa.cwd`, or Save dialog if path is None)."""
   target = struct if isinstance(struct, Structure) else _get_active_structure()
   if target is None:
     raise RuntimeError("No active structure in the current project")
-  target.write(path, filetype=filetype, selection=selection, frame=frame)
+  return target.write(path, filetype=filetype, selection=selection, frame=frame)
 
 
 def delete(struct):
   """Remove a structure/movie from the active project."""
   idx = struct.index if isinstance(struct, Structure) else int(struct)
   _native.delete_structure(idx)
+
+
+def render(path=None, width=0, height=0, raytrace=False, samples=0, bounces=0):
+  """Render the current scene to PNG/JPEG/TIFF (relative names save to ~/Downloads; None opens Save dialog)."""
+  target = None if path is None else str(path)
+  return _native.render_picture(target, int(width), int(height), bool(raytrace), int(samples), int(bounces))
+
+
+def measure_bond(a1, a2, struct=None, frame=-1):
+  """Measure distance (Angstroms) between two atom indices."""
+  s = struct if isinstance(struct, Structure) else _get_active_structure()
+  if s is None:
+    raise RuntimeError("No active structure")
+  return _native.measure_geometry("bond", [s.index, s.index], [int(a1), int(a2)], int(frame))
+
+
+def measure_angle(a1, a2, a3, struct=None, frame=-1):
+  """Measure angle a1-a2-a3 (degrees)."""
+  s = struct if isinstance(struct, Structure) else _get_active_structure()
+  if s is None:
+    raise RuntimeError("No active structure")
+  return _native.measure_geometry("angle", [s.index, s.index, s.index], [int(a1), int(a2), int(a3)], int(frame))
+
+
+def measure_dihedral(a1, a2, a3, a4, struct=None, frame=-1):
+  """Measure signed IUPAC dihedral a1-a2-a3-a4 (degrees)."""
+  s = struct if isinstance(struct, Structure) else _get_active_structure()
+  if s is None:
+    raise RuntimeError("No active structure")
+  return _native.measure_geometry("dihedral", [s.index, s.index, s.index, s.index], [int(a1), int(a2), int(a3), int(a4)], int(frame))
 
 
 def play(direction="forward"):
@@ -1167,12 +1268,18 @@ def stop():
   movie.stop()
 
 
-def run(path, namespace=None):
-  """Execute a Python script file with live iRASPA updates."""
-  with open(path, "r", encoding="utf-8") as handle:
+def run(path=None, namespace=None):
+  """Execute a Python script file with live iRASPA updates (opens file picker if path is None)."""
+  if path is None:
+    resolved = open_panel(["py"])
+    if resolved is None:
+      return None
+  else:
+    resolved = _native.resolve_path(str(path))
+  with open(resolved, "r", encoding="utf-8") as handle:
     source = handle.read()
-  ns = namespace if namespace is not None else {"__name__": "__main__", "__file__": path, "iraspa": sys.modules[__name__]}
-  code = compile(source, path, "exec")
+  ns = namespace if namespace is not None else {"__name__": "__main__", "__file__": resolved, "iraspa": sys.modules[__name__]}
+  code = compile(source, resolved, "exec")
   exec(code, ns)
   update(redraw=True)
   return ns
@@ -1192,10 +1299,20 @@ def help():
     """iRASPA Python Interface (VMD-style / VMD-compatible)
 ----------------------------------------
 VMD Compatibility Shim:
-  from vmd import atomsel, molecule, animate, display
+  from vmd import atomsel, molecule, animate, display, trans, label, render
   sel = atomsel("protein and name CA", molid=0, frame=0)
   sel.rmsd(atomsel("protein and name CA", molid=0, frame=10))
-  molecule.load("pdb", "~/dna.pdb") / molecule.write(0, "pdb", "/tmp/out.pdb")
+  sel.hbonds(3.5, 30) / sel.sasa(1.4) / sel.rmsf()
+  label.add("Bonds", [0, 0], [0, 1]); label.getvalues("Bonds", 0)
+  render.snapshot("view.png") / render.raytrace("pt.png", samples=64)
+  render.snapshot()                    (omit filename for macOS Save dialog)
+  molecule.load("pdb", "dna.pdb") / molecule.write(0, "pdb", "out.pdb")
+
+Sandbox-Safe File Paths:
+  Relative names ("view.png") save to iraspa.cwd (defaults to ~/Downloads)
+  iraspa.choose_folder()               Pick any folder to grant read/write access
+  iraspa.cwd / iraspa.downloads / iraspa.tempdir
+  iraspa.save_panel() / iraspa.open_panel()
 
 Structures, Movies & I/O:
   iraspa.active / iraspa.structures    Active Structure & list of all structures
@@ -1213,16 +1330,20 @@ VMD Selection Language:
     aromatic, aliphatic, cyclic, acyclic, small, medium, large, ligand,
     water, solvent, ions, lipid, hydrogen, heavy, name, type, element,
     atomicnumber, resname, resid, residue, chain, segname, altloc, insertion,
-    fragment, numbonds, index, serial, x/y/z, charge, occupancy, bfactor,
-    beta, radius, mass, within/exwithin/pbwithin <d> of <sel>,
-    bonded to <sel>, same residue/chain/resname/fragment as <sel>,
+    fragment, numbonds, phi, psi, index, serial, x/y/z, charge, occupancy,
+    bfactor, beta, radius, mass, within/exwithin/pbwithin <d> of <sel>,
+    withinbonds <n> of <sel>, bonded to <sel>,
+    same residue/chain/resname/fragment as <sel>,
     arithmetic (+ - * / sqr sqrt abs sin cos exp log), regex (=~)
 
 Analysis & Live Editing:
   sel.get(attr) / sel.set(attr, val) / sel.color("orange") / sel.show()/hide()
   sel.moveby(v) / sel.move(mat4) / sel.rotate(deg, axis=(0,1,0))
   sel.center() / sel.com() / sel.minmax() / sel.contacts(4.0)
-  sel.rmsd(other) / sel.fit(ref) / sel.align(ref, apply_to=s.atoms)
+  sel.rmsd(other) / sel.rmsf() / sel.hbonds() / sel.sasa()
+  sel.fit(ref) / sel.align(ref, apply_to=s.atoms)
+  iraspa.measure_bond(i, j) / measure_angle(i, j, k) / measure_dihedral(i,j,k,l)
+  iraspa.render("out.png", width=1200, height=800, raytrace=False)
   with iraspa.batch(): ...             Coalesce edits into one GPU upload
   with iraspa.all_frames(): ...        Apply style/color/visibility to all frames
   select("helix", frame="all").color("orange") / s.all_frames.style = "fancy"
@@ -1268,6 +1389,26 @@ class _IRASPAModule(type(sys)):
   @fps.setter
   def fps(self, value):
     movie.fps = value
+
+  @property
+  def cwd(self):
+    return _native.get_paths()["cwd"]
+
+  @cwd.setter
+  def cwd(self, value):
+    _native.set_cwd(str(value))
+
+  @property
+  def downloads(self):
+    return _native.get_paths()["downloads"]
+
+  @property
+  def tempdir(self):
+    return _native.get_paths()["tempdir"]
+
+  @property
+  def sandboxed(self):
+    return _native.get_paths()["sandboxed"]
 
 
 _module = sys.modules[__name__]
