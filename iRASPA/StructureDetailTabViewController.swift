@@ -31,6 +31,7 @@
  *************************************************************************************************************/
 
 import Cocoa
+import iRASPAKit
 
 protocol StructurePageController: AnyObject
 {
@@ -125,6 +126,82 @@ class StructureDetailTabViewController: NSTabViewController, WindowControllerCon
          let tabViewItem = self.tabViewItem(for: child)
       {
         structurePageController.setPageControllerFrameSelection(selectedIndex: index, isActiveTab: tabViewItem.tabState == NSTabViewItem.State.selectedTab)
+      }
+    }
+  }
+
+  /// Synchronizes detail view controllers to the current movie frame without NSPageController slide animations.
+  /// When `allTabs` is false (during continuous playback), only the currently visible tab is updated for smooth FPS.
+  func syncMovieFrame(for project: ProjectStructureNode, allTabs: Bool)
+  {
+    guard let selectedMovie: Movie = project.sceneList.selectedScene?.selectedMovie,
+          let selectedFrame: iRASPAObject = selectedMovie.selectedFrame else
+    {
+      return
+    }
+
+    let movies: [Movie] = project.sceneList.scenes.flatMap { $0.movies }
+    let selectedMovies: [Movie] = project.sceneList.scenes.flatMap { $0.selectedMovies }
+    let movieIndex: Int = movies.firstIndex(of: selectedMovie) ?? 0
+    let frameIndex: Int = selectedMovie.frames.firstIndex(of: selectedFrame) ?? 0
+    let selectedFramesPerMovie: [iRASPAObject] = movies.compactMap { $0.selectedFrame }
+    let selectedFrameMovieIndex: Int = selectedFramesPerMovie.firstIndex(of: selectedFrame) ?? 0
+
+    let targetChildren: [NSViewController]
+    if allTabs
+    {
+      targetChildren = self.children
+    }
+    else
+    {
+      let selectedTabIndex: Int = self.selectedTabViewItemIndex
+      if self.tabViewItems.indices.contains(selectedTabIndex),
+         let activeChild: NSViewController = self.tabViewItems[selectedTabIndex].viewController
+      {
+        targetChildren = [activeChild]
+      }
+      else
+      {
+        targetChildren = []
+      }
+    }
+
+    for child in targetChildren
+    {
+      let pageController: NSPageController? = child as? NSPageController
+      let isDisplayingMovieFrames: Bool = {
+        guard let objects: [Any] = pageController?.arrangedObjects,
+              objects.count == selectedMovie.frames.count,
+              objects.indices.contains(frameIndex),
+              let item: iRASPAObject = objects[frameIndex] as? iRASPAObject else
+        {
+          return false
+        }
+        return item === selectedFrame
+      }()
+
+      if let framePageController: FramePageController = child as? FramePageController
+      {
+        if isDisplayingMovieFrames
+        {
+          framePageController.setPageControllerFrameSelection(selectedIndex: frameIndex, isActiveTab: false)
+        }
+        else if !selectedFramesPerMovie.isEmpty
+        {
+          framePageController.setPageControllerFrameObject(arrangedObjects: selectedFramesPerMovie, selectedIndex: selectedFrameMovieIndex)
+          framePageController.setPageControllerFrameSelection(selectedIndex: selectedFrameMovieIndex, isActiveTab: false)
+        }
+      }
+      else if let structurePageController: StructurePageController = child as? StructurePageController
+      {
+        if isDisplayingMovieFrames
+        {
+          structurePageController.setPageControllerSelection(selectedArrangedObjects: Array(selectedMovie.selectedFrames), selectedIndex: frameIndex, isActiveTab: false)
+        }
+        else
+        {
+          structurePageController.setPageControllerSelection(selectedArrangedObjects: selectedMovies, selectedIndex: movieIndex, isActiveTab: false)
+        }
       }
     }
   }

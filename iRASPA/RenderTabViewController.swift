@@ -61,6 +61,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   var transformationPanelTopLayoutConstraint : NSLayoutConstraint?
   private var transformationPanelVisibilityGeneration: UInt = 0
 
+  // movie playback state (RenderTabViewController+MoviePlayer.swift)
+  var moviePlaybackTimer: DispatchSourceTimer? = nil
+  var moviePlaybackDirection: MoviePlaybackDirection = .paused
+  var lastMoviePlaybackDirection: MoviePlaybackDirection = .forward
+  var moviePlaybackMode: MoviePlaybackMode = .loop
+
   
   enum Tracking {
     case none                          // initialized value
@@ -144,9 +150,11 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     NotificationCenter.default.removeObserver(self)
     NSObject.cancelPreviousPerformRequests(withTarget: self)
     timer?.cancel()
+    moviePlaybackTimer?.setEventHandler(handler: nil)
+    moviePlaybackTimer?.cancel()
   }
 
-  private var currentRenderViewController: RenderViewController?
+  var currentRenderViewController: RenderViewController?
   {
     let selectedTabViewIndex: Int = self.selectedTabViewItemIndex
     guard selectedTabViewIndex >= 0 && selectedTabViewIndex < self.tabViewItems.count else { return nil }
@@ -307,6 +315,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   override func viewWillDisappear()
   {
     super.viewWillDisappear()
+    stopMoviePlayback(syncUI: false)
     
     if let view: RenderTabView = self.view as? RenderTabView
     {
@@ -327,8 +336,13 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   {
     didSet
     {
+      if oldValue !== proxyProject
+      {
+        stopMoviePlayback(syncUI: false)
+      }
       self.representedObject = proxyProject?.representedObject.loadedProjectStructureNode
       reloadSequenceStrip()
+      updateMoviePlayerUI()
       
       if let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode
       {
@@ -447,12 +461,14 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   @objc func reloadData()
   {
     reloadSequenceStrip()
+    updateMoviePlayerUI()
     self.currentRenderViewController?.reloadData()
   }
 
   func reloadMovieFrame()
   {
     reloadSequenceStrip()
+    updateMoviePlayerUI()
     self.currentRenderViewController?.reloadMovieFrame()
   }
   
@@ -475,6 +491,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   func reloadRenderData()
   {
     reloadSequenceStrip()
+    updateMoviePlayerUI()
     self.currentRenderViewController?.reloadRenderData()
   }
   
@@ -701,7 +718,29 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   public override func keyDown(with theEvent: NSEvent)
   {
+    let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if theEvent.charactersIgnoringModifiers == " " && flags.isEmpty && hasMultiFrameMovie
+    {
+      toggleMoviePlayback()
+      return
+    }
     self.interpretKeyEvents([theEvent])
+  }
+
+  public override func moveLeft(_ sender: Any?)
+  {
+    if hasMultiFrameMovie
+    {
+      stepMovieFrame(by: -1)
+    }
+  }
+
+  public override func moveRight(_ sender: Any?)
+  {
+    if hasMultiFrameMovie
+    {
+      stepMovieFrame(by: 1)
+    }
   }
   
   public override func moveWordLeft(_ sender: Any?)

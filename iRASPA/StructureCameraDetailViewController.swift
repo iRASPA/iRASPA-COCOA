@@ -84,7 +84,9 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   let cameraPictureDimensionsCell: OutlineViewItem = OutlineViewItem("CameraPictureDimensionsCell")
   
   let cameraMovieCell: OutlineViewItem = OutlineViewItem("CameraMovieCell")
+  let cameraMoviePlaybackCell: OutlineViewItem = OutlineViewItem("CameraMoviePlaybackCell")
   let cameraBackgroundCell: OutlineViewItem = OutlineViewItem("CameraBackgroundCell")
+  private weak var moviePlayerPanelView: MoviePlayerPanel? = nil
 
   
   var movieTimer: DispatchSourceTimer? = nil
@@ -135,7 +137,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     let cameraAxesItem: OutlineViewItem = OutlineViewItem(title: "CameraAxesGroup", children: [cameraAxesCell, cameraAxesBackgroundCell, cameraAxesTextCell])
     let cameraLightsItem: OutlineViewItem = OutlineViewItem(title: "CameraLightsGroup", children: [cameraLightStyleCell, cameraLightsCell] + cameraLightCells)
     let cameraRaytracingItem: OutlineViewItem = OutlineViewItem(title: "CameraRaytracingGroup", children: [cameraRaytracingCell])
-    let cameraPictureItem: OutlineViewItem = OutlineViewItem(title: "CameraPictureGroup", children: [cameraPictureRayTracingCell, cameraPictureCell, cameraPictureDimensionsCell, cameraMovieCell])
+    let cameraPictureItem: OutlineViewItem = OutlineViewItem(title: "CameraPictureGroup", children: [cameraPictureRayTracingCell, cameraPictureCell, cameraPictureDimensionsCell, cameraMovieCell, cameraMoviePlaybackCell])
     let cameraBackgroundItem: OutlineViewItem = OutlineViewItem(title: "CameraBackgroundGroup",children: [cameraBackgroundCell])
 
     self.cameraOutlineView?.items = [cameraItem, cameraSelectionItem, cameraAxesItem, cameraLightsItem, cameraRaytracingItem, cameraPictureItem, cameraBackgroundItem]
@@ -174,6 +176,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   {
     super.viewWillDisappear()
     self.stopMovieTimer()
+    self.windowController?.detailTabViewController?.renderViewController?.stopMoviePlayback(syncUI: true)
 
     if let renderView = self.observedRenderView
     {
@@ -216,7 +219,14 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     
     for identifier in cameraRowHeightIdentifiers() where heights[identifier] == nil
     {
-      heights[identifier] = outlineView.measuredPrototypeRowHeight(identifier: identifier, owner: self, width: width)
+      if identifier == MoviePlayerTableCellView.cellIdentifier.rawValue
+      {
+        heights[identifier] = MoviePlayerPanel.inspectorHeight
+      }
+      else
+      {
+        heights[identifier] = outlineView.measuredPrototypeRowHeight(identifier: identifier, owner: self, width: width)
+      }
     }
   }
   
@@ -228,6 +238,11 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
     guard let title = (item as? OutlineViewItem)?.title else
     {
       return outlineView.rowHeight
+    }
+
+    if title == MoviePlayerTableCellView.cellIdentifier.rawValue
+    {
+      return MoviePlayerPanel.inspectorHeight
     }
     
     if let height = heights[title]
@@ -267,6 +282,29 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   
   func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView?
   {
+    if let string: String = (item as? OutlineViewItem)?.title,
+       string == MoviePlayerTableCellView.cellIdentifier.rawValue
+    {
+      let cellView: MoviePlayerTableCellView = (outlineView.makeView(withIdentifier: MoviePlayerTableCellView.cellIdentifier, owner: self) as? MoviePlayerTableCellView) ?? MoviePlayerTableCellView(frame: .zero)
+      let renderVC: RenderTabViewController? = self.windowController?.detailTabViewController?.renderViewController
+      cellView.playerPanel.delegate = renderVC
+      self.moviePlayerPanelView = cellView.playerPanel
+      if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
+      {
+        cellView.playerPanel.update(
+          frameIndex: project.sceneList.currentMovieFrameIndex,
+          frameCount: project.sceneList.totalMovieFrameCount,
+          direction: renderVC?.moviePlaybackDirection ?? .paused,
+          mode: renderVC?.moviePlaybackMode ?? .loop,
+          fps: project.numberOfFramesPerSecond
+        )
+      }
+      else
+      {
+        cellView.playerPanel.update(frameIndex: 0, frameCount: 0, direction: .paused, mode: .loop, fps: 30)
+      }
+      return cellView
+    }
     if let string: String = (item as? OutlineViewItem)?.title,
       let view: NSTableCellView = outlineView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: string), owner: self) as? NSTableCellView
     {
@@ -1757,6 +1795,7 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
       {
         self.startMovieTimer(fps: project.numberOfFramesPerSecond)
       }
+      self.windowController?.detailTabViewController?.renderViewController?.syncMoviePlayerFPS()
       self.updateOutlineView(identifiers: refreshCells)
     }
     project.isEdited = true
@@ -2964,21 +3003,9 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   
   @IBAction func changeMovieIndex(_ sender: NSSlider)
   {
-    if let projectStructureNode: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      let newValue: Int = sender.integerValue
-      if let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie,
-         newValue >= 0 && newValue < movie.frames.count
-      {
-        let frame: iRASPAObject = movie.frames[newValue]
-        movie.selectedFrame = frame
-        movie.selectedFrames = [frame]
-      }
-      
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      self.windowController?.detailTabViewController?.renderViewController?.reloadMovieFrame()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-    }
+    let newValue: Int = sender.integerValue
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
+    self.windowController?.detailTabViewController?.renderViewController?.seekToMovieFrame(newValue, syncInspector: true)
   }
   
   func increaseCurrentFrame()
@@ -2996,45 +3023,32 @@ class StructureCameraDetailViewController: NSViewController, NSOutlineViewDelega
   {
     self.updateOutlineView(identifiers: [self.cameraMovieCell])
   }
+
+  func updateMoviePlaybackControls(frameIndex: Int, frameCount: Int, direction: MoviePlaybackDirection, mode: MoviePlaybackMode, fps: Int)
+  {
+    self.moviePlayerPanelView?.delegate = self.windowController?.detailTabViewController?.renderViewController
+    self.moviePlayerPanelView?.update(frameIndex: frameIndex, frameCount: frameCount, direction: direction, mode: mode, fps: fps)
+  }
   
   @IBAction func startMovieMove(_ sender: NSButtonCell)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-      if sender.state == NSControl.StateValue.on
-      {
-        self.startMovieTimer(fps: project.numberOfFramesPerSecond)
-      }
-      else
-      {
-        self.stopMovieTimer()
-        self.updateCameraMovieCell()
-      }
-    }
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
+    self.stopMovieTimer()
+    self.windowController?.detailTabViewController?.renderViewController?.setMoviePlaying(sender.state == .on)
+    self.updateCameraMovieCell()
   }
   
   @IBAction func setMovieToBeginning(sender: NSButtonCell)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.sceneList.setAllMovieFramesToBeginning()
-      updateCameraMovieCell()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-    }
+    self.windowController?.detailTabViewController?.renderViewController?.jumpToFirstMovieFrame()
+    updateCameraMovieCell()
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
   
   @IBAction func setMovieToEnd(_ sender: NSButtonCell)
   {
-    if let project: ProjectStructureNode = self.representedObject as? ProjectStructureNode
-    {
-      project.sceneList.setAllMovieFramesToEnd()
-      updateCameraMovieCell()
-      self.windowController?.detailTabViewController?.renderViewController?.reloadData()
-      self.windowController?.detailTabViewController?.renderViewController?.redraw()
-      self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
-    }
+    self.windowController?.detailTabViewController?.renderViewController?.jumpToLastMovieFrame()
+    updateCameraMovieCell()
+    self.windowController?.window?.makeFirstResponder(self.cameraOutlineView)
   }
 }

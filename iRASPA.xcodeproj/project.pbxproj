@@ -118,6 +118,8 @@
 		93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */; };
 		93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */; };
 		93C0DE182F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */; };
+		93C0DE1A2F00001400A1B2C3 /* MoviePlayerPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */; };
+		93C0DE1C2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */; };
 		930DD7231E2808B700B8FE9B /* AtomOutlineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */; };
 		930DD7241E2808B700B8FE9B /* AtomSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD7191E2808B700B8FE9B /* AtomSearchField.swift */; };
 		930DD7251E2808B700B8FE9B /* AtomTableRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */; };
@@ -1715,6 +1717,8 @@
 		93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripModel.swift; sourceTree = "<group>"; };
 		93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripBars.swift; sourceTree = "<group>"; };
 		93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+SequenceStrip.swift"; sourceTree = "<group>"; };
+		93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MoviePlayerPanel.swift; sourceTree = "<group>"; };
+		93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+MoviePlayer.swift"; sourceTree = "<group>"; };
 		930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomOutlineView.swift; sourceTree = "<group>"; };
 		930DD7191E2808B700B8FE9B /* AtomSearchField.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomSearchField.swift; sourceTree = "<group>"; };
 		930DD71A1E2808B700B8FE9B /* AtomTableRowView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AtomTableRowView.swift; sourceTree = "<group>"; };
@@ -3282,6 +3286,8 @@
 				93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */,
 				93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */,
 				93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */,
+				93C0DE192F00001400A1B2C3 /* MoviePlayerPanel.swift */,
+				93C0DE1B2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift */,
 				930DD7191E2808B700B8FE9B /* AtomSearchField.swift */,
 				93FD046C1EC1B161005226F4 /* AtomNetChargeLabel.swift */,
 				93FD046E1EC1B172005226F4 /* AtomNetChargeTextField.swift */,
@@ -6015,6 +6021,8 @@
 				93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */,
 				93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */,
 				93C0DE182F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift in Sources */,
+				93C0DE1A2F00001400A1B2C3 /* MoviePlayerPanel.swift in Sources */,
+				93C0DE1C2F00001500A1B2C3 /* RenderTabViewController+MoviePlayer.swift in Sources */,
 				93784A971E61B81500A7FF23 /* StructureElementDetailViewController.swift in Sources */,
 				93B85430260C9B4A00B6408C /* MaterialsInfoPanelItemView.swift in Sources */,
 				935F34601E5C625D005C0EE1 /* iRASPAWindow.swift in Sources */,

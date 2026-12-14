@@ -4883,7 +4883,7 @@
                                                             </subviews>
                                                             <constraints>
                                                                 <constraint firstItem="LP2-lw-ay9" firstAttribute="leading" secondItem="Zs2-CT-ZY8" secondAttribute="leading" constant="8" id="H59-Rc-Vv3"/>
-                                                                <constraint firstAttribute="trailing" secondItem="LP2-lw-ay9" secondAttribute="trailing" constant="8" id="LBG-An-ZTu"/>
+                                                                <constraint firstAttribute="trailing" secondItem="LP2-lw-ay9" secondAttribute="trailing" constant="20" symbolic="YES" id="LBG-An-ZTu"/>
                                                                 <constraint firstAttribute="bottom" secondItem="LP2-lw-ay9" secondAttribute="bottom" constant="8" id="Psc-ky-NB2"/>
                                                                 <constraint firstItem="LP2-lw-ay9" firstAttribute="top" secondItem="Zs2-CT-ZY8" secondAttribute="top" constant="8" id="TAU-Y9-QDE"/>
                                                             </constraints>

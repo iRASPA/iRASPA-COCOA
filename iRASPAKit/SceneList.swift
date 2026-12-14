@@ -332,6 +332,35 @@ public final class SceneList:  ObjectViewer, BinaryDecodable, BinaryEncodable
   {
     return (self.scenes.flatMap{$0.movies.map{$0.frames.count}}).max()
   }
+
+  /// Total frame count across all movies in this scene list (0 if empty).
+  public var totalMovieFrameCount: Int
+  {
+    return maximumNumberOfFrames ?? 0
+  }
+
+  /// Current 0-based frame index of the active movie (falling back to the first multi-frame movie).
+  public var currentMovieFrameIndex: Int
+  {
+    if let movie: Movie = self.selectedScene?.selectedMovie,
+       let frame: iRASPAObject = movie.selectedFrame,
+       let index: Int = movie.frames.firstIndex(of: frame)
+    {
+      return index
+    }
+    for scene in self.scenes
+    {
+      for movie in scene.movies where movie.frames.count > 1
+      {
+        if let frame: iRASPAObject = movie.selectedFrame,
+           let index: Int = movie.frames.firstIndex(of: frame)
+        {
+          return index
+        }
+      }
+    }
+    return 0
+  }
   
   
   public func indexPath(_ movie: Movie) -> IndexPath?
