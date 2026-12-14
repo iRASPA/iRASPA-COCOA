@@ -639,6 +639,103 @@ public struct SKSpacegroup
     }
     return positions
   }
+
+  /// True when the spacegroup has only the identity operation (P1).
+  public var isP1: Bool
+  {
+    if let cifOps: [SKSeitzIntegerMatrix] = self.cifSymmetryOperations
+    {
+      return cifOps.count <= 1
+    }
+    return self.spaceGroupSetting.fullSeitzMatrices.operations.count <= 1
+  }
+
+  /// Returns all spacegroup symmetry operations `(R_frac, t_frac)` in fractional coordinates,
+  /// using the same operation set as `listOfSymmetricPositions(_:)`.
+  public func symmetryOperationsFractional() -> [(rotation: double3x3, translation: SIMD3<Double>)]
+  {
+    let operations: [SKSeitzIntegerMatrix]
+    if let cifOps: [SKSeitzIntegerMatrix] = self.cifSymmetryOperations
+    {
+      operations = cifOps
+    }
+    else
+    {
+      operations = self.spaceGroupSetting.fullSeitzMatrices.operations
+    }
+
+    var result: [(rotation: double3x3, translation: SIMD3<Double>)] = []
+    result.reserveCapacity(operations.count)
+    for op in operations
+    {
+      let r: SKRotationMatrix = op.rotation
+      let c0: SIMD3<Double> = SIMD3<Double>(Double(r[0][0]), Double(r[0][1]), Double(r[0][2]))
+      let c1: SIMD3<Double> = SIMD3<Double>(Double(r[1][0]), Double(r[1][1]), Double(r[1][2]))
+      let c2: SIMD3<Double> = SIMD3<Double>(Double(r[2][0]), Double(r[2][1]), Double(r[2][2]))
+      let rot: double3x3 = double3x3(columns: (c0, c1, c2))
+      let trans: SIMD3<Double> = SIMD3<Double>(
+        Double(op.translation.x) / 24.0,
+        Double(op.translation.y) / 24.0,
+        Double(op.translation.z) / 24.0
+      )
+      result.append((rot, trans))
+    }
+    return result
+  }
+
+  /// Computes the site-symmetry projector in fractional coordinates for an atom at `fractionalPosition`.
+  /// All spacegroup operations `(R, t)` leaving `fractionalPosition` invariant modulo Z^3 (within `tolerance`)
+  /// form the site-symmetry stabilizer `G_x`; `projector = (1 / |G_x|) * sum(R)` projects fractional displacements
+  /// onto the Wyckoff subspace that preserves multiplicity.
+  public func siteSymmetryFractionalProjector(at fractionalPosition: SIMD3<Double>,
+                                              tolerance: Double = 1e-3) -> (projector: double3x3, stabilizerOrder: Int)
+  {
+    let operations: [SKSeitzIntegerMatrix]
+    if let cifOps: [SKSeitzIntegerMatrix] = self.cifSymmetryOperations
+    {
+      operations = cifOps
+    }
+    else
+    {
+      operations = self.spaceGroupSetting.fullSeitzMatrices.operations
+    }
+
+    if operations.count <= 1
+    {
+      return (double3x3(diagonal: SIMD3<Double>(1.0, 1.0, 1.0)), 1)
+    }
+
+    var sumR: double3x3 = double3x3(0.0)
+    var count: Int = 0
+    for op in operations
+    {
+      let mapped: SIMD3<Double> = op * fractionalPosition
+      var diff: SIMD3<Double> = mapped - fractionalPosition
+      diff -= round(diff)
+      if max(abs(diff.x), max(abs(diff.y), abs(diff.z))) < tolerance
+      {
+        let r: SKRotationMatrix = op.rotation
+        let c0: SIMD3<Double> = SIMD3<Double>(Double(r[0][0]), Double(r[0][1]), Double(r[0][2]))
+        let c1: SIMD3<Double> = SIMD3<Double>(Double(r[1][0]), Double(r[1][1]), Double(r[1][2]))
+        let c2: SIMD3<Double> = SIMD3<Double>(Double(r[2][0]), Double(r[2][1]), Double(r[2][2]))
+        sumR += double3x3(columns: (c0, c1, c2))
+        count += 1
+      }
+    }
+
+    if count <= 1
+    {
+      return (double3x3(diagonal: SIMD3<Double>(1.0, 1.0, 1.0)), 1)
+    }
+
+    let invCount: Double = 1.0 / Double(count)
+    let proj: double3x3 = double3x3(columns: (
+      sumR.columns.0 * invCount,
+      sumR.columns.1 * invCount,
+      sumR.columns.2 * invCount
+    ))
+    return (proj, count)
+  }
   
   
   public static func listOfTranslationVectors(_ setting: SKSpaceGroupSetting) -> [SIMD3<Int32>]

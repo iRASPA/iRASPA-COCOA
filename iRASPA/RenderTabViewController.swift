@@ -67,6 +67,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   var lastMoviePlaybackDirection: MoviePlaybackDirection = .forward
   var moviePlaybackMode: MoviePlaybackMode = .loop
 
+  // 3D Transform Gizmo state (RenderTabViewController+TransformGizmo.swift)
+  let transformGizmoState: TransformGizmoDragState = TransformGizmoDragState()
+
   
   enum Tracking {
     case none                          // initialized value
@@ -219,6 +222,20 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     self.view.menu?.addItem(sequenceStripMenuItem)
     
     self.view.menu?.addItem(NSMenuItem.separator())
+    let gizmoTranslateMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Translate Selection", comment: ""), action: #selector(toggleTransformGizmoTranslate(_:)), keyEquivalent: "t")
+    gizmoTranslateMenuItem.keyEquivalentModifierMask = []
+    gizmoTranslateMenuItem.target = self
+    self.view.menu?.addItem(gizmoTranslateMenuItem)
+
+    let gizmoRotateMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Rotate Selection", comment: ""), action: #selector(toggleTransformGizmoRotate(_:)), keyEquivalent: "r")
+    gizmoRotateMenuItem.keyEquivalentModifierMask = []
+    gizmoRotateMenuItem.target = self
+    self.view.menu?.addItem(gizmoRotateMenuItem)
+
+    let gizmoFrameMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Transform Gizmo: Body Frame", comment: ""), action: #selector(toggleTransformGizmoBodyFrame(_:)), keyEquivalent: "")
+    gizmoFrameMenuItem.target = self
+    self.view.menu?.addItem(gizmoFrameMenuItem)
+
     let setColorMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Set Color of Selected Atoms…", comment: ""), action: #selector(setColorOfSelectedAtoms(_:)), keyEquivalent: "")
     setColorMenuItem.target = self
     self.view.menu?.addItem(setColorMenuItem)
@@ -724,6 +741,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       toggleMoviePlayback()
       return
     }
+    if handleTransformGizmoKeyDown(theEvent)
+    {
+      return
+    }
     self.interpretKeyEvents([theEvent])
   }
 
@@ -890,31 +911,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func syncTransformationPanelToSelection(animated: Bool = true)
   {
-    let hasSelection: Bool = projectHasAtomSelection()
-    let isPanelVisible: Bool = !(transformationPanel?.isHidden ?? true)
-    
-    if hasSelection
-    {
-      if animated && !isPanelVisible
-      {
-        showTransformationPanel(oldSelectionEmpty: true, newSelectionEmpty: false)
-      }
-      else
-      {
-        showTransformationPanel(oldSelectionEmpty: false, newSelectionEmpty: false)
-      }
-    }
-    else
-    {
-      if animated && isPanelVisible
-      {
-        showTransformationPanel(oldSelectionEmpty: false, newSelectionEmpty: true)
-      }
-      else
-      {
-        showTransformationPanel(oldSelectionEmpty: true, newSelectionEmpty: true)
-      }
-    }
+    self.transformationPanel?.isHidden = true
+    self.transformationPanel?.layer?.opacity = 0.0
+    syncTransformGizmo()
   }
   
   func showTransformationPanel(oldSelectionEmpty: Bool, newSelectionEmpty: Bool)
@@ -1346,12 +1345,17 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         {
         case 1:
           let atomIndex: Int = pickedObject / numberOfReplicas
+          let replicaIndex: Int = pickedObject % numberOfReplicas
           if pickedObject >= 0, atomIndex < atoms.count
           {
             let atomCopy: SKAtomCopy = atoms[atomIndex]
             let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
             if pickedAsymmetricAtom >= 0 && pickedAsymmetricAtom < nodes.count
             {
+              if let structure: Structure = selectedStructure as? Structure
+              {
+                self.anchorTransformGizmo(to: atomCopy, replicaIndex: replicaIndex, in: structure, onlyIfUnanchored: false)
+              }
               self.setSelectionFor(object: selectedStructure, atomIndexSet: IndexSet(integer: pickedAsymmetricAtom), bondIndexSet: [],  byExtendingSelection: false)
             }
           }
@@ -1401,12 +1405,17 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           {
           case 1:
             let atomIndex: Int = pickedObject / numberOfReplicas
+            let replicaIndex: Int = pickedObject % numberOfReplicas
             if pickedObject >= 0, atomIndex < atoms.count
             {
               let atomCopy: SKAtomCopy = atoms[atomIndex]
               let pickedAsymmetricAtom: Int = atomCopy.asymmetricIndex
               if pickedAsymmetricAtom >= 0 && pickedAsymmetricAtom < nodes.count
               {
+                if let structure: Structure = selectedStructure as? Structure
+                {
+                  self.anchorTransformGizmo(to: atomCopy, replicaIndex: replicaIndex, in: structure, onlyIfUnanchored: true)
+                }
                 self.toggleAtomSelectionFor(object: selectedStructure, indexSet: IndexSet(integer: pickedAsymmetricAtom))
                 self.reloadRenderDataSelectedAtoms()
                 NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: windowController)
@@ -2001,6 +2010,33 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       menuItem.state = showsSequenceStrip ? .on : .off
       return true
     }
+
+    if (menuItem.action == #selector(toggleTransformGizmoTranslate(_:)))
+    {
+      let count: Int = gizmoSelectedAtomCount()
+      let hasSelection: Bool = count > 0
+      menuItem.isHidden = !hasSelection
+      menuItem.state = (transformGizmoState.activeMode == .translate && hasSelection) ? .on : .off
+      return hasSelection
+    }
+
+    if (menuItem.action == #selector(toggleTransformGizmoRotate(_:)))
+    {
+      let count: Int = gizmoSelectedAtomCount()
+      let hasSelection: Bool = count > 0
+      let canRotate: Bool = gizmoCanRotateSelection()
+      menuItem.isHidden = !hasSelection
+      menuItem.state = (transformGizmoState.activeMode == .rotate && canRotate) ? .on : .off
+      return canRotate
+    }
+
+    if (menuItem.action == #selector(toggleTransformGizmoBodyFrame(_:)))
+    {
+      let hasSelection: Bool = gizmoSelectedAtomCount() > 0
+      menuItem.isHidden = !hasSelection
+      menuItem.state = transformGizmoState.useBodyFrame ? .on : .off
+      return hasSelection
+    }
     
     if (menuItem.action == #selector(setColorOfSelectedAtoms(_:)))
     {
@@ -2338,6 +2374,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     startTime = mach_absolute_time()
     
     startPoint = self.view.convert(event.locationInWindow, from: nil)
+
+    if let pt: NSPoint = startPoint, handleTransformGizmoMouseDown(at: pt, event: event)
+    {
+      tracking = .none
+      return
+    }
     
     let modifiers: NSEvent.ModifierFlags = deviceIndependentModifierFlags(for: event)
     ribbonPickSelectsSegment = modifiers.contains(.option) &&
@@ -2391,9 +2433,20 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     }
   }
   
+  public override func mouseMoved(with event: NSEvent)
+  {
+    super.mouseMoved(with: event)
+    let location: NSPoint = self.view.convert(event.locationInWindow, from: nil)
+    handleTransformGizmoMouseMoved(at: location)
+  }
+
   public override func mouseDragged(with event: NSEvent)
   {
     let location: NSPoint  = self.view.convert(event.locationInWindow, from: nil)
+    if handleTransformGizmoMouseDragged(at: location, event: event)
+    {
+      return
+    }
     if let view: RenderTabView = self.view as? RenderTabView
     {
       switch(tracking)
@@ -2554,6 +2607,12 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   override func mouseUp(with theEvent: NSEvent)
   {
     let point: NSPoint = view.convert(theEvent.locationInWindow, from: nil)
+    if handleTransformGizmoMouseUp()
+    {
+      startPoint = nil
+      tracking = .none
+      return
+    }
     
     if let view: RenderTabView = self.view as? RenderTabView
     {
@@ -2571,6 +2630,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         else if let startPoint = startPoint,
                 let layer: CALayer = view.layer
         {
+          let midPt: NSPoint = NSPoint(x: (startPoint.x + point.x) * 0.5, y: (startPoint.y + point.y) * 0.5)
+          recordTransformGizmoSelectionClick(atTabViewPoint: midPt, resetAnchor: true)
           selectInRectangle(NSMakeRect(startPoint.x,startPoint.y,point.x-startPoint.x,point.y-startPoint.y), inViewPort: layer.bounds, byExtendingSelection: false)
         }
       case .addToSelection, .draggedAddToSelection:      // command-click / small command-drag treated as click
@@ -2586,6 +2647,8 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
         else if let startPoint = startPoint,
                 let layer: CALayer = view.layer
         {
+          let midPt: NSPoint = NSPoint(x: (startPoint.x + point.x) * 0.5, y: (startPoint.y + point.y) * 0.5)
+          recordTransformGizmoSelectionClick(atTabViewPoint: midPt, resetAnchor: false)
           selectInRectangle(NSMakeRect(startPoint.x,startPoint.y,point.x-startPoint.x,point.y-startPoint.y), inViewPort: layer.bounds, byExtendingSelection: true)
         }
       case .translateSelection:      // option-command-click toggles secondary-structure segment; option-command-drag translates

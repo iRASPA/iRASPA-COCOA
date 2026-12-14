@@ -87,3 +87,39 @@ fragment float4 LocalAxesSystemFragmentShader(AxesVertexShaderOut vert [[stage_i
     
   return color;
 }
+
+// MARK: - Interactive 3D Transform Gizmo Overlay
+
+struct TransformGizmoVertexOut
+{
+  float4 position [[position]];
+  float3 N;
+  float3 V;
+  float4 color;
+};
+
+vertex TransformGizmoVertexOut TransformGizmoVertexShader(const device InPrimitivePerVertex *vertices [[buffer(0)]],
+                                                          constant FrameUniforms& frameUniforms [[buffer(1)]],
+                                                          uint vid [[vertex_id]])
+{
+  TransformGizmoVertexOut out;
+  float4 pos = float4(vertices[vid].position.xyz, 1.0);
+  out.N = (frameUniforms.normalMatrix * float4(vertices[vid].normal.xyz, 0.0)).xyz;
+  float4 P = frameUniforms.viewMatrix * pos;
+  out.V = -P.xyz;
+  out.color = vertices[vid].color;
+  out.position = frameUniforms.mvpMatrix * pos;
+  return out;
+}
+
+fragment float4 TransformGizmoFragmentShader(TransformGizmoVertexOut vert [[stage_in]])
+{
+  float3 N = normalize(vert.N);
+  float3 V = normalize(vert.V);
+  float3 L = normalize(float3(0.35, 0.60, 0.72));
+  float ndotl = abs(dot(N, L));
+  float3 H = normalize(L + V);
+  float spec = pow(max(abs(dot(N, H)), 0.0), 32.0) * 0.35;
+  float3 lit = vert.color.rgb * (0.42 + 0.68 * ndotl) + float3(spec);
+  return float4(min(lit, float3(1.0)), vert.color.a);
+}

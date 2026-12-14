@@ -222,6 +222,7 @@
 		936AF6E926BED72900E91649 /* RKPrimitiveVertex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936AF6E826BED72900E91649 /* RKPrimitiveVertex.swift */; };
 		936AF6EB26BED7F300E91649 /* MetalArrowGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936AF6EA26BED7F300E91649 /* MetalArrowGeometry.swift */; };
 		936AF6ED26BFBFF200E91649 /* MetalLocalAxesSystemShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936AF6EC26BFBFF200E91649 /* MetalLocalAxesSystemShader.swift */; };
+		93B200022F10000100B20001 /* MetalTransformGizmoShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B200012F10000100B20001 /* MetalTransformGizmoShader.swift */; };
 		936AF6EF26BFC21E00E91649 /* LocalAxesSystemShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 936AF6EE26BFC21E00E91649 /* LocalAxesSystemShader.metal */; };
 		936AF6F126BFDAC200E91649 /* MetalNSphereGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936AF6F026BFDAC200E91649 /* MetalNSphereGeometry.swift */; };
 		936AF6F326BFDB6900E91649 /* MetalSphericalTriangleGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936AF6F226BFDB6900E91649 /* MetalSphericalTriangleGeometry.swift */; };
@@ -577,6 +578,7 @@
 		93C0D0011F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */; };
 		93C0D0011F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */; };
 		93C0DE022F00000100A1B2C3 /* SequenceStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */; };
+		93B200042F10000100B20001 /* RenderTabViewController+TransformGizmo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B200032F10000100B20001 /* RenderTabViewController+TransformGizmo.swift */; };
 		93C0DE122F00001000A1B2C3 /* ProteinStripSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */; };
 		93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */; };
 		93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */; };
@@ -1903,6 +1905,7 @@
 		936AF6E826BED72900E91649 /* RKPrimitiveVertex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RKPrimitiveVertex.swift; sourceTree = "<group>"; };
 		936AF6EA26BED7F300E91649 /* MetalArrowGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalArrowGeometry.swift; sourceTree = "<group>"; };
 		936AF6EC26BFBFF200E91649 /* MetalLocalAxesSystemShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalLocalAxesSystemShader.swift; sourceTree = "<group>"; };
+		93B200012F10000100B20001 /* MetalTransformGizmoShader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MetalTransformGizmoShader.swift; sourceTree = "<group>"; };
 		936AF6EE26BFC21E00E91649 /* LocalAxesSystemShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = LocalAxesSystemShader.metal; sourceTree = "<group>"; };
 		936AF6F026BFDAC200E91649 /* MetalNSphereGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalNSphereGeometry.swift; sourceTree = "<group>"; };
 		936AF6F226BFDB6900E91649 /* MetalSphericalTriangleGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalSphericalTriangleGeometry.swift; sourceTree = "<group>"; };
@@ -2340,6 +2343,7 @@
 		93C0D0021F00005C00CMP024 /* ProjectTreeNode+PasteboardAndImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+PasteboardAndImport.swift"; sourceTree = "<group>"; };
 		93C0D0021F00005C00CMP025 /* ProjectTreeNode+BinaryCodable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectTreeNode+BinaryCodable.swift"; sourceTree = "<group>"; };
 		93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripView.swift; sourceTree = "<group>"; };
+		93B200032F10000100B20001 /* RenderTabViewController+TransformGizmo.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "RenderTabViewController+TransformGizmo.swift"; sourceTree = "<group>"; };
 		93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProteinStripSupport.swift; sourceTree = "<group>"; };
 		93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripModel.swift; sourceTree = "<group>"; };
 		93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripBars.swift; sourceTree = "<group>"; };
@@ -3283,6 +3287,7 @@
 				930DD6FE1E28083700B8FE9B /* CustomPathControl.swift */,
 				930DD7181E2808B700B8FE9B /* AtomOutlineView.swift */,
 				93C0DE012F00000100A1B2C3 /* SequenceStripView.swift */,
+				93B200032F10000100B20001 /* RenderTabViewController+TransformGizmo.swift */,
 				93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */,
 				93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */,
 				93C0DE172F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift */,
@@ -3977,6 +3982,7 @@
 				939B749226CE8F44001E3AC8 /* Shaders */,
 				93793AFC21C80559004CAD9C /* MetalBackgroundShader.swift */,
 				936AF6EC26BFBFF200E91649 /* MetalLocalAxesSystemShader.swift */,
+				93B200012F10000100B20001 /* MetalTransformGizmoShader.swift */,
 				93F7511126C26231005796C4 /* MetalGlobalAxesSystemShader.swift */,
 				93793AE221C7998C004CAD9C /* MetalAtomShader.swift */,
 				93793AE421C799B7004CAD9C /* MetalAtomOrthographicImposterShader.swift */,
@@ -5689,6 +5695,7 @@
 				930DD5F81E26B65C00B8FE9B /* MetalView.swift in Sources */,
 				930DD5411E26B38D00B8FE9B /* RKCamera.swift in Sources */,
 				936AF6ED26BFBFF200E91649 /* MetalLocalAxesSystemShader.swift in Sources */,
+				93B200022F10000100B20001 /* MetalTransformGizmoShader.swift in Sources */,
 				9316B18622004B1A00B59F97 /* MetalCappedCylinderGeometry.swift in Sources */,
 				93EACCBC2204AE2A00AB8026 /* MetalCappedNSidedPrismGeometry.swift in Sources */,
 				93793B1F21CA4F7D004CAD9C /* BackgroundShader.metal in Sources */,
@@ -6018,6 +6025,7 @@
 				93784A951E61B6EB00A7FF23 /* StructureCameraDetailViewController.swift in Sources */,
 				930DD7231E2808B700B8FE9B /* AtomOutlineView.swift in Sources */,
 				93C0DE022F00000100A1B2C3 /* SequenceStripView.swift in Sources */,
+				93B200042F10000100B20001 /* RenderTabViewController+TransformGizmo.swift in Sources */,
 				93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */,
 				93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */,
 				93C0DE182F00001300A1B2C3 /* RenderTabViewController+SequenceStrip.swift in Sources */,

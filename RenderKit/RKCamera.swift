@@ -414,6 +414,40 @@ public class RKCamera: NSObject, BinaryDecodable, BinaryEncodable, NSSecureCodin
     }
   }
   
+  /// Recomputes `zNear` and `zFar` (and perspective frustum bounds for the updated `zNear`)
+  /// from the current `boundingBox` without altering camera distance, zoom, or center.
+  public func updateClippingPlanes()
+  {
+    let transformedBoundingBox: SKBoundingBox = self.cameraBoundingBox.adjustForTransformation(self.modelMatrix)
+    let delta: SIMD3<Double> = SIMD3<Double>(
+      fabs(transformedBoundingBox.maximum.x - transformedBoundingBox.minimum.x),
+      fabs(transformedBoundingBox.maximum.y - transformedBoundingBox.minimum.y),
+      fabs(transformedBoundingBox.maximum.z - transformedBoundingBox.minimum.z)
+    )
+    let maxSpan: Double = max(delta.x, max(delta.y, delta.z))
+    zNear = max(0.1, distance.z - 1.5 * maxSpan)
+    zFar = max(zNear + 10.0, distance.z + 2.5 * maxSpan)
+
+    if frustrumType == .perspective
+    {
+      let inverseFocalPoint: Double = tan(angleOfView * 0.5)
+      if aspectRatio > boundingBoxAspectRatio
+      {
+        left = -aspectRatio * zNear * inverseFocalPoint / boundingBoxAspectRatio
+        right = aspectRatio * zNear * inverseFocalPoint / boundingBoxAspectRatio
+        top = zNear * inverseFocalPoint / boundingBoxAspectRatio
+        bottom = -zNear * inverseFocalPoint / boundingBoxAspectRatio
+      }
+      else
+      {
+        left = -zNear * inverseFocalPoint
+        right = zNear * inverseFocalPoint
+        top = zNear * inverseFocalPoint / aspectRatio
+        bottom = -zNear * inverseFocalPoint / aspectRatio
+      }
+    }
+  }
+
   public func setCameraToOrthographic()
   {
     frustrumType = .orthographic

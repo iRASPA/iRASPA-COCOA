@@ -47,6 +47,11 @@ public class MetalView: MTKView
   weak var renderCameraSource: RKRenderCameraSource?
   var renderQuality: RKRenderQuality = .high
   var onCycleRibbonAODebugMode: (() -> Void)? = nil
+  #if os(macOS)
+  /// When non-nil and returning true for a plain left-click, `MetalView` skips camera trackball
+  /// rotation so superviews/controllers (e.g. the 3D Transform Gizmo) can handle the drag exclusively.
+  public var shouldInterceptLeftMouseDown: ((CGPoint, NSEvent) -> Bool)? = nil
+  #endif
   #if os(iOS)
   public var onTapPoint: ((CGPoint) -> Void)? = nil
   #endif
@@ -385,6 +390,10 @@ public class MetalView: MTKView
       tracking = .measurement
       trackball.start(x: startPoint!.x, y: startPoint!.y, originX: 0.0, originY: 0.0, width: self.bounds.size.width, height: self.bounds.size.height)
     }
+    else if let intercept = shouldInterceptLeftMouseDown, intercept(startPoint!, theEvent)
+    {
+      tracking = .none
+    }
     else
     {
       tracking = .backgroundClick
@@ -607,6 +616,15 @@ public class MetalView: MTKView
        theEvent.charactersIgnoringModifiers?.lowercased() == "d"
     {
       onCycleRibbonAODebugMode?()
+      return
+    }
+
+    let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if flags.isEmpty,
+       let ch: String = theEvent.charactersIgnoringModifiers?.lowercased(),
+       (ch == "r" || ch == "t")
+    {
+      super.keyDown(with: theEvent)
       return
     }
     

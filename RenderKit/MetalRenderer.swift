@@ -52,6 +52,7 @@ public class MetalRenderer
   
   var globalAxesSystemShader: MetalGlobalAxesSystemShader = MetalGlobalAxesSystemShader()
   var localAxesShader: MetalLocalAxesShader = MetalLocalAxesShader()
+  public var transformGizmoShader: MetalTransformGizmoShader = MetalTransformGizmoShader()
   
   var atomShader: MetalAtomShader = MetalAtomShader()
   var atomOrthographicImposterShader: MetalAtomOrthographicImposterShader = MetalAtomOrthographicImposterShader()
@@ -516,6 +517,7 @@ public class MetalRenderer
     
     globalAxesSystemShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     localAxesShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
+    transformGizmoShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     
     atomOrthographicImposterShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
     atomPerspectiveImposterShader.buildPipeLine(device: device, library: library, vertexDescriptor: vertexDescriptor, maximumNumberOfSamples: maximumNumberOfSamples)
@@ -961,6 +963,7 @@ public class MetalRenderer
     }
    
     self.textShader.renderWithEncoder(commandEncoder, renderPassDescriptor: renderPassDescriptor, frameUniformBuffer: frameUniformBuffer, structureUniformBuffers: structureUniformBuffers, lightUniformBuffers: lightUniformBuffers, size: size)
+    self.transformGizmoShader.renderWithEncoder(commandEncoder, device: commandEncoder.device, frameUniformBuffer: frameUniformBuffer, camera: camera)
     
     commandEncoder.endEncoding()
   }

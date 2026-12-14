@@ -935,6 +935,55 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     }
     return nil
   }
+
+  // MARK: - 3D Transform Gizmo
+
+  public func updateTransformGizmo(_ state: RKTransformGizmoState)
+  {
+    #if os(macOS)
+    if let metalView: MetalView = self.view as? MetalView
+    {
+      if state.isVisible
+      {
+        if metalView.shouldInterceptLeftMouseDown == nil
+        {
+          metalView.shouldInterceptLeftMouseDown = { [weak self] point, _ in
+            return self?.hitTestTransformGizmo(atMetalViewPoint: point) != nil
+          }
+        }
+      }
+      else
+      {
+        metalView.shouldInterceptLeftMouseDown = nil
+      }
+    }
+    #endif
+    if self.renderer.transformGizmoShader.gizmoState != state
+    {
+      self.renderer.transformGizmoShader.gizmoState = state
+      self.redraw()
+    }
+  }
+
+  public func worldRay(forMetalViewPoint point: NSPoint) -> (origin: SIMD3<Double>, direction: SIMD3<Double>)?
+  {
+    guard let camera: RKCamera = self.renderCameraSource?.renderCamera,
+          let metalView: MTKView = self.view as? MTKView,
+          metalView.bounds.width > 1.0, metalView.bounds.height > 1.0 else { return nil }
+    let nearWorld: SIMD3<Double> = camera.myGluUnProject(SIMD3<Double>(Double(point.x), Double(point.y), 0.0), inViewPort: metalView.bounds)
+    let farWorld: SIMD3<Double> = camera.myGluUnProject(SIMD3<Double>(Double(point.x), Double(point.y), 1.0), inViewPort: metalView.bounds)
+    let dir: SIMD3<Double> = farWorld - nearWorld
+    guard length(dir) > 1e-8 else { return nil }
+    return (origin: nearWorld, direction: normalize(dir))
+  }
+
+  public func hitTestTransformGizmo(atMetalViewPoint point: NSPoint) -> RKTransformGizmoHandle?
+  {
+    let state: RKTransformGizmoState = self.renderer.transformGizmoShader.gizmoState
+    guard state.isVisible,
+          let ray = worldRay(forMetalViewPoint: point) else { return nil }
+    return MetalTransformGizmoShader.hitTestTransformGizmo(rayOrigin: ray.origin, rayDirection: ray.direction, state: state)
+  }
   
   
   // MARK: -
