@@ -37,6 +37,14 @@ import Foundation
 public class PythonScriptTextView: LineNumberView
 {
   public var previousTextCount: Int = 0
+  private var committedLinePrompts: [Int: String] = [:]
+  public var activePrompt: String = ">>>"
+  {
+    didSet
+    {
+      self.lineNumberRulerView?.needsDisplay = true
+    }
+  }
   
   public required init?(coder: NSCoder)
   {
@@ -58,6 +66,67 @@ public class PythonScriptTextView: LineNumberView
     
     self.font = NSFont.userFixedPitchFont(ofSize: NSFont.systemFontSize)
   }
+
+  public override func setUpLineNumberView()
+  {
+    super.setUpLineNumberView()
+    if let ruler: LineNumberRulerView = self.lineNumberRulerView
+    {
+      ruler.ruleThickness = 34
+      ruler.promptProvider = { [weak self] lineNumber in
+        return self?.gutterPrompt(forLine: lineNumber)
+      }
+    }
+  }
+
+  private func lineNumber(atUTF16Offset offset: Int) -> Int
+  {
+    let nsString: NSString = self.string as NSString
+    let clamped: Int = min(max(0, offset), nsString.length)
+    var line: Int = 1
+    for i in 0..<clamped
+    {
+      if nsString.character(at: i) == 10 // '\n'
+      {
+        line += 1
+      }
+    }
+    return line
+  }
+
+  private func gutterPrompt(forLine lineNumber: Int) -> (label: String, isActive: Bool)?
+  {
+    let inputStartLine: Int = self.lineNumber(atUTF16Offset: previousTextCount)
+    if lineNumber < inputStartLine
+    {
+      if let committed: String = committedLinePrompts[lineNumber]
+      {
+        return (label: committed, isActive: false)
+      }
+      return nil
+    }
+    if lineNumber == inputStartLine
+    {
+      return (label: activePrompt, isActive: true)
+    }
+    return (label: "...", isActive: true)
+  }
+
+  /// Freezes the gutter prompt labels (`>>>` / `...`) for the command lines about to be executed.
+  public func commitCurrentInputPrompts()
+  {
+    let startLine: Int = self.lineNumber(atUTF16Offset: previousTextCount)
+    let endLine: Int = self.lineNumber(atUTF16Offset: (self.string as NSString).length)
+    committedLinePrompts[startLine] = activePrompt
+    if endLine > startLine
+    {
+      for ln in (startLine + 1)...endLine
+      {
+        committedLinePrompts[ln] = "..."
+      }
+    }
+    self.lineNumberRulerView?.needsDisplay = true
+  }
   
   deinit
   {
@@ -66,9 +135,29 @@ public class PythonScriptTextView: LineNumberView
   
   public var lastCommandLine: String
   {
-    let clampedOffset = min(max(0, previousTextCount), self.string.count)
-    let index = self.string.index(string.startIndex, offsetBy: clampedOffset)
-    return String(self.string[index...])
+    let nsString: NSString = self.string as NSString
+    let clampedOffset: Int = min(max(0, previousTextCount), nsString.length)
+    return nsString.substring(from: clampedOffset)
+  }
+
+  public func replaceCurrentCommandLine(with command: String)
+  {
+    guard let storage: NSTextStorage = self.layoutManager?.textStorage else { return }
+    let totalLength: Int = (self.string as NSString).length
+    let start: Int = min(max(0, previousTextCount), totalLength)
+    let range: NSRange = NSMakeRange(start, totalLength - start)
+    let replacement: NSAttributedString = NSAttributedString(
+      string: command,
+      attributes: [
+        .foregroundColor: NSColor.textColor,
+        .font: self.font ?? NSFont.userFixedPitchFont(ofSize: NSFont.systemFontSize) as Any
+      ]
+    )
+    storage.replaceCharacters(in: range, with: replacement)
+    let newEnd: Int = (self.string as NSString).length
+    self.setSelectedRange(NSMakeRange(newEnd, 0))
+    self.scrollRangeToVisible(NSMakeRange(newEnd, 0))
+    self.lineNumberRulerView?.needsDisplay = true
   }
   
   public func pythonOut(string: NSString)
@@ -77,9 +166,10 @@ public class PythonScriptTextView: LineNumberView
     attributedString.font = self.font
     self.layoutManager?.textStorage?.append(attributedString)
     
-    self.scrollRangeToVisible(NSMakeRange((self.string as NSString).length, 0))
+    let newLength: Int = (self.string as NSString).length
+    self.scrollRangeToVisible(NSMakeRange(newLength, 0))
       
-    self.previousTextCount = self.string.count
+    self.previousTextCount = newLength
     
     self.lineNumberRulerView?.needsDisplay = true
   }
@@ -96,6 +186,35 @@ public class PythonScriptTextView: LineNumberView
     self.mouseLocation = nil
   }
   
+  public override func paste(_ sender: Any?)
+  {
+    guard let raw: String = NSPasteboard.general.string(forType: .string) else
+    {
+      super.paste(sender)
+      return
+    }
+    let normalized: String = raw
+      .replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+      .trimmingCharacters(in: CharacterSet(charactersIn: "\n"))
+
+    let lines: [String] = normalized.components(separatedBy: "\n").map { line -> String in
+      if line.hasPrefix(">>> ") { return String(line.dropFirst(4)) }
+      if line.hasPrefix("... ") { return String(line.dropFirst(4)) }
+      return line
+    }
+
+    let formatted: String = lines.joined(separator: "\n")
+
+    if self.selectedRanges[0].rangeValue.location < self.previousTextCount
+    {
+      let end: Int = (self.string as NSString).length
+      self.setSelectedRange(NSMakeRange(end, 0))
+    }
+    self.insertText(formatted, replacementRange: self.selectedRange())
+    self.lineNumberRulerView?.needsDisplay = true
+  }
+
   public override func keyDown(with event: NSEvent)
   {
     if self.selectedRanges[0].rangeValue.location < self.previousTextCount,

@@ -1,0 +1,1274 @@
+"""VMD-like live Python scripting interface for iRASPA."""
+
+import math
+import sys
+import _iraspa_native as _native
+
+
+def _flatten_mat4(matrix):
+  """Convert a 4x4 nested sequence or 16-element flat sequence into a 16-float list."""
+  flat = list(matrix)
+  if len(flat) == 4 and hasattr(flat[0], "__len__"):
+    out = []
+    for row in flat:
+      if len(row) != 4:
+        raise ValueError("4x4 matrix rows must each have 4 elements")
+      out.extend(float(v) for v in row)
+    return out
+  if len(flat) == 16:
+    return [float(v) for v in flat]
+  raise ValueError("Transformation matrix must be 4x4 or length 16")
+
+
+class Vec3:
+  """Lightweight 3D vector with arithmetic and geometric helpers."""
+
+  __slots__ = ("x", "y", "z")
+
+  def __init__(self, x=0.0, y=0.0, z=0.0):
+    if isinstance(x, (tuple, list, Vec3)):
+      self.x = float(x[0])
+      self.y = float(x[1])
+      self.z = float(x[2])
+    else:
+      self.x = float(x)
+      self.y = float(y)
+      self.z = float(z)
+
+  def __len__(self):
+    return 3
+
+  def __iter__(self):
+    yield self.x
+    yield self.y
+    yield self.z
+
+  def __getitem__(self, idx):
+    if idx == 0:
+      return self.x
+    if idx == 1:
+      return self.y
+    if idx == 2:
+      return self.z
+    raise IndexError("Vec3 index out of range")
+
+  def __repr__(self):
+    return "Vec3(%.4f, %.4f, %.4f)" % (self.x, self.y, self.z)
+
+  def __eq__(self, other):
+    if isinstance(other, (Vec3, tuple, list)) and len(other) == 3:
+      return (
+        abs(self.x - float(other[0])) < 1e-9
+        and abs(self.y - float(other[1])) < 1e-9
+        and abs(self.z - float(other[2])) < 1e-9
+      )
+    return False
+
+  def __neg__(self):
+    return Vec3(-self.x, -self.y, -self.z)
+
+  def __add__(self, other):
+    o = Vec3(other)
+    return Vec3(self.x + o.x, self.y + o.y, self.z + o.z)
+
+  def __radd__(self, other):
+    return self.__add__(other)
+
+  def __sub__(self, other):
+    o = Vec3(other)
+    return Vec3(self.x - o.x, self.y - o.y, self.z - o.z)
+
+  def __rsub__(self, other):
+    o = Vec3(other)
+    return Vec3(o.x - self.x, o.y - self.y, o.z - self.z)
+
+  def __mul__(self, scalar):
+    s = float(scalar)
+    return Vec3(self.x * s, self.y * s, self.z * s)
+
+  def __rmul__(self, scalar):
+    return self.__mul__(scalar)
+
+  def __truediv__(self, scalar):
+    s = float(scalar)
+    return Vec3(self.x / s, self.y / s, self.z / s)
+
+  def dot(self, other):
+    o = Vec3(other)
+    return self.x * o.x + self.y * o.y + self.z * o.z
+
+  def cross(self, other):
+    o = Vec3(other)
+    return Vec3(
+      self.y * o.z - self.z * o.y,
+      self.z * o.x - self.x * o.z,
+      self.x * o.y - self.y * o.x,
+    )
+
+  def norm(self):
+    return math.sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
+
+  def normalized(self):
+    n = self.norm()
+    if n < 1e-12:
+      return Vec3(0.0, 0.0, 0.0)
+    return Vec3(self.x / n, self.y / n, self.z / n)
+
+  def distance(self, other):
+    return (self - Vec3(other)).norm()
+
+  def to_tuple(self):
+    return (self.x, self.y, self.z)
+
+
+_ALL_FRAMES = -2
+
+
+def _parse_frame_arg(frame, all_frames=False):
+  if all_frames:
+    return _ALL_FRAMES
+  if isinstance(frame, str):
+    if frame.strip().lower() == "all":
+      return _ALL_FRAMES
+    raise ValueError("frame must be an integer or 'all', got %r" % (frame,))
+  return int(frame)
+
+
+class _BatchContext:
+  """Context manager that defers Metal/UI flushes until exit."""
+
+  def __enter__(self):
+    _native.begin_batch()
+    return self
+
+  def __exit__(self, exc_type, exc_val, exc_tb):
+    _native.end_batch()
+    return False
+
+
+def batch():
+  """Coalesce many edits into a single GPU upload & UI refresh: `with iraspa.batch():`"""
+  return _BatchContext()
+
+
+class _AllFramesContext:
+  """Context manager that applies structure and selection edits across all frames (or a subset)."""
+
+  def __init__(self, frames=None):
+    self._frames = None if frames is None else [int(f) for f in frames]
+
+  def __enter__(self):
+    _native.begin_all_frames(self._frames)
+    return self
+
+  def __exit__(self, exc_type, exc_val, exc_tb):
+    _native.end_all_frames()
+    return False
+
+
+def all_frames(frames=None):
+  """Apply edits across every frame of a movie (coalesced into one refresh): `with iraspa.all_frames():`"""
+  return _AllFramesContext(frames=frames)
+
+
+def update(redraw=True):
+  """Flush pending changes to Metal and pump a live frame redraw."""
+  _native.update(bool(redraw))
+
+
+class Cell:
+  """Read-only snapshot of a structure's unit cell."""
+
+  def __init__(self, info):
+    self.a = info["a"]
+    self.b = info["b"]
+    self.c = info["c"]
+    self.alpha = info["alpha"]
+    self.beta = info["beta"]
+    self.gamma = info["gamma"]
+    self.volume = info["volume"]
+    self.vectors = tuple(Vec3(v) for v in info["vectors"])
+    self.is_periodic = info["is_periodic"]
+    self.is_fractional = info["is_fractional"]
+
+  def __repr__(self):
+    return (
+      "Cell(a=%.3f, b=%.3f, c=%.3f, alpha=%.2f, beta=%.2f, gamma=%.2f, volume=%.2f)"
+      % (self.a, self.b, self.c, self.alpha, self.beta, self.gamma, self.volume)
+    )
+
+
+class Atom:
+  """Live proxy to a single atom in a Structure (optionally pinned to a specific frame)."""
+
+  __slots__ = ("_structure_index", "index", "frame")
+
+  def __init__(self, structure_index, index, frame=-1):
+    self._structure_index = int(structure_index)
+    self.index = int(index)
+    self.frame = int(frame)
+
+  def _get(self, attr):
+    return _native.get_atom_attr(self._structure_index, [self.index], attr, self.frame)[0]
+
+  def _set(self, attr, value):
+    _native.set_atom_attr(self._structure_index, [self.index], attr, value, False, self.frame)
+
+  @property
+  def pos(self):
+    return Vec3(self._get("pos"))
+
+  @pos.setter
+  def pos(self, value):
+    v = Vec3(value)
+    self._set("pos", v.to_tuple())
+
+  @property
+  def xyz(self):
+    return self.pos
+
+  @xyz.setter
+  def xyz(self, value):
+    self.pos = value
+
+  @property
+  def x(self):
+    return self._get("x")
+
+  @x.setter
+  def x(self, value):
+    self._set("x", float(value))
+
+  @property
+  def y(self):
+    return self._get("y")
+
+  @y.setter
+  def y(self, value):
+    self._set("y", float(value))
+
+  @property
+  def z(self):
+    return self._get("z")
+
+  @z.setter
+  def z(self, value):
+    self._set("z", float(value))
+
+  @property
+  def name(self):
+    return self._get("name")
+
+  @name.setter
+  def name(self, value):
+    self._set("name", str(value))
+
+  @property
+  def element(self):
+    return self._get("element")
+
+  @element.setter
+  def element(self, value):
+    self._set("element", str(value))
+
+  @property
+  def atomic_number(self):
+    return self._get("atomic_number")
+
+  @atomic_number.setter
+  def atomic_number(self, value):
+    self._set("atomic_number", int(value))
+
+  @property
+  def resname(self):
+    return self._get("resname")
+
+  @resname.setter
+  def resname(self, value):
+    self._set("resname", str(value))
+
+  @property
+  def resid(self):
+    return self._get("resid")
+
+  @resid.setter
+  def resid(self, value):
+    self._set("resid", int(value))
+
+  @property
+  def chain(self):
+    return self._get("chain")
+
+  @chain.setter
+  def chain(self, value):
+    self._set("chain", str(value))
+
+  @property
+  def segname(self):
+    return self._get("segname")
+
+  @property
+  def serial(self):
+    return self._get("serial")
+
+  @property
+  def charge(self):
+    return self._get("charge")
+
+  @charge.setter
+  def charge(self, value):
+    self._set("charge", float(value))
+
+  @property
+  def occupancy(self):
+    return self._get("occupancy")
+
+  @occupancy.setter
+  def occupancy(self, value):
+    self._set("occupancy", float(value))
+
+  @property
+  def bfactor(self):
+    return self._get("bfactor")
+
+  @bfactor.setter
+  def bfactor(self, value):
+    self._set("bfactor", float(value))
+
+  @property
+  def beta(self):
+    return self.bfactor
+
+  @beta.setter
+  def beta(self, value):
+    self.bfactor = value
+
+  @property
+  def radius(self):
+    return self._get("radius")
+
+  @radius.setter
+  def radius(self, value):
+    self._set("radius", float(value))
+
+  @property
+  def mass(self):
+    return self._get("mass")
+
+  @property
+  def numbonds(self):
+    return self._get("numbonds")
+
+  @property
+  def color(self):
+    return self._get("color")
+
+  @color.setter
+  def color(self, value):
+    self._set("color", value)
+
+  @property
+  def visible(self):
+    return self._get("visible")
+
+  @visible.setter
+  def visible(self, value):
+    self._set("visible", bool(value))
+
+  @property
+  def selected(self):
+    return self._get("selected")
+
+  @selected.setter
+  def selected(self, value):
+    self._set("selected", bool(value))
+
+  @property
+  def backbone(self):
+    return self._get("backbone")
+
+  @property
+  def ligand(self):
+    return self._get("ligand")
+
+  @property
+  def solvent(self):
+    return self._get("solvent")
+
+  def moveby(self, vec):
+    v = Vec3(vec)
+    _native.move_atoms_by(self._structure_index, [self.index], v.x, v.y, v.z, self.frame)
+
+  def select(self, mode="replace"):
+    _native.set_selection(self._structure_index, [self.index], mode)
+
+  def show(self):
+    self.visible = True
+
+  def hide(self):
+    self.visible = False
+
+  def __repr__(self):
+    p = self.pos
+    res = self.resname.strip()
+    ch = self.chain.strip()
+    if res:
+      return "<Atom %d %s (%s) %s:%s%d at (%.2f, %.2f, %.2f)>" % (
+        self.index, self.name.strip(), self.element, ch, res, self.resid, p.x, p.y, p.z
+      )
+    return "<Atom %d %s (%s) at (%.2f, %.2f, %.2f)>" % (
+      self.index, self.name.strip(), self.element, p.x, p.y, p.z
+    )
+
+
+class AtomSel:
+  """VMD-like atom selection supporting bulk get/set, per-frame analysis, and live UI sync."""
+
+  def __init__(self, structure_index, indices, query="", frame=-1):
+    self._structure_index = int(structure_index)
+    self.indices = list(indices)
+    self.query = str(query)
+    self.frame = int(frame)
+
+  @property
+  def structure(self):
+    return Structure(self._structure_index)
+
+  def __len__(self):
+    return len(self.indices)
+
+  def __bool__(self):
+    return len(self.indices) > 0
+
+  def __iter__(self):
+    sidx = self._structure_index
+    fr = self.frame
+    for idx in self.indices:
+      yield Atom(sidx, idx, frame=fr)
+
+  def __getitem__(self, item):
+    if isinstance(item, slice):
+      return AtomSel(self._structure_index, self.indices[item], query=self.query, frame=self.frame)
+    return Atom(self._structure_index, self.indices[item], frame=self.frame)
+
+  def __and__(self, other):
+    self._require_same_structure(other)
+    other_set = set(other.indices)
+    merged = [i for i in self.indices if i in other_set]
+    return AtomSel(self._structure_index, merged, query="(%s) and (%s)" % (self.query, other.query), frame=self.frame)
+
+  def __or__(self, other):
+    self._require_same_structure(other)
+    merged = sorted(set(self.indices) | set(other.indices))
+    return AtomSel(self._structure_index, merged, query="(%s) or (%s)" % (self.query, other.query), frame=self.frame)
+
+  def __sub__(self, other):
+    self._require_same_structure(other)
+    other_set = set(other.indices)
+    merged = [i for i in self.indices if i not in other_set]
+    return AtomSel(self._structure_index, merged, query="(%s) and not (%s)" % (self.query, other.query), frame=self.frame)
+
+  def _require_same_structure(self, other):
+    if not isinstance(other, AtomSel) or other._structure_index != self._structure_index:
+      raise ValueError("Selections must belong to the same structure")
+
+  def _read_frame(self):
+    return -1 if self.frame == _ALL_FRAMES else self.frame
+
+  def update(self):
+    """Re-evaluate this selection's query on its current frame."""
+    if self.query:
+      self.indices = _native.select_atoms(self._structure_index, self.query, self._read_frame())
+    return self
+
+  def get(self, attr):
+    """Bulk-read an attribute across all selected atoms."""
+    values = _native.get_atom_attr(self._structure_index, self.indices, str(attr), self._read_frame())
+    if attr in ("pos", "xyz"):
+      return [Vec3(v) for v in values]
+    return values
+
+  def set(self, attr, value):
+    """Bulk-set an attribute with either a single value or a per-atom sequence."""
+    attr_name = str(attr)
+    if not self.indices and self.frame != _ALL_FRAMES and not self.query:
+      return self
+    is_list = False
+    if attr_name in ("pos", "xyz"):
+      if isinstance(value, (list, tuple)) and len(value) == len(self.indices) and len(value) > 0 and isinstance(value[0], (list, tuple, Vec3)):
+        value = [Vec3(v).to_tuple() for v in value]
+        is_list = True
+      else:
+        value = Vec3(value).to_tuple()
+    elif attr_name == "color":
+      if isinstance(value, list) and len(value) == len(self.indices) and (
+        len(value) == 0 or isinstance(value[0], (str, tuple, list)) or value[0] is None
+      ):
+        is_list = True
+    elif isinstance(value, (list, tuple)):
+      is_list = True
+    _native.set_atom_attr(
+      self._structure_index, self.indices, attr_name, value, is_list, self.frame, self.query or None
+    )
+    return self
+
+  def moveby(self, vec):
+    """Translate all selected atoms by (dx, dy, dz) in Angstroms."""
+    v = Vec3(vec)
+    _native.move_atoms_by(
+      self._structure_index, self.indices, v.x, v.y, v.z, self.frame, self.query or None
+    )
+    return self
+
+  def move(self, matrix):
+    """Apply a 4x4 row-major affine transformation matrix (VMD atomsel.move convention)."""
+    flat = _flatten_mat4(matrix)
+    _native.move_atoms_mat4(self._structure_index, self.indices, flat, self.frame, self.query or None)
+    return self
+
+  def rotate(self, angle_deg, axis=(0.0, 0.0, 1.0), center=None):
+    """Rotate selected atoms by angle_deg around axis through center (defaults to selection center)."""
+    a = Vec3(axis)
+    c = self.center() if center is None else Vec3(center)
+    _native.rotate_atoms(
+      self._structure_index, self.indices, float(angle_deg), a.x, a.y, a.z, c.x, c.y, c.z, self.frame, self.query or None
+    )
+    return self
+
+  def center(self, weights=None):
+    """Geometric center (or mass-weighted center when weights='mass') as Vec3."""
+    weighted = (weights == "mass") or (weights is True)
+    return Vec3(_native.atom_center(self._structure_index, self.indices, weighted, self._read_frame()))
+
+  def com(self):
+    """Mass-weighted center of mass of the selection as Vec3."""
+    return Vec3(_native.atom_center(self._structure_index, self.indices, True, self._read_frame()))
+
+  def minmax(self):
+    """Bounding box of the selection as (min_vec, max_vec)."""
+    lo, hi = _native.atom_minmax(self._structure_index, self.indices, self._read_frame())
+    return (Vec3(lo), Vec3(hi))
+
+  def rmsd(self, other, weighted=False):
+    """Compute RMSD in Angstroms between two equal-length selections (even across different frames)."""
+    if not isinstance(other, AtomSel):
+      raise TypeError("rmsd() requires another AtomSel")
+    return _native.atom_rmsd(
+      self._structure_index, self.indices, self._read_frame(),
+      other._structure_index, other.indices, other._read_frame(),
+      bool(weighted)
+    )
+
+  def fit(self, reference, weighted=False):
+    """Compute optimal Kabsch 4x4 superposition matrix aligning this selection onto reference."""
+    if not isinstance(reference, AtomSel):
+      raise TypeError("fit() requires a reference AtomSel")
+    return _native.atom_fit(
+      self._structure_index, self.indices, self._read_frame(),
+      reference._structure_index, reference.indices, reference._read_frame(),
+      bool(weighted)
+    )
+
+  def align(self, reference, apply_to=None, weighted=False):
+    """Compute fit(reference) and apply the rigid-body transform to apply_to (or self)."""
+    mat = self.fit(reference, weighted=weighted)
+    target = apply_to if apply_to is not None else self
+    target.move(mat)
+    return mat
+
+  def contacts(self, cutoff, other=None):
+    """Find all atom pairs within cutoff Angstroms as [(idx1, idx2, distance), ...]."""
+    rhs = other if other is not None else self
+    if not isinstance(rhs, AtomSel):
+      raise TypeError("contacts() 'other' must be an AtomSel")
+    return _native.atom_contacts(
+      self._structure_index, self.indices, self._read_frame(),
+      rhs._structure_index, rhs.indices, rhs._read_frame(),
+      float(cutoff)
+    )
+
+  def measure_distance(self, other):
+    """Distance in Angstroms between the centers of two selections (or atoms/Vec3)."""
+    p1 = self.center()
+    if isinstance(other, AtomSel):
+      p2 = other.center()
+    elif isinstance(other, Atom):
+      p2 = other.pos
+    else:
+      p2 = Vec3(other)
+    return p1.distance(p2)
+
+  def write(self, path, filetype=""):
+    """Write selected atoms to a file (pdb, xyz, cif, mmcif)."""
+    _native.write_structure(self._structure_index, str(path), str(filetype), self.indices, self._read_frame())
+
+  def select(self, mode="replace"):
+    """Highlight these atoms as the active UI selection ('replace', 'add', or 'remove')."""
+    _native.set_selection(self._structure_index, self.indices, str(mode), self.frame, self.query or None)
+    return self
+
+  def deselect(self):
+    """Remove these atoms from the active UI selection."""
+    _native.set_selection(self._structure_index, self.indices, "remove", self.frame, self.query or None)
+    return self
+
+  def show(self):
+    """Make all atoms in this selection visible."""
+    return self.set("visible", True)
+
+  def hide(self):
+    """Hide all atoms in this selection."""
+    return self.set("visible", False)
+
+  def color(self, value):
+    """Set color of all atoms in this selection (name, '#RRGGBB', (r,g,b), or None to reset)."""
+    return self.set("color", value)
+
+  def subselect(self, query):
+    """Intersect this selection with another VMD-style query on the same structure and frame."""
+    other = Structure(self._structure_index).select(query, frame=self.frame)
+    return self & other
+
+  def __repr__(self):
+    if self.frame == _ALL_FRAMES:
+      frame_note = " frame=all"
+    elif self.frame >= 0:
+      frame_note = " frame=%d" % self.frame
+    else:
+      frame_note = ""
+    if self.query:
+      return "<AtomSel '%s': %d atoms%s>" % (self.query, len(self.indices), frame_note)
+    return "<AtomSel: %d atoms%s>" % (len(self.indices), frame_note)
+
+
+class _AllFramesStructureProxy:
+  """Proxy returned by `structure.all_frames` that broadcasts property writes across all frames."""
+
+  def __init__(self, index):
+    object.__setattr__(self, "index", int(index))
+
+  def _set(self, prop, value):
+    _native.set_structure_prop(self.index, prop, value, True)
+
+  @property
+  def name(self):
+    return Structure(self.index).name
+
+  @name.setter
+  def name(self, value):
+    self._set("name", str(value))
+
+  @property
+  def visible(self):
+    return Structure(self.index).visible
+
+  @visible.setter
+  def visible(self, value):
+    self._set("visible", bool(value))
+
+  @property
+  def draw_atoms(self):
+    return Structure(self.index).draw_atoms
+
+  @draw_atoms.setter
+  def draw_atoms(self, value):
+    self._set("draw_atoms", bool(value))
+
+  @property
+  def draw_bonds(self):
+    return Structure(self.index).draw_bonds
+
+  @draw_bonds.setter
+  def draw_bonds(self, value):
+    self._set("draw_bonds", bool(value))
+
+  @property
+  def draw_ribbon(self):
+    return Structure(self.index).draw_ribbon
+
+  @draw_ribbon.setter
+  def draw_ribbon(self, value):
+    self._set("draw_ribbon", bool(value))
+
+  @property
+  def draw_unit_cell(self):
+    return Structure(self.index).draw_unit_cell
+
+  @draw_unit_cell.setter
+  def draw_unit_cell(self, value):
+    self._set("draw_unit_cell", bool(value))
+
+  @property
+  def atom_scale(self):
+    return Structure(self.index).atom_scale
+
+  @atom_scale.setter
+  def atom_scale(self, value):
+    self._set("atom_scale", float(value))
+
+  @property
+  def bond_scale(self):
+    return Structure(self.index).bond_scale
+
+  @bond_scale.setter
+  def bond_scale(self, value):
+    self._set("bond_scale", float(value))
+
+  @property
+  def ribbon_scale(self):
+    return Structure(self.index).ribbon_scale
+
+  @ribbon_scale.setter
+  def ribbon_scale(self, value):
+    self._set("ribbon_scale", float(value))
+
+  @property
+  def style(self):
+    return Structure(self.index).style
+
+  @style.setter
+  def style(self, value):
+    self._set("style", str(value))
+
+  @property
+  def representation(self):
+    return Structure(self.index).representation
+
+  @representation.setter
+  def representation(self, value):
+    self._set("representation", str(value))
+
+  def select(self, query="all"):
+    return Structure(self.index).select(query, frame="all")
+
+  atomselect = select
+
+  @property
+  def atoms(self):
+    return self.select("all")
+
+  def recompute_bonds(self):
+    return _native.recompute_bonds(self.index, True)
+
+  def rebuild_ribbon(self):
+    _native.rebuild_ribbon(self.index, True)
+
+  def __repr__(self):
+    s = Structure(self.index)
+    return "<Structure[%d].all_frames '%s' (%d frames)>" % (self.index, s.name, s.num_frames)
+
+
+class Structure:
+  """Live handle to a structure/movie in the active project."""
+
+  def __init__(self, index=0):
+    self.index = int(index)
+
+  def _info(self, frame=-1):
+    return _native.get_structure_info(self.index, int(frame))
+
+  def _movie_info(self):
+    return _native.get_movie_info(self.index)
+
+  def _set(self, prop, value):
+    _native.set_structure_prop(self.index, prop, value)
+
+  @property
+  def name(self):
+    return self._info()["name"]
+
+  @name.setter
+  def name(self, value):
+    self._set("name", str(value))
+
+  @property
+  def type(self):
+    return self._info()["type"]
+
+  @property
+  def num_atoms(self):
+    return self._info()["num_atoms"]
+
+  @property
+  def num_bonds(self):
+    return self._info()["num_bonds"]
+
+  @property
+  def num_frames(self):
+    return self._movie_info()["num_frames"]
+
+  @property
+  def frame(self):
+    return self._movie_info()["frame"]
+
+  @frame.setter
+  def frame(self, value):
+    _native.set_movie_frame(self.index, int(value))
+
+  @property
+  def visible(self):
+    return self._info()["visible"]
+
+  @visible.setter
+  def visible(self, value):
+    self._set("visible", bool(value))
+
+  @property
+  def draw_atoms(self):
+    return self._info()["draw_atoms"]
+
+  @draw_atoms.setter
+  def draw_atoms(self, value):
+    self._set("draw_atoms", bool(value))
+
+  @property
+  def draw_bonds(self):
+    return self._info()["draw_bonds"]
+
+  @draw_bonds.setter
+  def draw_bonds(self, value):
+    self._set("draw_bonds", bool(value))
+
+  @property
+  def draw_ribbon(self):
+    return self._info()["draw_ribbon"]
+
+  @draw_ribbon.setter
+  def draw_ribbon(self, value):
+    self._set("draw_ribbon", bool(value))
+
+  @property
+  def has_ribbon(self):
+    return self._info()["has_ribbon"]
+
+  @property
+  def draw_unit_cell(self):
+    return self._info()["draw_unit_cell"]
+
+  @draw_unit_cell.setter
+  def draw_unit_cell(self, value):
+    self._set("draw_unit_cell", bool(value))
+
+  @property
+  def atom_scale(self):
+    return self._info()["atom_scale"]
+
+  @atom_scale.setter
+  def atom_scale(self, value):
+    self._set("atom_scale", float(value))
+
+  @property
+  def bond_scale(self):
+    return self._info()["bond_scale"]
+
+  @bond_scale.setter
+  def bond_scale(self, value):
+    self._set("bond_scale", float(value))
+
+  @property
+  def ribbon_scale(self):
+    return self._info()["ribbon_scale"]
+
+  @ribbon_scale.setter
+  def ribbon_scale(self, value):
+    self._set("ribbon_scale", float(value))
+
+  @property
+  def style(self):
+    return self._info()["style"]
+
+  @style.setter
+  def style(self, value):
+    self._set("style", str(value))
+
+  @property
+  def representation(self):
+    return self._info()["representation"]
+
+  @representation.setter
+  def representation(self, value):
+    self._set("representation", str(value))
+
+  @property
+  def is_periodic(self):
+    return self._info()["is_periodic"]
+
+  @property
+  def is_fractional(self):
+    return self._info()["is_fractional"]
+
+  @property
+  def cell(self):
+    return Cell(_native.get_cell_info(self.index, -1))
+
+  @property
+  def all_frames(self):
+    """Broadcast property writes or selections across every frame of this movie."""
+    return _AllFramesStructureProxy(self.index)
+
+  def select(self, query="all", frame=-1, all_frames=False):
+    """VMD-style atom selection, optionally on a specific 0-based frame or frame='all'."""
+    fr = _parse_frame_arg(frame, all_frames=all_frames)
+    read_fr = -1 if fr == _ALL_FRAMES else fr
+    indices = _native.select_atoms(self.index, str(query), read_fr)
+    return AtomSel(self.index, indices, query=query, frame=fr)
+
+  atomselect = select
+
+  @property
+  def atoms(self):
+    return self.select("all")
+
+  @property
+  def selected(self):
+    return self.select("selected")
+
+  def clear_selection(self):
+    _native.set_selection(self.index, [], "clear")
+
+  def recompute_bonds(self):
+    return _native.recompute_bonds(self.index)
+
+  def rebuild_ribbon(self):
+    _native.rebuild_ribbon(self.index)
+
+  def write(self, path, filetype="", selection=None, frame=-1):
+    """Write this structure (or an AtomSel subset) to pdb, xyz, cif, or mmcif."""
+    indices = selection.indices if isinstance(selection, AtomSel) else None
+    fr = selection.frame if (isinstance(selection, AtomSel) and frame < 0) else int(frame)
+    _native.write_structure(self.index, str(path), str(filetype), indices, fr)
+
+  def center(self):
+    return self.atoms.center()
+
+  def com(self):
+    return self.atoms.com()
+
+  def minmax(self):
+    return self.atoms.minmax()
+
+  def __len__(self):
+    return self.num_atoms
+
+  def __getitem__(self, idx):
+    if isinstance(idx, slice):
+      all_indices = list(range(self.num_atoms))
+      return AtomSel(self.index, all_indices[idx])
+    n = self.num_atoms
+    if idx < 0:
+      idx += n
+    if idx < 0 or idx >= n:
+      raise IndexError("Atom index out of range")
+    return Atom(self.index, idx)
+
+  def __repr__(self):
+    info = self._info()
+    return "<Structure[%d] '%s' (%s): %d atoms, %d bonds>" % (
+      self.index, info["name"], info["type"], info["num_atoms"], info["num_bonds"]
+    )
+
+
+class Camera:
+  """Live handle to the active project's camera and display settings."""
+
+  def _info(self):
+    return _native.get_camera_info()
+
+  def _set(self, prop, value):
+    _native.set_camera_prop(prop, value)
+
+  @property
+  def center(self):
+    return Vec3(self._info()["center"])
+
+  @center.setter
+  def center(self, value):
+    self._set("center", Vec3(value).to_tuple())
+
+  @property
+  def distance(self):
+    return self._info()["distance"]
+
+  @distance.setter
+  def distance(self, value):
+    self._set("distance", float(value))
+
+  @property
+  def ortho_scale(self):
+    return self._info()["ortho_scale"]
+
+  @ortho_scale.setter
+  def ortho_scale(self, value):
+    self._set("ortho_scale", float(value))
+
+  @property
+  def rotation(self):
+    return self._info()["rotation"]
+
+  @rotation.setter
+  def rotation(self, quat):
+    self._set("rotation", tuple(float(x) for x in quat))
+
+  @property
+  def projection(self):
+    return self._info()["projection"]
+
+  @projection.setter
+  def projection(self, value):
+    self._set("projection", str(value))
+
+  @property
+  def angle_of_view(self):
+    return self._info()["angle_of_view"]
+
+  @angle_of_view.setter
+  def angle_of_view(self, degrees):
+    self._set("angle_of_view", float(degrees))
+
+  @property
+  def background(self):
+    return self._info()["background"]
+
+  @background.setter
+  def background(self, color):
+    self._set("background", color)
+
+  @property
+  def bounding_box(self):
+    return self._info()["bounding_box"]
+
+  @bounding_box.setter
+  def bounding_box(self, visible):
+    self._set("bounding_box", bool(visible))
+
+  def rotate(self, x=0.0, y=0.0, z=0.0):
+    """Incrementally rotate camera by (x, y, z) degrees."""
+    _native.camera_rotate(float(x), float(y), float(z))
+
+  def zoom(self, factor):
+    """Zoom camera (>1 zooms in, <1 zooms out)."""
+    _native.camera_zoom(float(factor))
+
+  def reset(self, direction=""):
+    """Reset camera to fit the scene. Optional direction: '+x', '-x', '+y', '-y', '+z', '-z'."""
+    _native.camera_reset(str(direction))
+
+  def __repr__(self):
+    info = self._info()
+    return "<Camera %s dist=%.2f center=%s>" % (
+      info["projection"], info["distance"], Vec3(info["center"])
+    )
+
+
+class Movie:
+  """Live handle to movie frames and playback."""
+
+  @property
+  def frame(self):
+    return _native.get_project_info()["frame"]
+
+  @frame.setter
+  def frame(self, index):
+    _native.set_frame(int(index))
+
+  @property
+  def num_frames(self):
+    return _native.get_project_info()["num_frames"]
+
+  @property
+  def fps(self):
+    return _native.get_project_info()["fps"]
+
+  @fps.setter
+  def fps(self, value):
+    _native.set_fps(int(value))
+
+  def play(self, direction="forward"):
+    _native.movie_control(str(direction))
+
+  def pause(self):
+    _native.movie_control("pause")
+
+  def stop(self):
+    _native.movie_control("stop")
+
+  def next(self):
+    if self.num_frames > 0:
+      self.frame = (self.frame + 1) % self.num_frames
+
+  def prev(self):
+    if self.num_frames > 0:
+      self.frame = (self.frame - 1) % self.num_frames
+
+  def __len__(self):
+    return self.num_frames
+
+  def __repr__(self):
+    info = _native.get_project_info()
+    return "<Movie frame %d/%d @ %d fps>" % (info["frame"], info["num_frames"], info["fps"])
+
+
+camera = Camera()
+movie = Movie()
+
+
+def structure(index=0):
+  """Return a Structure handle by 0-based index."""
+  info = _native.get_project_info()
+  n = info["num_structures"]
+  idx = int(index)
+  if idx < 0:
+    idx += n
+  if idx < 0 or idx >= n:
+    raise IndexError("Structure index %d out of range (count: %d)" % (index, n))
+  return Structure(idx)
+
+
+def select(query="all", struct=None, frame=-1, all_frames=False):
+  """VMD-style selection on the active structure (or a specific Structure/frame or frame='all')."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.select(query, frame=frame, all_frames=all_frames)
+
+
+atomselect = select
+
+
+def load(path, filetype=""):
+  """Load a PDB, XYZ, CIF, or mmCIF file into the active project and return its Structure."""
+  molid = _native.load_structure(str(path), str(filetype))
+  return Structure(molid)
+
+
+def write(path, struct=None, filetype="", selection=None, frame=-1):
+  """Write a structure (or AtomSel) to PDB, XYZ, CIF, or mmcif."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  target.write(path, filetype=filetype, selection=selection, frame=frame)
+
+
+def delete(struct):
+  """Remove a structure/movie from the active project."""
+  idx = struct.index if isinstance(struct, Structure) else int(struct)
+  _native.delete_structure(idx)
+
+
+def play(direction="forward"):
+  movie.play(direction)
+
+
+def pause():
+  movie.pause()
+
+
+def stop():
+  movie.stop()
+
+
+def run(path, namespace=None):
+  """Execute a Python script file with live iRASPA updates."""
+  with open(path, "r", encoding="utf-8") as handle:
+    source = handle.read()
+  ns = namespace if namespace is not None else {"__name__": "__main__", "__file__": path, "iraspa": sys.modules[__name__]}
+  code = compile(source, path, "exec")
+  exec(code, ns)
+  update(redraw=True)
+  return ns
+
+
+def _get_active_structure():
+  info = _native.get_project_info()
+  idx = info["active_index"]
+  if idx < 0:
+    return None
+  return Structure(idx)
+
+
+def help():
+  """Print a quick-reference guide to the iRASPA Python console."""
+  print(
+    """iRASPA Python Interface (VMD-style / VMD-compatible)
+----------------------------------------
+VMD Compatibility Shim:
+  from vmd import atomsel, molecule, animate, display
+  sel = atomsel("protein and name CA", molid=0, frame=0)
+  sel.rmsd(atomsel("protein and name CA", molid=0, frame=10))
+  molecule.load("pdb", "~/dna.pdb") / molecule.write(0, "pdb", "/tmp/out.pdb")
+
+Structures, Movies & I/O:
+  iraspa.active / iraspa.structures    Active Structure & list of all structures
+  iraspa.load(path) / iraspa.write(p)  Load/write PDB, XYZ, CIF, mmCIF
+  iraspa.frame = 10 / iraspa.num_frames / iraspa.fps / iraspa.play() / pause()
+
+VMD Selection Language:
+  sel = select("protein and hydrophobic and resid 1 to 20")
+  sel = select("exwithin 4.0 of (acidic or basic)")
+  sel = select("x*x + y*y < 25 and not hydrogen")
+  sel = select("name =~ 'C[AB]' and same fragment as resid 1")
+  Keywords: all, none, selected, visible, hidden, protein, dna, rna,
+    nucleic, purine, pyrimidine, base, sugar, polymer, backbone, sidechain,
+    helix, sheet, coil, acidic, basic, charged, neutral, polar, hydrophobic,
+    aromatic, aliphatic, cyclic, acyclic, small, medium, large, ligand,
+    water, solvent, ions, lipid, hydrogen, heavy, name, type, element,
+    atomicnumber, resname, resid, residue, chain, segname, altloc, insertion,
+    fragment, numbonds, index, serial, x/y/z, charge, occupancy, bfactor,
+    beta, radius, mass, within/exwithin/pbwithin <d> of <sel>,
+    bonded to <sel>, same residue/chain/resname/fragment as <sel>,
+    arithmetic (+ - * / sqr sqrt abs sin cos exp log), regex (=~)
+
+Analysis & Live Editing:
+  sel.get(attr) / sel.set(attr, val) / sel.color("orange") / sel.show()/hide()
+  sel.moveby(v) / sel.move(mat4) / sel.rotate(deg, axis=(0,1,0))
+  sel.center() / sel.com() / sel.minmax() / sel.contacts(4.0)
+  sel.rmsd(other) / sel.fit(ref) / sel.align(ref, apply_to=s.atoms)
+  with iraspa.batch(): ...             Coalesce edits into one GPU upload
+  with iraspa.all_frames(): ...        Apply style/color/visibility to all frames
+  select("helix", frame="all").color("orange") / s.all_frames.style = "fancy"
+  iraspa.update()                      Pump live Metal redraw inside a loop
+"""
+  )
+
+
+class _IRASPAModule(type(sys)):
+  @property
+  def active(self):
+    return _get_active_structure()
+
+  @property
+  def top(self):
+    return _get_active_structure()
+
+  @property
+  def structures(self):
+    n = _native.get_project_info()["num_structures"]
+    return [Structure(i) for i in range(n)]
+
+  @property
+  def project_name(self):
+    return _native.get_project_info()["name"]
+
+  @property
+  def frame(self):
+    return movie.frame
+
+  @frame.setter
+  def frame(self, value):
+    movie.frame = value
+
+  @property
+  def num_frames(self):
+    return movie.num_frames
+
+  @property
+  def fps(self):
+    return movie.fps
+
+  @fps.setter
+  def fps(self, value):
+    movie.fps = value
+
+
+_module = sys.modules[__name__]
+_module.__class__ = _IRASPAModule

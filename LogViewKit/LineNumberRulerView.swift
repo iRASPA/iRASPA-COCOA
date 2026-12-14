@@ -35,6 +35,16 @@ import Foundation
 
 public class LineNumberRulerView: NSRulerView
 {
+  /// Optional per-line prompt label (e.g. ">>>" or "...") drawn beside the line number.
+  /// Returns `(label, isActive)` so the active input prompt can be accented.
+  public var promptProvider: ((_ lineNumber: Int) -> (label: String, isActive: Bool)?)? = nil
+  {
+    didSet
+    {
+      self.needsDisplay = true
+    }
+  }
+
   var font: NSFont!
   {
     didSet
@@ -65,12 +75,39 @@ public class LineNumberRulerView: NSRulerView
       {
         let relativePoint = self.convert(NSZeroPoint, from: textView)
         let font: NSFont = textView.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let lineNumberAttributes = [NSAttributedString.Key.font: font, NSAttributedString.Key.foregroundColor: NSColor.gray] as [NSAttributedString.Key : Any]
+        let lineNumberAttributes: [NSAttributedString.Key: Any] = [
+          .font: font,
+          .foregroundColor: NSColor.gray
+        ]
+        let pastPromptAttributes: [NSAttributedString.Key: Any] = [
+          .font: font,
+          .foregroundColor: NSColor.secondaryLabelColor
+        ]
+        let activePromptAttributes: [NSAttributedString.Key: Any] = [
+          .font: font,
+          .foregroundColor: NSColor.controlAccentColor
+        ]
+
+        let hasPromptMode: Bool = (promptProvider != nil)
+        let rightEdgeX: CGFloat = self.ruleThickness - 5.0
         
-        let drawLineNumber = { (lineNumberString:String, y:CGFloat) -> Void in
-          let attString = NSAttributedString(string: lineNumberString, attributes: lineNumberAttributes)
-          let x = 25 - attString.size().width
-          attString.draw(at: NSPoint(x: x, y: relativePoint.y + y))
+        let drawLineLabel = { (lineNumberString: String, prompt: (label: String, isActive: Bool)?, y: CGFloat) -> Void in
+          if hasPromptMode
+          {
+            if let prompt = prompt, !prompt.label.isEmpty
+            {
+              let attrs: [NSAttributedString.Key: Any] = prompt.isActive ? activePromptAttributes : pastPromptAttributes
+              let promptAtt: NSAttributedString = NSAttributedString(string: prompt.label, attributes: attrs)
+              let x: CGFloat = rightEdgeX - promptAtt.size().width
+              promptAtt.draw(at: NSPoint(x: x, y: relativePoint.y + y))
+            }
+          }
+          else
+          {
+            let attString: NSAttributedString = NSAttributedString(string: lineNumberString, attributes: lineNumberAttributes)
+            let x: CGFloat = 25 - attString.size().width
+            attString.draw(at: NSPoint(x: x, y: relativePoint.y + y))
+          }
         }
         
         var visibleRect: NSRect = textView.visibleRect
@@ -111,11 +148,11 @@ public class LineNumberRulerView: NSRulerView
             
             if glyphLineCount > 0
             {
-              drawLineNumber("-", lineRect.minY)
+              drawLineLabel("-", nil, lineRect.minY)
             }
             else
             {
-              drawLineNumber("\(lineNumber)", lineRect.minY)
+              drawLineLabel("\(lineNumber)", promptProvider?(lineNumber), lineRect.minY)
             }
             
             // Move to next glyph line
@@ -130,7 +167,7 @@ public class LineNumberRulerView: NSRulerView
         // Draw line number for the extra line at the end of the text
         if layoutManager.extraLineFragmentTextContainer != nil
         {
-          drawLineNumber("\(lineNumber)", layoutManager.extraLineFragmentRect.minY)
+          drawLineLabel("\(lineNumber)", promptProvider?(lineNumber), layoutManager.extraLineFragmentRect.minY)
         }
       }
     }

@@ -37,19 +37,21 @@ import iRASPAKit
 import LogViewKit
 import PythonKit
 
-extension String {
-    /// Calls the given closure with a pointer to the contents of the string,
-    /// represented as a null-terminated wchar_t array.
-    func withWideChars<Result>(_ body: (UnsafeMutablePointer<wchar_t>) -> Result) -> Result {
-        var u32 = self.unicodeScalars.map { wchar_t(bitPattern: $0.value) } + [0]
-        return u32.withUnsafeMutableBufferPointer { body($0.baseAddress!) }
-    }
+extension String
+{
+  /// Calls the given closure with a pointer to the contents of the string,
+  /// represented as a null-terminated wchar_t array.
+  func withWideChars<Result>(_ body: (UnsafeMutablePointer<wchar_t>) -> Result) -> Result
+  {
+    var u32: [wchar_t] = self.unicodeScalars.map { wchar_t(bitPattern: $0.value) } + [0]
+    return u32.withUnsafeMutableBufferPointer { body($0.baseAddress!) }
+  }
 }
-
-
 
 class InterpreterViewController: NSViewController, WindowControllerConsumer, NSTextViewDelegate
 {
+  private static var isPythonRuntimeInitialized: Bool = false
+
   @IBOutlet public weak var segmentedControl: NSSegmentedControl?
   
   // NSTextview must be strong in 'El Capitan'
@@ -57,11 +59,27 @@ class InterpreterViewController: NSViewController, WindowControllerConsumer, NST
   @IBOutlet private weak var pythonScrollView: NSScrollView?
   
   weak var windowController: iRASPAWindowController?
+  {
+    didSet
+    {
+      bridgeContext?.windowController = windowController
+    }
+  }
   
   var tstate: UnsafeMutablePointer<PyThreadState>? = nil
   var mainModule: PythonObject? = nil
+  private var bridgeContext: PythonBridgeContext? = nil
+  private var commandHistory: [String] = []
+  private var historyCursor: Int = 0
+  private var pendingDraftCommand: String = ""
+  private var isAwaitingContinuation: Bool = false
+
+  private var currentPrompt: String
+  {
+    return isAwaitingContinuation ? "..." : ">>>"
+  }
   
-  // ViewDidLoad: bounds are not yet set (do not do geometry-related etup here)
+  // ViewDidLoad: bounds are not yet set (do not do geometry-related setup here)
   override func viewDidLoad()
   {
     super.viewDidLoad()
@@ -72,137 +90,228 @@ class InterpreterViewController: NSViewController, WindowControllerConsumer, NST
     setupPython()
     
     pythonScriptView?.setUpLineNumberView()
+    pythonScriptView?.activePrompt = currentPrompt
     
-    let message: NSString = NSString(string: NSLocalizedString("Python Console Ready\n", comment: ""))
-    self.pythonScriptView?.pythonOut(string: message)
+    let banner: String = NSLocalizedString("iRASPA Python Console Ready — type iraspa.help() for commands\n", comment: "")
+    self.pythonScriptView?.pythonOut(string: NSString(string: banner))
   }
   
   deinit
   {
     mainModule = nil
     pythonScriptView = nil
-    if(tstate != nil)
+    if let state: UnsafeMutablePointer<PyThreadState> = tstate
     {
-      PyThreadState_Swap(tstate)
-      Py_EndInterpreter(tstate)
+      PythonBridgeRegistry.shared.unregister(threadState: state)
+      PyThreadState_Swap(state)
+      Py_EndInterpreter(state)
       PyThreadState_Swap(nil)
+      tstate = nil
     }
+    bridgeContext = nil
   }
   
   func setupPython()
   {
-    if let bundle: Bundle = Bundle.init(identifier: "nl.darkwing.iRASPA.PythonKit"),
-       let pythonHomeString: String = bundle.path(forResource: "python3.9", ofType: nil)
+    guard let bundle: Bundle = Bundle(identifier: "nl.darkwing.iRASPA.PythonKit"),
+          let pythonHomeString: String = bundle.path(forResource: "python3.9", ofType: nil) else
     {
-      let pythonProgramString = "iRASPA python interpreter"
-      let pythonPathString: String = pythonHomeString + ":" + pythonHomeString + "/site-packages"
-          
-      pythonPathString.withWideChars { wname in
-          Py_SetPath(wname)
-      }
-    
-      pythonProgramString.withWideChars { wname in
-          Py_SetProgramName(wname)
-      }
-      
-      // should be called before Initialize
-      initPythonModuleiRASPA()
-      //initPythonModuleConstants()
-      
-      Py_InitializeEx(0)
-      
-      tstate = Py_NewInterpreter()
-      PyThreadState_Swap(tstate)
-    
-      mainModule = Python.import("catch_out")
-      
-      //PyRun_SimpleString("import constants\n")
-      PyRun_SimpleString("import iraspa\n")
-      
-      //setupPythonModuleConstants()
+      return
     }
-    
-    
+
+    if !InterpreterViewController.isPythonRuntimeInitialized
+    {
+      let pythonProgramString: String = "iRASPA python interpreter"
+      let pythonPathString: String = pythonHomeString + ":" + pythonHomeString + "/site-packages"
+      
+      pythonPathString.withWideChars { wname in
+        Py_SetPath(wname)
+      }
+      pythonProgramString.withWideChars { wname in
+        Py_SetProgramName(wname)
+      }
+      
+      // Must be called once before Py_InitializeEx
+      initPythonModuleiRASPA()
+      Py_InitializeEx(0)
+      InterpreterViewController.isPythonRuntimeInitialized = true
+    }
+
+    guard let newState: UnsafeMutablePointer<PyThreadState> = Py_NewInterpreter() else
+    {
+      return
+    }
+    tstate = newState
+    PyThreadState_Swap(newState)
+
+    let context: PythonBridgeContext = PythonBridgeContext(windowController: windowController)
+    bridgeContext = context
+    PythonBridgeRegistry.shared.register(context: context, for: newState)
+
+    mainModule = Python.import("catch_out")
+
+    PyRun_SimpleString("""
+import __main__
+import catch_out
+import iraspa
+import vmd
+__main__.iraspa = iraspa
+__main__.vmd = vmd
+__main__.select = iraspa.select
+__main__.atomselect = iraspa.atomselect
+__main__.camera = iraspa.camera
+__main__.movie = iraspa.movie
+catch_out.init_console(__main__.__dict__)
+""")
+    // Discard any startup stdout so the banner stays clean
+    _ = mainModule?.catchOut.print()
   }
   
   func runPythonCmd()
   {
-    if let pythonScriptView = pythonScriptView
+    guard let pythonScriptView: PythonScriptTextView = pythonScriptView,
+          let state: UnsafeMutablePointer<PyThreadState> = tstate else
     {
-      let cmd: String = pythonScriptView.lastCommandLine
-      
-      self.pythonScriptView?.pythonOut(string: "\n")
-      
-      PyThreadState_Swap(tstate)
-      PyRun_SimpleString(cmd)
-      
-      if let pythonOutputString = mainModule?.catchOut.print(),
-         let outputString: String = String(pythonOutputString)
+      return
+    }
+
+    let cmd: String = pythonScriptView.lastCommandLine
+    if !cmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      if commandHistory.last != cmd
       {
-        self.pythonScriptView?.pythonOut(string: NSString(string: outputString))
+        commandHistory.append(cmd)
       }
-      
-      pythonScriptView.needsDisplay = true
+      historyCursor = commandHistory.count
+      pendingDraftCommand = ""
+    }
+
+    pythonScriptView.commitCurrentInputPrompts()
+    pythonScriptView.pythonOut(string: "\n")
+
+    PyThreadState_Swap(state)
+    let needsMoreObj: PythonObject? = mainModule?.push_line(cmd)
+    let needsMore: Bool = needsMoreObj.flatMap { Bool($0) } ?? false
+    isAwaitingContinuation = needsMore
+
+    if !needsMore
+    {
+      bridgeContext?.flush(pumpDisplay: false)
+    }
+
+    if let pythonOutputObj: PythonObject = mainModule?.catchOut.print(),
+       let outputString: String = String(pythonOutputObj),
+       !outputString.isEmpty
+    {
+      let formatted: String = outputString.hasSuffix("\n") ? outputString : (outputString + "\n")
+      pythonScriptView.pythonOut(string: NSString(string: formatted))
+    }
+
+    pythonScriptView.activePrompt = currentPrompt
+    pythonScriptView.needsDisplay = true
+  }
+
+  private func navigateHistory(delta: Int)
+  {
+    guard let pythonScriptView: PythonScriptTextView = pythonScriptView,
+          !commandHistory.isEmpty else
+    {
+      return
+    }
+
+    if historyCursor == commandHistory.count && delta < 0
+    {
+      pendingDraftCommand = pythonScriptView.lastCommandLine
+    }
+
+    let nextIndex: Int = min(max(0, historyCursor + delta), commandHistory.count)
+    guard nextIndex != historyCursor else { return }
+    historyCursor = nextIndex
+
+    if historyCursor == commandHistory.count
+    {
+      pythonScriptView.replaceCurrentCommandLine(with: pendingDraftCommand)
+    }
+    else
+    {
+      pythonScriptView.replaceCurrentCommandLine(with: commandHistory[historyCursor])
     }
   }
   
   func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool
   {
-    if let pythonScriptView = self.pythonScriptView,
-       (self.pythonScriptView === textView)
+    guard let pythonScriptView: PythonScriptTextView = self.pythonScriptView,
+          self.pythonScriptView === textView else
     {
-      switch(commandSelector)
-      {
-      case #selector(insertNewline(_:)):
-        self.runPythonCmd()
-        pythonScriptView.setSelectedRange(NSMakeRange(pythonScriptView.string.count, 0))
-        pythonScriptView.scrollRangeToVisible(NSMakeRange((pythonScriptView.string as NSString).length, 0))
-        
-        return true
-      case #selector(insertLineBreak(_:)):
-        pythonScriptView.textStorage?.mutableString.append("\n")
-        
-        // set cursor to next line (even when pressed enter at any position)
-        pythonScriptView.lineNumberRulerView?.needsDisplay = true
-        pythonScriptView.scrollRangeToVisible(NSMakeRange((pythonScriptView.string as NSString).length, 0))
-        return true
-      case #selector(moveLeft(_:)),
-           #selector(moveBackward(_:)),
-           #selector(moveWordLeft(_:)),
-           #selector(moveLeftAndModifySelection(_:)),
-           #selector(moveBackwardAndModifySelection(_:)),
-           #selector(moveWordBackwardAndModifySelection(_:)),
-           #selector(moveWordLeftAndModifySelection(_:)),
-           #selector(deleteBackward(_:)),
-           #selector(deleteBackwardByDecomposingPreviousCharacter(_:)),
-           #selector(deleteWordBackward(_:)):
-        return pythonScriptView.selectedRanges[0].rangeValue.location <= pythonScriptView.previousTextCount
-      case #selector(moveToBeginningOfDocument(_:)),
-           #selector(moveToBeginningOfParagraph(_:)),
-           #selector(moveUpAndModifySelection(_:)),
-           #selector(pageUpAndModifySelection(_:)),
-           #selector(moveParagraphBackwardAndModifySelection(_:)),
-           #selector(moveToBeginningOfParagraphAndModifySelection(_:)),
-           #selector(moveToBeginningOfDocumentAndModifySelection(_:)),
-           #selector(moveUp(_:)),
-           #selector(scrollToBeginningOfDocument(_:)),
-           #selector(deleteToBeginningOfParagraph(_:)),
-           #selector(scrollPageUp(_:)),
-           #selector(scrollLineUp(_:)),
-           #selector(pageUp(_:)),
-           #selector(moveDown(_:)):
-        return true
-      default:
-        return false
-      }
+      return false
     }
-    return false
+
+    switch commandSelector
+    {
+    case #selector(insertNewline(_:)):
+      self.runPythonCmd()
+      let end: Int = (pythonScriptView.string as NSString).length
+      pythonScriptView.setSelectedRange(NSMakeRange(end, 0))
+      pythonScriptView.scrollRangeToVisible(NSMakeRange(end, 0))
+      return true
+    case #selector(insertLineBreak(_:)):
+      pythonScriptView.textStorage?.mutableString.append("\n")
+      pythonScriptView.lineNumberRulerView?.needsDisplay = true
+      pythonScriptView.scrollRangeToVisible(NSMakeRange((pythonScriptView.string as NSString).length, 0))
+      return true
+    case #selector(cancelOperation(_:)):
+      if isAwaitingContinuation, let state: UnsafeMutablePointer<PyThreadState> = tstate
+      {
+        PyThreadState_Swap(state)
+        _ = mainModule?.reset_console_buffer()
+        isAwaitingContinuation = false
+        pythonScriptView.commitCurrentInputPrompts()
+        pythonScriptView.pythonOut(string: "\n")
+        pythonScriptView.activePrompt = currentPrompt
+        return true
+      }
+      return false
+    case #selector(moveUp(_:)):
+      navigateHistory(delta: -1)
+      return true
+    case #selector(moveDown(_:)):
+      navigateHistory(delta: 1)
+      return true
+    case #selector(moveToBeginningOfParagraph(_:)),
+         #selector(moveToBeginningOfLine(_:)):
+      pythonScriptView.setSelectedRange(NSMakeRange(pythonScriptView.previousTextCount, 0))
+      return true
+    case #selector(moveLeft(_:)),
+         #selector(moveBackward(_:)),
+         #selector(moveWordLeft(_:)),
+         #selector(moveLeftAndModifySelection(_:)),
+         #selector(moveBackwardAndModifySelection(_:)),
+         #selector(moveWordBackwardAndModifySelection(_:)),
+         #selector(moveWordLeftAndModifySelection(_:)),
+         #selector(deleteBackward(_:)),
+         #selector(deleteBackwardByDecomposingPreviousCharacter(_:)),
+         #selector(deleteWordBackward(_:)):
+      return pythonScriptView.selectedRanges[0].rangeValue.location <= pythonScriptView.previousTextCount
+    case #selector(moveToBeginningOfDocument(_:)),
+         #selector(moveUpAndModifySelection(_:)),
+         #selector(pageUpAndModifySelection(_:)),
+         #selector(moveParagraphBackwardAndModifySelection(_:)),
+         #selector(moveToBeginningOfParagraphAndModifySelection(_:)),
+         #selector(moveToBeginningOfDocumentAndModifySelection(_:)),
+         #selector(scrollToBeginningOfDocument(_:)),
+         #selector(deleteToBeginningOfParagraph(_:)),
+         #selector(scrollPageUp(_:)),
+         #selector(scrollLineUp(_:)),
+         #selector(pageUp(_:)):
+      return true
+    default:
+      return false
+    }
   }
-  
   
   func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool
   {
-    if let pythonScriptView = self.pythonScriptView
+    if let pythonScriptView: PythonScriptTextView = self.pythonScriptView
     {
       return affectedCharRange.location >= pythonScriptView.previousTextCount
     }

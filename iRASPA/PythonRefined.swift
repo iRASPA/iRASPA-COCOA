@@ -132,19 +132,19 @@ public let PyTuple_New: @convention(c) (Int) -> PyObjectPointer? = { p in
 }
 
 public let _Py_TrueStruct : PyObjectPointer = {
-  return unsafeBitCast(___Py_TrueStruct, to: PyObjectPointer.self)
+  return withUnsafeMutablePointer(to: &___Py_TrueStruct) { UnsafeMutableRawPointer($0) }
 }()
 
 public let _Py_FalseStruct : PyObjectPointer = {
-  return unsafeBitCast(___Py_FalseStruct, to: PyObjectPointer.self)
+  return withUnsafeMutablePointer(to: &___Py_FalseStruct) { UnsafeMutableRawPointer($0) }
 }()
 
 public let PySlice_Type: PyObjectPointer = {
-  return unsafeBitCast(__PySlice_Type, to: PyObjectPointer.self)
+  return withUnsafeMutablePointer(to: &__PySlice_Type) { UnsafeMutableRawPointer($0) }
 }()
 
 public let PyBool_Type: PyObjectPointer = {
-  return unsafeBitCast(__PyBool_Type, to: PyObjectPointer.self)
+  return withUnsafeMutablePointer(to: &__PyBool_Type) { UnsafeMutableRawPointer($0) }
 }()
 
 
@@ -203,9 +203,9 @@ public let PyObject_RichCompareBool: @convention(c) (PyObjectPointer, PyObjectPo
 }
 
 public let PyObject_RichCompare: @convention(c) (PyObjectPointer, PyObjectPointer, Int32) -> PyObjectPointer? = { (p1, p2, p3) in
-    return unsafeBitCast(__PyObject_RichCompareBool(unsafeBitCast(p1, to: UnsafeMutablePointer<PyObject>?.self),
-                                                    unsafeBitCast(p2, to: UnsafeMutablePointer<PyObject>?.self),
-                                                     p3), to: PyObjectPointer?.self)
+    return unsafeBitCast(__PyObject_RichCompare(unsafeBitCast(p1, to: UnsafeMutablePointer<PyObject>?.self),
+                                                unsafeBitCast(p2, to: UnsafeMutablePointer<PyObject>?.self),
+                                                p3), to: PyObjectPointer?.self)
 }
 
 public let PyIter_Next: @convention(c) (PyObjectPointer) -> PyObjectPointer? = { p in
