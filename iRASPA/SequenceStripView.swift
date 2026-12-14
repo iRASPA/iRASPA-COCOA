@@ -479,6 +479,12 @@ final class SequenceStripView: NSView
         baseTint.withAlphaComponent(index == hoverIndex ? 0.30 : 0.16).setFill()
         letterRect.fill()
       }
+      else if residue.secondaryStructure == .monomer
+      {
+        let monomerTint: NSColor = SequenceStripModel.monomerTintColor(for: residue.residueName)
+        monomerTint.withAlphaComponent(index == hoverIndex ? 0.28 : 0.14).setFill()
+        letterRect.fill()
+      }
       else if index == hoverIndex
       {
         NSColor.labelColor.withAlphaComponent(0.12).setFill()
@@ -504,6 +510,24 @@ final class SequenceStripView: NSView
         let pipColor: NSColor = (state == 2) ? NSColor.white.withAlphaComponent(0.9) : NSColor.systemTeal
         pipColor.setFill()
         NSBezierPath(ovalIn: NSRect(x: x + cellWidth - 3.0, y: letterY + 1.0, width: 2.5, height: 2.5)).fill()
+      }
+      else if residue.secondaryStructure == .monomer && residue.stereocenter != .achiral
+      {
+        let pipColor: NSColor
+        if state == 2
+        {
+          pipColor = NSColor.white.withAlphaComponent(0.92)
+        }
+        else if residue.stereocenter == .plus
+        {
+          pipColor = NSColor(calibratedRed: 0.14, green: 0.54, blue: 0.94, alpha: 1.0)
+        }
+        else
+        {
+          pipColor = NSColor(calibratedRed: 0.94, green: 0.34, blue: 0.16, alpha: 1.0)
+        }
+        pipColor.setFill()
+        NSBezierPath(ovalIn: NSRect(x: x + cellWidth - 3.5, y: letterY + 1.0, width: 3.0, height: 3.0)).fill()
       }
 
       for lane in content.lanes where !lane.isColorLane
@@ -588,6 +612,9 @@ final class SequenceStripView: NSView
       arrow.close()
       NSColor.systemPurple.withAlphaComponent(0.75).setFill()
       arrow.fill()
+    case .monomer:
+      NSColor.systemBlue.withAlphaComponent(0.68).setFill()
+      NSBezierPath(roundedRect: NSRect(x: x0 + 1.0, y: middle - 2.0, width: max(2.0, x1 - x0 - 2.0), height: 4.0), xRadius: 2.0, yRadius: 2.0).fill()
     case .group:
       NSColor.labelColor.withAlphaComponent(0.12).setFill()
       NSBezierPath(roundedRect: NSRect(x: x0 + 1.0, y: y, width: max(2.0, x1 - x0 - 2.0), height: height), xRadius: 3.0, yRadius: 3.0).fill()
@@ -812,6 +839,9 @@ final class SequenceStripView: NSView
     let isNucleotide: Bool = (hitIndex >= 0 && residues[hitIndex].secondaryStructure == .nucleotide)
       || (!targetResidues.isEmpty && targetResidues.allSatisfy{$0.secondaryStructure == .nucleotide})
       || (!residues.isEmpty && residues.allSatisfy{$0.secondaryStructure == .nucleotide})
+    let isMonomer: Bool = (hitIndex >= 0 && residues[hitIndex].secondaryStructure == .monomer)
+      || (!targetResidues.isEmpty && targetResidues.allSatisfy{$0.secondaryStructure == .monomer})
+      || (!residues.isEmpty && residues.allSatisfy{$0.secondaryStructure == .monomer})
 
     let menu: NSMenu = NSMenu()
     menu.autoenablesItems = false
@@ -835,6 +865,7 @@ final class SequenceStripView: NSView
         case .sheet: ssName = NSLocalizedString("Beta-sheet", comment: "")
         case .coil: ssName = NSLocalizedString("Coil", comment: "")
         case .nucleotide: ssName = NSLocalizedString("Strand", comment: "")
+        case .monomer: ssName = NSLocalizedString("Polymer Chain", comment: "")
         case .group, .none: ssName = NSLocalizedString("Segment", comment: "")
         }
         let selectSegItem: NSMenuItem = NSMenuItem(title: String(format: NSLocalizedString("Select %@ (%d)", comment: ""), ssName, menuSegmentNodes.count), action: #selector(selectSegmentFromMenu(_:)), keyEquivalent: "")
@@ -889,9 +920,19 @@ final class SequenceStripView: NSView
         isolateItem.target = self
         menu.addItem(isolateItem)
 
-        let showAllTitle: String = isNucleotide
-          ? NSLocalizedString("Show Entire Nucleic Acid", comment: "")
-          : NSLocalizedString("Show Entire Protein", comment: "")
+        let showAllTitle: String
+        if isNucleotide
+        {
+          showAllTitle = NSLocalizedString("Show Entire Nucleic Acid", comment: "")
+        }
+        else if isMonomer
+        {
+          showAllTitle = NSLocalizedString("Show Entire Polymer", comment: "")
+        }
+        else
+        {
+          showAllTitle = NSLocalizedString("Show Entire Protein", comment: "")
+        }
         let showAllItem: NSMenuItem = NSMenuItem(title: showAllTitle, action: #selector(showAllRibbonFromMenu(_:)), keyEquivalent: "")
         showAllItem.target = self
         menu.addItem(showAllItem)
@@ -934,7 +975,19 @@ final class SequenceStripView: NSView
       byChainItem.target = self
       colorSchemeMenu.addItem(byChainItem)
 
-      let rainbowTitle: String = isNucleotide ? NSLocalizedString("Rainbow (5' → 3')", comment: "") : NSLocalizedString("Rainbow (N → C)", comment: "")
+      let rainbowTitle: String
+      if isNucleotide
+      {
+        rainbowTitle = NSLocalizedString("Rainbow (5' → 3')", comment: "")
+      }
+      else if isMonomer
+      {
+        rainbowTitle = NSLocalizedString("Rainbow (End → End)", comment: "")
+      }
+      else
+      {
+        rainbowTitle = NSLocalizedString("Rainbow (N → C)", comment: "")
+      }
       let rainbowItem: NSMenuItem = NSMenuItem(title: rainbowTitle, action: #selector(colorRibbonRainbowFromMenu(_:)), keyEquivalent: "")
       rainbowItem.target = self
       colorSchemeMenu.addItem(rainbowItem)
@@ -949,7 +1002,7 @@ final class SequenceStripView: NSView
         byPurineItem.target = self
         colorSchemeMenu.addItem(byPurineItem)
       }
-      else
+      else if !isMonomer
       {
         let hydroItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("By Hydrophobicity", comment: ""), action: #selector(colorRibbonHydrophobicityFromMenu(_:)), keyEquivalent: "")
         hydroItem.target = self

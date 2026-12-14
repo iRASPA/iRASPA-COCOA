@@ -9,27 +9,20 @@ import SymmetryKit
 import MathKit
 import RenderKit
 
-public protocol ProteinRibbonStructureEditor: AnyObject
+/// Shared appearance, lighting, HDR, edge-cueing, scale, and mesh-rebuild interface implemented by all
+/// ribbon/tube components (`ProteinRibbonComponent`, `DNARibbonComponent`, and future `PolymerRibbonComponent`).
+public protocol RibbonAppearanceEditor: AnyObject
 {
   var drawRibbon: Bool {get set}
   var ribbonScaleFactor: Double {get set}
-  var ribbonColorSet: ProteinRibbonColorSet {get set}
   var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle {get set}
-  var ribbonSecondaryStructureMethod: ProteinRibbonSecondaryStructureMethod {get set}
-  var ribbonSplineType: ProteinRibbonSplineType {get set}
   var ribbonSubdivisionsPerSegment: Int {get set}
   var ribbonCrossSectionRingResolution: Int {get set}
-  var ribbonCoilRadiusScale: Double {get set}
-  var ribbonWidthClamp: Double {get set}
-  var ribbonSheetArrowLengthExtent: Double {get set}
-  var ribbonSheetArrowWingPosition: Double {get set}
-  var ribbonSheetArrowPeakWidthFactor: Double {get set}
-  var ribbonNormalSmoothingRadius: Int {get set}
+  var ribbonMesh: RKRibbonMesh {get}
   
   func rebuildRibbonMesh()
   func rebuildBackbone()
   func rebuildBackboneStructure()
-  var ribbonMesh: RKRibbonMesh {get}
   
   var ribbonHDR: Bool {get set}
   var ribbonHDRExposure: Double {get set}
@@ -47,9 +40,24 @@ public protocol ProteinRibbonStructureEditor: AnyObject
   var ribbonShininess: Double {get set}
   var ribbonEdgeCueing: RKEdgeCueing {get set}
   
+  func applyDefaultRibbonAppearance()
   func applyFancyRibbonAppearance()
   func applyIllustrativeRibbonAppearance()
+  func applyRibbonRepresentationStyle(_ style: ProteinRibbonRepresentationStyle)
   func recheckRibbonRepresentationStyle()
+}
+
+public protocol ProteinRibbonStructureEditor: RibbonAppearanceEditor
+{
+  var ribbonColorSet: ProteinRibbonColorSet {get set}
+  var ribbonSecondaryStructureMethod: ProteinRibbonSecondaryStructureMethod {get set}
+  var ribbonSplineType: ProteinRibbonSplineType {get set}
+  var ribbonCoilRadiusScale: Double {get set}
+  var ribbonWidthClamp: Double {get set}
+  var ribbonSheetArrowLengthExtent: Double {get set}
+  var ribbonSheetArrowWingPosition: Double {get set}
+  var ribbonSheetArrowPeakWidthFactor: Double {get set}
+  var ribbonNormalSmoothingRadius: Int {get set}
 }
 
 fileprivate func ribbonFloatEqual(_ left: Double, _ right: Double) -> Bool
@@ -59,59 +67,15 @@ fileprivate func ribbonFloatEqual(_ left: Double, _ right: Double) -> Bool
 
 fileprivate func ribbonColorIsWhite(_ color: NSColor) -> Bool
 {
-  guard let rgb: NSColor = color.usingColorSpace(.deviceRGB) else {return false}
+  guard let rgb: NSColor = color.usingColorSpace(.sRGB) ?? color.usingColorSpace(.deviceRGB) else {return false}
   return ((rgb.redComponent - 1.0).magnitude < 1e-3) &&
          ((rgb.greenComponent - 1.0).magnitude < 1e-3) &&
          ((rgb.blueComponent - 1.0).magnitude < 1e-3) &&
          ((rgb.alphaComponent - 1.0).magnitude < 1e-3)
 }
 
-extension ProteinRibbonStructureEditor
+extension RibbonAppearanceEditor
 {
-  /// Replace early development arrow proportions with literature/PyMOL-like tip geometry.
-  public func migrateLegacySheetArrowDefaultsIfNeeded()
-  {
-    let length: Double = ribbonSheetArrowLengthExtent
-    let wing: Double = ribbonSheetArrowWingPosition
-    let peak: Double = ribbonSheetArrowPeakWidthFactor
-    // Prior development defaults that produced paddles, invisible tips, or diamond/kite heads.
-    let legacyPaddle: Bool = abs(length - 2.5) < 1.0e-9 && abs(wing - 1.0) < 1.0e-9 && abs(peak - 4.0) < 1.0e-9
-    let tooSubtle: Bool = abs(length - 1.5) < 1.0e-9 && abs(wing - 0.5) < 1.0e-9 && abs(peak - 1.5) < 1.0e-9
-    let longDiamond: Bool = abs(length - 2.0) < 1.0e-9 && abs(wing - 1.0) < 1.0e-9 && abs(peak - 2.5) < 1.0e-9
-    guard legacyPaddle || tooSubtle || longDiamond else {return}
-    ribbonSheetArrowLengthExtent = 1.5
-    ribbonSheetArrowWingPosition = 1.0
-    ribbonSheetArrowPeakWidthFactor = 2.5
-  }
-  
-  public var ribbonMeshParameters: ProteinRibbonMeshParameters
-  {
-    get
-    {
-      return ProteinRibbonMeshParameters(splineType: ribbonSplineType,
-                                       subdivisionsPerSegment: ribbonSubdivisionsPerSegment,
-                                       crossSectionRingResolution: ribbonCrossSectionRingResolution,
-                                       coilRadiusScale: ribbonCoilRadiusScale,
-                                       ribbonWidthClamp: ribbonWidthClamp,
-                                       sheetArrowLengthExtent: ribbonSheetArrowLengthExtent,
-                                       sheetArrowWingPosition: ribbonSheetArrowWingPosition,
-                                       sheetArrowPeakWidthFactor: ribbonSheetArrowPeakWidthFactor,
-                                       normalSmoothingRadius: ribbonNormalSmoothingRadius)
-    }
-    set
-    {
-      ribbonSplineType = newValue.splineType
-      ribbonSubdivisionsPerSegment = newValue.subdivisionsPerSegment
-      ribbonCrossSectionRingResolution = newValue.crossSectionRingResolution
-      ribbonCoilRadiusScale = newValue.coilRadiusScale
-      ribbonWidthClamp = newValue.ribbonWidthClamp
-      ribbonSheetArrowLengthExtent = newValue.sheetArrowLengthExtent
-      ribbonSheetArrowWingPosition = newValue.sheetArrowWingPosition
-      ribbonSheetArrowPeakWidthFactor = newValue.sheetArrowPeakWidthFactor
-      ribbonNormalSmoothingRadius = newValue.normalSmoothingRadius
-    }
-  }
-  
   public func applyDefaultRibbonAppearance()
   {
     ribbonHDR = true
@@ -251,6 +215,53 @@ extension ProteinRibbonStructureEditor
     else
     {
       ribbonRepresentationStyle = .custom
+    }
+  }
+}
+
+extension ProteinRibbonStructureEditor
+{
+  /// Replace early development arrow proportions with literature/PyMOL-like tip geometry.
+  public func migrateLegacySheetArrowDefaultsIfNeeded()
+  {
+    let length: Double = ribbonSheetArrowLengthExtent
+    let wing: Double = ribbonSheetArrowWingPosition
+    let peak: Double = ribbonSheetArrowPeakWidthFactor
+    // Prior development defaults that produced paddles, invisible tips, or diamond/kite heads.
+    let legacyPaddle: Bool = abs(length - 2.5) < 1.0e-9 && abs(wing - 1.0) < 1.0e-9 && abs(peak - 4.0) < 1.0e-9
+    let tooSubtle: Bool = abs(length - 1.5) < 1.0e-9 && abs(wing - 0.5) < 1.0e-9 && abs(peak - 1.5) < 1.0e-9
+    let longDiamond: Bool = abs(length - 2.0) < 1.0e-9 && abs(wing - 1.0) < 1.0e-9 && abs(peak - 2.5) < 1.0e-9
+    guard legacyPaddle || tooSubtle || longDiamond else {return}
+    ribbonSheetArrowLengthExtent = 1.5
+    ribbonSheetArrowWingPosition = 1.0
+    ribbonSheetArrowPeakWidthFactor = 2.5
+  }
+  
+  public var ribbonMeshParameters: ProteinRibbonMeshParameters
+  {
+    get
+    {
+      return ProteinRibbonMeshParameters(splineType: ribbonSplineType,
+                                       subdivisionsPerSegment: ribbonSubdivisionsPerSegment,
+                                       crossSectionRingResolution: ribbonCrossSectionRingResolution,
+                                       coilRadiusScale: ribbonCoilRadiusScale,
+                                       ribbonWidthClamp: ribbonWidthClamp,
+                                       sheetArrowLengthExtent: ribbonSheetArrowLengthExtent,
+                                       sheetArrowWingPosition: ribbonSheetArrowWingPosition,
+                                       sheetArrowPeakWidthFactor: ribbonSheetArrowPeakWidthFactor,
+                                       normalSmoothingRadius: ribbonNormalSmoothingRadius)
+    }
+    set
+    {
+      ribbonSplineType = newValue.splineType
+      ribbonSubdivisionsPerSegment = newValue.subdivisionsPerSegment
+      ribbonCrossSectionRingResolution = newValue.crossSectionRingResolution
+      ribbonCoilRadiusScale = newValue.coilRadiusScale
+      ribbonWidthClamp = newValue.ribbonWidthClamp
+      ribbonSheetArrowLengthExtent = newValue.sheetArrowLengthExtent
+      ribbonSheetArrowWingPosition = newValue.sheetArrowWingPosition
+      ribbonSheetArrowPeakWidthFactor = newValue.sheetArrowPeakWidthFactor
+      ribbonNormalSmoothingRadius = newValue.normalSmoothingRadius
     }
   }
 }

@@ -54,6 +54,7 @@ public enum SKAtomTreeGroupKind: Int
   case otherNucleotides = 8          // nucleotides the backbone trace left out
   case buildingBlockKind = 9         // the building blocks of a framework that have the same role and formula, when there are several
   case buildingBlock = 10            // one building block of a framework: a metal node, a linker, a coordinated group or a guest
+  case polymerChain = 11             // the monomer repeat units of one synthetic polymer chain
 }
 
 public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, Copying
@@ -666,6 +667,7 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
        displayName.hasPrefix("Beta-sheet") ||
        displayName.hasPrefix("Coil") {return .secondaryStructureSegment}
     if displayName.hasPrefix("DNA helix") {return .dnaHelix}
+    if displayName.hasPrefix("Polymer chain") {return .polymerChain}
     if displayName == "HETATM" {return .hetatm}
     if displayName == "Other nucleotides" {return .otherNucleotides}
     if displayName == "Other" {return .other}
@@ -715,6 +717,7 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
        (groupKind == .secondaryStructureSegment ||
         groupKind == .hetatm ||
         groupKind == .dnaHelix ||
+        groupKind == .polymerChain ||
         groupKind == .otherNucleotides)
     {
       for child in childNodes where child.groupKind == .custom

@@ -1072,7 +1072,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   {
     let pickSegment: Bool = selectSegment ?? ribbonPickSelectsSegment
     let object: Object? = atomViewer as? Object
-    let mesh: RKRibbonMesh? = object?.proteinRibbonEditor?.ribbonMesh ?? object?.dnaRibbonEditor?.ribbonMesh
+    let mesh: RKRibbonMesh? = object?.ribbonAppearanceEditor?.ribbonMesh
     return ProteinRibbonSegmentSupport.treeNodeForRibbonPick(segmentIndex: Int(pick[2]),
                                                              residueIndex: Int(pick[3]),
                                                              selectSegment: pickSegment,
@@ -2242,7 +2242,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
            structure.isVisible,
            let atomViewer: AtomViewer = structure as? AtomViewer
         {
-          let ribbonMesh: RKRibbonMesh? = structure.proteinRibbonEditor?.ribbonMesh ?? structure.dnaRibbonEditor?.ribbonMesh
+          let ribbonMesh: RKRibbonMesh? = structure.ribbonAppearanceEditor?.ribbonMesh
           let segmentName: String = ProteinRibbonSegmentSupport.treeNodeForSegment(at: segmentIndex, in: atomViewer.atomTreeController, mesh: ribbonMesh)?.representedObject.displayName ?? "segment \(segmentIndex)"
           let residueName: String = ProteinRibbonSegmentSupport.treeNodeForResidue(at: residueIndex, in: atomViewer.atomTreeController, mesh: ribbonMesh)?.representedObject.displayName ?? "residue \(residueIndex)"
           return "structure: \(structure.displayName), segment: \(segmentName), residue: \(residueName)"

@@ -400,7 +400,7 @@ extension Structure
     if let style = style
     {
       atomRepresentationStyle = style
-      let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil || self.dnaRibbon != nil)
+      let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil || self.dnaRibbon != nil || self.polymerRibbon != nil)
 
       // QuteMol is the style of Tarini, Cignoni and Montani, which pairs occlusion with both of their
       // cues; Fancy is the same material without them, and the remaining named styles are plainly lit
@@ -625,7 +625,7 @@ extension Structure
     }
 
     // normally shown as ribbons rather than as atoms, so the check must not insist on it either
-    let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil || self.dnaRibbon != nil)
+    let preserveAtomBondVisibility: Bool = (self.proteinRibbon != nil || self.dnaRibbon != nil || self.polymerRibbon != nil)
     let atomsDrawn: Bool = preserveAtomBondVisibility || self.drawAtoms == true
     let bondsDrawn: Bool = preserveAtomBondVisibility || self.drawBonds == true
     let bondsHidden: Bool = preserveAtomBondVisibility || self.drawBonds == false

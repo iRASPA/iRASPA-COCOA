@@ -794,15 +794,13 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   private func drawsRibbon(for structure: Structure) -> Bool
   {
-    if let editor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor {return editor.drawRibbon}
-    if let editor: DNARibbonStructureEditor = structure.dnaRibbonEditor {return editor.drawRibbon}
+    if let editor: RibbonAppearanceEditor = structure.ribbonAppearanceEditor {return editor.drawRibbon}
     return true
   }
 
   private func setDrawsRibbon(_ visible: Bool, for structure: Structure)
   {
-    if let editor: ProteinRibbonStructureEditor = structure.proteinRibbonEditor {editor.drawRibbon = visible}
-    else if let editor: DNARibbonStructureEditor = structure.dnaRibbonEditor {editor.drawRibbon = visible}
+    structure.ribbonAppearanceEditor?.drawRibbon = visible
   }
 
   private func applyVisibilityBatches(_ batches: [StructureVisibilityBatch], actionName: String)
@@ -1249,6 +1247,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
       var helixCount: Int
       var sheetCount: Int
       var isNucleotide: Bool
+      var isMonomer: Bool
     }
     var chains: [ChainSummary] = []
     var lastSegmentForChain: [Int: Int] = [:]
@@ -1256,7 +1255,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     {
       if chains.last?.chainIndex != r.chainIndex
       {
-        chains.append(ChainSummary(chainIndex: r.chainIndex, chainLabel: r.chainLabel, firstCellIndex: idx, nodes: [], helixCount: 0, sheetCount: 0, isNucleotide: r.secondaryStructure == .nucleotide))
+        chains.append(ChainSummary(chainIndex: r.chainIndex, chainLabel: r.chainLabel, firstCellIndex: idx, nodes: [], helixCount: 0, sheetCount: 0, isNucleotide: r.secondaryStructure == .nucleotide, isMonomer: r.secondaryStructure == .monomer))
       }
       let cIdx: Int = chains.count - 1
       chains[cIdx].nodes.append(r.node)
@@ -1269,10 +1268,11 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     }
 
     let isDNA: Bool = !chains.isEmpty && chains.allSatisfy{$0.isNucleotide}
+    let isSyntheticPolymer: Bool = !chains.isEmpty && chains.allSatisfy{$0.isMonomer}
 
     // Disulfide bridges (proteins) / Watson–Crick base pairs (nucleic acids)
     let ssInput = residues.map { (node: $0.node, residueName: $0.residueName, displayName: $0.name, chainLabel: $0.chainLabel) }
-    let disulfides: ProteinStripSupport.DisulfideResult = isDNA
+    let disulfides: ProteinStripSupport.DisulfideResult = (isDNA || isSyntheticPolymer)
       ? ProteinStripSupport.DisulfideResult(partnersByIndex: [:], pairs: [])
       : ProteinStripSupport.detectDisulfideBridges(in: ssInput, structure: structure)
     let basePairs: ProteinStripSupport.BasePairResult = isDNA
@@ -1339,9 +1339,19 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         label = chain.chainLabel.isEmpty ? NSLocalizedString("Chain", comment: "") : String(format: NSLocalizedString("Chain %@", comment: ""), chain.chainLabel)
       }
       let visible: Bool = ribbonGlobalOn && chain.nodes.contains(where: {ProteinRibbonSegmentSupport.isRibbonResidueVisible($0)})
-      let detail: String = chain.isNucleotide
-        ? String(format: NSLocalizedString("%@ — %d nt (5'→3')", comment: ""), label, chain.nodes.count)
-        : String(format: NSLocalizedString("%@ — %d res (%d α, %d β)", comment: ""), label, chain.nodes.count, chain.helixCount, chain.sheetCount)
+      let detail: String
+      if chain.isNucleotide
+      {
+        detail = String(format: NSLocalizedString("%@ — %d nt (5'→3')", comment: ""), label, chain.nodes.count)
+      }
+      else if chain.isMonomer
+      {
+        detail = String(format: NSLocalizedString("%@ — %d monomers", comment: ""), label, chain.nodes.count)
+      }
+      else
+      {
+        detail = String(format: NSLocalizedString("%@ — %d res (%d α, %d β)", comment: ""), label, chain.nodes.count, chain.helixCount, chain.sheetCount)
+      }
       let pillTitle: String
       if chain.isNucleotide
       {
@@ -1361,7 +1371,72 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         hasLeadingSeparator: false))
     }
 
-    if !multiChain && hetatms.isEmpty && disulfides.pairs.isEmpty
+    if isSyntheticPolymer
+    {
+      // Group monomers by chemical repeat-unit name (e.g. "Styrene ×10", or "PEO ×5", "PLA ×5" for copolymers).
+      var kindOrder: [String] = []
+      var kindDisplayNames: [String: String] = [:]
+      var nodesByKind: [String: [SKAtomTreeNode]] = [:]
+      for r in residues where r.secondaryStructure == .monomer
+      {
+        let parsed = PolymerMonomerCatalog.parseMonomerDisplayName(r.name)
+        let key: String = parsed.kindName.uppercased()
+        if nodesByKind[key] == nil
+        {
+          kindOrder.append(key)
+          kindDisplayNames[key] = parsed.kindName
+        }
+        nodesByKind[key, default: []].append(r.node)
+      }
+      var addedFirstMonomerKind: Bool = false
+      for key in kindOrder
+      {
+        guard let matching: [SKAtomTreeNode] = nodesByKind[key], !matching.isEmpty else { continue }
+        let kindTitle: String = kindDisplayNames[key] ?? key
+        let visible: Bool = ribbonGlobalOn && matching.contains(where: { ProteinRibbonSegmentSupport.isRibbonResidueVisible($0) })
+        let totalAtoms: Int = matching.reduce(0) { $0 + $1.descendantLeafNodes().count }
+        pills.append(SequenceStripEntityPill(
+          kind: .secondaryStructure(.monomer),
+          title: "\(kindTitle) ×\(matching.count)",
+          detail: String(format: NSLocalizedString("%@ — %d monomers, %d atoms", comment: ""), kindTitle, matching.count, totalAtoms),
+          nodes: Set(matching),
+          accentColor: SequenceStripModel.monomerTintColor(for: key),
+          isVisible: visible,
+          hasLeadingSeparator: !addedFirstMonomerKind))
+        addedFirstMonomerKind = true
+      }
+
+      if let tacticity: PolymerTacticitySummary = structure.polymerRibbon?.backbone.tacticity,
+         tacticity.classification != .achiral,
+         let mesoFrac: Double = tacticity.mesoFraction
+      {
+        let stereoNodes: [SKAtomTreeNode] = residues.filter { $0.stereocenter != .achiral }.map { $0.node }
+        let pillNodes: Set<SKAtomTreeNode> = stereoNodes.isEmpty ? Set(residues.map { $0.node }) : Set(stereoNodes)
+        let visible: Bool = ribbonGlobalOn && pillNodes.contains(where: { ProteinRibbonSegmentSupport.isRibbonResidueVisible($0) })
+        let mesoPct: Int = Int((mesoFrac * 100.0).rounded())
+        let accent: NSColor
+        switch tacticity.classification
+        {
+        case .isotactic:    accent = NSColor(calibratedRed: 0.18, green: 0.74, blue: 0.56, alpha: 1.0)
+        case .syndiotactic: accent = NSColor(calibratedRed: 0.72, green: 0.38, blue: 0.88, alpha: 1.0)
+        case .atactic:      accent = NSColor(calibratedRed: 0.90, green: 0.44, blue: 0.22, alpha: 1.0)
+        case .achiral:      accent = NSColor.secondaryLabelColor
+        }
+        pills.append(SequenceStripEntityPill(
+          kind: .secondaryStructure(.monomer),
+          title: "\(tacticity.classification.displayName) · \(mesoPct)% m",
+          detail: String(format: NSLocalizedString("%@ — %d meso (m), %d racemo (r) diads across %d stereocenters", comment: ""),
+                         tacticity.classification.displayName,
+                         tacticity.mesoCount,
+                         tacticity.racemoCount,
+                         tacticity.stereocenterCount),
+          nodes: pillNodes,
+          accentColor: accent,
+          isVisible: visible,
+          hasLeadingSeparator: true))
+      }
+    }
+    else if !multiChain && hetatms.isEmpty && disulfides.pairs.isEmpty
     {
       let ssClasses: [(SequenceStripSecondaryStructure, String, NSColor)] = [
         (.helix, NSLocalizedString("α-Helix", comment: ""), NSColor.systemRed),
@@ -1522,12 +1597,28 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
         hasLeadingSeparator: ions.isEmpty))
     }
 
-    let rowTitle: String = isDNA ? NSLocalizedString("Nucleic", comment: "") : NSLocalizedString("Protein", comment: "")
+    let rowTitle: String
+    if isDNA
+    {
+      rowTitle = NSLocalizedString("Nucleic", comment: "")
+    }
+    else if isSyntheticPolymer
+    {
+      rowTitle = NSLocalizedString("Polymer", comment: "")
+    }
+    else
+    {
+      rowTitle = NSLocalizedString("Protein", comment: "")
+    }
     let summary: String
     if isDNA
     {
       let gcText: String = basePairs.gcFraction.map{String(format: ", %d%% GC", Int(round($0 * 100.0)))} ?? ""
       summary = String(format: NSLocalizedString("%d strand(s), %d nt, %d bp%@, %d HETATM", comment: ""), chains.count, residues.count, basePairs.pairs.count, gcText, hetatms.count)
+    }
+    else if isSyntheticPolymer
+    {
+      summary = String(format: NSLocalizedString("%d chain(s), %d monomers, %d HETATM", comment: ""), chains.count, residues.count, hetatms.count)
     }
     else
     {

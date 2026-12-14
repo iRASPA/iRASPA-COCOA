@@ -818,6 +818,7 @@ public enum StructureRenderBuilder
   {
     let drawsRibbon: Bool = structure.rkRibbonSource?.drawRibbon == true
     let drawsAtoms: Bool = structure.drawAtoms
+    let polymerAtomIDs: Set<ObjectIdentifier> = (drawsRibbon ? structure.polymerRibbon?.backbone.chainAtomIDs : nil) ?? []
 
     var visible: [SKAsymmetricAtom] = []
     visible.reserveCapacity(leafNodes.count)
@@ -825,6 +826,11 @@ public enum StructureRenderBuilder
     for leaf in leafNodes
     {
       if drawsAtoms && leaf.representedObject.isVisible && leaf.areAllAncestorsVisible
+      {
+        visible.append(leaf.representedObject)
+        continue
+      }
+      if drawsRibbon && !polymerAtomIDs.isEmpty && polymerAtomIDs.contains(ObjectIdentifier(leaf.representedObject))
       {
         visible.append(leaf.representedObject)
         continue

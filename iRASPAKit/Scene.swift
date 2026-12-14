@@ -370,11 +370,28 @@ public final class Scene: NSObject, ObjectViewer, BinaryDecodable, BinaryEncodab
             }
           }
 
+          if structure.chemicalMaterialType == .polymer,
+             structure.proteinRibbon == nil,
+             structure.dnaRibbon == nil,
+             structure.polymerRibbon == nil
+          {
+            attachImportedPolymerRibbonIfApplicable(structure)
+          }
+
           if structure.canAssignBuildingBlocks,
              !structure.atomTreeController.rootNodes.contains(where: {$0.isGroup})
           {
             SKBuildingBlockAssigner.assignBuildingBlocks(in: structure.atomTreeController, bonds: importedBonds, materialType: structure.chemicalMaterialType, coordinates: coordinates)
           }
+        }
+        
+        if let structure: Structure = iRASPAstructure.object as? Structure,
+           structure.chemicalMaterialType == .polymer,
+           structure.proteinRibbon == nil,
+           structure.dnaRibbon == nil,
+           structure.polymerRibbon == nil
+        {
+          attachImportedPolymerRibbonIfApplicable(structure)
         }
         
         // compute the bounding-box of the atoms
@@ -815,6 +832,59 @@ fileprivate func applyImportedDNARibbonDefaults(_ object: Object)
   structure.rebuildBackbone()
 }
 
+fileprivate func applyImportedPolymerRibbonDefaults(_ object: Object)
+{
+  guard let structure: Structure = object as? Structure,
+        let polymerRibbon: PolymerRibbonComponent = structure.polymerRibbon else {return}
+  
+  if structure.containsOnlySolventAtoms()
+  {
+    return
+  }
+  
+  structure.setRepresentationStyle(style: .licorice)
+  structure.setBondScaleFactor(0.1)
+  if !structure.periodic
+  {
+    structure.drawUnitCell = false
+  }
+  applyImportedStructureRibbonSelectionDefaults(structure)
+  
+  polymerRibbon.drawRibbon = true
+  structure.drawAtoms = true
+  structure.drawBonds = true
+  
+  if let ribbonEditor: PolymerRibbonStructureEditor = structure.polymerRibbonEditor
+  {
+    ribbonEditor.applyRibbonRepresentationStyle(.default)
+    ribbonEditor.ribbonScaleFactor = 1.0
+    ribbonEditor.polymerRibbonStyle = .tubeAndRings
+    ribbonEditor.polymerColorScheme = .byChain
+  }
+  
+  polymerRibbon.rebuildBackbone(from: structure)
+  hideAtomsBehindImportedRibbon(structure, residueCount: polymerRibbon.backbone.nodeCount)
+}
+
+fileprivate func attachImportedPolymerRibbonIfApplicable(_ structure: Structure)
+{
+  guard !structure.containsOnlySolventAtoms() else { return }
+  let atoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map { $0.representedObject }
+  let isPeriodic: Bool = structure.periodicDomain != nil
+  let isFractional: Bool = structure.periodicDomain?.isFractional ?? false
+  let probeBackbone: PolymerBackbone = PolymerBackbone.build(from: atoms,
+                                                             cell: structure.cell,
+                                                             isPeriodic: isPeriodic,
+                                                             isFractional: isFractional)
+  guard !probeBackbone.chains.isEmpty else { return }
+  PolymerAtomTreeBuilder.applyHierarchyIfNeeded(to: structure.atomTreeController,
+                                                cell: structure.cell,
+                                                isPeriodic: isPeriodic,
+                                                isFractional: isFractional)
+  structure.polymerRibbon = PolymerRibbonComponent()
+  applyImportedPolymerRibbonDefaults(structure)
+}
+
 fileprivate func applyImportedRibbonDefaults(_ object: Object)
 {
   if object.dnaRibbonEditor != nil
@@ -824,6 +894,10 @@ fileprivate func applyImportedRibbonDefaults(_ object: Object)
   else if object.proteinRibbonEditor != nil
   {
     applyImportedProteinRibbonDefaults(object)
+  }
+  else if object.polymerRibbonEditor != nil
+  {
+    applyImportedPolymerRibbonDefaults(object)
   }
 }
 

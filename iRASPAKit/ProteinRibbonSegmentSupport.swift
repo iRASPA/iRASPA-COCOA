@@ -126,9 +126,14 @@ public enum ProteinRibbonSegmentSupport
     return node.groupKind == .dnaHelix
   }
   
+  public static func isPolymerChainGroupNode(_ node: SKAtomTreeNode) -> Bool
+  {
+    return node.groupKind == .polymerChain
+  }
+  
   public static func isSegmentOrHelixGroupNode(_ node: SKAtomTreeNode) -> Bool
   {
-    return isSecondaryStructureSegmentNode(node) || isDNAHelixGroupNode(node)
+    return isSecondaryStructureSegmentNode(node) || isDNAHelixGroupNode(node) || isPolymerChainGroupNode(node)
   }
   
   public static func orderedSegmentTreeNodes(in controller: SKAtomTreeController) -> [SKAtomTreeNode]

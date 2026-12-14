@@ -91,15 +91,9 @@ public enum NucleicAcidBaseStyle: Int, CaseIterable, Sendable
   }
 }
 
-public protocol DNARibbonStructureEditor: AnyObject
+public protocol DNARibbonStructureEditor: RibbonAppearanceEditor
 {
-  var drawRibbon: Bool {get set}
-  var ribbonMesh: RKRibbonMesh {get}
-  var ribbonScaleFactor: Double {get set}
   var ribbonColorSet: DNARibbonColorSet {get set}
-  var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle {get set}
-  var ribbonSubdivisionsPerSegment: Int {get set}
-  var ribbonCrossSectionRingResolution: Int {get set}
   
   var nucleicAcidBackboneStyle: NucleicAcidBackboneStyle {get set}
   var nucleicAcidTraceMode: NucleicAcidTraceMode {get set}
@@ -111,45 +105,6 @@ public protocol DNARibbonStructureEditor: AnyObject
   var nucleicAcidOvalWidth: Double {get set}
   var nucleicAcidRingWidth: Double {get set}
   var nucleicAcidLadderRadius: Double {get set}
-  
-  func rebuildRibbonMesh()
-  func rebuildBackbone()
-  func rebuildBackboneStructure()
-  
-  var ribbonHDR: Bool {get set}
-  var ribbonHDRExposure: Double {get set}
-  var ribbonHue: Double {get set}
-  var ribbonSaturation: Double {get set}
-  var ribbonValue: Double {get set}
-  
-  var ribbonAmbientOcclusion: Bool {get set}
-  var ribbonAmbientColor: NSColor {get set}
-  var ribbonDiffuseColor: NSColor {get set}
-  var ribbonSpecularColor: NSColor {get set}
-  var ribbonAmbientIntensity: Double {get set}
-  var ribbonDiffuseIntensity: Double {get set}
-  var ribbonSpecularIntensity: Double {get set}
-  var ribbonShininess: Double {get set}
-  var ribbonEdgeCueing: RKEdgeCueing {get set}
-  
-  func applyDefaultRibbonAppearance()
-  func applyFancyRibbonAppearance()
-  func applyIllustrativeRibbonAppearance()
-  func recheckRibbonRepresentationStyle()
-}
-
-fileprivate func dnaRibbonFloatEqual(_ left: Double, _ right: Double) -> Bool
-{
-  return (left - right).magnitude < 1e-3
-}
-
-fileprivate func dnaRibbonColorIsWhite(_ color: NSColor) -> Bool
-{
-  guard let rgb: NSColor = color.usingColorSpace(.sRGB) ?? color.usingColorSpace(.deviceRGB) else {return false}
-  return ((rgb.redComponent - 1.0).magnitude < 1e-3) &&
-         ((rgb.greenComponent - 1.0).magnitude < 1e-3) &&
-         ((rgb.blueComponent - 1.0).magnitude < 1e-3) &&
-         ((rgb.alphaComponent - 1.0).magnitude < 1e-3)
 }
 
 extension DNARibbonStructureEditor
@@ -193,139 +148,56 @@ extension DNARibbonStructureEditor
       nucleicAcidLadderRadius = newValue.nucleicAcidLadderRadius
     }
   }
-  
-  public func applyDefaultDnaRibbonAppearance()
-  {
-    ribbonHDR = true
-    ribbonHDRExposure = 1.5
-    ribbonHue = 1.0
-    ribbonSaturation = 1.0
-    ribbonValue = 1.0
-    ribbonAmbientOcclusion = false
-    ribbonAmbientColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ribbonDiffuseColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ribbonSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ribbonAmbientIntensity = 0.2
-    ribbonDiffuseIntensity = 1.0
-    ribbonSpecularIntensity = 1.0
-    ribbonShininess = 6.0
-    ribbonEdgeCueing = .off
-    ribbonRepresentationStyle = .default
-  }
-  
-  public func applyFancyDnaRibbonAppearanceDefault()
-  {
-    applyOccludedDnaRibbonAppearance(edgeCueing: .off)
-    ribbonRepresentationStyle = .fancy
-  }
-  
-  public func applyIllustrativeDnaRibbonAppearanceDefault()
-  {
-    applyOccludedDnaRibbonAppearance(edgeCueing: .contoursAndHalos)
-    ribbonRepresentationStyle = .illustrative
-  }
-  
-  private func applyOccludedDnaRibbonAppearance(edgeCueing: RKEdgeCueing)
-  {
-    ribbonHDR = true
-    ribbonHDRExposure = 2.5
-    ribbonHue = 1.0
-    ribbonSaturation = 1.0
-    ribbonValue = 1.0
-    ribbonAmbientOcclusion = true
-    ribbonAmbientColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ribbonDiffuseColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ribbonSpecularColor = NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ribbonAmbientIntensity = 0.2
-    ribbonDiffuseIntensity = 1.0
-    ribbonSpecularIntensity = 1.0
-    ribbonShininess = 4.0
-    ribbonEdgeCueing = edgeCueing
-  }
-  
-  public func applyDefaultRibbonAppearance()
-  {
-    applyDefaultDnaRibbonAppearance()
-  }
+}
 
-  public func applyFancyRibbonAppearance()
-  {
-    applyFancyDnaRibbonAppearanceDefault()
-  }
-  
-  public func applyIllustrativeRibbonAppearance()
-  {
-    applyIllustrativeDnaRibbonAppearanceDefault()
-  }
+// MARK: - Polymer Ribbon Editor
 
-  public func applyRibbonRepresentationStyle(_ style: ProteinRibbonRepresentationStyle)
+public enum PolymerRibbonStyle: Int, CaseIterable, Sendable
+{
+  case tubeAndRings = 0
+  case tube = 1
+  case tape = 2
+  case beadSpring = 3
+  case tacticity = 4
+
+  public var displayName: String
   {
-    ribbonRepresentationStyle = style
-    switch style
+    switch self
     {
-    case .default:
-      applyDefaultRibbonAppearance()
-    case .fancy:
-      applyFancyRibbonAppearance()
-    case .illustrative:
-      applyIllustrativeRibbonAppearance()
-    case .custom:
-      break
+    case .tubeAndRings: return "Tube & Pendant Rings"
+    case .tube: return "Smooth Tube"
+    case .tape: return "Flat Ribbon / Tape"
+    case .beadSpring: return "Bead-Spring"
+    case .tacticity: return "Tacticity (Stereochemistry)"
     }
   }
+}
 
-  public func matchesDefaultRibbonAppearance() -> Bool
-  {
-    return ribbonHDR == true &&
-           dnaRibbonFloatEqual(ribbonHDRExposure, 1.5) &&
-           dnaRibbonFloatEqual(ribbonHue, 1.0) &&
-           dnaRibbonFloatEqual(ribbonSaturation, 1.0) &&
-           dnaRibbonFloatEqual(ribbonValue, 1.0) &&
-           ribbonAmbientOcclusion == false &&
-           dnaRibbonColorIsWhite(ribbonAmbientColor) &&
-           dnaRibbonColorIsWhite(ribbonDiffuseColor) &&
-           dnaRibbonColorIsWhite(ribbonSpecularColor) &&
-           dnaRibbonFloatEqual(ribbonAmbientIntensity, 0.2) &&
-           dnaRibbonFloatEqual(ribbonDiffuseIntensity, 1.0) &&
-           dnaRibbonFloatEqual(ribbonSpecularIntensity, 1.0) &&
-           dnaRibbonFloatEqual(ribbonShininess, 6.0) &&
-           ribbonEdgeCueing == .off
-  }
+public enum PolymerRibbonColorScheme: Int, CaseIterable, Sendable
+{
+  case byChain = 0
+  case rainbow = 1
+  case backboneAndSideGroups = 2
+  case byResidue = 3
+  case monochrome = 4
+  case byTacticity = 5
 
-  private func matchesOccludedRibbonMaterial() -> Bool
+  public var displayName: String
   {
-    return ribbonHDR == true &&
-           dnaRibbonFloatEqual(ribbonHDRExposure, 2.5) &&
-           dnaRibbonFloatEqual(ribbonHue, 1.0) &&
-           dnaRibbonFloatEqual(ribbonSaturation, 1.0) &&
-           dnaRibbonFloatEqual(ribbonValue, 1.0) &&
-           ribbonAmbientOcclusion == true &&
-           dnaRibbonColorIsWhite(ribbonAmbientColor) &&
-           dnaRibbonColorIsWhite(ribbonDiffuseColor) &&
-           dnaRibbonColorIsWhite(ribbonSpecularColor) &&
-           dnaRibbonFloatEqual(ribbonAmbientIntensity, 0.2) &&
-           dnaRibbonFloatEqual(ribbonDiffuseIntensity, 1.0) &&
-           dnaRibbonFloatEqual(ribbonSpecularIntensity, 1.0) &&
-           dnaRibbonFloatEqual(ribbonShininess, 4.0)
-  }
-
-  public func recheckRibbonRepresentationStyle()
-  {
-    if matchesDefaultRibbonAppearance()
+    switch self
     {
-      ribbonRepresentationStyle = .default
-    }
-    else if matchesOccludedRibbonMaterial() && ribbonEdgeCueing == .off
-    {
-      ribbonRepresentationStyle = .fancy
-    }
-    else if matchesOccludedRibbonMaterial() && ribbonEdgeCueing == .contoursAndHalos
-    {
-      ribbonRepresentationStyle = .illustrative
-    }
-    else
-    {
-      ribbonRepresentationStyle = .custom
+    case .byChain: return "By Chain"
+    case .rainbow: return "Rainbow (End → End)"
+    case .backboneAndSideGroups: return "Backbone / Side Groups"
+    case .byResidue: return "By Monomer / Block"
+    case .monochrome: return "Monochrome"
+    case .byTacticity: return "By Tacticity (D/L, m/r)"
     }
   }
+}
+
+public protocol PolymerRibbonStructureEditor: RibbonAppearanceEditor
+{
+  var polymerRibbonStyle: PolymerRibbonStyle {get set}
+  var polymerColorScheme: PolymerRibbonColorScheme {get set}
 }

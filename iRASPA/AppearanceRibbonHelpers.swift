@@ -45,6 +45,11 @@ func hasDNARibbonStructure(in objects: [iRASPAObject]) -> Bool
   return objects.contains { objectTypeIsDNARibbon($0.type) && $0.object.dnaRibbonEditor != nil }
 }
 
+func hasPolymerRibbonStructure(in objects: [iRASPAObject]) -> Bool
+{
+  return objects.contains { $0.object.polymerRibbonEditor != nil }
+}
+
 extension NucleicAcidBackboneStyle
 {
   public var displayName: String

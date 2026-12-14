@@ -207,6 +207,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     let adsorptionSurface: AdsorptionSurfaceAppearance?
     let proteinRibbon: ProteinRibbonComponent?
     let dnaRibbon: DNARibbonComponent?
+    let polymerRibbon: PolymerRibbonComponent?
     let primitive: PrimitiveAppearanceSnapshot?
 
     init(object: Object)
@@ -225,6 +226,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         self.adsorptionSurface = structure.adsorptionSurfaceAppearance.copy()
         self.proteinRibbon = structure.proteinRibbon?.copy()
         self.dnaRibbon = structure.dnaRibbon?.copy()
+        self.polymerRibbon = structure.polymerRibbon?.copy()
       }
       else
       {
@@ -235,6 +237,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         self.adsorptionSurface = nil
         self.proteinRibbon = nil
         self.dnaRibbon = nil
+        self.polymerRibbon = nil
       }
       if let primitive = object as? Primitive
       {
@@ -392,6 +395,25 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
           if meshChanged
           {
             currentDNA.rebuildRibbonMesh()
+          }
+          if aoChanged { effects.invalidateAO = true }
+        }
+        if let savedPolymer = self.polymerRibbon, let currentPolymer = structure.polymerRibbon
+        {
+          let backboneChanged = (currentPolymer.appearance.drawRibbon != savedPolymer.appearance.drawRibbon)
+          let meshChanged = backboneChanged ||
+                            (currentPolymer.appearance.ribbonScaleFactor != savedPolymer.appearance.ribbonScaleFactor ||
+                             currentPolymer.polymerRibbonStyle != savedPolymer.polymerRibbonStyle ||
+                             currentPolymer.polymerColorScheme != savedPolymer.polymerColorScheme)
+          let aoChanged = meshChanged || (currentPolymer.appearance.ribbonAmbientOcclusion != savedPolymer.appearance.ribbonAmbientOcclusion)
+          currentPolymer.copySettings(from: savedPolymer)
+          if backboneChanged
+          {
+            currentPolymer.rebuildBackbone()
+          }
+          if meshChanged
+          {
+            currentPolymer.rebuildRibbonMesh()
           }
           if aoChanged { effects.invalidateAO = true }
         }
@@ -556,15 +578,11 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   let ribbonsScalingCell: OutlineViewItem = OutlineViewItem("ProteinRibbonsScalingCell")
   let ribbonsRepresentationStyleCell: OutlineViewItem = OutlineViewItem("ProteinRibbonsRepresentationCell")
+  let ribbonsDNACartoonCell: OutlineViewItem = OutlineViewItem("DNARibbonsRepresentationCell")
+  let ribbonsPolymerCell: OutlineViewItem = OutlineViewItem("PolymerRibbonsRepresentationCell")
   let ribbonsSelectionCell: OutlineViewItem = OutlineViewItem("ProteinRibbonsSelectionCell")
   let ribbonsHDRCell: OutlineViewItem = OutlineViewItem("ProteinRibbonsHDRCell")
   let ribbonsLightingCell: OutlineViewItem = OutlineViewItem("ProteinRibbonsLightingCell")
-  
-  let ribbonsDNAScalingCell: OutlineViewItem = OutlineViewItem("DNARibbonsScalingCell")
-  let ribbonsDNACartoonCell: OutlineViewItem = OutlineViewItem("DNARibbonsRepresentationCell")
-  let ribbonsDNASelectionCell: OutlineViewItem = OutlineViewItem("DNARibbonsSelectionCell")
-  let ribbonsDNAHDRCell: OutlineViewItem = OutlineViewItem("DNARibbonsHDRCell")
-  let ribbonsDNALightingCell: OutlineViewItem = OutlineViewItem("DNARibbonsLightingCell")
   
   let atomsScalingCell: OutlineViewItem = OutlineViewItem("AtomsScalingCell")
   let atomsRepresentationStyleCell: OutlineViewItem = OutlineViewItem("AtomsRepresentationCell")
@@ -593,7 +611,6 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   lazy var primitiveVisualAppearanceItem: OutlineViewItem = OutlineViewItem(title: "PrimitiveVisualAppearanceGroup", children: [primitiveOrientationPropertiesCell, primitiveTransformationPropertiesCell, primitiveOpacityPropertiesCell, primitiveSelectionPropertiesCell, primitiveHSVPropertiesCell, primitiveFrontPropertiesCell, primitiveBackPropertiesCell])
   lazy var ribbonsVisualAppearanceItem: OutlineViewItem = OutlineViewItem(title: "ProteinRibbonsVisualAppearanceGroup", children: [ribbonsScalingCell, ribbonsRepresentationStyleCell, ribbonsSelectionCell, ribbonsHDRCell, ribbonsLightingCell])
-  lazy var ribbonsDNAVisualAppearanceItem: OutlineViewItem = OutlineViewItem(title: "DNARibbonsVisualAppearanceGroup", children: [ribbonsDNAScalingCell, ribbonsDNACartoonCell, ribbonsDNASelectionCell, ribbonsDNAHDRCell, ribbonsDNALightingCell])
   lazy var atomsVisualAppearanceItem: OutlineViewItem = OutlineViewItem(title: "AtomsVisualAppearanceGroup", children: [atomsScalingCell, atomsRepresentationStyleCell, atomsSelectionCell, atomsHDRCell, atomsLightingCell])
   lazy var bondsVisualAppearanceItem: OutlineViewItem = OutlineViewItem(title: "BondsVisualAppearanceGroup", children: [bondsScalingCell, bondsSelectionCell, bondsHDRCell, bondsLightingCell])
   lazy var unitCellVisualAppearanceItem: OutlineViewItem = OutlineViewItem(title: "UnitCellVisualAppearanceGroup", children: [unitCellScalingCell])
@@ -653,13 +670,27 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     {
       items.append(primitiveVisualAppearanceItem)
     }
-    if hasProteinRibbonStructure(in: iRASPAObjects)
+    let hasProtein: Bool = hasProteinRibbonStructure(in: iRASPAObjects)
+    let hasDNA: Bool = hasDNARibbonStructure(in: iRASPAObjects)
+    let hasPolymer: Bool = hasPolymerRibbonStructure(in: iRASPAObjects)
+    if hasProtein || hasDNA || hasPolymer
     {
+      var ribbonChildren: [OutlineViewItem] = [ribbonsScalingCell]
+      if hasProtein
+      {
+        ribbonChildren.append(ribbonsRepresentationStyleCell)
+      }
+      if hasDNA
+      {
+        ribbonChildren.append(ribbonsDNACartoonCell)
+      }
+      if hasPolymer
+      {
+        ribbonChildren.append(ribbonsPolymerCell)
+      }
+      ribbonChildren.append(contentsOf: [ribbonsSelectionCell, ribbonsHDRCell, ribbonsLightingCell])
+      ribbonsVisualAppearanceItem = OutlineViewItem(title: "ProteinRibbonsVisualAppearanceGroup", children: ribbonChildren)
       items.append(ribbonsVisualAppearanceItem)
-    }
-    if hasDNARibbonStructure(in: iRASPAObjects)
-    {
-      items.append(ribbonsDNAVisualAppearanceItem)
     }
     items.append(contentsOf: [atomsVisualAppearanceItem, bondsVisualAppearanceItem, unitCellVisualAppearanceItem, localAxesAppearanceItem, adsorptionVisualAppearanceItem, blockingPocketsVisualAppearanceItem, annotationVisualAppearanceItem])
     self.appearanceOutlineView?.items = items
@@ -732,7 +763,9 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     let roots: [OutlineViewItem] = [
       primitiveVisualAppearanceItem,
       ribbonsVisualAppearanceItem,
-      ribbonsDNAVisualAppearanceItem,
+      ribbonsRepresentationStyleCell,
+      ribbonsDNACartoonCell,
+      ribbonsPolymerCell,
       atomsVisualAppearanceItem,
       bondsVisualAppearanceItem,
       unitCellVisualAppearanceItem,
@@ -817,6 +850,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       setPropertiesPrimitiveTableCells(on: view, identifier: string, enabled: enabled)
       setPropertiesRibbonTableCells(on: view, identifier: string, enabled: enabled)
       setPropertiesDNARibbonTableCells(on: view, identifier: string, enabled: enabled)
+      setPropertiesPolymerRibbonTableCells(on: view, identifier: string, enabled: enabled)
       setPropertiesAtomTableCells(on: view, identifier: string, enabled: enabled)
       setPropertiesBondTableCells(on: view, identifier: string, enabled: enabled)
       setPropertiesUnitCellTableCells(on: view, identifier: string, enabled: enabled)
@@ -1920,7 +1954,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkDrawRibbonsButton.isEnabled = false
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           checkDrawRibbonsButton.isEnabled = enabled
           if let renderDrawRibbon: Bool = self.renderDrawRibbon
@@ -1941,7 +1975,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldRibbonScaling.isEditable = false
         textFieldRibbonScaling.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldRibbonScaling.isEditable = enabled
           if let renderRibbonScaleFactor: Double = self.renderRibbonScaleFactor
@@ -1961,7 +1995,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderRibbonScaling.minValue = 0.1
         sliderRibbonScaling.maxValue = 2.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderRibbonScaling.isEnabled = enabled
           if let renderRibbonScaleFactor: Double = self.renderRibbonScaleFactor
@@ -1981,7 +2015,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionDensity.isEditable = false
         textFieldSelectionDensity.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           popUpbuttonSelectionStyle.isEditable = enabled
           textFieldSelectionFrequency.isEditable = enabled
@@ -2030,7 +2064,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldRibbonSelectionIntensityLevel.isEditable = false
         textFieldRibbonSelectionIntensityLevel.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldRibbonSelectionIntensityLevel.isEditable = enabled
           if let renderRibbonSelectionIntensityLevel: Double = self.renderRibbonSelectionIntensity
@@ -2050,7 +2084,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderRibbonSelectionIntensityLevel.minValue = 0.0
         sliderRibbonSelectionIntensityLevel.maxValue = 1.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderRibbonSelectionIntensityLevel.isEnabled = enabled
           if let renderRibbonSelectionIntensityLevel: Double = self.renderRibbonSelectionIntensity
@@ -2065,7 +2099,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSelectionScaling.isEditable = false
         textFieldSelectionScaling.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldSelectionScaling.isEditable = enabled
           if let renderRibbonSelectionScaling: Double = self.renderRibbonSelectionScaling
@@ -2085,7 +2119,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSelectionScaling.minValue = 1.0
         sliderSelectionScaling.maxValue = 2.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderSelectionScaling.isEnabled = enabled
           if let renderRibbonSelectionScaling: Double = self.renderRibbonSelectionScaling
@@ -2100,7 +2134,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         button.isEnabled = false
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           button.isEnabled = enabled
           
@@ -2123,7 +2157,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldExposure.isEditable = false
         textFieldExposure.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldExposure.isEditable = enabled
           if let renderRibbonHDRExposure: Double = self.renderRibbonHDRExposure
@@ -2142,7 +2176,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderExposure.minValue = 0.0
         sliderExposure.maxValue = 3.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderExposure.isEnabled = enabled
           if let renderRibbonHDRExposure: Double = self.renderRibbonHDRExposure
@@ -2158,7 +2192,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldHue.isEditable = false
         textFieldHue.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldHue.isEditable = enabled
           if let renderHue: Double = self.renderRibbonHue
@@ -2177,7 +2211,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderHue.minValue = 0.0
         sliderHue.maxValue = 1.5
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderHue.isEnabled = enabled
           if let renderHue: Double = self.renderRibbonHue
@@ -2193,7 +2227,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldSaturation.isEditable = false
         textFieldSaturation.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldSaturation.isEditable = enabled
           if let renderSaturation = self.renderRibbonSaturation
@@ -2212,7 +2246,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSaturation.minValue = 0.0
         sliderSaturation.maxValue = 1.5
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderSaturation.isEnabled = enabled
           if let renderSaturation = self.renderRibbonSaturation
@@ -2228,7 +2262,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldValue.isEditable = false
         textFieldValue.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldValue.isEditable = enabled
           if let renderValue: Double = self.renderRibbonValue
@@ -2247,7 +2281,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderValue.minValue = 0.0
         sliderValue.maxValue = 1.5
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderValue.isEnabled = enabled
           if let renderValue: Double = self.renderRibbonValue
@@ -2264,7 +2298,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         checkDrawAtomsbutton.isEnabled = false
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           checkDrawAtomsbutton.isEnabled = enabled
           if let renderDrawAtoms: Bool = self.renderDrawAtoms
@@ -2286,7 +2320,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         textFieldAtomScaling.isEditable = false
         textFieldAtomScaling.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           textFieldAtomScaling.isEditable = enabled
           if let renderAtomScaleFactor: Double = self.renderAtomScaleFactor
@@ -2306,7 +2340,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAtomScaling.minValue = 0.1
         sliderAtomScaling.maxValue = 2.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderAtomScaling.isEnabled = enabled
           if let renderAtomScaleFactor: Double = self.renderAtomScaleFactor
@@ -2321,7 +2355,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         buttonAmbientOcclusion.isEnabled = false
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           buttonAmbientOcclusion.isEnabled = enabled
           if let renderRibbonAmbientOcclusion: Bool = self.renderRibbonAmbientOcclusion
@@ -2343,7 +2377,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ambientLightIntensitity.isEditable = false
         ambientLightIntensitity.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           ambientLightIntensitity.isEditable = enabled
           if let renderRibbonAmbientIntensity: Double = self.renderRibbonAmbientIntensity
@@ -2363,7 +2397,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderAmbientLightIntensitity.minValue = 0.0
         sliderAmbientLightIntensitity.maxValue = 1.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderAmbientLightIntensitity.isEnabled = enabled
           if let renderRibbonAmbientIntensity: Double = self.renderRibbonAmbientIntensity
@@ -2377,7 +2411,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         ambientColor.isEnabled = false
         ambientColor.color = NSColor.lightGray
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           ambientColor.isEnabled = enabled
           if let renderRibbonAmbientColor: NSColor = self.renderRibbonAmbientColor
@@ -2397,7 +2431,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         diffuseLightIntensitity.isEditable = false
         diffuseLightIntensitity.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           diffuseLightIntensitity.isEditable = enabled
           if let renderRibbonDiffuseIntensity: Double = self.renderRibbonDiffuseIntensity
@@ -2416,7 +2450,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderDiffuseLightIntensitity.minValue = 0.0
         sliderDiffuseLightIntensitity.maxValue = 1.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderDiffuseLightIntensitity.isEnabled = enabled
           if let renderRibbonDiffuseIntensity: Double = self.renderRibbonDiffuseIntensity
@@ -2430,7 +2464,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         diffuseColor.isEnabled = false
         diffuseColor.color = NSColor.lightGray
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           diffuseColor.isEnabled = enabled
           if let renderRibbonDiffuseColor: NSColor = self.renderRibbonDiffuseColor
@@ -2450,7 +2484,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         specularLightIntensitity.isEditable = false
         specularLightIntensitity.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           specularLightIntensitity.isEditable = enabled
           if let renderRibbonSpecularIntensity: Double = self.renderRibbonSpecularIntensity
@@ -2469,7 +2503,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderSpecularLightIntensitity.minValue = 0.0
         sliderSpecularLightIntensitity.maxValue = 1.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderSpecularLightIntensitity.isEnabled = enabled
           if let renderRibbonSpecularIntensity: Double = self.renderRibbonSpecularIntensity
@@ -2483,7 +2517,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         specularColor.isEnabled = false
         specularColor.color = NSColor.lightGray
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           specularColor.isEnabled = enabled
           if let renderRibbonSpecularColor: NSColor = self.renderRibbonSpecularColor
@@ -2499,7 +2533,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         shininess.isEditable = false
         shininess.stringValue = ""
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           shininess.isEditable = enabled
           if let renderRibbonShininess: Double = self.renderRibbonShininess
@@ -2518,7 +2552,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
         sliderShininess.minValue = 0.1
         sliderShininess.maxValue = 128.0
         if proxyProject != nil,
-           !iRASPAObjects.filter({$0.object.proteinRibbonEditor != nil}).isEmpty
+           !iRASPAObjects.filter({$0.object.ribbonAppearanceEditor != nil}).isEmpty
         {
           sliderShininess.isEnabled = enabled
           if let renderRibbonShininess: Double = self.renderRibbonShininess
@@ -2539,7 +2573,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.updateOutlineView(identifiers: updateIdentifiers)
     for treeNode in self.iRASPAObjects
     {
-      treeNode.object.proteinRibbonEditor?.rebuildRibbonMesh()
+      treeNode.object.ribbonAppearanceEditor?.rebuildRibbonMesh()
     }
     self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [])
     self.windowController?.detailTabViewController?.renderViewController?.reloadData()
@@ -2569,6 +2603,8 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.recheckRibbonRepresentationStyle()
     var identifiers: [OutlineViewItem] = updateIdentifiers
     identifiers.append(self.ribbonsRepresentationStyleCell)
+    identifiers.append(self.ribbonsDNACartoonCell)
+    identifiers.append(self.ribbonsPolymerCell)
     self.updateOutlineView(identifiers: identifiers)
   }
   
@@ -7273,7 +7309,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
       {
         for treeNode in self.iRASPAObjects
         {
-          if let editor = treeNode.object.proteinRibbonEditor
+          if let editor: RibbonAppearanceEditor = treeNode.object.ribbonAppearanceEditor
           {
             editor.rebuildBackbone()
             editor.rebuildRibbonMesh()
@@ -11733,7 +11769,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   
   public func recheckRibbonRepresentationStyle()
   {
-    self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.recheckRibbonRepresentationStyle()}
+    self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.recheckRibbonRepresentationStyle()}
   }
   
   public func getRepresentationType() -> Structure.RepresentationType?
@@ -11769,22 +11805,16 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     self.iRASPAObjects.forEach{($0.object as? Structure)?.atomEdgeCueing = cueing}
   }
 
-  /// Reads both ribbon families, the proteins and the nucleic acids, which carry the same setting
-  /// under the same name but through editors of their own.
   public func getRibbonEdgeCueing() -> RKEdgeCueing?
   {
-    let set: Set<Int> = Set(self.iRASPAObjects.compactMap{
-      $0.object.proteinRibbonEditor?.ribbonEdgeCueing.rawValue ??
-      $0.object.dnaRibbonEditor?.ribbonEdgeCueing.rawValue})
+    let set: Set<Int> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonEdgeCueing.rawValue})
     guard set.count == 1, let rawValue: Int = set.first else {return nil}
     return RKEdgeCueing(rawValue: rawValue)
   }
 
   public func setRibbonEdgeCueing(_ cueing: RKEdgeCueing)
   {
-    self.iRASPAObjects.forEach{
-      $0.object.proteinRibbonEditor?.ribbonEdgeCueing = cueing
-      $0.object.dnaRibbonEditor?.ribbonEdgeCueing = cueing}
+    self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonEdgeCueing = cueing}
   }
 
   public func setRepresentationStyle(style: Structure.RepresentationStyle?, colorSets: SKColorSets)
@@ -11867,12 +11897,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.drawRibbon})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.drawRibbon})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.drawRibbon = newValue ?? true}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.drawRibbon = newValue ?? true}
     }
   }
   
@@ -11880,12 +11910,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonScaleFactor})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonScaleFactor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonScaleFactor = newValue ?? 1.2}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonScaleFactor = newValue ?? 1.2}
     }
   }
   
@@ -11893,13 +11923,13 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonScaleFactor})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonScaleFactor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        $0.object.proteinRibbonEditor?.ribbonScaleFactor = newValue ?? 1.2
+        $0.object.ribbonAppearanceEditor?.ribbonScaleFactor = newValue ?? 1.2
         $0.object.rkRibbonSource?.rebuildRibbonMesh()
       }
     }
@@ -11910,7 +11940,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Int> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object.proteinRibbonEditor != nil else {return nil}
+        guard $0.object.ribbonAppearanceEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.atomSelectionStyle.rawValue
       })
       return Set(set).count == 1 ? RKSelectionStyle(rawValue: set.first!) : nil
@@ -11918,7 +11948,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object.proteinRibbonEditor != nil else {return}
+        guard $0.object.ribbonAppearanceEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.atomSelectionStyle = newValue ?? .WorleyNoise3D
       }
     }
@@ -11929,7 +11959,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object.proteinRibbonEditor != nil else {return nil}
+        guard $0.object.ribbonAppearanceEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.renderAtomSelectionFrequency
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11937,7 +11967,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object.proteinRibbonEditor != nil else {return}
+        guard $0.object.ribbonAppearanceEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.renderAtomSelectionFrequency = newValue ?? 4.0
       }
     }
@@ -11948,7 +11978,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object.proteinRibbonEditor != nil else {return nil}
+        guard $0.object.ribbonAppearanceEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.renderAtomSelectionDensity
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11956,7 +11986,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object.proteinRibbonEditor != nil else {return}
+        guard $0.object.ribbonAppearanceEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.renderAtomSelectionDensity = newValue ?? 4.0
       }
     }
@@ -11967,7 +11997,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object.proteinRibbonEditor != nil else {return nil}
+        guard $0.object.ribbonAppearanceEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.atomSelectionIntensity
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11975,7 +12005,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object.proteinRibbonEditor != nil else {return}
+        guard $0.object.ribbonAppearanceEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.atomSelectionIntensity = newValue ?? 1.0
       }
     }
@@ -11986,7 +12016,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     get
     {
       let set: Set<Double> = Set(self.iRASPAObjects.compactMap{
-        guard $0.object.proteinRibbonEditor != nil else {return nil}
+        guard $0.object.ribbonAppearanceEditor != nil else {return nil}
         return ($0.object as? AtomStructureEditor)?.atomSelectionScaling
       })
       return Set(set).count == 1 ? set.first! : nil
@@ -11994,7 +12024,7 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
     set(newValue)
     {
       self.iRASPAObjects.forEach{
-        guard $0.object.proteinRibbonEditor != nil else {return}
+        guard $0.object.ribbonAppearanceEditor != nil else {return}
         ($0.object as? AtomStructureEditor)?.atomSelectionScaling = newValue ?? 1.0
       }
     }
@@ -12003,12 +12033,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonHDR})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonHDR})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonHDR = newValue ?? false}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonHDR = newValue ?? false}
     }
   }
 
@@ -12016,12 +12046,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonHDRExposure})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonHDRExposure})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonHDRExposure = newValue ?? 1.5}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonHDRExposure = newValue ?? 1.5}
     }
   }
 
@@ -12029,12 +12059,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonHue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonHue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonHue = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonHue = newValue ?? 1.0}
     }
   }
 
@@ -12042,12 +12072,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSaturation})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonSaturation})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSaturation = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonSaturation = newValue ?? 1.0}
     }
   }
 
@@ -12055,12 +12085,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonValue})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonValue})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonValue = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonValue = newValue ?? 1.0}
     }
   }
 
@@ -12068,12 +12098,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonAmbientOcclusion})
+      let set: Set<Bool> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonAmbientOcclusion})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonAmbientOcclusion = newValue ?? true}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonAmbientOcclusion = newValue ?? true}
     }
   }
 
@@ -12081,12 +12111,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonAmbientColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonAmbientColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonAmbientColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonAmbientColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
     }
   }
 
@@ -12094,12 +12124,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonDiffuseColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonDiffuseColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonDiffuseColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonDiffuseColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
     }
   }
 
@@ -12107,12 +12137,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSpecularColor})
+      let set: Set<NSColor> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonSpecularColor})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSpecularColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonSpecularColor = newValue ?? NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)}
     }
   }
 
@@ -12120,12 +12150,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonAmbientIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonAmbientIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonAmbientIntensity = newValue ?? 0.2}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonAmbientIntensity = newValue ?? 0.2}
     }
   }
 
@@ -12133,12 +12163,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonDiffuseIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonDiffuseIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonDiffuseIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonDiffuseIntensity = newValue ?? 1.0}
     }
   }
 
@@ -12146,12 +12176,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonSpecularIntensity})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonSpecularIntensity})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonSpecularIntensity = newValue ?? 1.0}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonSpecularIntensity = newValue ?? 1.0}
     }
   }
 
@@ -12159,12 +12189,12 @@ class StructureAppearanceDetailViewController: NSViewController, NSOutlineViewDe
   {
     get
     {
-      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.proteinRibbonEditor?.ribbonShininess})
+      let set: Set<Double> = Set(self.iRASPAObjects.compactMap{$0.object.ribbonAppearanceEditor?.ribbonShininess})
       return Set(set).count == 1 ? set.first! : nil
     }
     set(newValue)
     {
-      self.iRASPAObjects.forEach{$0.object.proteinRibbonEditor?.ribbonShininess = newValue ?? 4.0}
+      self.iRASPAObjects.forEach{$0.object.ribbonAppearanceEditor?.ribbonShininess = newValue ?? 4.0}
     }
   }
   

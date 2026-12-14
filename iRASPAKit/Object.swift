@@ -107,6 +107,11 @@ public class Object: NSObject, RKRenderObject, BinaryDecodable, BinaryEncodable
   public var unitCellEditor: UnitCellEditor? { return nil }
   public var proteinRibbonEditor: ProteinRibbonStructureEditor? { return nil }
   public var dnaRibbonEditor: DNARibbonStructureEditor? { return nil }
+  public var polymerRibbonEditor: PolymerRibbonStructureEditor? { return nil }
+  public var ribbonAppearanceEditor: RibbonAppearanceEditor?
+  {
+    return proteinRibbonEditor ?? dnaRibbonEditor ?? polymerRibbonEditor
+  }
   public var volumetricDataViewer: VolumetricDataViewer? { return nil }
   public var volumetricDataEditor: VolumetricDataEditor? { return nil }
   public var volumetricStructuralPropertyEditor: StructuralPropertyEditor?

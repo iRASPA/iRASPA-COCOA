@@ -68,6 +68,7 @@ public enum ComposedStructureArchive
     public static let proteinRibbon: ComponentFlags = ComponentFlags(rawValue: 1 << 1)
     public static let dnaRibbon: ComponentFlags = ComponentFlags(rawValue: 1 << 2)
     public static let volumetricGrid: ComponentFlags = ComponentFlags(rawValue: 1 << 3)
+    public static let polymerRibbon: ComponentFlags = ComponentFlags(rawValue: 1 << 4)
   }
   
   // MARK: - Encoding
@@ -114,6 +115,7 @@ public enum ComposedStructureArchive
     if structure.proteinRibbon != nil { flags.insert(.proteinRibbon) }
     if structure.dnaRibbon != nil { flags.insert(.dnaRibbon) }
     if structure.volumetricGrid != nil { flags.insert(.volumetricGrid) }
+    if structure.polymerRibbon != nil { flags.insert(.polymerRibbon) }
     encoder.encode(flags.rawValue)
     
     if let periodic: PeriodicDomain = structure.periodicDomain
@@ -137,6 +139,11 @@ public enum ComposedStructureArchive
     if let volumetricGrid: VolumetricGridComponent = structure.volumetricGrid
     {
       volumetricGrid.encode(to: encoder)
+    }
+    
+    if let polymerRibbon: PolymerRibbonComponent = structure.polymerRibbon
+    {
+      polymerRibbon.encode(to: encoder)
     }
     
     structure.encodeBaseStructure(to: encoder)
@@ -230,13 +237,20 @@ public enum ComposedStructureArchive
       volumetricGrid = try VolumetricGridComponent.decode(from: decoder)
     }
     
+    var polymerRibbon: PolymerRibbonComponent? = nil
+    if flags.contains(.polymerRibbon)
+    {
+      polymerRibbon = try PolymerRibbonComponent.decode(from: decoder)
+    }
+    
     let base: Structure = try Structure(fromBinary: decoder, deferFinalization: true)
     return hydrateStructure(for: kind,
                             fromBase: base,
                             periodicDomain: periodicDomain,
                             proteinRibbon: proteinRibbon,
                             dnaRibbon: dnaRibbon,
-                            volumetricGrid: volumetricGrid)
+                            volumetricGrid: volumetricGrid,
+                            polymerRibbon: polymerRibbon)
   }
   
   private static func decodePrimitivePayload(kind: SKStructure.Kind, from decoder: BinaryDecoder) throws -> Primitive
@@ -262,12 +276,14 @@ public enum ComposedStructureArchive
                                                   periodicDomain: PeriodicDomain?,
                                                   proteinRibbon: ProteinRibbonComponent?,
                                                   dnaRibbon: DNARibbonComponent?,
-                                                  volumetricGrid: VolumetricGridComponent? = nil) -> Structure
+                                                  volumetricGrid: VolumetricGridComponent? = nil,
+                                                  polymerRibbon: PolymerRibbonComponent? = nil) -> Structure
   {
     base.periodicDomain = periodicDomain
     base.proteinRibbon = proteinRibbon
     base.dnaRibbon = dnaRibbon
     base.volumetricGrid = volumetricGrid
+    base.polymerRibbon = polymerRibbon
     base.isMolecule = (kind == .molecule)
     
     switch kind
@@ -351,6 +367,16 @@ public enum ComposedStructureArchive
     }
     
     base.finalizeBinaryDecode(versionNumber: base.decodedArchiveVersionNumber)
+    if base.polymerRibbon != nil
+    {
+      let isPeriodic: Bool = base.periodicDomain != nil
+      let isFractional: Bool = base.periodicDomain?.isFractional ?? false
+      _ = PolymerAtomTreeBuilder.applyHierarchyIfNeeded(to: base.atomTreeController,
+                                                        cell: base.cell,
+                                                        isPeriodic: isPeriodic,
+                                                        isFractional: isFractional)
+      base.rebuildBackbone()
+    }
     return base
   }
   

@@ -68,6 +68,12 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     didSet { dnaRibbon?.owner = self }
   }
   
+  /// Synthetic-polymer backbone/ribbon component (`nil` unless this structure represents a synthetic polymer).
+  public var polymerRibbon: PolymerRibbonComponent? = nil
+  {
+    didSet { polymerRibbon?.owner = self }
+  }
+  
   /// Energy / adsorption volumetric grid state used by periodic structures conforming to `RKRenderVolumetricDataSource`.
   public var energyGrid: EnergyGridComponent = EnergyGridComponent()
   {
@@ -86,7 +92,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   /// Controls whether atom radii/diffuse tint scale with site occupancy (enabled for Cartesian molecular crystals).
   public var scaleAtomsByOccupancy: Bool
   {
-    return (periodicDomain?.coordinateRepresentation == .cartesian) && proteinRibbon == nil && dnaRibbon == nil && volumetricGrid == nil
+    return (periodicDomain?.coordinateRepresentation == .cartesian) && proteinRibbon == nil && dnaRibbon == nil && polymerRibbon == nil && volumetricGrid == nil
   }
   
   public override var materialType: Object.ObjectType
@@ -151,6 +157,13 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     return ribbon
   }
   
+  public override var polymerRibbonEditor: PolymerRibbonStructureEditor?
+  {
+    guard let ribbon: PolymerRibbonComponent = polymerRibbon else { return nil }
+    ribbon.owner = self
+    return ribbon
+  }
+  
   public override var volumetricDataViewer: VolumetricDataViewer?
   {
     if let grid: VolumetricGridComponent = volumetricGrid
@@ -189,6 +202,11 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     {
       protein.owner = self
       return protein
+    }
+    if let polymer: PolymerRibbonComponent = polymerRibbon
+    {
+      polymer.owner = self
+      return polymer
     }
     return nil
   }
@@ -810,6 +828,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     self.periodicDomain = other.periodicDomain?.copy()
     self.proteinRibbon = other.proteinRibbon?.copy()
     self.dnaRibbon = other.dnaRibbon?.copy()
+    self.polymerRibbon = other.polymerRibbon?.copy()
     self.energyGrid = other.energyGrid.copy()
     self.volumetricGrid = other.volumetricGrid?.copy()
     self.isMolecule = other.isMolecule
@@ -1119,7 +1138,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
     }
     self.bondSetController.selectedObjects = clone.bondSetController.selectedObjects
     
-    if self.proteinRibbon != nil || self.dnaRibbon != nil
+    if self.proteinRibbon != nil || self.dnaRibbon != nil || self.polymerRibbon != nil
     {
       self.rebuildBackbone()
     }

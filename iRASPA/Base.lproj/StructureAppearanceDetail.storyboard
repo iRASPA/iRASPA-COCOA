@@ -1529,7 +1529,7 @@
                                                                 <constraint firstAttribute="bottom" secondItem="zBw-DS-z1M" secondAttribute="bottom" constant="4" id="keq-eh-bGh"/>
                                                             </constraints>
                                                         </tableCellView>
-                                                        <tableCellView identifier="ProteinRibbonsVisualAppearanceGroup" id="q0d-jo-RRr" userLabel="Protein Ribbons Visual Appearance Group">
+                                                        <tableCellView identifier="ProteinRibbonsVisualAppearanceGroup" id="q0d-jo-RRr" userLabel="Ribbons Visual Appearance Group">
                                                             <rect key="frame" x="1" y="1162" width="495" height="16"/>
                                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                             <subviews>
@@ -1538,7 +1538,7 @@
                                                                     <subviews>
                                                                         <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" translatesAutoresizingMaskIntoConstraints="NO" id="2Cw-P0-ULo">
                                                                             <rect key="frame" x="-2" y="0.0" width="110" height="16"/>
-                                                                            <textFieldCell key="cell" lineBreakMode="truncatingTail" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Ribbons (Protein)" id="vUN-LJ-PXo">
+                                                                            <textFieldCell key="cell" lineBreakMode="truncatingTail" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Ribbons" id="vUN-LJ-PXo">
                                                                                 <font key="font" metaFont="system"/>
                                                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -2482,124 +2482,6 @@
                                                                 <constraint firstAttribute="bottom" secondItem="E1v-D2-DTl" secondAttribute="bottom" constant="4" id="wHA-nd-imu"/>
                                                             </constraints>
                                                         </tableCellView>
-                                                        <tableCellView identifier="DNARibbonsVisualAppearanceGroup" id="Xyt-qM-ZLs" userLabel="DNA Ribbons Visual Appearance Group">
-                                                            <rect key="frame" x="1" y="1946" width="495" height="16"/>
-                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                            <subviews>
-                                                                <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="znt-kE-EK6">
-                                                                    <rect key="frame" x="13" y="0.0" width="462" height="16"/>
-                                                                    <subviews>
-                                                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" translatesAutoresizingMaskIntoConstraints="NO" id="Ml2-eM-enJ">
-                                                                            <rect key="frame" x="-2" y="0.0" width="95" height="16"/>
-                                                                            <textFieldCell key="cell" lineBreakMode="truncatingTail" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Ribbons (DNA)" id="RPL-Uw-ppL">
-                                                                                <font key="font" metaFont="system"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                    </subviews>
-                                                                    <visibilityPriorities>
-                                                                        <integer value="1000"/>
-                                                                    </visibilityPriorities>
-                                                                    <customSpacing>
-                                                                        <real value="3.4028234663852886e+38"/>
-                                                                    </customSpacing>
-                                                                </stackView>
-                                                            </subviews>
-                                                            <constraints>
-                                                                <constraint firstItem="znt-kE-EK6" firstAttribute="leading" secondItem="Xyt-qM-ZLs" secondAttribute="leading" constant="13" id="1uS-cX-821"/>
-                                                                <constraint firstAttribute="trailing" secondItem="znt-kE-EK6" secondAttribute="trailing" constant="20" symbolic="YES" id="CcL-QT-BsW"/>
-                                                                <constraint firstItem="znt-kE-EK6" firstAttribute="top" secondItem="Xyt-qM-ZLs" secondAttribute="top" id="cpX-wj-bD1"/>
-                                                                <constraint firstAttribute="bottom" secondItem="znt-kE-EK6" secondAttribute="bottom" id="kd8-bf-PHN"/>
-                                                            </constraints>
-                                                            <connections>
-                                                                <outlet property="textField" destination="Ml2-eM-enJ" id="9P7-80-FqY"/>
-                                                            </connections>
-                                                        </tableCellView>
-                                                        <tableCellView identifier="DNARibbonsScalingCell" misplaced="YES" id="0C6-9k-Qj6" userLabel="DNA Ribbons Scaling Cell">
-                                                            <rect key="frame" x="1" y="1964" width="495" height="57"/>
-                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                            <subviews>
-                                                                <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="240" verticalStackHuggingPriority="240" horizontalHuggingPriority="240" verticalHuggingPriority="240" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="Cjn-ys-Zbh">
-                                                                    <rect key="frame" x="8" y="4" width="467" height="52"/>
-                                                                    <subviews>
-                                                                        <gridView horizontalHuggingPriority="230" verticalHuggingPriority="230" xPlacement="fill" yPlacement="fill" rowAlignment="firstBaseline" rowSpacing="12" columnSpacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="Ysw-Ct-K1t">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="52"/>
-                                                                            <rows>
-                                                                                <gridRow id="tZr-04-YBZ"/>
-                                                                                <gridRow yPlacement="fill" id="gDS-zp-bOY"/>
-                                                                            </rows>
-                                                                            <columns>
-                                                                                <gridColumn xPlacement="trailing" id="kk9-1M-jCE"/>
-                                                                                <gridColumn id="4Xs-tS-0OR"/>
-                                                                                <gridColumn width="70" id="Geu-Pw-317"/>
-                                                                            </columns>
-                                                                            <gridCells>
-                                                                                <gridCell row="tZr-04-YBZ" column="kk9-1M-jCE" headOfMergedCell="PTl-Ex-OwV" id="PTl-Ex-OwV">
-                                                                                    <button key="contentView" tag="1" horizontalHuggingPriority="210" verticalHuggingPriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="FWu-iq-cRy">
-                                                                                        <rect key="frame" x="0.0" y="36" width="385" height="16"/>
-                                                                                        <buttonCell key="cell" type="check" title="Show Ribbons" bezelStyle="regularSquare" imagePosition="left" state="on" tag="50" inset="2" id="Hgj-1P-20T">
-                                                                                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                        </buttonCell>
-                                                                                        <connections>
-                                                                                            <action selector="toggleDrawDNARibbons:" target="A5d-Ag-J3w" id="nIB-m0-etz"/>
-                                                                                        </connections>
-                                                                                    </button>
-                                                                                </gridCell>
-                                                                                <gridCell row="tZr-04-YBZ" column="4Xs-tS-0OR" headOfMergedCell="PTl-Ex-OwV" id="O9Z-xk-MzY"/>
-                                                                                <gridCell row="tZr-04-YBZ" column="Geu-Pw-317" id="int-vl-Y5T"/>
-                                                                                <gridCell row="gDS-zp-bOY" column="kk9-1M-jCE" id="8az-0J-ysz">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="770" translatesAutoresizingMaskIntoConstraints="NO" id="3ZF-e6-2UY">
-                                                                                        <rect key="frame" x="-2" y="4" width="124" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Ribbon Size Scaling" id="6mr-tE-wCF">
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="gDS-zp-bOY" column="4Xs-tS-0OR" id="xUn-2X-ZEd">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="2" translatesAutoresizingMaskIntoConstraints="NO" id="ysN-2C-M07">
-                                                                                        <rect key="frame" x="132" y="0.0" width="253" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="G7e-bJ-V5k">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="UIK-QC-BE6"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonScalingTextField:" target="A5d-Ag-J3w" id="Phs-4V-SsZ"/>
-                                                                                        </connections>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="gDS-zp-bOY" column="Geu-Pw-317" id="Vnc-k3-HL9">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="3" translatesAutoresizingMaskIntoConstraints="NO" id="Sjz-ID-NIs">
-                                                                                        <rect key="frame" x="397" y="5" width="70" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="AaP-a7-Qsq"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonScalingSlider:" target="A5d-Ag-J3w" id="QfP-DL-w9I"/>
-                                                                                        </connections>
-                                                                                    </slider>
-                                                                                </gridCell>
-                                                                            </gridCells>
-                                                                        </gridView>
-                                                                    </subviews>
-                                                                    <visibilityPriorities>
-                                                                        <integer value="1000"/>
-                                                                    </visibilityPriorities>
-                                                                    <customSpacing>
-                                                                        <real value="3.4028234663852886e+38"/>
-                                                                    </customSpacing>
-                                                                </stackView>
-                                                            </subviews>
-                                                            <constraints>
-                                                                <constraint firstItem="Cjn-ys-Zbh" firstAttribute="leading" secondItem="0C6-9k-Qj6" secondAttribute="leading" constant="8" id="ERf-pH-BQz"/>
-                                                                <constraint firstAttribute="trailing" secondItem="Cjn-ys-Zbh" secondAttribute="trailing" constant="20" symbolic="YES" id="FVK-Gc-kV2"/>
-                                                                <constraint firstItem="Cjn-ys-Zbh" firstAttribute="top" secondItem="0C6-9k-Qj6" secondAttribute="top" constant="4" id="PRk-h2-xey"/>
-                                                                <constraint firstAttribute="bottom" secondItem="Cjn-ys-Zbh" secondAttribute="bottom" constant="4" id="Z9a-E6-DeD"/>
-                                                            </constraints>
-                                                        </tableCellView>
                                                         <tableCellView identifier="DNARibbonsRepresentationCell" misplaced="YES" id="qbM-3l-92h" userLabel="DNA Ribbons Representation Cell">
                                                             <rect key="frame" x="1" y="2023" width="495" height="250"/>
                                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
@@ -2839,443 +2721,147 @@
                                                                 <constraint firstAttribute="bottom" secondItem="abd-vY-Stm" secondAttribute="bottom" constant="8" id="xbm-BC-1f5"/>
                                                             </constraints>
                                                         </tableCellView>
-                                                        <tableCellView identifier="DNARibbonsLightingCell" id="UGy-by-tGP" userLabel="DNA Ribbons Lighting Cell">
-                                                            <rect key="frame" x="1" y="2161" width="495" height="222"/>
+                                                        <tableCellView identifier="PolymerRibbonsRepresentationCell" misplaced="YES" id="Ply-Rb-Cel" userLabel="Polymer Ribbons Representation Cell">
+                                                            <rect key="frame" x="1" y="2275" width="495" height="156"/>
                                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                             <subviews>
-                                                                <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="240" verticalStackHuggingPriority="240" horizontalHuggingPriority="240" verticalHuggingPriority="240" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="qy8-ag-pQd">
-                                                                    <rect key="frame" x="8" y="4" width="467" height="214"/>
+                                                                <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" horizontalHuggingPriority="240" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Rb-Stk">
+                                                                    <rect key="frame" x="8" y="8" width="467" height="140"/>
                                                                     <subviews>
-                                                                        <box horizontalHuggingPriority="230" verticalHuggingPriority="230" borderType="line" title="Ribbon Lighting" translatesAutoresizingMaskIntoConstraints="NO" id="xm7-5U-BzI">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="214"/>
-                                                                            <view key="contentView" id="g8W-K8-fL3">
-                                                                                <rect key="frame" x="0.0" y="0.0" width="467" height="202"/>
-                                                                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                                                                <subviews>
-                                                                                    <gridView horizontalHuggingPriority="210" verticalHuggingPriority="210" xPlacement="fill" yPlacement="fill" rowAlignment="none" rowSpacing="13" columnSpacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="VgR-tH-ec3">
-                                                                                        <rect key="frame" x="4" y="4" width="459" height="194"/>
-                                                                                        <constraints>
-                                                                                            <constraint firstItem="NU9-pi-Z1d" firstAttribute="centerY" secondItem="tGe-Wy-mRc" secondAttribute="centerY" id="Ocr-xt-K6s"/>
-                                                                                            <constraint firstItem="EN5-WH-xtk" firstAttribute="centerY" secondItem="76V-vL-Ksb" secondAttribute="centerY" id="XH9-5A-sUZ"/>
-                                                                                            <constraint firstItem="biy-hh-V8V" firstAttribute="centerY" secondItem="QkD-iK-3wG" secondAttribute="centerY" id="fnf-E5-Xzg"/>
-                                                                                        </constraints>
-                                                                                        <rows>
-                                                                                            <gridRow yPlacement="top" id="06Y-BY-fIg"/>
-                                                                                            <gridRow rowAlignment="firstBaseline" id="56c-P7-lda"/>
-                                                                                            <gridRow rowAlignment="firstBaseline" id="ta7-V5-UMJ"/>
-                                                                                            <gridRow rowAlignment="firstBaseline" id="oeZ-R9-8ND"/>
-                                                                                            <gridRow rowAlignment="firstBaseline" id="vhM-bn-mlC"/>
-                                                                                        </rows>
-                                                                                        <columns>
-                                                                                            <gridColumn xPlacement="trailing" id="9gf-Pe-PfV"/>
-                                                                                            <gridColumn id="YSP-GK-KAS"/>
-                                                                                            <gridColumn width="70" id="3we-Z6-wSS"/>
-                                                                                            <gridColumn width="60" id="g2w-ow-xia"/>
-                                                                                        </columns>
-                                                                                        <gridCells>
-                                                                                            <gridCell row="06Y-BY-fIg" column="9gf-Pe-PfV" id="E1D-Ay-yGu">
-                                                                                                <button key="contentView" tag="1" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="8sR-Bq-cbv">
-                                                                                                    <rect key="frame" x="57" y="162" width="136" height="32"/>
-                                                                                                    <buttonCell key="cell" type="check" title="Ambient Occlusion" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="5ud-KA-6pV">
-                                                                                                        <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                    </buttonCell>
-                                                                                                    <connections>
-                                                                                                        <action selector="toggleDNARibbonAmbientOcclusion:" target="A5d-Ag-J3w" id="D03-bS-ut1"/>
-                                                                                                    </connections>
-                                                                                                </button>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="06Y-BY-fIg" column="YSP-GK-KAS" id="t3Y-9q-fEi"/>
-                                                                                            <gridCell row="06Y-BY-fIg" column="3we-Z6-wSS" id="xO6-kh-44j"/>
-                                                                                            <gridCell row="06Y-BY-fIg" column="g2w-ow-xia" id="Msy-af-cOI"/>
-                                                                                            <gridCell row="56c-P7-lda" column="9gf-Pe-PfV" id="qKp-Ld-vLf">
-                                                                                                <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="biy-hh-V8V">
-                                                                                                    <rect key="frame" x="51" y="115" width="144" height="16"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Ambient Light Intensity" id="xHi-co-K0M">
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="56c-P7-lda" column="YSP-GK-KAS" id="4zq-Pz-Szk">
-                                                                                                <textField key="contentView" focusRingType="none" verticalHuggingPriority="750" tag="2" translatesAutoresizingMaskIntoConstraints="NO" id="7OD-ZA-H7u">
-                                                                                                    <rect key="frame" x="205" y="111" width="100" height="24"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="Cqr-kV-Yfb">
-                                                                                                        <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="29d-cn-GSA"/>
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonAmbientTextField:" target="A5d-Ag-J3w" id="ynW-jU-OQk"/>
-                                                                                                    </connections>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="56c-P7-lda" column="3we-Z6-wSS" id="sqD-05-WNz">
-                                                                                                <slider key="contentView" verticalHuggingPriority="750" tag="3" translatesAutoresizingMaskIntoConstraints="NO" id="uIl-aE-YDU">
-                                                                                                    <rect key="frame" x="317" y="116" width="70" height="16"/>
-                                                                                                    <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="9KI-hl-rUj"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonAmbientIntensitySlider:" target="A5d-Ag-J3w" id="LUU-nS-peq"/>
-                                                                                                    </connections>
-                                                                                                </slider>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="56c-P7-lda" column="g2w-ow-xia" rowAlignment="none" id="jmh-Kb-ncR">
-                                                                                                <colorWell key="contentView" tag="4" translatesAutoresizingMaskIntoConstraints="NO" id="QkD-iK-3wG">
-                                                                                                    <rect key="frame" x="399" y="111" width="60" height="24"/>
-                                                                                                    <color key="color" red="0.05813049898" green="0.055541899059999997" blue="1" alpha="1" colorSpace="calibratedRGB"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonAmbientColor:" target="A5d-Ag-J3w" id="SIe-JJ-llU"/>
-                                                                                                    </connections>
-                                                                                                </colorWell>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="ta7-V5-UMJ" column="9gf-Pe-PfV" id="b64-WJ-U2q">
-                                                                                                <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="NU9-pi-Z1d">
-                                                                                                    <rect key="frame" x="58" y="78" width="137" height="16"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Diffuse Light Intensity" id="DWi-w1-TiK">
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="ta7-V5-UMJ" column="YSP-GK-KAS" id="1Zk-rU-aQG">
-                                                                                                <textField key="contentView" focusRingType="none" verticalHuggingPriority="750" tag="5" translatesAutoresizingMaskIntoConstraints="NO" id="FaJ-kb-QQH">
-                                                                                                    <rect key="frame" x="205" y="74" width="100" height="24"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="1b4-BH-kS2">
-                                                                                                        <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="hmF-au-1gy"/>
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonDiffuseTextField:" target="A5d-Ag-J3w" id="6m6-75-zi3"/>
-                                                                                                    </connections>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="ta7-V5-UMJ" column="3we-Z6-wSS" id="KPR-bc-2Wu">
-                                                                                                <slider key="contentView" verticalHuggingPriority="750" tag="6" translatesAutoresizingMaskIntoConstraints="NO" id="UNu-IH-BfX">
-                                                                                                    <rect key="frame" x="317" y="79" width="70" height="16"/>
-                                                                                                    <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="3Xv-Tj-yRA"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonDiffuseIntensitySlider:" target="A5d-Ag-J3w" id="NA6-Cm-5Ft"/>
-                                                                                                    </connections>
-                                                                                                </slider>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="ta7-V5-UMJ" column="g2w-ow-xia" rowAlignment="none" id="Ecc-xD-D9m">
-                                                                                                <colorWell key="contentView" tag="7" translatesAutoresizingMaskIntoConstraints="NO" id="tGe-Wy-mRc">
-                                                                                                    <rect key="frame" x="399" y="74" width="60" height="24"/>
-                                                                                                    <color key="color" red="0.05813049898" green="0.055541899059999997" blue="1" alpha="1" colorSpace="calibratedRGB"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonDiffuseColor:" target="A5d-Ag-J3w" id="e9I-aO-LIn"/>
-                                                                                                    </connections>
-                                                                                                </colorWell>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="oeZ-R9-8ND" column="9gf-Pe-PfV" id="L6m-pL-7wz">
-                                                                                                <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="EN5-WH-xtk">
-                                                                                                    <rect key="frame" x="48" y="41" width="147" height="16"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Specular Light Intensity" id="nUq-T4-QKX">
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="oeZ-R9-8ND" column="YSP-GK-KAS" id="Nd5-jd-xvr">
-                                                                                                <textField key="contentView" focusRingType="none" verticalHuggingPriority="750" tag="8" translatesAutoresizingMaskIntoConstraints="NO" id="EFq-kt-4ae">
-                                                                                                    <rect key="frame" x="205" y="37" width="100" height="24"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="VTK-RK-Szk">
-                                                                                                        <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="TJD-rO-34n"/>
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonSpecularTextField:" target="A5d-Ag-J3w" id="GpG-3G-zHB"/>
-                                                                                                    </connections>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="oeZ-R9-8ND" column="3we-Z6-wSS" id="Y08-wC-ymG">
-                                                                                                <slider key="contentView" verticalHuggingPriority="750" tag="9" translatesAutoresizingMaskIntoConstraints="NO" id="I8I-mK-Fzi">
-                                                                                                    <rect key="frame" x="317" y="42" width="70" height="16"/>
-                                                                                                    <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="vyd-HJ-FXj"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonSpecularIntensitySlider:" target="A5d-Ag-J3w" id="rpy-Ng-NoW"/>
-                                                                                                    </connections>
-                                                                                                </slider>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="oeZ-R9-8ND" column="g2w-ow-xia" rowAlignment="none" id="HjU-n9-ILP">
-                                                                                                <colorWell key="contentView" tag="10" translatesAutoresizingMaskIntoConstraints="NO" id="76V-vL-Ksb">
-                                                                                                    <rect key="frame" x="399" y="37" width="60" height="24"/>
-                                                                                                    <color key="color" red="0.05813049898" green="0.055541899059999997" blue="1" alpha="1" colorSpace="calibratedRGB"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonSpecularColor:" target="A5d-Ag-J3w" id="jp7-cw-V0L"/>
-                                                                                                    </connections>
-                                                                                                </colorWell>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="vhM-bn-mlC" column="9gf-Pe-PfV" id="IDf-XA-jQl">
-                                                                                                <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="crm-aO-FMH">
-                                                                                                    <rect key="frame" x="133" y="4" width="62" height="16"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Shininess" id="h8E-CJ-NhQ">
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="vhM-bn-mlC" column="YSP-GK-KAS" id="ysu-Yb-oet">
-                                                                                                <textField key="contentView" focusRingType="none" verticalHuggingPriority="750" tag="11" translatesAutoresizingMaskIntoConstraints="NO" id="Wng-nE-v3g">
-                                                                                                    <rect key="frame" x="205" y="0.0" width="100" height="24"/>
-                                                                                                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="Erg-Nc-8PL">
-                                                                                                        <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="id6-WK-aPe"/>
-                                                                                                        <font key="font" metaFont="system"/>
-                                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    </textFieldCell>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonShininessTextField:" target="A5d-Ag-J3w" id="nyo-9j-M1j"/>
-                                                                                                    </connections>
-                                                                                                </textField>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="vhM-bn-mlC" column="3we-Z6-wSS" id="fkf-uE-Xaz">
-                                                                                                <slider key="contentView" verticalHuggingPriority="750" tag="12" translatesAutoresizingMaskIntoConstraints="NO" id="lNc-PF-3Qf">
-                                                                                                    <rect key="frame" x="317" y="5" width="70" height="16"/>
-                                                                                                    <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="vKK-H7-nj5"/>
-                                                                                                    <connections>
-                                                                                                        <action selector="changeDNARibbonShininessSlider:" target="A5d-Ag-J3w" id="Zs7-zC-Gi5"/>
-                                                                                                    </connections>
-                                                                                                </slider>
-                                                                                            </gridCell>
-                                                                                            <gridCell row="vhM-bn-mlC" column="g2w-ow-xia" id="5Bk-OP-PqD"/>
-                                                                                        </gridCells>
-                                                                                    </gridView>
-                                                                                </subviews>
-                                                                                <constraints>
-                                                                                    <constraint firstItem="VgR-tH-ec3" firstAttribute="top" secondItem="g8W-K8-fL3" secondAttribute="top" constant="4" id="1Py-ym-tOo"/>
-                                                                                    <constraint firstAttribute="trailing" secondItem="VgR-tH-ec3" secondAttribute="trailing" constant="4" id="4mp-4M-2K1"/>
-                                                                                    <constraint firstItem="VgR-tH-ec3" firstAttribute="leading" secondItem="g8W-K8-fL3" secondAttribute="leading" constant="4" id="Z4H-Cf-gPW"/>
-                                                                                    <constraint firstAttribute="bottom" secondItem="VgR-tH-ec3" secondAttribute="bottom" constant="4" id="aen-bv-BzM"/>
-                                                                                </constraints>
-                                                                            </view>
-                                                                        </box>
-                                                                    </subviews>
-                                                                    <visibilityPriorities>
-                                                                        <integer value="1000"/>
-                                                                    </visibilityPriorities>
-                                                                    <customSpacing>
-                                                                        <real value="3.4028234663852886e+38"/>
-                                                                    </customSpacing>
-                                                                </stackView>
-                                                            </subviews>
-                                                            <constraints>
-                                                                <constraint firstAttribute="bottom" secondItem="qy8-ag-pQd" secondAttribute="bottom" constant="4" id="2lO-Jh-Hzx"/>
-                                                                <constraint firstAttribute="trailing" secondItem="qy8-ag-pQd" secondAttribute="trailing" constant="20" symbolic="YES" id="7lP-kC-uqW"/>
-                                                                <constraint firstItem="qy8-ag-pQd" firstAttribute="leading" secondItem="UGy-by-tGP" secondAttribute="leading" constant="8" id="MLi-u8-WeZ"/>
-                                                                <constraint firstItem="qy8-ag-pQd" firstAttribute="top" secondItem="UGy-by-tGP" secondAttribute="top" constant="4" id="s5W-ud-aNx"/>
-                                                            </constraints>
-                                                        </tableCellView>
-                                                        <tableCellView identifier="DNARibbonsSelectionCell" misplaced="YES" id="5Lx-cs-eV7" userLabel="DNA Ribbons Selection Cell">
-                                                            <rect key="frame" x="1" y="2385" width="495" height="173"/>
-                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                            <subviews>
-                                                                <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" horizontalHuggingPriority="240" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="oMJ-Nw-txi">
-                                                                    <rect key="frame" x="8" y="4" width="467" height="178"/>
-                                                                    <subviews>
-                                                                        <gridView horizontalHuggingPriority="230" verticalHuggingPriority="240" xPlacement="fill" yPlacement="fill" rowAlignment="none" rowSpacing="13" columnSpacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="jJE-3L-1Tp">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="178"/>
+                                                                        <gridView horizontalHuggingPriority="230" xPlacement="center" yPlacement="fill" rowAlignment="firstBaseline" rowSpacing="15" columnSpacing="30" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Rb-Grd">
+                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="140"/>
                                                                             <rows>
-                                                                                <gridRow rowAlignment="firstBaseline" id="XQ9-PG-kiG"/>
-                                                                                <gridRow rowAlignment="firstBaseline" id="nku-mQ-Pug"/>
-                                                                                <gridRow id="d5G-Gt-b9E"/>
-                                                                                <gridRow rowAlignment="firstBaseline" id="A8L-vX-N1F"/>
-                                                                                <gridRow rowAlignment="firstBaseline" id="FW3-mg-1mb"/>
+                                                                                <gridRow id="Ply-St-Rw0"/>
+                                                                                <gridRow id="Ply-Cl-Rw0"/>
+                                                                                <gridRow id="Ply-Rp-Rw0"/>
+                                                                                <gridRow id="Ply-Cu-Rw0"/>
                                                                             </rows>
                                                                             <columns>
-                                                                                <gridColumn xPlacement="trailing" id="Qc0-G5-Gwy"/>
-                                                                                <gridColumn id="bc7-fh-5Fn"/>
-                                                                                <gridColumn width="70" id="kga-6D-D1f"/>
+                                                                                <gridColumn xPlacement="trailing" id="Ply-Cl-Lbl"/>
+                                                                                <gridColumn xPlacement="fill" id="Ply-Cl-Ctl"/>
                                                                             </columns>
                                                                             <gridCells>
-                                                                                <gridCell row="XQ9-PG-kiG" column="Qc0-G5-Gwy" id="2Vd-P8-9iN">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="ZnO-NO-tf9">
-                                                                                        <rect key="frame" x="132" y="158" width="95" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Selection Style" id="5LJ-Zw-i1h">
+                                                                                <gridCell row="Ply-St-Rw0" column="Ply-Cl-Lbl" id="Ply-St-GcL">
+                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-St-Lbl">
+                                                                                        <rect key="frame" x="42" y="120" width="86" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Polymer Style" id="Ply-St-Lcl">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                     </textField>
                                                                                 </gridCell>
-                                                                                <gridCell row="XQ9-PG-kiG" column="bc7-fh-5Fn" id="Vb1-Rs-jby">
-                                                                                    <popUpButton key="contentView" tag="1" horizontalHuggingPriority="210" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="ZPc-JI-sg1" userLabel="Selection Type" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
-                                                                                        <rect key="frame" x="237" y="154" width="148" height="24"/>
-                                                                                        <popUpButtonCell key="cell" type="push" title="None" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="Vmb-z7-bF8" id="Epg-hS-VJj">
+                                                                                <gridCell row="Ply-St-Rw0" column="Ply-Cl-Ctl" id="Ply-St-GcP">
+                                                                                    <popUpButton key="contentView" tag="7" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-St-Pop" userLabel="Polymer Style" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="116" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="Tube &amp; Pendant Rings" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="Ply-St-It0" id="Ply-St-Pcl">
                                                                                             <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                                                             <font key="font" metaFont="message"/>
-                                                                                            <menu key="menu" id="pUK-mf-Qnb">
+                                                                                            <menu key="menu" id="Ply-St-Mnu">
                                                                                                 <items>
-                                                                                                    <menuItem title="None" state="on" id="Vmb-z7-bF8" userLabel="None"/>
-                                                                                                    <menuItem title="Worley Noise 3D" id="X8f-D4-CYR"/>
-                                                                                                    <menuItem title="Striped" id="Rb6-x2-qaP"/>
-                                                                                                    <menuItem title="Glow" id="Pos-HO-GSD"/>
+                                                                                                    <menuItem title="Tube &amp; Pendant Rings" state="on" id="Ply-St-It0"/>
+                                                                                                    <menuItem title="Smooth Tube" id="Ply-St-It1"/>
+                                                                                                    <menuItem title="Flat Ribbon / Tape" id="Ply-St-It2"/>
+                                                                                                    <menuItem title="Bead-Spring" id="Ply-St-It3"/>
+                                                                                                    <menuItem title="Tacticity (Stereochemistry)" id="Ply-St-It4"/>
                                                                                                 </items>
                                                                                             </menu>
                                                                                         </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeDNARibbonSelectionStyle:" target="A5d-Ag-J3w" id="cOF-9e-Yfp"/>
+                                                                                            <action selector="changePolymerRibbonStyle:" target="A5d-Ag-J3w" id="Ply-St-Act"/>
                                                                                         </connections>
                                                                                     </popUpButton>
                                                                                 </gridCell>
-                                                                                <gridCell row="XQ9-PG-kiG" column="kga-6D-D1f" id="fTl-jJ-zFr"/>
-                                                                                <gridCell row="nku-mQ-Pug" column="Qc0-G5-Gwy" id="yvM-8T-ifM">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="XUp-Ax-y9Q">
-                                                                                        <rect key="frame" x="120" y="121" width="107" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Style Parameters" id="Yeh-PU-Zz6">
+                                                                                <gridCell row="Ply-Cl-Rw0" column="Ply-Cl-Lbl" id="Ply-Cl-GcL">
+                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Cl-Ltf">
+                                                                                        <rect key="frame" x="38" y="81" width="90" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Color Scheme" id="Ply-Cl-Lcl">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                     </textField>
                                                                                 </gridCell>
-                                                                                <gridCell row="nku-mQ-Pug" column="bc7-fh-5Fn" id="ahM-Ni-HJg">
-                                                                                    <stackView key="contentView" distribution="fillProportionally" orientation="horizontal" alignment="firstBaseline" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" horizontalHuggingPriority="210" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="af5-SZ-1Mm">
-                                                                                        <rect key="frame" x="237" y="117" width="148" height="24"/>
-                                                                                        <subviews>
-                                                                                            <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="CwQ-ey-adH">
-                                                                                                <rect key="frame" x="-2" y="4" width="11" height="16"/>
-                                                                                                <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="𝜈" id="bHs-Tl-Rcu">
-                                                                                                    <font key="font" metaFont="system"/>
-                                                                                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                                </textFieldCell>
-                                                                                            </textField>
-                                                                                            <textField focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="2" translatesAutoresizingMaskIntoConstraints="NO" id="HmT-6J-bVZ">
-                                                                                                <rect key="frame" x="15" y="0.0" width="133" height="24"/>
-                                                                                                <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="uLI-v3-n4y">
-                                                                                                    <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="lTW-Rj-uEP"/>
-                                                                                                    <font key="font" metaFont="system"/>
-                                                                                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                                </textFieldCell>
-                                                                                                <connections>
-                                                                                                    <action selector="changeDNARibbonSelectionFrequencyTextField:" target="A5d-Ag-J3w" id="JWk-0g-5NF"/>
-                                                                                                </connections>
-                                                                                            </textField>
-                                                                                        </subviews>
-                                                                                        <visibilityPriorities>
-                                                                                            <integer value="1000"/>
-                                                                                            <integer value="1000"/>
-                                                                                        </visibilityPriorities>
-                                                                                        <customSpacing>
-                                                                                            <real value="3.4028234663852886e+38"/>
-                                                                                            <real value="3.4028234663852886e+38"/>
-                                                                                        </customSpacing>
-                                                                                    </stackView>
+                                                                                <gridCell row="Ply-Cl-Rw0" column="Ply-Cl-Ctl" id="Ply-Cl-GcP">
+                                                                                    <popUpButton key="contentView" tag="2" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Cl-Pop" userLabel="Color Scheme" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="77" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="By Chain" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="Ply-Cl-It0" id="Ply-Cl-Pcl">
+                                                                                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                                                            <font key="font" metaFont="message"/>
+                                                                                            <menu key="menu" id="Ply-Cl-Mnu">
+                                                                                                <items>
+                                                                                                    <menuItem title="By Chain" state="on" id="Ply-Cl-It0"/>
+                                                                                                    <menuItem title="Rainbow (End → End)" id="Ply-Cl-It1"/>
+                                                                                                    <menuItem title="Backbone / Side Groups" id="Ply-Cl-It2"/>
+                                                                                                    <menuItem title="By Monomer / Block" id="Ply-Cl-It3"/>
+                                                                                                    <menuItem title="Monochrome" id="Ply-Cl-It4"/>
+                                                                                                    <menuItem title="By Tacticity (D/L, m/r)" id="Ply-Cl-It5"/>
+                                                                                                </items>
+                                                                                            </menu>
+                                                                                        </popUpButtonCell>
+                                                                                        <connections>
+                                                                                            <action selector="changePolymerColorScheme:" target="A5d-Ag-J3w" id="Ply-Cl-Act"/>
+                                                                                        </connections>
+                                                                                    </popUpButton>
                                                                                 </gridCell>
-                                                                                <gridCell row="nku-mQ-Pug" column="kga-6D-D1f" id="QgP-Gd-TRz"/>
-                                                                                <gridCell row="d5G-Gt-b9E" column="Qc0-G5-Gwy" id="TD0-yS-say"/>
-                                                                                <gridCell row="d5G-Gt-b9E" column="bc7-fh-5Fn" id="yCE-sR-dVg">
-                                                                                    <stackView key="contentView" distribution="fill" orientation="horizontal" alignment="firstBaseline" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" horizontalHuggingPriority="210" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="RJD-dJ-Pxv">
-                                                                                        <rect key="frame" x="237" y="74" width="148" height="30"/>
-                                                                                        <subviews>
-                                                                                            <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="9" translatesAutoresizingMaskIntoConstraints="NO" id="mBS-EJ-pv6">
-                                                                                                <rect key="frame" x="-2" y="10" width="12" height="16"/>
-                                                                                                <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="𝜌" id="RLy-lX-b4R">
-                                                                                                    <font key="font" metaFont="system"/>
-                                                                                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                                </textFieldCell>
-                                                                                            </textField>
-                                                                                            <textField focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="3" translatesAutoresizingMaskIntoConstraints="NO" id="OIE-ZK-wA9">
-                                                                                                <rect key="frame" x="16" y="6" width="132" height="24"/>
-                                                                                                <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="gca-SR-yqY">
-                                                                                                    <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="i5t-yy-UKe"/>
-                                                                                                    <font key="font" metaFont="system"/>
-                                                                                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                                </textFieldCell>
-                                                                                                <connections>
-                                                                                                    <action selector="changeDNARibbonSelectionDensityTextField:" target="A5d-Ag-J3w" id="hZ4-0h-2Jo"/>
-                                                                                                </connections>
-                                                                                            </textField>
-                                                                                        </subviews>
-                                                                                        <visibilityPriorities>
-                                                                                            <integer value="1000"/>
-                                                                                            <integer value="1000"/>
-                                                                                        </visibilityPriorities>
-                                                                                        <customSpacing>
-                                                                                            <real value="3.4028234663852886e+38"/>
-                                                                                            <real value="3.4028234663852886e+38"/>
-                                                                                        </customSpacing>
-                                                                                    </stackView>
-                                                                                </gridCell>
-                                                                                <gridCell row="d5G-Gt-b9E" column="kga-6D-D1f" id="Mhg-ki-07A"/>
-                                                                                <gridCell row="A8L-vX-N1F" column="Qc0-G5-Gwy" id="q01-Yb-sRX">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="IQW-Ir-yz9">
-                                                                                        <rect key="frame" x="111" y="41" width="116" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Selection Intensity" id="HTP-um-YrB">
+                                                                                <gridCell row="Ply-Rp-Rw0" column="Ply-Cl-Lbl" id="Ply-Rp-GcL">
+                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Rp-Ltf">
+                                                                                        <rect key="frame" x="-2" y="42" width="130" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Representation Style" id="Ply-Rp-Lcl">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                     </textField>
                                                                                 </gridCell>
-                                                                                <gridCell row="A8L-vX-N1F" column="bc7-fh-5Fn" id="Fa4-0v-DHk">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="4" translatesAutoresizingMaskIntoConstraints="NO" id="5xj-hD-xuV">
-                                                                                        <rect key="frame" x="237" y="37" width="148" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="hGH-tu-k0U">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="53h-Kz-DrI"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
+                                                                                <gridCell row="Ply-Rp-Rw0" column="Ply-Cl-Ctl" id="Ply-Rp-GcP">
+                                                                                    <popUpButton key="contentView" tag="1" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Rp-Pop" userLabel="Representation Style" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="38" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="Default" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="Ply-Rp-It0" id="Ply-Rp-Pcl">
+                                                                                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                                                            <font key="font" metaFont="message"/>
+                                                                                            <menu key="menu" id="Ply-Rp-Mnu">
+                                                                                                <items>
+                                                                                                    <menuItem title="Default" state="on" id="Ply-Rp-It0"/>
+                                                                                                    <menuItem title="Fancy" id="Ply-Rp-It1"/>
+                                                                                                    <menuItem title="Illustrative" id="Ply-Rp-It2"/>
+                                                                                                </items>
+                                                                                            </menu>
+                                                                                        </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeDNARibbonSelectionIntensityLevelField:" target="A5d-Ag-J3w" id="rAG-Or-gbS"/>
+                                                                                            <action selector="changePolymerRibbonRepresentationStyle:" target="A5d-Ag-J3w" id="Ply-Rp-Act"/>
                                                                                         </connections>
-                                                                                    </textField>
+                                                                                    </popUpButton>
                                                                                 </gridCell>
-                                                                                <gridCell row="A8L-vX-N1F" column="kga-6D-D1f" id="dCB-wq-pHy">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="5" translatesAutoresizingMaskIntoConstraints="NO" id="0Ek-eQ-pUP">
-                                                                                        <rect key="frame" x="397" y="42" width="70" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="HlQ-sl-WJn"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonSelectionIntensityLevel:" target="A5d-Ag-J3w" id="7hL-oY-Cbw"/>
-                                                                                        </connections>
-                                                                                    </slider>
-                                                                                </gridCell>
-                                                                                <gridCell row="FW3-mg-1mb" column="Qc0-G5-Gwy" id="4qV-sm-xQk">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="56g-hN-bKF">
-                                                                                        <rect key="frame" x="78" y="4" width="149" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Selection Radial Scaling" id="U0k-63-5ae">
+                                                                                <gridCell row="Ply-Cu-Rw0" column="Ply-Cl-Lbl" id="Ply-Cu-GcL">
+                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="260" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Cu-Ltf">
+                                                                                        <rect key="frame" x="47" y="4" width="81" height="16"/>
+                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Edge Cueing" id="Ply-Cu-Lcl">
                                                                                             <font key="font" metaFont="system"/>
                                                                                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                                                                         </textFieldCell>
                                                                                     </textField>
                                                                                 </gridCell>
-                                                                                <gridCell row="FW3-mg-1mb" column="bc7-fh-5Fn" id="Foq-rQ-SfG">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="6" translatesAutoresizingMaskIntoConstraints="NO" id="hFV-RB-x0L">
-                                                                                        <rect key="frame" x="237" y="0.0" width="148" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="pGm-7e-3Cc">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="mdm-03-xfc"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
+                                                                                <gridCell row="Ply-Cu-Rw0" column="Ply-Cl-Ctl" id="Ply-Cu-GcP">
+                                                                                    <popUpButton key="contentView" tag="6" horizontalHuggingPriority="210" verticalHuggingPriority="760" horizontalCompressionResistancePriority="760" verticalCompressionResistancePriority="760" translatesAutoresizingMaskIntoConstraints="NO" id="Ply-Cu-Pop" userLabel="Edge Cueing" customClass="iRASPAPopUpButton" customModule="iRASPA" customModuleProvider="target">
+                                                                                        <rect key="frame" x="156" y="0.0" width="311" height="24"/>
+                                                                                        <popUpButtonCell key="cell" type="push" title="None" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="Ply-Cu-It0" id="Ply-Cu-Pcl">
+                                                                                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                                                            <font key="font" metaFont="message"/>
+                                                                                            <menu key="menu" id="Ply-Cu-Mnu">
+                                                                                                <items>
+                                                                                                    <menuItem title="None" state="on" id="Ply-Cu-It0"/>
+                                                                                                    <menuItem title="Contour lines" id="Ply-Cu-It1"/>
+                                                                                                    <menuItem title="Halos" id="Ply-Cu-It2"/>
+                                                                                                    <menuItem title="Contour lines and halos" id="Ply-Cu-It3"/>
+                                                                                                </items>
+                                                                                            </menu>
+                                                                                        </popUpButtonCell>
                                                                                         <connections>
-                                                                                            <action selector="changeDNARibbonSelectionScalingTextField:" target="A5d-Ag-J3w" id="J99-sH-vcV"/>
+                                                                                            <action selector="changePolymerRibbonEdgeCueing:" target="A5d-Ag-J3w" id="Ply-Cu-Act"/>
                                                                                         </connections>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="FW3-mg-1mb" column="kga-6D-D1f" id="oVs-qS-dE3">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="7" translatesAutoresizingMaskIntoConstraints="NO" id="aAh-t0-OCa">
-                                                                                        <rect key="frame" x="397" y="5" width="70" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="2" doubleValue="2" tickMarkPosition="above" sliderType="linear" id="i2Q-TM-IpT"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonSelectionScalingSlider:" target="A5d-Ag-J3w" id="rMw-FO-Zy3"/>
-                                                                                        </connections>
-                                                                                    </slider>
+                                                                                    </popUpButton>
                                                                                 </gridCell>
                                                                             </gridCells>
                                                                         </gridView>
@@ -3289,196 +2875,10 @@
                                                                 </stackView>
                                                             </subviews>
                                                             <constraints>
-                                                                <constraint firstAttribute="bottom" secondItem="oMJ-Nw-txi" secondAttribute="bottom" constant="4" id="6An-Kv-Ulu"/>
-                                                                <constraint firstItem="oMJ-Nw-txi" firstAttribute="top" secondItem="5Lx-cs-eV7" secondAttribute="top" constant="4" id="Iyz-fk-w8V"/>
-                                                                <constraint firstAttribute="trailing" secondItem="oMJ-Nw-txi" secondAttribute="trailing" constant="20" symbolic="YES" id="eYR-0o-kkQ"/>
-                                                                <constraint firstItem="oMJ-Nw-txi" firstAttribute="leading" secondItem="5Lx-cs-eV7" secondAttribute="leading" constant="8" id="jGS-8b-duU"/>
-                                                            </constraints>
-                                                        </tableCellView>
-                                                        <tableCellView identifier="DNARibbonsHDRCell" misplaced="YES" id="J1p-g8-7SJ" userLabel="DNA Ribbons HDR Cell">
-                                                            <rect key="frame" x="1" y="2560" width="495" height="168"/>
-                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                            <subviews>
-                                                                <stackView distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="240" verticalStackHuggingPriority="250" horizontalHuggingPriority="240" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="UP6-2R-yfy">
-                                                                    <rect key="frame" x="8" y="4" width="467" height="172"/>
-                                                                    <subviews>
-                                                                        <gridView horizontalHuggingPriority="230" xPlacement="fill" yPlacement="fill" rowAlignment="firstBaseline" rowSpacing="12" columnSpacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="0He-DM-hob">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="467" height="172"/>
-                                                                            <rows>
-                                                                                <gridRow yPlacement="top" id="xnp-kk-ces"/>
-                                                                                <gridRow id="xbS-nB-Zrs"/>
-                                                                                <gridRow id="5gU-LY-efR"/>
-                                                                                <gridRow id="Bq0-7G-iV2"/>
-                                                                                <gridRow id="w8s-om-7ZL"/>
-                                                                            </rows>
-                                                                            <columns>
-                                                                                <gridColumn xPlacement="trailing" id="1iL-BD-tgl"/>
-                                                                                <gridColumn id="c9b-72-SfV"/>
-                                                                                <gridColumn id="wn9-ta-ULb"/>
-                                                                            </columns>
-                                                                            <gridCells>
-                                                                                <gridCell row="xnp-kk-ces" column="1iL-BD-tgl" headOfMergedCell="QXH-kT-uZ8" xPlacement="leading" id="QXH-kT-uZ8">
-                                                                                    <button key="contentView" tag="1" horizontalHuggingPriority="260" verticalHuggingPriority="260" translatesAutoresizingMaskIntoConstraints="NO" id="QpZ-6v-ACN">
-                                                                                        <rect key="frame" x="0.0" y="156" width="149" height="16"/>
-                                                                                        <buttonCell key="cell" type="check" title="High Dynamic Range" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="GVF-xk-zeK">
-                                                                                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                        </buttonCell>
-                                                                                        <connections>
-                                                                                            <action selector="toggleDNARibbonHDR:" target="A5d-Ag-J3w" id="GVC-HH-lfB"/>
-                                                                                        </connections>
-                                                                                    </button>
-                                                                                </gridCell>
-                                                                                <gridCell row="xnp-kk-ces" column="c9b-72-SfV" headOfMergedCell="QXH-kT-uZ8" id="nbq-mk-QoR"/>
-                                                                                <gridCell row="xnp-kk-ces" column="wn9-ta-ULb" id="KiM-xd-Ogr"/>
-                                                                                <gridCell row="xbS-nB-Zrs" column="1iL-BD-tgl" id="XaR-9T-NuT">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="b8Z-U0-6VG">
-                                                                                        <rect key="frame" x="4" y="112" width="61" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Exposure" id="HdN-0i-jQD">
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="xbS-nB-Zrs" column="c9b-72-SfV" id="dqq-AL-UoL">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="2" translatesAutoresizingMaskIntoConstraints="NO" id="5m1-gW-KHD">
-                                                                                        <rect key="frame" x="75" y="108" width="280" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="78B-e6-ah6">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="7rq-xr-BQF"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonHDRExposureTextField:" target="A5d-Ag-J3w" id="A5J-Oc-QEX"/>
-                                                                                        </connections>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="xbS-nB-Zrs" column="wn9-ta-ULb" id="75w-WZ-ZPh">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="3" translatesAutoresizingMaskIntoConstraints="NO" id="CIS-Af-BWM">
-                                                                                        <rect key="frame" x="367" y="113" width="100" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="Tbh-51-hW7"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonExposureSlider:" target="A5d-Ag-J3w" id="2jN-Su-uRL"/>
-                                                                                        </connections>
-                                                                                    </slider>
-                                                                                </gridCell>
-                                                                                <gridCell row="5gU-LY-efR" column="1iL-BD-tgl" id="dxe-8M-z5i">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="q2w-Qu-pXl">
-                                                                                        <rect key="frame" x="36" y="76" width="29" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Hue" id="N6E-gw-b96">
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="5gU-LY-efR" column="c9b-72-SfV" id="wId-lA-akT">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="4" translatesAutoresizingMaskIntoConstraints="NO" id="AJR-21-YeQ">
-                                                                                        <rect key="frame" x="75" y="72" width="280" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="D8d-FO-RGu">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="1Gw-x9-V6f"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonHueTextField:" target="A5d-Ag-J3w" id="HlK-7N-tNX"/>
-                                                                                        </connections>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="5gU-LY-efR" column="wn9-ta-ULb" id="G1Y-oL-VyJ">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="5" translatesAutoresizingMaskIntoConstraints="NO" id="uI2-2u-ybO">
-                                                                                        <rect key="frame" x="367" y="77" width="100" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="Pws-8Q-zpl"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonHueSlider:" target="A5d-Ag-J3w" id="JG2-51-tCC"/>
-                                                                                        </connections>
-                                                                                    </slider>
-                                                                                </gridCell>
-                                                                                <gridCell row="Bq0-7G-iV2" column="1iL-BD-tgl" id="ih6-Fx-QnJ">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="Dez-K1-JXs">
-                                                                                        <rect key="frame" x="-2" y="40" width="67" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Saturation" id="iIb-DG-7d3">
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="Bq0-7G-iV2" column="c9b-72-SfV" id="qg4-7i-qIt">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="6" translatesAutoresizingMaskIntoConstraints="NO" id="rEo-8o-PhC">
-                                                                                        <rect key="frame" x="75" y="36" width="280" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="aGb-ve-iuo">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="oxY-pf-HD7"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonSaturationTextField:" target="A5d-Ag-J3w" id="4GG-O1-uCk"/>
-                                                                                        </connections>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="Bq0-7G-iV2" column="wn9-ta-ULb" id="NDJ-D6-6ZX">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="7" translatesAutoresizingMaskIntoConstraints="NO" id="xem-rT-JgL">
-                                                                                        <rect key="frame" x="367" y="41" width="100" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" maxValue="100" tickMarkPosition="above" sliderType="linear" id="ipq-PX-RWD"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonSaturationSlider:" target="A5d-Ag-J3w" id="koU-l7-KXm"/>
-                                                                                        </connections>
-                                                                                    </slider>
-                                                                                </gridCell>
-                                                                                <gridCell row="w8s-om-7ZL" column="1iL-BD-tgl" id="8Ut-fY-20m">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="oQ1-TY-cjg">
-                                                                                        <rect key="frame" x="27" y="4" width="38" height="16"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" allowsUndo="NO" sendsActionOnEndEditing="YES" title="Value" id="RGh-90-M4V">
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="w8s-om-7ZL" column="c9b-72-SfV" id="xqB-bl-U5Z">
-                                                                                    <textField key="contentView" focusRingType="none" horizontalHuggingPriority="210" verticalHuggingPriority="750" tag="8" translatesAutoresizingMaskIntoConstraints="NO" id="PMK-dO-XFa">
-                                                                                        <rect key="frame" x="75" y="0.0" width="280" height="24"/>
-                                                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" drawsBackground="YES" id="1NA-Pc-ApJ">
-                                                                                            <numberFormatter key="formatter" formatterBehavior="custom10_4" numberStyle="decimal" groupingSize="5" minimumIntegerDigits="1" maximumIntegerDigits="2000000000" minimumFractionDigits="6" maximumFractionDigits="6" id="rjS-g7-gN5"/>
-                                                                                            <font key="font" metaFont="system"/>
-                                                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                        </textFieldCell>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonValueTextField:" target="A5d-Ag-J3w" id="zuC-3G-MsN"/>
-                                                                                        </connections>
-                                                                                    </textField>
-                                                                                </gridCell>
-                                                                                <gridCell row="w8s-om-7ZL" column="wn9-ta-ULb" id="DKv-Av-LHt">
-                                                                                    <slider key="contentView" verticalHuggingPriority="750" tag="9" translatesAutoresizingMaskIntoConstraints="NO" id="AaX-3E-mGP">
-                                                                                        <rect key="frame" x="367" y="5" width="100" height="16"/>
-                                                                                        <sliderCell key="cell" continuous="YES" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="P11-YQ-nJs"/>
-                                                                                        <connections>
-                                                                                            <action selector="changeDNARibbonValueSlider:" target="A5d-Ag-J3w" id="D2b-Hu-AEp"/>
-                                                                                        </connections>
-                                                                                    </slider>
-                                                                                </gridCell>
-                                                                            </gridCells>
-                                                                        </gridView>
-                                                                    </subviews>
-                                                                    <visibilityPriorities>
-                                                                        <integer value="1000"/>
-                                                                    </visibilityPriorities>
-                                                                    <customSpacing>
-                                                                        <real value="3.4028234663852886e+38"/>
-                                                                    </customSpacing>
-                                                                </stackView>
-                                                            </subviews>
-                                                            <constraints>
-                                                                <constraint firstItem="UP6-2R-yfy" firstAttribute="top" secondItem="J1p-g8-7SJ" secondAttribute="top" constant="4" id="NlC-SF-t0f"/>
-                                                                <constraint firstAttribute="trailing" secondItem="UP6-2R-yfy" secondAttribute="trailing" constant="20" symbolic="YES" id="Yuo-Hl-2BB"/>
-                                                                <constraint firstItem="UP6-2R-yfy" firstAttribute="leading" secondItem="J1p-g8-7SJ" secondAttribute="leading" constant="8" id="lJ3-Hc-5GF"/>
-                                                                <constraint firstAttribute="bottom" secondItem="UP6-2R-yfy" secondAttribute="bottom" constant="4" id="qHg-LP-7zV"/>
+                                                                <constraint firstItem="Ply-Rb-Stk" firstAttribute="leading" secondItem="Ply-Rb-Cel" secondAttribute="leading" constant="8" id="Ply-Cn-L00"/>
+                                                                <constraint firstAttribute="trailing" secondItem="Ply-Rb-Stk" secondAttribute="trailing" constant="20" symbolic="YES" id="Ply-Cn-R00"/>
+                                                                <constraint firstItem="Ply-Rb-Stk" firstAttribute="top" secondItem="Ply-Rb-Cel" secondAttribute="top" constant="8" id="Ply-Cn-T00"/>
+                                                                <constraint firstAttribute="bottom" secondItem="Ply-Rb-Stk" secondAttribute="bottom" constant="8" id="Ply-Cn-B00"/>
                                                             </constraints>
                                                         </tableCellView>
                                                         <tableCellView identifier="AtomsVisualAppearanceGroup" id="EWD-b6-tWc" userLabel="Atoms Visual Appearance Group">

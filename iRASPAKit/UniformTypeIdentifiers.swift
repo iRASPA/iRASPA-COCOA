@@ -85,7 +85,7 @@ extension UTType
   
   public static var all : UTType
   {
-    return UTType(importedAs: "public.item")
+    return UTType.item
   }
 }
 

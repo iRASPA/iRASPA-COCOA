@@ -93,6 +93,24 @@ public struct RibbonAppearance
     return defaults
   }
   
+  public static var polymerDefaults: RibbonAppearance
+  {
+    var defaults: RibbonAppearance = RibbonAppearance()
+    defaults.ribbonScaleFactor = 1.0
+    defaults.ribbonSubdivisionsPerSegment = 8
+    defaults.ribbonCrossSectionRingResolution = 16
+    defaults.ribbonHDR = true
+    defaults.ribbonHDRExposure = 1.5
+    defaults.ribbonSaturation = 1.0
+    defaults.ribbonAmbientOcclusion = false
+    defaults.ribbonAmbientIntensity = 0.2
+    defaults.ribbonDiffuseIntensity = 1.0
+    defaults.ribbonSpecularIntensity = 1.0
+    defaults.ribbonShininess = 6.0
+    defaults.ribbonEdgeCueing = .off
+    return defaults
+  }
+  
   public init() {}
 
   internal func encodeMaterialProperties(to encoder: BinaryEncoder)
@@ -639,6 +657,148 @@ public final class DNARibbonComponent: RibbonAppearanceBacked
   }
 }
 
+// MARK: - PolymerRibbonComponent
+
+/// Composed synthetic-polymer backbone/ribbon state, editor, and render source attached to `Structure.polymerRibbon`.
+public final class PolymerRibbonComponent: RibbonAppearanceBacked
+{
+  private static let archiveVersion: Int = 1
+  public static let defaultRibbonColor: SIMD3<Float> = SIMD3<Float>(0.20, 0.56, 0.86)
+  
+  /// Owning structure; wired automatically when assigned to `Structure.polymerRibbon`.
+  public weak var owner: Structure? = nil
+  
+  public var backbone: PolymerBackbone = PolymerBackbone()
+  public var appearance: RibbonAppearance = .polymerDefaults
+  
+  public var ribbonRepresentationStyle: ProteinRibbonRepresentationStyle = .default
+  public var polymerRibbonStyle: PolymerRibbonStyle = .tubeAndRings
+  public var polymerColorScheme: PolymerRibbonColorScheme = .byChain
+  
+  public internal(set) var ribbonMesh: RKRibbonMesh = RKRibbonMesh()
+  public let ribbonVisibilityCache: ProteinRibbonVisibilityCache = ProteinRibbonVisibilityCache()
+  
+  public init() {}
+  
+  public func copy() -> PolymerRibbonComponent
+  {
+    let copy: PolymerRibbonComponent = PolymerRibbonComponent()
+    copy.copySettings(from: self)
+    return copy
+  }
+  
+  public func copySettings(from other: PolymerRibbonComponent)
+  {
+    appearance = other.appearance
+    ribbonRepresentationStyle = other.ribbonRepresentationStyle
+    polymerRibbonStyle = other.polymerRibbonStyle
+    polymerColorScheme = other.polymerColorScheme
+  }
+  
+  public var meshParameters: ProteinRibbonMeshParameters
+  {
+    return ProteinRibbonMeshParameters(splineType: .bSpline,
+                                       subdivisionsPerSegment: ribbonSubdivisionsPerSegment,
+                                       crossSectionRingResolution: ribbonCrossSectionRingResolution,
+                                       coilRadiusScale: 0.38,
+                                       ribbonWidthClamp: 0.125,
+                                       sheetArrowLengthExtent: 1.5,
+                                       sheetArrowWingPosition: 1.0,
+                                       sheetArrowPeakWidthFactor: 2.5,
+                                       normalSmoothingRadius: 4)
+  }
+  
+  public func rebuildBackboneStructure(from controller: SKAtomTreeController,
+                                       cell: SKCell? = nil,
+                                       isPeriodic: Bool = false,
+                                       isFractional: Bool = false)
+  {
+    let atoms: [SKAsymmetricAtom] = controller.flattenedLeafNodes().map { $0.representedObject }
+    self.backbone = PolymerBackbone.build(from: atoms,
+                                          cell: cell,
+                                          isPeriodic: isPeriodic,
+                                          isFractional: isFractional)
+  }
+  
+  public func rebuildBackbone(from structure: Structure)
+  {
+    guard drawRibbon else
+    {
+      backbone = PolymerBackbone()
+      ribbonMesh = RKRibbonMesh()
+      ribbonVisibilityCache.invalidate()
+      return
+    }
+    rebuildRibbonMesh(from: structure)
+  }
+  
+  public func rebuildRibbonMesh(from structure: Structure)
+  {
+    guard drawRibbon else
+    {
+      backbone = PolymerBackbone()
+      ribbonMesh = RKRibbonMesh()
+      ribbonVisibilityCache.invalidate()
+      return
+    }
+    let isPeriodic: Bool = structure.periodicDomain != nil
+    let isFractional: Bool = structure.periodicDomain?.isFractional ?? false
+    rebuildBackboneStructure(from: structure.atomTreeController,
+                             cell: structure.cell,
+                             isPeriodic: isPeriodic,
+                             isFractional: isFractional)
+    let atomCount: Int = structure.atomTreeController.flattenedLeafNodes().count
+    let effectiveParameters: ProteinRibbonMeshParameters = meshParameters.effectiveForStructure(atomCount: atomCount,
+                                                                                              residueCount: backbone.nodeCount)
+    let shift: SIMD3<Double> = isFractional ? SIMD3<Double>(0.0, 0.0, 0.0) : structure.cell.contentShift
+    ribbonMesh = PolymerRibbonMeshBuilder.build(from: backbone,
+                                                radius: ribbonScaleFactor,
+                                                contentShift: shift,
+                                                parameters: effectiveParameters,
+                                                style: polymerRibbonStyle,
+                                                colorScheme: polymerColorScheme)
+    ProteinRibbonSegmentSupport.applyResidueRibbonColors(to: &ribbonMesh, controller: structure.atomTreeController)
+    ribbonAmbientOcclusionStripHeight = effectiveParameters.crossSectionRingResolution
+    ribbonVisibilityCache.invalidate()
+  }
+  
+  // MARK: Composed Binary Archive Codec
+  
+  public func encode(to encoder: BinaryEncoder)
+  {
+    encoder.encode(PolymerRibbonComponent.archiveVersion)
+    encoder.encode(drawRibbon)
+    encoder.encode(ribbonScaleFactor)
+    encoder.encode(ribbonSubdivisionsPerSegment)
+    encoder.encode(ribbonCrossSectionRingResolution)
+    encoder.encode(polymerRibbonStyle.rawValue)
+    encoder.encode(polymerColorScheme.rawValue)
+    encoder.encode(ribbonRepresentationStyle.rawValue)
+    encoder.encode(ribbonEdgeCueing.rawValue)
+    appearance.encodeMaterialProperties(to: encoder)
+  }
+  
+  public static func decode(from decoder: BinaryDecoder) throws -> PolymerRibbonComponent
+  {
+    let version: Int = try decoder.decode(Int.self)
+    guard version <= PolymerRibbonComponent.archiveVersion else
+    {
+      throw BinaryDecodableError.invalidArchiveVersion
+    }
+    let ribbon: PolymerRibbonComponent = PolymerRibbonComponent()
+    ribbon.drawRibbon = try decoder.decode(Bool.self)
+    ribbon.ribbonScaleFactor = try decoder.decode(Double.self)
+    ribbon.ribbonSubdivisionsPerSegment = try decoder.decode(Int.self)
+    ribbon.ribbonCrossSectionRingResolution = try decoder.decode(Int.self)
+    ribbon.polymerRibbonStyle = PolymerRibbonStyle(rawValue: try decoder.decode(Int.self)) ?? .tubeAndRings
+    ribbon.polymerColorScheme = PolymerRibbonColorScheme(rawValue: try decoder.decode(Int.self)) ?? .byChain
+    ribbon.ribbonRepresentationStyle = ProteinRibbonRepresentationStyle(rawValue: try decoder.decode(String.self)) ?? .default
+    ribbon.ribbonEdgeCueing = RKEdgeCueing(rawValue: try decoder.decode(Int.self)) ?? .off
+    try ribbon.appearance.decodeMaterialProperties(from: decoder)
+    return ribbon
+  }
+}
+
 // MARK: - Component-Owned Ribbon Editor & Render-Source Conformances
 
 /// `ProteinRibbonComponent` directly conforms to `ProteinRibbonStructureEditor` and `RKRenderRibbonSource`.
@@ -792,6 +952,79 @@ extension DNARibbonComponent: DNARibbonStructureEditor, RKRenderRibbonSource
   }
 }
 
+/// `PolymerRibbonComponent` directly conforms to `PolymerRibbonStructureEditor` and `RKRenderRibbonSource`.
+extension PolymerRibbonComponent: PolymerRibbonStructureEditor, RKRenderRibbonSource
+{
+  public var ribbonCoilColor: SIMD3<Float> { return PolymerRibbonComponent.defaultRibbonColor }
+  public var ribbonHelixColor: SIMD3<Float> { return PolymerRibbonComponent.defaultRibbonColor }
+  public var ribbonSheetColor: SIMD3<Float> { return PolymerRibbonComponent.defaultRibbonColor }
+  
+  public var ribbonUsesSegmentVisibility: Bool
+  {
+    guard let structure: Structure = owner else { return false }
+    return ribbonVisibilityCache.usesSegmentVisibility(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public var ribbonUsesResidueVisibility: Bool
+  {
+    guard let structure: Structure = owner else { return false }
+    return ribbonVisibilityCache.usesResidueVisibility(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func isRibbonSegmentDrawRangeVisible(at index: Int) -> Bool
+  {
+    guard let structure: Structure = owner else { return true }
+    return ribbonVisibilityCache.isSegmentDrawRangeVisible(at: index, mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func isRibbonResidueDrawRangeVisible(at index: Int) -> Bool
+  {
+    guard let structure: Structure = owner else { return true }
+    return ribbonVisibilityCache.isResidueDrawRangeVisible(at: index, mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public func ribbonDrawRangesForEncoding() -> [RKRibbonChainDrawRange]
+  {
+    guard let structure: Structure = owner else { return ribbonMesh.chainDrawRanges }
+    return ribbonVisibilityCache.drawRangesForEncoding(mesh: ribbonMesh, controller: structure.atomTreeController)
+  }
+  
+  public var renderSelectedRibbonSegmentDrawRangeIndices: Set<Int>
+  {
+    guard let structure: Structure = owner else { return [] }
+    return ProteinRibbonSegmentSupport.selectedSegmentDrawRangeIndices(in: structure.atomTreeController, mesh: ribbonMesh)
+  }
+  
+  public var renderSelectedRibbonResidueDrawRangeIndices: Set<Int>
+  {
+    guard let structure: Structure = owner else { return [] }
+    return ProteinRibbonSegmentSupport.selectedResidueDrawRangeIndices(in: structure.atomTreeController, mesh: ribbonMesh)
+  }
+  
+  public func rebuildBackboneStructure()
+  {
+    guard let structure: Structure = owner else { return }
+    let isPeriodic: Bool = structure.periodicDomain != nil
+    let isFractional: Bool = structure.periodicDomain?.isFractional ?? false
+    rebuildBackboneStructure(from: structure.atomTreeController,
+                             cell: structure.cell,
+                             isPeriodic: isPeriodic,
+                             isFractional: isFractional)
+  }
+  
+  public func rebuildBackbone()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildBackbone(from: structure)
+  }
+  
+  public func rebuildRibbonMesh()
+  {
+    guard let structure: Structure = owner else { return }
+    rebuildRibbonMesh(from: structure)
+  }
+}
+
 // MARK: - Lightweight Convenience Dispatch on Structure
 
 extension Structure
@@ -800,29 +1033,34 @@ extension Structure
   {
     if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildBackboneStructure(from: atomTreeController) }
     else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildBackboneStructure(from: atomTreeController) }
+    else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.rebuildBackboneStructure() }
   }
   
   public func rebuildBackbone()
   {
     if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildBackbone(from: self) }
     else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildBackbone(from: self) }
+    else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.rebuildBackbone(from: self) }
   }
   
   public func rebuildRibbonMesh()
   {
     if let dna: DNARibbonComponent = dnaRibbon { dna.rebuildRibbonMesh(from: self) }
     else if let protein: ProteinRibbonComponent = proteinRibbon { protein.rebuildRibbonMesh(from: self) }
+    else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.rebuildRibbonMesh(from: self) }
   }
   
   public func applyFancyRibbonAppearance()
   {
     if let dna: DNARibbonComponent = dnaRibbon { dna.applyFancyRibbonAppearance() }
     else if let protein: ProteinRibbonComponent = proteinRibbon { protein.applyFancyRibbonAppearance() }
+    else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.applyFancyRibbonAppearance() }
   }
   
   public func applyIllustrativeRibbonAppearance()
   {
     if let dna: DNARibbonComponent = dnaRibbon { dna.applyIllustrativeRibbonAppearance() }
     else if let protein: ProteinRibbonComponent = proteinRibbon { protein.applyIllustrativeRibbonAppearance() }
+    else if let polymer: PolymerRibbonComponent = polymerRibbon { polymer.applyIllustrativeRibbonAppearance() }
   }
 }

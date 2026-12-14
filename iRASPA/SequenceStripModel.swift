@@ -70,6 +70,7 @@ enum SequenceStripSecondaryStructure: Equatable
   case sheet
   case coil
   case nucleotide
+  case monomer   // synthetic polymer repeat unit
   case group     // atoms: the group of the atom list that the atoms are in
   case none      // atoms: not in a group
 }
@@ -99,6 +100,7 @@ struct SequenceStripResidue
   let basePairPartner: String?
   let basePairPartnerNode: SKAtomTreeNode?
   let basePairBondLabel: String?
+  let stereocenter: PolymerStereocenterSign
   let secondaryStructure: SequenceStripSecondaryStructure
 
   var hoverDescription: String
@@ -129,6 +131,17 @@ struct SequenceStripResidue
         text += " · paired \(partner)\(bond)"
       }
       return text
+    case .monomer:
+      let prefix: String = chainLabel.isEmpty ? "" : "\(chainLabel): "
+      let leafCount: Int = node.descendantLeafNodes().count
+      let stereoSuffix: String
+      switch stereocenter
+      {
+      case .plus: stereoSuffix = " · D (+)"
+      case .minus: stereoSuffix = " · L (−)"
+      case .achiral: stereoSuffix = ""
+      }
+      return "\(prefix)\(name)\(stereoSuffix) · \(leafCount) atoms"
     case .helix, .sheet, .coil:
       let prefix: String = chainLabel.isEmpty ? "" : "\(chainLabel): "
       let ssTag: String
@@ -137,7 +150,7 @@ struct SequenceStripResidue
       case .helix: ssTag = "α"
       case .sheet: ssTag = "β"
       case .coil: ssTag = "coil"
-      case .nucleotide, .group, .none: ssTag = ""
+      case .nucleotide, .monomer, .group, .none: ssTag = ""
       }
       var text: String = "\(prefix)\(name) · \(ssTag)"
       if let partner: String = disulfidePartner
@@ -345,6 +358,7 @@ enum SequenceStripModel
                                         chainNode: nil, segmentIndex: segmentIndex, residueSequenceNumber: nil,
                                         hasSequenceBreakBefore: false, disulfidePartner: nil,
                                         basePairPartner: nil, basePairPartnerNode: nil, basePairBondLabel: nil,
+                                        stereocenter: .achiral,
                                         secondaryStructure: group == nil ? .none : .group))
     }
     return cells
@@ -419,6 +433,34 @@ enum SequenceStripModel
     return NSColor(calibratedRed: 0.72, green: 0.72, blue: 0.74, alpha: 1.0)
   }
 
+  static func monomerTintColor(for monomerName: String) -> NSColor
+  {
+    let upper: String = monomerName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    switch upper
+    {
+    case "STYRENE", "STY":
+      return NSColor(calibratedRed: 0.22, green: 0.56, blue: 0.86, alpha: 1.0)
+    case "ETHYLENE", "ETH":
+      return NSColor(calibratedRed: 0.24, green: 0.68, blue: 0.46, alpha: 1.0)
+    case "PROPYLENE", "PROP", "PRO":
+      return NSColor(calibratedRed: 0.86, green: 0.54, blue: 0.22, alpha: 1.0)
+    case "ETHYLENE OXIDE", "PEO", "PEG", "EO":
+      return NSColor(calibratedRed: 0.18, green: 0.68, blue: 0.72, alpha: 1.0)
+    case "METHYL METHACRYLATE", "MMA", "PMMA":
+      return NSColor(calibratedRed: 0.66, green: 0.38, blue: 0.82, alpha: 1.0)
+    case "VINYL CHLORIDE", "PVC", "VC":
+      return NSColor(calibratedRed: 0.26, green: 0.72, blue: 0.36, alpha: 1.0)
+    case "TETRAFLUOROETHYLENE", "PTFE", "TFE":
+      return NSColor(calibratedRed: 0.42, green: 0.68, blue: 0.88, alpha: 1.0)
+    case "PET", "TEREPHTHALATE":
+      return NSColor(calibratedRed: 0.82, green: 0.36, blue: 0.48, alpha: 1.0)
+    default:
+      var hash: Int = 0
+      for scalar in upper.unicodeScalars { hash = hash &* 31 &+ Int(scalar.value) }
+      return chainAccentColor(at: abs(hash))
+    }
+  }
+
   static func hydrophobicityColor(for residueName: String) -> NSColor
   {
     guard let value: Double = ProteinStripSupport.kyteDoolittleScore(for: residueName) else
@@ -461,10 +503,15 @@ enum SequenceStripModel
     func appendSegment(_ segmentNode: SKAtomTreeNode, chainLabel: String, chainNode: SKAtomTreeNode?)
     {
       let isNucleotideStrand: Bool = ProteinRibbonSegmentSupport.isDNAHelixGroupNode(segmentNode)
+      let isPolymerChain: Bool = ProteinRibbonSegmentSupport.isPolymerChainGroupNode(segmentNode)
       let secondaryStructure: SequenceStripSecondaryStructure
       if isNucleotideStrand
       {
         secondaryStructure = .nucleotide
+      }
+      else if isPolymerChain
+      {
+        secondaryStructure = .monomer
       }
       else if segmentNode.displayName.hasPrefix("Alpha-helix")
       {
@@ -479,16 +526,34 @@ enum SequenceStripModel
         secondaryStructure = .coil
       }
 
+      var localMonomerIndex: Int = 0
       for residueNode in segmentNode.childNodes where ProteinRibbonSegmentSupport.isResidueGroupNode(residueNode)
       {
+        localMonomerIndex += 1
         let firstAtom: SKAsymmetricAtom? = residueNode.descendantLeafNodes().first?.representedObject
-        let residueName: String = (firstAtom?.residueName ?? "").trimmingCharacters(in: .whitespaces).uppercased()
-        let letter: String = (isNucleotideStrand ? ProteinStripSupport.nucleotideLetters[residueName] : ProteinStripSupport.aminoAcidLetters[residueName])
-          ?? ProteinStripSupport.nucleotideLetters[residueName] ?? "X"
-        let resSeq: Int? = firstAtom.map{$0.residueSequenceNumber}
-        let hasBreak: Bool = rawResidues.last.map { prev in
-          ProteinStripSupport.hasSequenceBreak(previousChainIndex: prev.chainIndex, previousResSeq: prev.residueSequenceNumber, currentChainIndex: chainIndex, currentResSeq: resSeq)
-        } ?? false
+        let residueName: String
+        let letter: String
+        let resSeq: Int?
+        let hasBreak: Bool
+
+        if isPolymerChain
+        {
+          let parsed = PolymerMonomerCatalog.parseMonomerDisplayName(residueNode.displayName)
+          residueName = parsed.kindName.uppercased()
+          letter = parsed.shortCode
+          resSeq = parsed.sequenceNumber ?? localMonomerIndex
+          hasBreak = false
+        }
+        else
+        {
+          residueName = (firstAtom?.residueName ?? "").trimmingCharacters(in: .whitespaces).uppercased()
+          letter = (isNucleotideStrand ? ProteinStripSupport.nucleotideLetters[residueName] : ProteinStripSupport.aminoAcidLetters[residueName])
+            ?? ProteinStripSupport.nucleotideLetters[residueName] ?? "X"
+          resSeq = firstAtom.map{$0.residueSequenceNumber}
+          hasBreak = rawResidues.last.map { prev in
+            ProteinStripSupport.hasSequenceBreak(previousChainIndex: prev.chainIndex, previousResSeq: prev.residueSequenceNumber, currentChainIndex: chainIndex, currentResSeq: resSeq)
+          } ?? false
+        }
 
         rawResidues.append(RawResidue(
           node: residueNode,
@@ -508,7 +573,7 @@ enum SequenceStripModel
 
     func isSegment(_ node: SKAtomTreeNode) -> Bool
     {
-      return ProteinRibbonSegmentSupport.isSecondaryStructureSegmentNode(node) || ProteinRibbonSegmentSupport.isDNAHelixGroupNode(node)
+      return ProteinRibbonSegmentSupport.isSegmentOrHelixGroupNode(node)
     }
 
     var looseSegmentsOpen: Bool = false
@@ -549,15 +614,24 @@ enum SequenceStripModel
       {
         basePairInfo = ProteinStripSupport.detectBasePairs(in: input, structure: structure).infoByIndex
       }
-      if rawResidues.contains(where: { $0.secondaryStructure != .nucleotide })
+      if rawResidues.contains(where: { $0.secondaryStructure == .helix || $0.secondaryStructure == .sheet || $0.secondaryStructure == .coil })
       {
         disulfidePartners = ProteinStripSupport.detectDisulfideBridges(in: input, structure: structure).partnersByIndex
       }
     }
 
+    let polymerMonomers: [PolymerMonomer] = structure?.polymerRibbon?.backbone.chains.flatMap { $0.monomers } ?? []
+    var monomerCursor: Int = 0
+
     return rawResidues.enumerated().map { (idx, r) in
       let bp: ProteinStripSupport.BasePairInfo? = basePairInfo[idx]
       let partnerNode: SKAtomTreeNode? = bp.flatMap { ($0.partnerIndex >= 0 && $0.partnerIndex < rawResidues.count) ? rawResidues[$0.partnerIndex].node : nil }
+      var stereo: PolymerStereocenterSign = .achiral
+      if r.secondaryStructure == .monomer && monomerCursor < polymerMonomers.count
+      {
+        stereo = polymerMonomers[monomerCursor].stereocenter
+        monomerCursor += 1
+      }
       return SequenceStripResidue(
         node: r.node,
         letter: r.letter,
@@ -573,6 +647,7 @@ enum SequenceStripModel
         basePairPartner: bp?.partnerLabel,
         basePairPartnerNode: partnerNode,
         basePairBondLabel: bp?.bondLabel,
+        stereocenter: stereo,
         secondaryStructure: r.secondaryStructure)
     }
   }
