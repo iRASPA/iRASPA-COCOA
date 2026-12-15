@@ -49,6 +49,11 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
   private var replaceAminoAcidSubmenu: NSMenu?
   private var groupStyleMenuItem: NSMenuItem?
   private var groupStyleSubmenu: NSMenu?
+  private var groupWorkflowMenuItem: NSMenuItem?
+  private var groupWorkflowSubmenu: NSMenu?
+  private var focusCameraMenuItem: NSMenuItem?
+  private var soloGroupMenuItem: NSMenuItem?
+  private var showAllAtomsMenuItem: NSMenuItem?
   
   weak var windowController: iRASPAWindowController?
   
@@ -179,6 +184,7 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     self.setupReplaceAminoAcidMenuIfNeeded()
     self.setupAtomColorMenuIfNeeded()
     self.setupGroupStyleMenuIfNeeded()
+    self.setupGroupWorkflowMenuIfNeeded()
     self.reloadData()
   }
   
@@ -373,6 +379,9 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
             textField.isEditable = proxyProject.isEnabled && isAtomEditor
           }
           (localview as? AtomGroupStackView)?.configureHorizontalLayout()
+          let summary: SKAtomGroupSummary = node.computeGroupSummary()
+          let summaryToolTip: String = summary.detailedToolTip(styleOverride: node.styleOverride)
+          (localview as? AtomGroupStackView)?.configureSummary(text: summary.compactBadgeText, toolTip: summaryToolTip)
           let badgeText: String? = node.styleOverride != .inherit ? node.styleOverride.shortBadge : nil
           let badgeToolTip: String? = node.styleOverride != .inherit
             ? String(format: NSLocalizedString("Style override: %@", comment: ""), node.styleOverride.displayName)
@@ -683,8 +692,43 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   
   override func keyDown(with event: NSEvent)
   {
+    let modifiers: NSEvent.ModifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if modifiers.isEmpty,
+       let chars: String = event.charactersIgnoringModifiers?.lowercased(),
+       chars == "f",
+       self.view.window?.firstResponder === self.atomOutlineView
+    {
+      self.focusCameraOnTargetNodes(self)
+      return
+    }
     // interpretKeyEvents makes 'deleteBackward' and 'deleteForward' work
     self.interpretKeyEvents([event])
+  }
+  
+  override func performKeyEquivalent(with event: NSEvent) -> Bool
+  {
+    guard self.view.window?.firstResponder === self.atomOutlineView,
+          let chars: String = event.charactersIgnoringModifiers?.lowercased() else
+    {
+      return super.performKeyEquivalent(with: event)
+    }
+    let modifiers: NSEvent.ModifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if modifiers == [.command] && chars == "g"
+    {
+      self.groupSelectedNodes(self)
+      return true
+    }
+    if modifiers == [.command, .shift] && chars == "g"
+    {
+      self.ungroupSelectedNodes(self)
+      return true
+    }
+    if modifiers == [.command] && chars == "d"
+    {
+      self.duplicateSelectedNodes(self)
+      return true
+    }
+    return super.performKeyEquivalent(with: event)
   }
   
   
@@ -2222,6 +2266,1106 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     project.isEdited = true
     document.recordProjectChange(undoManager: project.undoManager)
   }
+  
+  // MARK: - Group Organization, Auto-Group, Duplicate & Viewport Workflow
+  // =====================================================================
+  
+  private struct AtomTreeHierarchySnapshot
+  {
+    let rootNodes: [SKAtomTreeNode]
+    let childEntries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)]
+    let selectedNodes: Set<SKAtomTreeNode>
+    let selectedNode: SKAtomTreeNode?
+  }
+  
+  private func captureHierarchySnapshot(for structure: Structure) -> AtomTreeHierarchySnapshot
+  {
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    func visit(_ nodes: [SKAtomTreeNode])
+    {
+      for node in nodes
+      {
+        entries.append((node: node, children: node.childNodes, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor))
+        if !node.childNodes.isEmpty
+        {
+          visit(node.childNodes)
+        }
+      }
+    }
+    let roots: [SKAtomTreeNode] = structure.atomTreeController.rootNodes
+    visit(roots)
+    return AtomTreeHierarchySnapshot(rootNodes: roots,
+                                     childEntries: entries,
+                                     selectedNodes: structure.atomTreeController.selectedTreeNodes,
+                                     selectedNode: structure.atomTreeController.selectedTreeNode)
+  }
+  
+  private func applyHierarchySnapshot(_ snapshot: AtomTreeHierarchySnapshot, in structure: Structure, actionName: String, expandNodes: [SKAtomTreeNode] = [])
+  {
+    guard let document: iRASPADocument = self.windowController?.currentDocument,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    
+    let reverseSnapshot: AtomTreeHierarchySnapshot = self.captureHierarchySnapshot(for: structure)
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applyHierarchySnapshot(reverseSnapshot, in: structure, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    
+    for entry in snapshot.childEntries
+    {
+      entry.node.childNodes = entry.children
+      entry.node.styleOverride = entry.styleOverride
+      entry.node.styleScaleFactor = entry.styleScaleFactor
+      for child in entry.children
+      {
+        child.parentNode = entry.node
+      }
+    }
+    structure.atomTreeController.rootNodes = snapshot.rootNodes
+    structure.atomTreeController.selectedTreeNodes = snapshot.selectedNodes
+    structure.atomTreeController.selectedTreeNode = snapshot.selectedNode
+    structure.atomTreeController.tag()
+    structure.atomTreeController.updateFilteredNodes()
+    
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadVisibility()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadRenderDataSelectedAtoms()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+    
+    if self.isDisplayingObject(structure)
+    {
+      let savedObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      self.atomOutlineView?.reloadData()
+      for node in expandNodes
+      {
+        self.atomOutlineView?.expandItem(node)
+      }
+      self.syncOutlineSelectionFromModel()
+      self.observeNotifications = savedObserve
+    }
+    
+    project.isEdited = true
+    document.recordProjectChange(undoManager: project.undoManager)
+  }
+  
+  private func makeGroupTreeNode(name: String,
+                                 for structure: Structure,
+                                 document: iRASPADocument,
+                                 groupKind: SKAtomTreeGroupKind = .custom,
+                                 isVisible: Bool = true) -> SKAtomTreeNode
+  {
+    let symbol: String = PredefinedElements.sharedInstance.elementSet[6].chemicalSymbol
+    let color: NSColor = document.colorSets[structure.atomColorSchemeIdentifier]?[symbol] ?? NSColor.black
+    let drawRadius: Double = structure.drawRadius(elementId: 6)
+    let bondDistanceCriteria: Double = document.forceFieldSets[structure.atomForceFieldIdentifier]?[symbol]?.userDefinedRadius ?? 1.0
+    let atom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: name,
+                                                  elementId: 6,
+                                                  uniqueForceFieldName: symbol,
+                                                  position: SIMD3<Double>(0, 0, 0),
+                                                  charge: 0.0,
+                                                  color: color,
+                                                  drawRadius: drawRadius,
+                                                  bondDistanceCriteria: bondDistanceCriteria,
+                                                  occupancy: 1.0)
+    atom.displayName = name
+    atom.symmetryType = .container
+    atom.isVisible = isVisible
+    structure.expandSymmetry(asymmetricAtom: atom)
+    let node: SKAtomTreeNode = SKAtomTreeNode(name: name, representedObject: atom, isGroup: true, groupKind: groupKind)
+    node.matchesFilter = true
+    return node
+  }
+  
+  private func setupGroupWorkflowMenuIfNeeded()
+  {
+    guard let contextMenu: NSMenu = self.atomContextMenu,
+          self.groupWorkflowMenuItem == nil else { return }
+    
+    let submenu: NSMenu = NSMenu(title: NSLocalizedString("Group", comment: ""))
+    submenu.delegate = self
+    
+    let groupItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Group Selection", comment: ""),
+                                           action: #selector(groupSelectedNodes(_:)),
+                                           keyEquivalent: "g")
+    groupItem.keyEquivalentModifierMask = [.command]
+    groupItem.target = self
+    submenu.addItem(groupItem)
+    
+    let ungroupItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Ungroup", comment: ""),
+                                             action: #selector(ungroupSelectedNodes(_:)),
+                                             keyEquivalent: "G")
+    ungroupItem.keyEquivalentModifierMask = [.command, .shift]
+    ungroupItem.target = self
+    submenu.addItem(ungroupItem)
+    
+    let duplicateItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Duplicate", comment: ""),
+                                               action: #selector(duplicateSelectedNodes(_:)),
+                                               keyEquivalent: "d")
+    duplicateItem.keyEquivalentModifierMask = [.command]
+    duplicateItem.target = self
+    submenu.addItem(duplicateItem)
+    
+    submenu.addItem(NSMenuItem.separator())
+    
+    let selectParentItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Select Parent Group", comment: ""),
+                                                  action: #selector(selectParentGroup(_:)),
+                                                  keyEquivalent: "")
+    selectParentItem.target = self
+    submenu.addItem(selectParentItem)
+    
+    submenu.addItem(NSMenuItem.separator())
+    
+    let byElementItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Element", comment: ""),
+                                               action: #selector(autoGroupByElement(_:)),
+                                               keyEquivalent: "")
+    byElementItem.target = self
+    submenu.addItem(byElementItem)
+    
+    let byForceFieldItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Force-Field Type", comment: ""),
+                                                  action: #selector(autoGroupByForceFieldType(_:)),
+                                                  keyEquivalent: "")
+    byForceFieldItem.target = self
+    submenu.addItem(byForceFieldItem)
+    
+    let byMoleculeItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Connected Molecule", comment: ""),
+                                                action: #selector(autoGroupByMolecule(_:)),
+                                                keyEquivalent: "")
+    byMoleculeItem.target = self
+    submenu.addItem(byMoleculeItem)
+    
+    let bySolventItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Solvent / Framework", comment: ""),
+                                               action: #selector(autoGroupBySolventFramework(_:)),
+                                               keyEquivalent: "")
+    bySolventItem.target = self
+    submenu.addItem(bySolventItem)
+    
+    let groupParentItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Group", comment: ""), action: nil, keyEquivalent: "")
+    groupParentItem.submenu = submenu
+    
+    let focusItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Focus Camera", comment: ""),
+                                           action: #selector(focusCameraOnTargetNodes(_:)),
+                                           keyEquivalent: "")
+    focusItem.target = self
+    
+    let soloItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Solo (Hide Others)", comment: ""),
+                                          action: #selector(soloTargetNodes(_:)),
+                                          keyEquivalent: "")
+    soloItem.target = self
+    
+    let showAllItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show All Atoms", comment: ""),
+                                             action: #selector(showAllAtomsInStructure(_:)),
+                                             keyEquivalent: "")
+    showAllItem.target = self
+    
+    // Insert right after the "Style" submenu if present, otherwise at the top.
+    let insertionBase: Int
+    if let styleItem: NSMenuItem = self.groupStyleMenuItem,
+       let styleIndex: Int = contextMenu.items.firstIndex(of: styleItem)
+    {
+      insertionBase = styleIndex + 1
+    }
+    else
+    {
+      insertionBase = 0
+    }
+    contextMenu.insertItem(groupParentItem, at: insertionBase)
+    contextMenu.insertItem(focusItem, at: insertionBase + 1)
+    contextMenu.insertItem(soloItem, at: insertionBase + 2)
+    contextMenu.insertItem(showAllItem, at: insertionBase + 3)
+    
+    self.groupWorkflowMenuItem = groupParentItem
+    self.groupWorkflowSubmenu = submenu
+    self.focusCameraMenuItem = focusItem
+    self.soloGroupMenuItem = soloItem
+    self.showAllAtomsMenuItem = showAllItem
+  }
+  
+  private func orderedTopLevelTargetNodes(in structure: Structure) -> [SKAtomTreeNode]
+  {
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return [] }
+    let targetSet: Set<ObjectIdentifier> = Set(targets.map { ObjectIdentifier($0) })
+    var ordered: [SKAtomTreeNode] = []
+    func collect(_ nodes: [SKAtomTreeNode])
+    {
+      for node in nodes
+      {
+        if targetSet.contains(ObjectIdentifier(node))
+        {
+          ordered.append(node)
+        }
+        else if !node.childNodes.isEmpty
+        {
+          collect(node.childNodes)
+        }
+      }
+    }
+    collect(structure.atomTreeController.rootNodes)
+    return ordered
+  }
+  
+  @objc func groupSelectedNodes(_ sender: Any?)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let document: iRASPADocument = self.windowController?.currentDocument,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let targets: [SKAtomTreeNode] = self.orderedTopLevelTargetNodes(in: structure)
+    guard !targets.isEmpty else { return }
+    
+    let firstTarget: SKAtomTreeNode = targets[0]
+    let insertionParent: SKAtomTreeNode? = structure.atomTreeController.parentItem(firstTarget)
+    let siblingList: [SKAtomTreeNode] = insertionParent?.childNodes ?? structure.atomTreeController.rootNodes
+    let insertionIndex: Int = siblingList.firstIndex(where: { $0 === firstTarget }) ?? siblingList.count
+    
+    // Build a smart default name from the grouped atoms' Hill formula when compact.
+    var elementCounts: [Int: Int] = [:]
+    var anyVisible: Bool = false
+    for node in targets
+    {
+      let leaves: [SKAtomTreeNode] = node.isGroup ? node.flattenedLeafNodes() : [node]
+      for leaf in leaves
+      {
+        let atom: SKAsymmetricAtom = leaf.representedObject
+        if atom.isVisible { anyVisible = true }
+        let copies: Int = max(1, atom.copies.reduce(0) { $0 + ($1.type == .copy ? 1 : 0) })
+        if atom.elementIdentifier > 0
+        {
+          elementCounts[atom.elementIdentifier, default: 0] += copies
+        }
+      }
+    }
+    let formulas = SKAtomGroupSummary.hillFormula(for: elementCounts)
+    let groupName: String = (!formulas.plain.isEmpty && elementCounts.count <= 4 && formulas.plain.count <= 14)
+      ? formulas.plain
+      : NSLocalizedString("New Group", comment: "")
+    
+    let newGroup: SKAtomTreeNode = self.makeGroupTreeNode(name: groupName,
+                                                          for: structure,
+                                                          document: document,
+                                                          groupKind: .custom,
+                                                          isVisible: anyVisible)
+    
+    // Compute the target snapshot without mutating live pointers prematurely.
+    let targetIds: Set<ObjectIdentifier> = Set(targets.map { ObjectIdentifier($0) })
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    
+    func buildChildren(of parent: SKAtomTreeNode?, existing: [SKAtomTreeNode]) -> [SKAtomTreeNode]
+    {
+      var updated: [SKAtomTreeNode] = []
+      var insertedNewGroup: Bool = false
+      for (idx, child) in existing.enumerated()
+      {
+        if parent === insertionParent && idx == insertionIndex && !insertedNewGroup
+        {
+          updated.append(newGroup)
+          insertedNewGroup = true
+        }
+        if targetIds.contains(ObjectIdentifier(child))
+        {
+          continue
+        }
+        updated.append(child)
+        let nested: [SKAtomTreeNode] = buildChildren(of: child, existing: child.childNodes)
+        entries.append((node: child, children: nested, styleOverride: child.styleOverride, styleScaleFactor: child.styleScaleFactor))
+      }
+      if parent === insertionParent && !insertedNewGroup
+      {
+        updated.append(newGroup)
+      }
+      return updated
+    }
+    
+    let newRoots: [SKAtomTreeNode] = buildChildren(of: nil, existing: structure.atomTreeController.rootNodes)
+    // Preserve each moved target's existing subtree inside `newGroup`.
+    func preserveSubtree(_ nodes: [SKAtomTreeNode])
+    {
+      for node in nodes
+      {
+        entries.append((node: node, children: node.childNodes, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor))
+        if !node.childNodes.isEmpty
+        {
+          preserveSubtree(node.childNodes)
+        }
+      }
+    }
+    preserveSubtree(targets)
+    entries.append((node: newGroup, children: targets, styleOverride: .inherit, styleScaleFactor: 1.0))
+    
+    let snapshot: AtomTreeHierarchySnapshot = AtomTreeHierarchySnapshot(rootNodes: newRoots,
+                                                                        childEntries: entries,
+                                                                        selectedNodes: [newGroup],
+                                                                        selectedNode: newGroup)
+    self.applyHierarchySnapshot(snapshot,
+                                in: structure,
+                                actionName: NSLocalizedString("Group Atoms", comment: ""),
+                                expandNodes: [newGroup])
+  }
+  
+  @objc func ungroupSelectedNodes(_ sender: Any?)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let targetGroups: [SKAtomTreeNode] = self.orderedTopLevelTargetNodes(in: structure).filter { $0.isGroup }
+    guard !targetGroups.isEmpty else { return }
+    
+    let groupIds: Set<ObjectIdentifier> = Set(targetGroups.map { ObjectIdentifier($0) })
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    var promotedSelection: Set<SKAtomTreeNode> = []
+    
+    func splice(_ nodes: [SKAtomTreeNode]) -> [SKAtomTreeNode]
+    {
+      var result: [SKAtomTreeNode] = []
+      for node in nodes
+      {
+        if groupIds.contains(ObjectIdentifier(node))
+        {
+          // Propagate an active style override onto direct children that were inheriting, so visual appearance stays intact.
+          for child in node.childNodes
+          {
+            let childStyle: SKAtomGroupStyleOverride = (child.styleOverride == .inherit && node.styleOverride != .inherit)
+              ? node.styleOverride
+              : child.styleOverride
+            let childScale: Double = (child.styleOverride == .inherit && node.styleOverride != .inherit)
+              ? node.styleScaleFactor
+              : child.styleScaleFactor
+            let nested: [SKAtomTreeNode] = splice(child.childNodes)
+            entries.append((node: child, children: nested, styleOverride: childStyle, styleScaleFactor: childScale))
+            result.append(child)
+            promotedSelection.insert(child)
+          }
+        }
+        else
+        {
+          let nested: [SKAtomTreeNode] = splice(node.childNodes)
+          entries.append((node: node, children: nested, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor))
+          result.append(node)
+        }
+      }
+      return result
+    }
+    
+    let newRoots: [SKAtomTreeNode] = splice(structure.atomTreeController.rootNodes)
+    let snapshot: AtomTreeHierarchySnapshot = AtomTreeHierarchySnapshot(rootNodes: newRoots,
+                                                                        childEntries: entries,
+                                                                        selectedNodes: promotedSelection,
+                                                                        selectedNode: promotedSelection.first)
+    self.applyHierarchySnapshot(snapshot, in: structure, actionName: NSLocalizedString("Ungroup", comment: ""))
+  }
+  
+  private func applyAutoGroups(_ buckets: [(name: String, leaves: [SKAtomTreeNode], subgroups: [(name: String, leaves: [SKAtomTreeNode])])],
+                               in structure: Structure,
+                               actionName: String)
+  {
+    guard let document: iRASPADocument = self.windowController?.currentDocument else { return }
+    var newRoots: [SKAtomTreeNode] = []
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    
+    for bucket in buckets
+    {
+      if !bucket.subgroups.isEmpty
+      {
+        var childGroups: [SKAtomTreeNode] = []
+        var anyParentVisible: Bool = false
+        for sub in bucket.subgroups
+        {
+          let subVisible: Bool = sub.leaves.contains { $0.representedObject.isVisible }
+          if subVisible { anyParentVisible = true }
+          let subGroup: SKAtomTreeNode = self.makeGroupTreeNode(name: sub.name, for: structure, document: document, groupKind: .custom, isVisible: subVisible)
+          for leaf in sub.leaves
+          {
+            entries.append((node: leaf, children: [], styleOverride: leaf.styleOverride, styleScaleFactor: leaf.styleScaleFactor))
+          }
+          entries.append((node: subGroup, children: sub.leaves, styleOverride: .inherit, styleScaleFactor: 1.0))
+          childGroups.append(subGroup)
+        }
+        let parentGroup: SKAtomTreeNode = self.makeGroupTreeNode(name: bucket.name, for: structure, document: document, groupKind: .custom, isVisible: anyParentVisible)
+        entries.append((node: parentGroup, children: childGroups, styleOverride: .inherit, styleScaleFactor: 1.0))
+        newRoots.append(parentGroup)
+      }
+      else if !bucket.leaves.isEmpty
+      {
+        let groupVisible: Bool = bucket.leaves.contains { $0.representedObject.isVisible }
+        let group: SKAtomTreeNode = self.makeGroupTreeNode(name: bucket.name, for: structure, document: document, groupKind: .custom, isVisible: groupVisible)
+        for leaf in bucket.leaves
+        {
+          entries.append((node: leaf, children: [], styleOverride: leaf.styleOverride, styleScaleFactor: leaf.styleScaleFactor))
+        }
+        entries.append((node: group, children: bucket.leaves, styleOverride: .inherit, styleScaleFactor: 1.0))
+        newRoots.append(group)
+      }
+    }
+    
+    guard !newRoots.isEmpty else { return }
+    let snapshot: AtomTreeHierarchySnapshot = AtomTreeHierarchySnapshot(rootNodes: newRoots,
+                                                                        childEntries: entries,
+                                                                        selectedNodes: [],
+                                                                        selectedNode: nil)
+    self.applyHierarchySnapshot(snapshot, in: structure, actionName: actionName)
+  }
+  
+  @objc func autoGroupByElement(_ sender: NSMenuItem)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    guard !leaves.isEmpty else { return }
+    
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    var grouped: [Int: [SKAtomTreeNode]] = [:]
+    for leaf in leaves
+    {
+      grouped[leaf.representedObject.elementIdentifier, default: []].append(leaf)
+    }
+    
+    let sortedKeys: [Int] = grouped.keys.sorted { lhs, rhs in
+      if lhs == 6 { return true }
+      if rhs == 6 { return false }
+      if lhs == 1 { return true }
+      if rhs == 1 { return false }
+      return lhs > rhs
+    }
+    
+    let buckets = sortedKeys.compactMap { elementId -> (name: String, leaves: [SKAtomTreeNode], subgroups: [(name: String, leaves: [SKAtomTreeNode])])? in
+      guard let nodes: [SKAtomTreeNode] = grouped[elementId], !nodes.isEmpty else { return nil }
+      let elementName: String
+      if elementId > 0 && elementId < elements.count
+      {
+        elementName = "\(elements[elementId].chemicalSymbol) (\(elements[elementId].name))"
+      }
+      else
+      {
+        elementName = NSLocalizedString("Other", comment: "")
+      }
+      return (name: elementName, leaves: nodes, subgroups: [])
+    }
+    
+    self.applyAutoGroups(buckets, in: structure, actionName: NSLocalizedString("Auto-Group by Element", comment: ""))
+  }
+  
+  @objc func autoGroupByForceFieldType(_ sender: NSMenuItem)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    guard !leaves.isEmpty else { return }
+    
+    var grouped: [String: [SKAtomTreeNode]] = [:]
+    var order: [String] = []
+    for leaf in leaves
+    {
+      let key: String = leaf.representedObject.uniqueForceFieldName.isEmpty
+        ? NSLocalizedString("Unassigned", comment: "")
+        : leaf.representedObject.uniqueForceFieldName
+      if grouped[key] == nil
+      {
+        order.append(key)
+      }
+      grouped[key, default: []].append(leaf)
+    }
+    
+    let buckets = order.sorted().compactMap { key -> (name: String, leaves: [SKAtomTreeNode], subgroups: [(name: String, leaves: [SKAtomTreeNode])])? in
+      guard let nodes: [SKAtomTreeNode] = grouped[key], !nodes.isEmpty else { return nil }
+      return (name: key, leaves: nodes, subgroups: [])
+    }
+    
+    self.applyAutoGroups(buckets, in: structure, actionName: NSLocalizedString("Auto-Group by Force-Field Type", comment: ""))
+  }
+  
+  @objc func autoGroupByMolecule(_ sender: NSMenuItem)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    guard !leaves.isEmpty else { return }
+    
+    var indexByAtom: [ObjectIdentifier: Int] = [:]
+    indexByAtom.reserveCapacity(leaves.count)
+    for (idx, leaf) in leaves.enumerated()
+    {
+      indexByAtom[ObjectIdentifier(leaf.representedObject)] = idx
+    }
+    
+    var adjacency: [[Int]] = Array(repeating: [], count: leaves.count)
+    for bond in structure.bondSetController.arrangedObjects
+    {
+      if let i1: Int = indexByAtom[ObjectIdentifier(bond.atom1)],
+         let i2: Int = indexByAtom[ObjectIdentifier(bond.atom2)],
+         i1 != i2
+      {
+        adjacency[i1].append(i2)
+        adjacency[i2].append(i1)
+      }
+    }
+    
+    var visited: [Bool] = Array(repeating: false, count: leaves.count)
+    var components: [(formulaPlain: String, formulaSub: String, leaves: [SKAtomTreeNode])] = []
+    
+    for start in 0..<leaves.count where !visited[start]
+    {
+      var queue: [Int] = [start]
+      visited[start] = true
+      var head: Int = 0
+      var compIndices: [Int] = []
+      while head < queue.count
+      {
+        let u: Int = queue[head]
+        head += 1
+        compIndices.append(u)
+        for v in adjacency[u] where !visited[v]
+        {
+          visited[v] = true
+          queue.append(v)
+        }
+      }
+      compIndices.sort()
+      let compLeaves: [SKAtomTreeNode] = compIndices.map { leaves[$0] }
+      var elementCounts: [Int: Int] = [:]
+      for leaf in compLeaves
+      {
+        let atom: SKAsymmetricAtom = leaf.representedObject
+        let copies: Int = max(1, atom.copies.reduce(0) { $0 + ($1.type == .copy ? 1 : 0) })
+        if atom.elementIdentifier > 0
+        {
+          elementCounts[atom.elementIdentifier, default: 0] += copies
+        }
+      }
+      let f = SKAtomGroupSummary.hillFormula(for: elementCounts)
+      let plain: String = f.plain.isEmpty ? NSLocalizedString("Fragment", comment: "") : f.plain
+      let sub: String = f.subscripted.isEmpty ? plain : f.subscripted
+      components.append((formulaPlain: plain, formulaSub: sub, leaves: compLeaves))
+    }
+    
+    // Sort largest components first (e.g. main framework / protein before small guest / solvent molecules).
+    components.sort { $0.leaves.count > $1.leaves.count }
+    
+    // Group repeated small molecules (3+ identical formulas) into neat parent folders (e.g. "H₂O (×48)").
+    var formulaCounts: [String: Int] = [:]
+    for comp in components
+    {
+      formulaCounts[comp.formulaPlain, default: 0] += 1
+    }
+    
+    var groupedByFormula: [String: [(formulaPlain: String, formulaSub: String, leaves: [SKAtomTreeNode])]] = [:]
+    var emittedFormulas: Set<String> = []
+    var formulaCounters: [String: Int] = [:]
+    var buckets: [(name: String, leaves: [SKAtomTreeNode], subgroups: [(name: String, leaves: [SKAtomTreeNode])])] = []
+    
+    for comp in components
+    {
+      if (formulaCounts[comp.formulaPlain] ?? 0) >= 3
+      {
+        groupedByFormula[comp.formulaPlain, default: []].append(comp)
+      }
+    }
+    
+    for comp in components
+    {
+      let totalOfFormula: Int = formulaCounts[comp.formulaPlain] ?? 1
+      if totalOfFormula >= 3
+      {
+        if emittedFormulas.insert(comp.formulaPlain).inserted,
+           let list = groupedByFormula[comp.formulaPlain]
+        {
+          let subs: [(name: String, leaves: [SKAtomTreeNode])] = list.enumerated().map { (idx, entry) in
+            (name: "\(entry.formulaSub) #\(idx + 1)", leaves: entry.leaves)
+          }
+          buckets.append((name: "\(comp.formulaSub) (×\(list.count))", leaves: [], subgroups: subs))
+        }
+      }
+      else if totalOfFormula == 2
+      {
+        let nextIndex: Int = (formulaCounters[comp.formulaPlain] ?? 0) + 1
+        formulaCounters[comp.formulaPlain] = nextIndex
+        buckets.append((name: "\(comp.formulaSub) #\(nextIndex)", leaves: comp.leaves, subgroups: []))
+      }
+      else
+      {
+        buckets.append((name: comp.formulaSub, leaves: comp.leaves, subgroups: []))
+      }
+    }
+    
+    self.applyAutoGroups(buckets, in: structure, actionName: NSLocalizedString("Auto-Group by Connected Molecule", comment: ""))
+  }
+  
+  @objc func autoGroupBySolventFramework(_ sender: NSMenuItem)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    guard !leaves.isEmpty else { return }
+    
+    let framework: [SKAtomTreeNode] = leaves.filter { !$0.representedObject.solvent }
+    let solvent: [SKAtomTreeNode] = leaves.filter { $0.representedObject.solvent }
+    
+    var buckets: [(name: String, leaves: [SKAtomTreeNode], subgroups: [(name: String, leaves: [SKAtomTreeNode])])] = []
+    if !framework.isEmpty
+    {
+      buckets.append((name: NSLocalizedString("Framework", comment: ""), leaves: framework, subgroups: []))
+    }
+    if !solvent.isEmpty
+    {
+      buckets.append((name: NSLocalizedString("Solvent", comment: ""), leaves: solvent, subgroups: []))
+    }
+    
+    self.applyAutoGroups(buckets, in: structure, actionName: NSLocalizedString("Auto-Group by Solvent / Framework", comment: ""))
+  }
+  
+  @objc func duplicateSelectedNodes(_ sender: Any?)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          let atomEditor: AtomEditor = object as? AtomEditor,
+          let structure: Structure = object as? Structure else { return }
+    
+    let targets: [SKAtomTreeNode] = self.orderedTopLevelTargetNodes(in: structure)
+    guard !targets.isEmpty else { return }
+    
+    let cartesianOffset: SIMD3<Double> = SIMD3<Double>(1.0, 0.0, 0.0)
+    let positionOffset: SIMD3<Double> = structure.isFractional
+      ? structure.cell.convertToFractional(cartesianOffset)
+      : cartesianOffset
+    
+    var oldToNewAtom: [ObjectIdentifier: SKAsymmetricAtom] = [:]
+    
+    func cloneTree(_ node: SKAtomTreeNode, isTopLevel: Bool) -> SKAtomTreeNode
+    {
+      let clonedAtom: SKAsymmetricAtom = node.representedObject.copy()
+      if !node.isGroup
+      {
+        clonedAtom.position += positionOffset
+        oldToNewAtom[ObjectIdentifier(node.representedObject)] = clonedAtom
+      }
+      else if isTopLevel
+      {
+        clonedAtom.displayName = node.representedObject.displayName + " " + NSLocalizedString("Copy", comment: "")
+      }
+      atomEditor.expandSymmetry(asymmetricAtom: clonedAtom)
+      let clonedNode: SKAtomTreeNode = SKAtomTreeNode(name: clonedAtom.displayName,
+                                                      representedObject: clonedAtom,
+                                                      isGroup: node.isGroup,
+                                                      groupKind: node.groupKind)
+      clonedNode.styleOverride = node.styleOverride
+      clonedNode.styleScaleFactor = node.styleScaleFactor
+      clonedNode.isEditable = node.isEditable
+      clonedNode.matchesFilter = true
+      for child in node.childNodes
+      {
+        let clonedChild: SKAtomTreeNode = cloneTree(child, isTopLevel: false)
+        clonedChild.parentNode = clonedNode
+        clonedNode.childNodes.append(clonedChild)
+      }
+      return clonedNode
+    }
+    
+    let duplicatedNodes: [SKAtomTreeNode] = targets.map { cloneTree($0, isTopLevel: true) }
+    
+    // Clone internal bonds whose both endpoints were duplicated.
+    var clonedBonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>] = []
+    for bond in structure.bondSetController.arrangedObjects
+    {
+      guard let newAtom1: SKAsymmetricAtom = oldToNewAtom[ObjectIdentifier(bond.atom1)],
+            let newAtom2: SKAsymmetricAtom = oldToNewAtom[ObjectIdentifier(bond.atom2)] else { continue }
+      
+      var newBond: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom> = SKAsymmetricBond(newAtom1, newAtom2)
+      newBond.bondType = bond.bondType
+      newBond.isVisible = bond.isVisible
+      
+      let oldCopies1: [SKAtomCopy] = bond.atom1.copies
+      let oldCopies2: [SKAtomCopy] = bond.atom2.copies
+      let newCopies1: [SKAtomCopy] = newAtom1.copies
+      let newCopies2: [SKAtomCopy] = newAtom2.copies
+      
+      if oldCopies1.count == newCopies1.count && oldCopies2.count == newCopies2.count
+      {
+        for copyBond in bond.copies
+        {
+          if let i1: Int = oldCopies1.firstIndex(where: { $0 === copyBond.atom1 }),
+             let i2: Int = oldCopies2.firstIndex(where: { $0 === copyBond.atom2 })
+          {
+            newBond.copies.append(SKBondNode(atom1: newCopies1[i1], atom2: newCopies2[i2], boundaryType: copyBond.boundaryType))
+          }
+          else if let i1: Int = oldCopies1.firstIndex(where: { $0 === copyBond.atom2 }),
+                  let i2: Int = oldCopies2.firstIndex(where: { $0 === copyBond.atom1 })
+          {
+            newBond.copies.append(SKBondNode(atom1: newCopies1[i1], atom2: newCopies2[i2], boundaryType: copyBond.boundaryType))
+          }
+        }
+      }
+      if !newBond.copies.isEmpty
+      {
+        clonedBonds.append(newBond)
+      }
+    }
+    
+    let lastTarget: SKAtomTreeNode = targets.last!
+    let insertionParent: SKAtomTreeNode? = structure.atomTreeController.parentItem(lastTarget)
+    let siblingList: [SKAtomTreeNode] = insertionParent?.childNodes ?? structure.atomTreeController.rootNodes
+    let insertionIndex: Int = (siblingList.firstIndex(where: { $0 === lastTarget }) ?? (siblingList.count - 1)) + 1
+    
+    self.insertDuplicatedNodes(duplicatedNodes,
+                               into: insertionParent,
+                               at: insertionIndex,
+                               bonds: clonedBonds,
+                               in: structure,
+                               actionName: NSLocalizedString("Duplicate", comment: ""))
+  }
+  
+  private func insertDuplicatedNodes(_ nodes: [SKAtomTreeNode],
+                                     into parent: SKAtomTreeNode?,
+                                     at index: Int,
+                                     bonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>],
+                                     in structure: Structure,
+                                     actionName: String)
+  {
+    guard let document: iRASPADocument = self.windowController?.currentDocument,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    
+    let previousSelection: Set<SKAtomTreeNode> = structure.atomTreeController.selectedTreeNodes
+    let previousSelectedNode: SKAtomTreeNode? = structure.atomTreeController.selectedTreeNode
+    
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.removeDuplicatedNodes(nodes,
+                               from: parent,
+                               at: index,
+                               bonds: bonds,
+                               restoredSelection: previousSelection,
+                               restoredSelectedNode: previousSelectedNode,
+                               in: structure,
+                               actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    
+    let siblingCount: Int = parent?.childNodes.count ?? structure.atomTreeController.rootNodes.count
+    let baseIndex: Int = min(max(0, index), siblingCount)
+    for (offset, node) in nodes.enumerated()
+    {
+      structure.atomTreeController.insertNode(node, inItem: parent, atIndex: baseIndex + offset)
+    }
+    if !bonds.isEmpty
+    {
+      structure.bondSetController.arrangedObjects.append(contentsOf: bonds)
+      structure.bondSetController.tag()
+    }
+    structure.atomTreeController.selectedTreeNodes = Set(nodes)
+    structure.atomTreeController.selectedTreeNode = nodes.first
+    structure.atomTreeController.tag()
+    structure.atomTreeController.updateFilteredNodes()
+    
+    structure.reComputeBoundingBox()
+    project.renderCamera?.boundingBox = project.renderBoundingBox
+    structure.recomputeDensityProperties()
+    structure.invalidatePolyhedraCache()
+    structure.rebuildBackbone()
+    
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadRenderDataSelectedAtoms()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+    
+    if self.isDisplayingObject(structure)
+    {
+      let savedObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      self.atomOutlineView?.reloadData()
+      self.syncOutlineSelectionFromModel()
+      self.observeNotifications = savedObserve
+      self.updateNetChargeTextField()
+    }
+    
+    project.isEdited = true
+    document.recordProjectChange(undoManager: project.undoManager)
+  }
+  
+  private func removeDuplicatedNodes(_ nodes: [SKAtomTreeNode],
+                                     from parent: SKAtomTreeNode?,
+                                     at index: Int,
+                                     bonds: [SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>],
+                                     restoredSelection: Set<SKAtomTreeNode>,
+                                     restoredSelectedNode: SKAtomTreeNode?,
+                                     in structure: Structure,
+                                     actionName: String)
+  {
+    guard let document: iRASPADocument = self.windowController?.currentDocument,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.insertDuplicatedNodes(nodes, into: parent, at: index, bonds: bonds, in: structure, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    
+    var removedAtoms: Set<ObjectIdentifier> = []
+    for node in nodes
+    {
+      for leaf in node.flattenedNodes()
+      {
+        removedAtoms.insert(ObjectIdentifier(leaf.representedObject))
+      }
+      structure.atomTreeController.removeNode(node)
+    }
+    if !removedAtoms.isEmpty
+    {
+      structure.bondSetController.arrangedObjects.removeAll { bond in
+        removedAtoms.contains(ObjectIdentifier(bond.atom1)) || removedAtoms.contains(ObjectIdentifier(bond.atom2))
+      }
+      structure.bondSetController.selectedObjects = []
+      structure.bondSetController.tag()
+    }
+    structure.atomTreeController.selectedTreeNodes = restoredSelection
+    structure.atomTreeController.selectedTreeNode = restoredSelectedNode
+    structure.atomTreeController.tag()
+    structure.atomTreeController.updateFilteredNodes()
+    
+    structure.reComputeBoundingBox()
+    project.renderCamera?.boundingBox = project.renderBoundingBox
+    structure.recomputeDensityProperties()
+    structure.invalidatePolyhedraCache()
+    structure.rebuildBackbone()
+    
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadRenderDataSelectedAtoms()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+    
+    if self.isDisplayingObject(structure)
+    {
+      let savedObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      self.atomOutlineView?.reloadData()
+      self.syncOutlineSelectionFromModel()
+      self.observeNotifications = savedObserve
+      self.updateNetChargeTextField()
+    }
+    
+    project.isEdited = true
+    document.recordProjectChange(undoManager: project.undoManager)
+  }
+  
+  @objc func soloTargetNodes(_ sender: Any?)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return }
+    
+    var visibleAtoms: Set<ObjectIdentifier> = []
+    for target in targets
+    {
+      for node in (target.isGroup ? target.flattenedNodes() : [target])
+      {
+        visibleAtoms.insert(ObjectIdentifier(node.representedObject))
+      }
+      var ancestor: SKAtomTreeNode? = target.parentNode
+      while let current: SKAtomTreeNode = ancestor
+      {
+        visibleAtoms.insert(ObjectIdentifier(current.representedObject))
+        ancestor = current.parentNode
+      }
+    }
+    
+    var changes: [(atom: SKAsymmetricAtom, isVisible: Bool)] = []
+    var seen: Set<ObjectIdentifier> = []
+    for node in structure.atomTreeController.flattenedNodes()
+    {
+      let atom: SKAsymmetricAtom = node.representedObject
+      let id: ObjectIdentifier = ObjectIdentifier(atom)
+      guard seen.insert(id).inserted else { continue }
+      let shouldBeVisible: Bool = visibleAtoms.contains(id)
+      if atom.isVisible != shouldBeVisible
+      {
+        changes.append((atom: atom, isVisible: shouldBeVisible))
+      }
+    }
+    
+    self.setAtomVisibilities(changes, inStructure: structure, actionName: NSLocalizedString("Solo Group", comment: ""))
+  }
+  
+  @objc func showAllAtomsInStructure(_ sender: Any?)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    
+    var changes: [(atom: SKAsymmetricAtom, isVisible: Bool)] = []
+    var seen: Set<ObjectIdentifier> = []
+    for node in structure.atomTreeController.flattenedNodes()
+    {
+      let atom: SKAsymmetricAtom = node.representedObject
+      let id: ObjectIdentifier = ObjectIdentifier(atom)
+      guard seen.insert(id).inserted else { continue }
+      if !atom.isVisible
+      {
+        changes.append((atom: atom, isVisible: true))
+      }
+    }
+    
+    self.setAtomVisibilities(changes, inStructure: structure, actionName: NSLocalizedString("Show All Atoms", comment: ""))
+  }
+  
+  @objc func focusCameraOnTargetNodes(_ sender: Any?)
+  {
+    guard let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
+          let camera: RKCamera = project.renderCamera,
+          let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return }
+    
+    var leafAtoms: [SKAsymmetricAtom] = []
+    var seen: Set<ObjectIdentifier> = []
+    for target in targets
+    {
+      let leaves: [SKAtomTreeNode] = target.isGroup ? target.flattenedLeafNodes() : [target]
+      for leaf in leaves
+      {
+        let atom: SKAsymmetricAtom = leaf.representedObject
+        if seen.insert(ObjectIdentifier(atom)).inserted
+        {
+          leafAtoms.append(atom)
+        }
+      }
+    }
+    guard !leafAtoms.isEmpty else { return }
+    
+    let centerOfRotation: SIMD3<Double> = structure.cell.boundingBox.center
+    let modelMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: structure.orientation),
+                                           aroundPoint: centerOfRotation,
+                                           withTranslation: structure.origin)
+    
+    var minPt: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
+    var maxPt: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
+    var foundAny: Bool = false
+    
+    func includePoint(_ localCartesian: SIMD3<Double>, radius: Double)
+    {
+      let world4: SIMD4<Double> = modelMatrix * SIMD4<Double>(localCartesian.x, localCartesian.y, localCartesian.z, 1.0)
+      let p: SIMD3<Double> = SIMD3<Double>(world4.x, world4.y, world4.z)
+      let pad: SIMD3<Double> = SIMD3<Double>(repeating: max(0.5, radius))
+      minPt = min(minPt, p - pad)
+      maxPt = max(maxPt, p + pad)
+      foundAny = true
+    }
+    
+    if let periodic: PeriodicDomain = structure.periodicDomain
+    {
+      let minR: SIMD3<Int32> = structure.cell.minimumReplica
+      let maxR: SIMD3<Int32> = structure.cell.maximumReplica
+      for atom in leafAtoms
+      {
+        let radius: Double = atom.drawRadius * max(structure.atomScaleFactor, 0.5)
+        let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+        for copy in copies
+        {
+          let basePos: SIMD3<Double> = periodic.isFractional
+            ? SIMD3<Double>.flip(v: copy.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+            : copy.position
+          for k1 in Int(minR.x)...Int(maxR.x)
+          {
+            for k2 in Int(minR.y)...Int(maxR.y)
+            {
+              for k3 in Int(minR.z)...Int(maxR.z)
+              {
+                let replica: SIMD3<Double> = SIMD3<Double>(Double(k1), Double(k2), Double(k3))
+                let cart: SIMD3<Double> = periodic.isFractional
+                  ? structure.cell.convertToCartesian(basePos + replica + structure.cell.contentShift)
+                  : basePos + structure.cell.unitCell * replica + structure.cell.contentShift
+                includePoint(cart, radius: radius)
+              }
+            }
+          }
+        }
+      }
+    }
+    else
+    {
+      for atom in leafAtoms
+      {
+        let radius: Double = atom.drawRadius * max(structure.atomScaleFactor, 0.5)
+        let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+        if copies.isEmpty
+        {
+          includePoint(atom.position + structure.cell.contentShift, radius: radius)
+        }
+        else
+        {
+          for copy in copies
+          {
+            includePoint(copy.position + structure.cell.contentShift, radius: radius)
+          }
+        }
+      }
+    }
+    
+    guard foundAny else { return }
+    camera.focus(on: SKBoundingBox(minimum: minPt, maximum: maxPt))
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.didChangeNotification), object: self.windowController)
+    NotificationQueue(notificationCenter: NotificationCenter.default).enqueue(notification, postingStyle: .whenIdle)
+  }
+  
+  @objc func selectParentGroup(_ sender: Any?)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    var parentGroups: Set<SKAtomTreeNode> = []
+    for node in targets
+    {
+      if let parent: SKAtomTreeNode = structure.atomTreeController.parentItem(node), parent.isGroup
+      {
+        parentGroups.insert(parent)
+      }
+    }
+    guard !parentGroups.isEmpty else { return }
+    
+    structure.atomTreeController.selectedTreeNodes = parentGroups
+    structure.atomTreeController.selectedTreeNode = parentGroups.first
+    if self.isDisplayingObject(structure)
+    {
+      let savedObserve: Bool = self.observeNotifications
+      self.observeNotifications = false
+      self.syncOutlineSelectionFromModel()
+      self.observeNotifications = savedObserve
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.reloadRenderDataSelectedAtoms()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    self.windowController?.detailTabViewController?.renderViewController?.syncTransformationPanelToSelection(animated: true)
+  }
 
   // the "Selection" menu commands operate on the selected atoms only; groups expand to their atoms
   private func contextMenuTargetAtoms() -> [SKAsymmetricAtom]
@@ -2403,6 +3547,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     self.atomOutlineView?.window?.makeFirstResponder(self.atomOutlineView)
     self.updateReplaceAminoAcidMenu(for: menu)
     self.updateGroupStyleMenu(for: menu)
+    self.setupGroupWorkflowMenuIfNeeded()
   }
   
   private final class ReplaceAminoAcidContext: NSObject
@@ -2692,6 +3837,23 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if (menuItem.action == #selector(focusCameraOnTargetNodes(_:)))
+    {
+      return !self.contextMenuTargetStyleNodes().isEmpty
+    }
+    
+    if (menuItem.action == #selector(selectParentGroup(_:)))
+    {
+      guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return false }
+      return self.contextMenuTargetStyleNodes().contains { node in
+        if let parent: SKAtomTreeNode = structure.atomTreeController.parentItem(node)
+        {
+          return parent.isGroup
+        }
+        return false
+      }
+    }
+    
     guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled else
     {
       return false
@@ -2729,6 +3891,54 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         return structure.hasGroupStyleOverrides
       }
       return false
+    }
+    
+    if (menuItem.action == #selector(groupSelectedNodes(_:)) ||
+        menuItem.action == #selector(duplicateSelectedNodes(_:)))
+    {
+      let isAtomEditor: Bool = (self.representedObject as? iRASPAObject)?.object is AtomEditor
+      return isAtomEditor && !self.contextMenuTargetStyleNodes().isEmpty
+    }
+    
+    if (menuItem.action == #selector(ungroupSelectedNodes(_:)))
+    {
+      let isAtomEditor: Bool = (self.representedObject as? iRASPAObject)?.object is AtomEditor
+      return isAtomEditor && self.contextMenuTargetStyleNodes().contains(where: { $0.isGroup })
+    }
+    
+    if (menuItem.action == #selector(autoGroupByElement(_:)) ||
+        menuItem.action == #selector(autoGroupByForceFieldType(_:)) ||
+        menuItem.action == #selector(autoGroupByMolecule(_:)) ||
+        menuItem.action == #selector(autoGroupBySolventFramework(_:)))
+    {
+      guard let object: Object = (self.representedObject as? iRASPAObject)?.object,
+            object is AtomEditor,
+            let structure: Structure = object as? Structure else { return false }
+      return !structure.atomTreeController.flattenedLeafNodes().isEmpty
+    }
+    
+    if (menuItem.action == #selector(selectParentGroup(_:)))
+    {
+      guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return false }
+      return self.contextMenuTargetStyleNodes().contains { node in
+        if let parent: SKAtomTreeNode = structure.atomTreeController.parentItem(node)
+        {
+          return parent.isGroup
+        }
+        return false
+      }
+    }
+    
+    if (menuItem.action == #selector(focusCameraOnTargetNodes(_:)) ||
+        menuItem.action == #selector(soloTargetNodes(_:)))
+    {
+      return !self.contextMenuTargetStyleNodes().isEmpty
+    }
+    
+    if (menuItem.action == #selector(showAllAtomsInStructure(_:)))
+    {
+      guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return false }
+      return structure.atomTreeController.flattenedNodes().contains { !$0.representedObject.isVisible }
     }
     
     if (menuItem.action == #selector(visibilityInversion))

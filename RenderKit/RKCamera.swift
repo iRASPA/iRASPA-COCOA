@@ -557,6 +557,40 @@ public class RKCamera: NSObject, BinaryDecodable, BinaryEncodable, NSSecureCodin
     updateCameraForWindowResize(width: windowWidth,height: windowHeight)
   }
   
+  /// Frames a target world-space bounding box while preserving the current viewing rotation
+  /// and keeping the scene's overall `boundingBox` intact so Reset Camera still restores the full view.
+  public func focus(on targetBox: SKBoundingBox)
+  {
+    initialized = true
+    
+    let minExtent: SIMD3<Double> = SIMD3<Double>(2.5, 2.5, 2.5)
+    let rawCenter: SIMD3<Double> = targetBox.minimum + (targetBox.maximum - targetBox.minimum) * 0.5
+    let rawHalf: SIMD3<Double> = max((targetBox.maximum - targetBox.minimum) * 0.5, minExtent * 0.5)
+    let paddedBox: SKBoundingBox = SKBoundingBox(minimum: rawCenter - rawHalf, maximum: rawCenter + rawHalf)
+    
+    trucking = SIMD3<Double>(0.0, 0.0, 0.0)
+    panning = SIMD3<Double>(0.0, 0.0, 0.0)
+    centerOfScene = rawCenter
+    centerOfRotation = rawCenter
+    
+    let matrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: referenceDirection * worldRotation), aroundPoint: centerOfRotation)
+    let transformedBox: SKBoundingBox = paddedBox.adjustForTransformation(matrix)
+    let delta: SIMD3<Double> = SIMD3<Double>(max(2.5, fabs(transformedBox.maximum.x - transformedBox.minimum.x)),
+                                             max(2.5, fabs(transformedBox.maximum.y - transformedBox.minimum.y)),
+                                             max(2.5, fabs(transformedBox.maximum.z - transformedBox.minimum.z)))
+    
+    let focalPoint: Double = 1.0 / tan(0.5 * angleOfView)
+    boundingBoxAspectRatio = delta.x / delta.y
+    orthoScale = 0.5 * delta.x / max(self.resetPercentage, 0.25)
+    distance.z = orthoScale * focalPoint + 0.5 * delta.z
+    trackBallRotation = simd_quatd(ix: 0.0, iy: 0.0, iz: 0.0, r: 1.0)
+    
+    eye = centerOfScene + distance + panning
+    viewMatrix = RKCamera.GluLookAt(eye: eye + trucking, center: centerOfScene + trucking, up: SIMD3<Double>(x: 0.0, y: 1.0, z: 0.0))
+    
+    updateCameraForWindowResize(width: windowWidth, height: windowHeight)
+  }
+  
   public func rotateCameraAroundAxisY(angle theta: Double)
   {
     let trackBallRotation: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,1.0,0.0))

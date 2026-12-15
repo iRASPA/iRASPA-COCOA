@@ -134,6 +134,118 @@ public enum SKAtomGroupStyleOverride: Int, CaseIterable, Equatable
   }
 }
 
+/// Live scientific summary for a group node in the Atom Tree (formula, atom/copy counts, mass, charge).
+public struct SKAtomGroupSummary
+{
+  public let asymmetricAtomCount: Int
+  public let totalCopyCount: Int
+  public let distinctElementCount: Int
+  public let hillFormulaPlain: String
+  public let hillFormulaSubscript: String
+  public let molecularWeight: Double
+  public let netCharge: Double
+  
+  public var compactBadgeText: String
+  {
+    guard asymmetricAtomCount > 0 else
+    {
+      return NSLocalizedString("Empty", comment: "")
+    }
+    let countDisplay: Int = totalCopyCount > asymmetricAtomCount ? totalCopyCount : asymmetricAtomCount
+    if distinctElementCount > 0 && distinctElementCount <= 4 && hillFormulaPlain.count <= 14
+    {
+      return "\(hillFormulaSubscript) · \(countDisplay)"
+    }
+    if countDisplay == 1
+    {
+      return NSLocalizedString("1 atom", comment: "")
+    }
+    return String(format: NSLocalizedString("%d atoms", comment: ""), countDisplay)
+  }
+  
+  public func detailedToolTip(styleOverride: SKAtomGroupStyleOverride = .inherit) -> String
+  {
+    guard asymmetricAtomCount > 0 else
+    {
+      return NSLocalizedString("Empty group", comment: "")
+    }
+    var lines: [String] = []
+    if !hillFormulaSubscript.isEmpty
+    {
+      lines.append(String(format: NSLocalizedString("Formula: %@", comment: ""), hillFormulaSubscript))
+    }
+    if totalCopyCount > asymmetricAtomCount
+    {
+      lines.append(String(format: NSLocalizedString("Atoms: %d (%d asymmetric)", comment: ""), totalCopyCount, asymmetricAtomCount))
+    }
+    else
+    {
+      lines.append(String(format: NSLocalizedString("Atoms: %d", comment: ""), asymmetricAtomCount))
+    }
+    if molecularWeight > 0.0
+    {
+      lines.append(String(format: NSLocalizedString("Mass: %.2f g/mol", comment: ""), molecularWeight))
+    }
+    if abs(netCharge) > 1.0e-4
+    {
+      lines.append(String(format: NSLocalizedString("Net charge: %+.3f e", comment: ""), netCharge))
+    }
+    if styleOverride != .inherit
+    {
+      lines.append(String(format: NSLocalizedString("Style: %@", comment: ""), styleOverride.displayName))
+    }
+    return lines.joined(separator: "\n")
+  }
+  
+  private static func unicodeSubscript(_ value: Int) -> String
+  {
+    let digits: [Character] = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"]
+    return String(String(value).compactMap { ch -> Character? in
+      guard let d = ch.wholeNumberValue, d >= 0 && d <= 9 else { return nil }
+      return digits[d]
+    })
+  }
+  
+  /// Builds Hill-order plain and subscripted chemical formulas from `[elementIdentifier: count]`.
+  public static func hillFormula(for elementCounts: [Int: Int]) -> (plain: String, subscripted: String)
+  {
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    let entries: [(symbol: String, count: Int)] = elementCounts.compactMap { (id, count) in
+      guard count > 0, id > 0, id < elements.count else { return nil }
+      let sym: String = elements[id].chemicalSymbol
+      guard !sym.isEmpty else { return nil }
+      return (sym, count)
+    }
+    guard !entries.isEmpty else { return ("", "") }
+    
+    let hasCarbon: Bool = entries.contains { $0.symbol == "C" }
+    let sorted: [(symbol: String, count: Int)] = entries.sorted { lhs, rhs in
+      if hasCarbon
+      {
+        if lhs.symbol == "C" { return true }
+        if rhs.symbol == "C" { return false }
+        if lhs.symbol == "H" { return true }
+        if rhs.symbol == "H" { return false }
+      }
+      return lhs.symbol < rhs.symbol
+    }
+    
+    var plain: String = ""
+    var sub: String = ""
+    for entry in sorted
+    {
+      plain += entry.symbol
+      sub += entry.symbol
+      if entry.count > 1
+      {
+        plain += "\(entry.count)"
+        sub += unicodeSubscript(entry.count)
+      }
+    }
+    return (plain, sub)
+  }
+}
+
 public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, Copying
 {
   private static var classVersionNumber: Int = 3
@@ -740,6 +852,52 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     {
       node.setFilteredNodesAsMatching()
     }
+  }
+  
+  /// Computes live atom/copy counts, Hill formula, molecular weight, and net charge for all leaf atoms under this node.
+  public func computeGroupSummary() -> SKAtomGroupSummary
+  {
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    var asymmetricCount: Int = 0
+    var copyCount: Int = 0
+    var elementCounts: [Int: Int] = [:]
+    var totalMass: Double = 0.0
+    var totalCharge: Double = 0.0
+    
+    func accumulate(_ node: SKAtomTreeNode)
+    {
+      if node.isGroup
+      {
+        for child in node.childNodes
+        {
+          accumulate(child)
+        }
+      }
+      else
+      {
+        let atom: SKAsymmetricAtom = node.representedObject
+        asymmetricCount += 1
+        let copies: Int = max(1, atom.copies.reduce(0) { $0 + ($1.type == .copy ? 1 : 0) })
+        copyCount += copies
+        let elementId: Int = atom.elementIdentifier
+        if elementId > 0 && elementId < elements.count
+        {
+          elementCounts[elementId, default: 0] += copies
+          totalMass += elements[elementId].mass * Double(copies)
+        }
+        totalCharge += atom.charge * Double(copies)
+      }
+    }
+    
+    accumulate(self)
+    let formulas = SKAtomGroupSummary.hillFormula(for: elementCounts)
+    return SKAtomGroupSummary(asymmetricAtomCount: asymmetricCount,
+                              totalCopyCount: copyCount,
+                              distinctElementCount: elementCounts.count,
+                              hillFormulaPlain: formulas.plain,
+                              hillFormulaSubscript: formulas.subscripted,
+                              molecularWeight: totalMass,
+                              netCharge: totalCharge)
   }
   
   // MARK: -

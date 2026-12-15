@@ -36,6 +36,7 @@ class AtomGroupStackView: NSStackView
 {
   @IBOutlet private weak var textField: NSTextField?
   @IBOutlet private weak var checkBox: NSButton?
+  private var summaryField: NSTextField?
   private var styleBadgeField: NSTextField?
 
   var isSelected: Bool = false
@@ -43,6 +44,7 @@ class AtomGroupStackView: NSStackView
     didSet
     {
       textField?.cell?.backgroundStyle = isSelected ? NSView.BackgroundStyle.emphasized : NSView.BackgroundStyle.normal
+      updateSummaryAppearance()
       updateStyleBadgeAppearance()
     }
   }
@@ -69,6 +71,56 @@ class AtomGroupStackView: NSStackView
     textField?.alignment = .left
     textField?.setContentHuggingPriority(.defaultLow, for: .horizontal)
     textField?.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+  }
+  
+  func configureSummary(text: String?, toolTip: String?)
+  {
+    self.toolTip = toolTip
+    guard let text: String = text, !text.isEmpty else
+    {
+      summaryField?.isHidden = true
+      return
+    }
+    
+    let label: NSTextField
+    if let existing: NSTextField = summaryField
+    {
+      label = existing
+    }
+    else
+    {
+      let field: NSTextField = NSTextField(labelWithString: "")
+      field.font = NSFont.monospacedDigitSystemFont(ofSize: 10.0, weight: .regular)
+      field.alignment = .right
+      field.lineBreakMode = .byTruncatingTail
+      field.isEditable = false
+      field.isSelectable = false
+      field.isBordered = false
+      field.drawsBackground = false
+      field.setContentHuggingPriority(.required, for: .horizontal)
+      field.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+      if let badge: NSTextField = styleBadgeField,
+         let badgeIndex: Int = self.arrangedSubviews.firstIndex(of: badge)
+      {
+        self.insertArrangedSubview(field, at: badgeIndex)
+      }
+      else
+      {
+        self.addArrangedSubview(field)
+      }
+      self.summaryField = field
+      label = field
+    }
+    
+    label.stringValue = text
+    label.isHidden = false
+    updateSummaryAppearance()
+  }
+  
+  private func updateSummaryAppearance()
+  {
+    guard let label: NSTextField = summaryField, !label.isHidden else { return }
+    label.textColor = isSelected ? NSColor.white.withAlphaComponent(0.85) : NSColor.secondaryLabelColor
   }
   
   func configureStyleBadge(text: String?, toolTip: String?)
