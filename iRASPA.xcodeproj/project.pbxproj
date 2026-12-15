@@ -591,10 +591,13 @@
 		981A00192F10000100B20001 /* MolecularBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A00092F10000100B20001 /* MolecularBuilderViewController.swift */; };
 		981A001A2F10000100B20001 /* MOFBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A000A2F10000100B20001 /* MOFBuilderViewController.swift */; };
 		981A001D2F10000100B20001 /* CrystalBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A000D2F10000100B20001 /* CrystalBuilderViewController.swift */; };
+		981B001D2F10000100B20001 /* ZeoliteBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981B000D2F10000100B20001 /* ZeoliteBuilderViewController.swift */; };
 		981A001F2F10000100B20001 /* CrystalBuilderEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A000F2F10000100B20001 /* CrystalBuilderEdits.swift */; };
+		981B001F2F10000100B20001 /* ZeoliteBuilderEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981B000F2F10000100B20001 /* ZeoliteBuilderEdits.swift */; };
 		981A001B2F10000100B20001 /* MolecularBuilder.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 981A002B2F10000100B20001 /* MolecularBuilder.storyboard */; };
 		981A001C2F10000100B20001 /* MOFBuilder.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 981A002C2F10000100B20001 /* MOFBuilder.storyboard */; };
 		981A001E2F10000100B20001 /* CrystalBuilder.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 981A002E2F10000100B20001 /* CrystalBuilder.storyboard */; };
+		981B001E2F10000100B20001 /* ZeoliteBuilder.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 981B002E2F10000100B20001 /* ZeoliteBuilder.storyboard */; };
 		981A00172F10000100B20001 /* BuilderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A00072F10000100B20001 /* BuilderPreview.swift */; };
 		93C0DE122F00001000A1B2C3 /* ProteinStripSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */; };
 		93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */; };
@@ -2373,10 +2376,13 @@
 		981A00092F10000100B20001 /* MolecularBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MolecularBuilderViewController.swift; sourceTree = "<group>"; };
 		981A000A2F10000100B20001 /* MOFBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MOFBuilderViewController.swift; sourceTree = "<group>"; };
 		981A000D2F10000100B20001 /* CrystalBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBuilderViewController.swift; sourceTree = "<group>"; };
+		981B000D2F10000100B20001 /* ZeoliteBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZeoliteBuilderViewController.swift; sourceTree = "<group>"; };
 		981A000F2F10000100B20001 /* CrystalBuilderEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBuilderEdits.swift; sourceTree = "<group>"; };
+		981B000F2F10000100B20001 /* ZeoliteBuilderEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZeoliteBuilderEdits.swift; sourceTree = "<group>"; };
 		981A000B2F10000100B20001 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/MolecularBuilder.storyboard; sourceTree = "<group>"; };
 		981A000C2F10000100B20001 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/MOFBuilder.storyboard; sourceTree = "<group>"; };
 		981A000E2F10000100B20001 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/CrystalBuilder.storyboard; sourceTree = "<group>"; };
+		981B000E2F10000100B20001 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/ZeoliteBuilder.storyboard; sourceTree = "<group>"; };
 		981A00072F10000100B20001 /* BuilderPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderPreview.swift; sourceTree = "<group>"; };
 		93C0DE112F00001000A1B2C3 /* ProteinStripSupport.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProteinStripSupport.swift; sourceTree = "<group>"; };
 		93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceStripModel.swift; sourceTree = "<group>"; };
@@ -3333,7 +3339,9 @@
 				981A00092F10000100B20001 /* MolecularBuilderViewController.swift */,
 				981A000A2F10000100B20001 /* MOFBuilderViewController.swift */,
 				981A000D2F10000100B20001 /* CrystalBuilderViewController.swift */,
+				981B000D2F10000100B20001 /* ZeoliteBuilderViewController.swift */,
 				981A000F2F10000100B20001 /* CrystalBuilderEdits.swift */,
+				981B000F2F10000100B20001 /* ZeoliteBuilderEdits.swift */,
 				981A00072F10000100B20001 /* BuilderPreview.swift */,
 				93C0DE132F00001100A1B2C3 /* SequenceStripModel.swift */,
 				93C0DE152F00001200A1B2C3 /* SequenceStripBars.swift */,
@@ -3372,6 +3380,7 @@
 				981A002B2F10000100B20001 /* MolecularBuilder.storyboard */,
 				981A002C2F10000100B20001 /* MOFBuilder.storyboard */,
 				981A002E2F10000100B20001 /* CrystalBuilder.storyboard */,
+				981B002E2F10000100B20001 /* ZeoliteBuilder.storyboard */,
 				935DABE11F0E236900C1C8D0 /* DirectoryViewer.storyboard */,
 				934B76691EF93914004A1ABA /* Master.storyboard */,
 				93446EBE237968500040CD8E /* StructureCameraDetail.storyboard */,
@@ -5398,6 +5407,7 @@
 				981A001B2F10000100B20001 /* MolecularBuilder.storyboard in Resources */,
 				981A001C2F10000100B20001 /* MOFBuilder.storyboard in Resources */,
 				981A001E2F10000100B20001 /* CrystalBuilder.storyboard in Resources */,
+				981B001E2F10000100B20001 /* ZeoliteBuilder.storyboard in Resources */,
 				935DABE91F0E544B00C1C8D0 /* VASP.storyboard in Resources */,
 				93FC88A11F5042E80009478E /* Preferences.storyboard in Resources */,
 				93B5EE561FC31D5A009922F2 /* AboutWindow.storyboard in Resources */,
@@ -6092,7 +6102,9 @@
 				981A00192F10000100B20001 /* MolecularBuilderViewController.swift in Sources */,
 				981A001A2F10000100B20001 /* MOFBuilderViewController.swift in Sources */,
 				981A001D2F10000100B20001 /* CrystalBuilderViewController.swift in Sources */,
+				981B001D2F10000100B20001 /* ZeoliteBuilderViewController.swift in Sources */,
 				981A001F2F10000100B20001 /* CrystalBuilderEdits.swift in Sources */,
+				981B001F2F10000100B20001 /* ZeoliteBuilderEdits.swift in Sources */,
 				981A00172F10000100B20001 /* BuilderPreview.swift in Sources */,
 				93C0DE142F00001100A1B2C3 /* SequenceStripModel.swift in Sources */,
 				93C0DE162F00001200A1B2C3 /* SequenceStripBars.swift in Sources */,
@@ -6860,6 +6872,14 @@
 				981A000E2F10000100B20001 /* Base */,
 			);
 			name = CrystalBuilder.storyboard;
+			sourceTree = "<group>";
+		};
+		981B002E2F10000100B20001 /* ZeoliteBuilder.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				981B000E2F10000100B20001 /* Base */,
+			);
+			name = ZeoliteBuilder.storyboard;
 			sourceTree = "<group>";
 		};
 		934B76661EF93903004A1ABA /* StructureViewer.storyboard */ = {

@@ -2,6 +2,18 @@ import Cocoa
 import iRASPAKit
 import SymmetryKit
 
+extension NSTextField
+{
+  var builderNumber: Double?
+  {
+    let parts = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: ",", with: ".").components(separatedBy: "/")
+    guard parts.count <= 2, let value = Double(parts[0]) else { return nil }
+    let result = parts.count == 1 ? value : value / (Double(parts[1]) ?? 0)
+    return result.isFinite ? result : nil
+  }
+}
+
 /// A page owns its controls and library. Only the active page receives viewport events.
 protocol StructureBuilder: NSViewController
 {
@@ -47,7 +59,8 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
     return editable.count == 1 ? editable.first : nil
   }
 
-  func createStructure(molecule: Bool = false, template: BuilderTopology? = nil) -> Bool
+  func createStructure(molecule: Bool = false, template: BuilderTopology? = nil,
+                       configure: (Structure) -> Void = { _ in }) -> Bool
   {
     guard let renderer, renderer.canOpenBuilder,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
@@ -57,6 +70,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
           list.proxyProject === renderer.proxyProject else { return false }
     let name = template?.name ?? (molecule ? "Molecule" : "Crystal")
     let structure = molecule ? Structure.molecule(name: name) : Structure.crystal(name: name)
+    configure(structure)
     if let template { structure.cell = SKCell(unitCell: template.cell) }
     structure.reComputeBoundingBox()
     let existing = project.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible }

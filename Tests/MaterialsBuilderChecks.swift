@@ -126,11 +126,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 3 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 4 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -267,7 +267,7 @@ struct MaterialsBuilderChecks
     let sidebar = builderTabs.view
     let palette = molecular.view.allSubViewsOf(type: BuilderPalette.self).first!
     let toolPicker = molecular.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("Crystal Builder") }!
-    precondition(!toolPicker.itemArray[1].isEnabled && !toolPicker.itemArray[2].isEnabled)
+    precondition(!toolPicker.itemArray[1].isEnabled && !toolPicker.itemArray[2].isEnabled && !toolPicker.itemArray[3].isEnabled)
     func checkBuilderLayout()
     {
       testWindow.layoutIfNeeded()
@@ -481,6 +481,160 @@ struct MaterialsBuilderChecks
     undo.undo()
     builderTabs.modelChanged()
     precondition(builderTabs.activeBuilder === builder)
+    selectBuilder("Zeolite Builder")
+    let zeolite = builderTabs.activeBuilder as! ZeoliteBuilderViewController
+    let frameworkPicker = zeolite.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.first?.hasPrefix("SOD") == true }!
+    let pages = zeolite.view.allSubViewsOf(type: NSSegmentedControl.self).first!
+    func zeoliteAction(_ title: String, rejected: Bool = false)
+    {
+      let button = zeolite.view.allSubViewsOf(type: NSButton.self).first { $0.title == title }!
+      precondition(button.isEnabled, title)
+      if !rejected { undo.beginUndoGrouping() }
+      button.sendAction(button.action, to: button.target)
+      if !rejected { undo.endUndoGrouping() }
+      builderTabs.modelChanged()
+    }
+    for (index, n) in [12, 24, 192].enumerated()
+    {
+      frameworkPicker.selectItem(at: index)
+      zeoliteAction("New Zeolite")
+      let sample = builderTabs.activeStructure!
+      precondition(sample !== structure && builderTabs.activeBuilder === zeolite && zeolite.prefers(sample))
+      let frameworkTree = sample.atomTreeController
+      func charge() -> Double { frameworkTree.flattenedLeafNodes().reduce(0) { $0 + $1.representedObject.charge } }
+      precondition(abs(charge()) < 1e-8)
+      let bondCount = sample.bondSetController.bonds.count
+      precondition(frameworkTree.flattenedLeafNodes().count == 3*n && bondCount == 4*n, "Framework \(index): \(bondCount) bonds")
+      let framework = ZeoliteFramework(sample)!
+      precondition(framework.total == n && framework.aluminumCount == 0 && framework.neighbors.allSatisfy { $0.count == 4 })
+      let half = framework.candidates(limit: n / 2, enforceRule: true)
+      precondition(half.count >= n/3 && framework.canAddAluminum(half), "Framework \(index) placed \(half.count) Al")
+      if index == 1
+      {
+        let countField = zeolite.view.allSubViewsOf(type: NSTextField.self).first { $0.isEditable && $0.placeholderString == nil }!
+        countField.stringValue = "8"
+        zeoliteAction("Add Al Automatically")
+        let substituted = ZeoliteFramework(sample)!
+        precondition(substituted.aluminumCount == 8 && substituted.violations == 0 && abs(charge() + 8) < 1e-8)
+        undo.undo()
+        countField.stringValue = "1"
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 0 && abs(charge()) < 1e-8)
+        // Alternating Si and Al across the square faces doubles the LTA repeat.
+        let doubled = CrystalGeometry.supercell([2,0,0,0,2,0,0,0,2], in: sample)!
+        let expanded = Structure.crystal(name: "LTA 2×2×2")
+        expanded.cell = doubled.cell
+        expanded.atomTreeController = doubled.atoms
+        expanded.bondSetController = doubled.bonds
+        let large = ZeoliteFramework(expanded)!
+        let alternating = large.candidates(limit: 96, enforceRule: true)
+        precondition(alternating.count == 96 && large.canAddAluminum(alternating))
+      }
+      else { precondition(half.count == n/2) }
+      if index == 0
+      {
+        func showPage(_ index: Int)
+        {
+          pages.selectedSegment = index
+          pages.sendAction(pages.action, to: pages.target)
+          testWindow.layoutIfNeeded()
+          for control in zeolite.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+          {
+            let rect = control.convert(control.bounds, to: zeolite.view)
+            precondition(zeolite.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Zeolite controls clip: \(control)")
+          }
+        }
+        showPage(0)
+        let first = framework.nodes[0]
+        let adjacent = framework.nodes[framework.neighbors[0].first!]
+        let rule = zeolite.view.allSubViewsOf(type: NSButton.self).first { $0.title.hasPrefix("Enforce") }!
+        precondition(rule.state == .on)
+        func select(_ nodes: Set<SKAtomTreeNode>)
+        {
+          frameworkTree.selectedTreeNodes = nodes
+          builderTabs.modelChanged()
+        }
+        select([first, adjacent])
+        zeoliteAction("Si → Al", rejected: true)
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 0)
+        rule.state = .off
+        zeoliteAction("Si → Al")
+        precondition(ZeoliteFramework(sample)!.violations == 1)
+        undo.undo()
+        rule.state = .on
+        select([first])
+        zeoliteAction("Si → Al")
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 1)
+        precondition(first.displayName == "Al" && abs(charge() + 1) < 1e-8)
+        precondition(frameworkTree.flattenedLeafNodes().filter { $0.representedObject.uniqueForceFieldName == "Oa" }.count == 4)
+        select([adjacent])
+        zeoliteAction("Si → Al", rejected: true)
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 1)
+        undo.undo()
+        precondition(first.representedObject.elementIdentifier == 14 && first.displayName == "Si" && abs(charge()) < 1e-8)
+        undo.redo()
+        precondition(first.representedObject.elementIdentifier == 13 && abs(charge() + 1) < 1e-8)
+        select([first])
+        zeoliteAction("Al → Si")
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 0)
+        zeoliteAction("Add Al Automatically")
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 1)
+        showPage(1)
+        zeoliteAction("Add Cation")
+        precondition(ZeoliteFramework(sample)!.cationCharge == 1 && sample.bondSetController.bonds.count == bondCount)
+        precondition(abs(charge()) < 1e-8)
+        precondition(ZeoliteFramework.cation(0, at: SIMD3(1.0, 0, 0), in: sample) == nil)
+        zeoliteAction("Add Cation", rejected: true)
+        precondition(ZeoliteFramework(sample)!.cationCharge == 1)
+        zeoliteAction("Remove Selected Cation")
+        precondition(ZeoliteFramework(sample)!.cationCharge == 0)
+        undo.undo()
+        precondition(ZeoliteFramework(sample)!.cationCharge == 1)
+        undo.undo()
+        precondition(ZeoliteFramework(sample)!.cationCharge == 0)
+        let ionPicker = zeolite.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("Ca²⁺") }!
+        ionPicker.selectItem(withTitle: "Ca²⁺")
+        let x = zeolite.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "x" }!
+        x.stringValue = "1/0"
+        zeoliteAction("Add Cation", rejected: true)
+        precondition(ZeoliteFramework(sample)!.cationCharge == 0)
+        x.stringValue = "1/1"
+        zeoliteAction("Add Cation")
+        precondition(ZeoliteFramework(sample)!.cationCharge == 2 && abs(charge() - 1) < 1e-8)
+        undo.undo()
+        undo.undo()
+        undo.undo()
+        undo.undo()
+        precondition(ZeoliteFramework(sample)!.aluminumCount == 0)
+        showPage(0)
+      }
+      undo.undo()
+      builderTabs.modelChanged()
+      precondition(builderTabs.activeStructure === structure && project.sceneList.scenes.count == 1)
+    }
+    // A single asymmetric Si in SOD has bridges to its own symmetry images.
+    let symmetric = Structure.crystal(name: "Symmetric SOD", spaceGroupHallNumber: 513)
+    let sod = BuilderTopology.zeolites[0]
+    symmetric.structureMaterialType = SKStructure.MaterialType.zeolite.displayName
+    symmetric.cell = SKCell(unitCell: sod.cell)
+    let seeds = [14, 8].map { number in sod.blocks[0].atoms.first { $0.element == number }! }
+    edit(symmetric, insert: [("SOD", seeds)])
+    frame.object = symmetric
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeBuilder === zeolite)
+    let orbit = ZeoliteFramework(symmetric)!
+    precondition(orbit.total == 12 && orbit.nodes.count == 1 && !orbit.canAddAluminum([0]))
+    symmetric.atomTreeController.selectedTreeNodes = [orbit.nodes[0]]
+    builderTabs.modelChanged()
+    zeoliteAction("Si → Al", rejected: true)
+    precondition(ZeoliteFramework(symmetric)!.aluminumCount == 0)
+    zeoliteAction("Expand to P1")
+    precondition(ZeoliteFramework(symmetric)!.nodes.count == 12 && symmetric.spaceGroupHallNumber == 1)
+    undo.undo()
+    precondition(symmetric.spaceGroupHallNumber == 513 && ZeoliteFramework(symmetric)!.nodes.count == 1)
+    undo.undo()
+    frame.object = structure
+    builderTabs.modelChanged()
+    selectBuilder("MOF Builder")
     withExtendedLifetime((master,icons)) {}
     renderer.proxyProject = nil
     precondition(renderer.builder == nil && !item.isCollapsed && sidebarTabs.selectedTabViewItemIndex == 0)
@@ -527,7 +681,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Molecular/MOF/Crystal switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, four-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

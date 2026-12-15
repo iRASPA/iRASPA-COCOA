@@ -37,7 +37,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
     RenderTabViewController.builderCanEdit(structure) && structure.periodicDomain != nil
   }
 
-  func prefers(_ structure: Structure) -> Bool { structure.materialType == .crystal }
+  func prefers(_ structure: Structure) -> Bool { structure.materialType == .crystal && structure.chemicalMaterialType != .zeolite }
   func place(at point: NSPoint) {}
   func invalidatePlacement() {}
   func drag(_ sender: NSDraggingInfo, drop: Bool) -> Bool { false }
@@ -257,18 +257,9 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
     ][index]
   }
 
-  private func number(_ field: NSTextField) -> Double?
-  {
-    let parts = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-      .replacingOccurrences(of: ",", with: ".").components(separatedBy: "/")
-    guard parts.count <= 2, let value = Double(parts[0]) else { return nil }
-    let result = parts.count == 1 ? value : value / (Double(parts[1]) ?? 0)
-    return result.isFinite ? result : nil
-  }
-
   private var fractionalPosition: SIMD3<Double>?
   {
-    let p = position.compactMap(number)
+    let p = position.compactMap(\.builderNumber)
     guard p.count == 3, p.allSatisfy({ abs($0) < 1e9 }) else { return nil }
     return SIMD3<Double>(p[0], p[1], p[2])
   }
@@ -305,7 +296,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
         source = Structure(copy: structure)
         source.spaceGroupHallNumber = SKSpacegroup.HallSymbolForConventionalSpaceGroupNumber(number)
       }
-      state = CrystalGeometry.lattice(parameters.compactMap(number), in: source)
+      state = CrystalGeometry.lattice(parameters.compactMap(\.builderNumber), in: source)
       if state == nil { status.stringValue = "Check the cell size, angles and space-group constraints."; return }
     case 1:
       guard let hall = group.selectedItem?.tag, CrystalGeometry.canRebuildBonds(in: structure.cell),
@@ -361,7 +352,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
       }
       if operation != 1
       {
-        guard let p = fractionalPosition, let value = number(occupancy), value > 0 && value <= 1 else
+        guard let p = fractionalPosition, let value = occupancy.builderNumber, value > 0 && value <= 1 else
         { status.stringValue = "Enter fractional x, y, z and occupancy greater than 0 and at most 1."; return }
         let cell = structure.cell
         for other in structure.atomTreeController.flattenedLeafNodes() where other !== node

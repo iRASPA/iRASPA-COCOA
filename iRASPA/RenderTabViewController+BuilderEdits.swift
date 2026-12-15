@@ -95,7 +95,8 @@ extension RenderTabViewController
   }
 
   // A single asymmetric site can be inserted or replaced inside an existing group.
-  func editCrystalSite(_ structure: Structure, replacing node: SKAtomTreeNode?, with atom: SKAsymmetricAtom?, name: String) -> Bool
+  func editCrystalSite(_ structure: Structure, replacing node: SKAtomTreeNode?, with atom: SKAsymmetricAtom?,
+                       name: String, nonbonded: Bool = false) -> Bool
   {
     guard canOpenBuilder, Self.builderCanEdit(structure), structure.periodicDomain != nil,
           let project = proxyProject?.representedObject.loadedProjectStructureNode,
@@ -110,7 +111,7 @@ extension RenderTabViewController
     }
     else if node == nil { return false }
     exchangeBuilderNodes(in: structure, removing: node.map { [$0] } ?? [], inserting: additions,
-                         restoring: nil, project: project, document: document, actionName: name)
+                         restoring: nil, project: project, document: document, actionName: name, nonbonded: nonbonded)
     return true
   }
 
@@ -128,7 +129,7 @@ extension RenderTabViewController
   private func exchangeBuilderNodes(in structure: Structure, removing: [SKAtomTreeNode],
                                     inserting: [(node: SKAtomTreeNode, path: IndexPath)],
                                     restoring: BuilderRestoration?, project: ProjectStructureNode,
-                                    document: iRASPADocument, actionName: String)
+                                    document: iRASPADocument, actionName: String, nonbonded: Bool = false)
   {
     let tree = structure.atomTreeController
     let bonds = structure.bondSetController
@@ -177,8 +178,11 @@ extension RenderTabViewController
         structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier,
                                               forceFieldSets: document.forceFieldSets, for: atoms)
         structure.setRepresentationColorScheme(colorSets: document.colorSets, for: atoms)
-        let newBonds = builderBonds(for: atoms, in: structure)
-        bonds.arrangedObjects.append(contentsOf: SKBondSetController(arrangedObjects: newBonds).arrangedObjects)
+        if !nonbonded
+        {
+          let newBonds = builderBonds(for: atoms, in: structure)
+          bonds.arrangedObjects.append(contentsOf: SKBondSetController(arrangedObjects: newBonds).arrangedObjects)
+        }
       }
       bonds.selectedObjects = IndexSet(integersIn: firstBond..<bonds.arrangedObjects.count)
     }

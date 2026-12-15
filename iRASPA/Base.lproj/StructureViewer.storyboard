@@ -1247,6 +1247,7 @@
                         <tabViewItem label="Molecular Builder" id="bld-Vc-mol"/>
                         <tabViewItem label="MOF Builder" id="bld-Vc-mof"/>
                         <tabViewItem label="Crystal Builder" id="bld-Vc-cry"/>
+                        <tabViewItem label="Zeolite Builder" id="bld-Vc-zeo"/>
                     </tabViewItems>
                     <tabView key="tabView" type="noTabsNoBorder" id="bld-Vc-v01">
                         <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
@@ -1263,6 +1264,7 @@
                         <segue destination="bld-Ml-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t01"/>
                         <segue destination="bld-Mf-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t02"/>
                         <segue destination="bld-Cr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t03"/>
+                        <segue destination="bld-Ze-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t04"/>
                     </connections>
                 </tabViewController>
                 <customObject id="bld-Vc-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
@@ -1292,6 +1294,14 @@
                 <customObject id="bld-Cr-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="4600" y="740"/>
+        </scene>
+        <!--Zeolite Builder-->
+        <scene sceneID="bld-Ze-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="ZeoliteBuilder" id="bld-Ze-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Ze-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="1100"/>
         </scene>
         <!--Structure Detail View Controller-->
         <scene sceneID="sUx-Mc-f58">
