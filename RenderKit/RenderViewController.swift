@@ -836,13 +836,14 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
         hasher.combine(structure.isVisible)
         if let atomSource = structure as? RKRenderAtomSource
         {
-          hasher.combine(atomSource.drawAtoms)
+          hasher.combine(atomSource.effectiveDrawAtoms)
+          hasher.combine(atomSource.hasGroupStyleOverrides)
           hasher.combine(atomSource.atomScaleFactor)
         }
         if let bondSource = structure as? RKRenderBondSource
         {
-          hasher.combine(bondSource.drawBonds)
-          hasher.combine(bondSource.isUnity)
+          hasher.combine(bondSource.effectiveDrawBonds)
+          hasher.combine(bondSource.effectiveIsUnity)
           hasher.combine(bondSource.bondScaleFactor)
         }
         if let ribbonSource = structure.rkRibbonSource

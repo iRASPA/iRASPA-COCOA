@@ -136,7 +136,7 @@ class MetalExternalBondSelectionGlowShader
              let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferAllBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .glow && structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .glow && structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -160,7 +160,7 @@ class MetalExternalBondSelectionGlowShader
              let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferSingleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .glow && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .glow && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -184,7 +184,7 @@ class MetalExternalBondSelectionGlowShader
              let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferDoubleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .glow && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .glow && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -208,7 +208,7 @@ class MetalExternalBondSelectionGlowShader
              let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferPartialDoubleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .glow && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .glow && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -232,7 +232,7 @@ class MetalExternalBondSelectionGlowShader
              let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferTripleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .glow && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .glow && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)

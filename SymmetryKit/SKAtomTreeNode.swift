@@ -57,9 +57,86 @@ public enum SKAtomTreeGroupKind: Int
   case polymerChain = 11             // the monomer repeat units of one synthetic polymer chain
 }
 
+/// Per-node (group or leaf) visual representation override. Inherited down the atom tree:
+/// `.inherit` defers to the nearest ancestor override, or to the structure's default style if none.
+public enum SKAtomGroupStyleOverride: Int, CaseIterable, Equatable
+{
+  case inherit = 0
+  case ballAndStick = 1
+  case licorice = 2
+  case spaceFilling = 3
+  case wireframe = 4
+  case ballsOnly = 5
+  case forceField = 6
+
+  public var displayName: String
+  {
+    switch self
+    {
+    case .inherit:
+      return NSLocalizedString("Inherit (Default)", comment: "")
+    case .ballAndStick:
+      return NSLocalizedString("Ball & Stick", comment: "")
+    case .licorice:
+      return NSLocalizedString("Licorice", comment: "")
+    case .spaceFilling:
+      return NSLocalizedString("Space-Filling (VDW)", comment: "")
+    case .wireframe:
+      return NSLocalizedString("Wireframe", comment: "")
+    case .ballsOnly:
+      return NSLocalizedString("Balls Only", comment: "")
+    case .forceField:
+      return NSLocalizedString("Force-Field", comment: "")
+    }
+  }
+
+  public var shortBadge: String
+  {
+    switch self
+    {
+    case .inherit:
+      return ""
+    case .ballAndStick:
+      return "B&S"
+    case .licorice:
+      return "Licorice"
+    case .spaceFilling:
+      return "VDW"
+    case .wireframe:
+      return "Wire"
+    case .ballsOnly:
+      return "Balls"
+    case .forceField:
+      return "FF"
+    }
+  }
+
+  public var drawsBonds: Bool
+  {
+    switch self
+    {
+    case .ballAndStick, .licorice, .wireframe:
+      return true
+    case .inherit, .spaceFilling, .ballsOnly, .forceField:
+      return false
+    }
+  }
+
+  public var isUnityStyle: Bool
+  {
+    switch self
+    {
+    case .licorice, .wireframe:
+      return true
+    case .inherit, .ballAndStick, .spaceFilling, .ballsOnly, .forceField:
+      return false
+    }
+  }
+}
+
 public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, Copying
 {
-  private static var classVersionNumber: Int = 2
+  private static var classVersionNumber: Int = 3
 
   public var displayName: String = "Empty"
   
@@ -95,6 +172,27 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     }
   }
   
+  /// Optional visual representation override applied to this node and inherited by its descendants.
+  public var styleOverride: SKAtomGroupStyleOverride = .inherit
+  
+  /// Optional scale multiplier applied alongside `styleOverride` (default 1.0).
+  public var styleScaleFactor: Double = 1.0
+  
+  /// Resolves the effective style override by walking up the tree to the nearest non-`.inherit` node.
+  public var effectiveStyleOverride: (style: SKAtomGroupStyleOverride, scale: Double)
+  {
+    var cursor: SKAtomTreeNode? = self
+    while let node: SKAtomTreeNode = cursor
+    {
+      if node.styleOverride != .inherit
+      {
+        return (node.styleOverride, node.styleScaleFactor)
+      }
+      cursor = node.parentNode
+    }
+    return (.inherit, 1.0)
+  }
+  
   /// The object the tree node represents.
   ///
   public var representedObject: SKAsymmetricAtom
@@ -120,6 +218,8 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     self.representedObject = treeNode.representedObject
     self.groupKind = treeNode.groupKind
     self.isGroup = treeNode.groupKind != .none
+    self.styleOverride = treeNode.styleOverride
+    self.styleScaleFactor = treeNode.styleScaleFactor
     self.childNodes = treeNode.childNodes
     
     super.init()
@@ -138,6 +238,8 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     self.groupKind = copy.groupKind
     self.isGroup = copy.groupKind != .none
     self.isEditable = copy.isEditable
+    self.styleOverride = copy.styleOverride
+    self.styleScaleFactor = copy.styleScaleFactor
     self.childNodes = []
   }
   
@@ -651,6 +753,8 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     encoder.encode(self.isGroup)
     encoder.encode(self.isEditable)
     encoder.encode(self.groupKind.rawValue)
+    encoder.encode(self.styleOverride.rawValue)
+    encoder.encode(self.styleScaleFactor)
     
     encoder.encode(self.representedObject)
     encoder.encode(self.childNodes)
@@ -698,6 +802,13 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
       let decodedKind: SKAtomTreeGroupKind = self.isGroup ? Self.groupKindFromLegacyName(self.displayName) : .none
       self.groupKind = decodedKind
       self.isGroup = decodedKind != .none
+    }
+    
+    if readVersionNumber >= 3
+    {
+      let rawStyle: Int = try decoder.decode(Int.self)
+      self.styleOverride = SKAtomGroupStyleOverride(rawValue: rawStyle) ?? .inherit
+      self.styleScaleFactor = try decoder.decode(Double.self)
     }
     
     self.representedObject = try decoder.decode(SKAsymmetricAtom.self)

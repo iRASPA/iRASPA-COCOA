@@ -113,7 +113,7 @@ class MetalAtomOrthographicImposterShader
   
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, instanceBuffer: [[MTLBuffer?]], frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, ambientOcclusionTextures: [[MTLTexture]], shadowMask: MTLTexture, size: CGSize)
   {
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderAtomSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0 as? RKRenderAtomSource}.reduce(false, {$0 || $1.effectiveDrawAtoms}))
     {
       commandEncoder.setCullMode(MTLCullMode.back)
       // one mask for the whole pass; only the per-structure occlusion map changes between draws
@@ -143,7 +143,7 @@ class MetalAtomOrthographicImposterShader
           {
             let numberOfAtoms: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride
                 
-            if (structure.drawAtoms && structure.isVisible &&  (numberOfAtoms > 0) )
+            if (structure.effectiveDrawAtoms && structure.isVisible &&  (numberOfAtoms > 0) )
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)

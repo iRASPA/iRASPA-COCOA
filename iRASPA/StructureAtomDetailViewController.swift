@@ -47,6 +47,8 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
   @IBOutlet private weak var replaceAminoAcidMenuItem: NSMenuItem?
   
   private var replaceAminoAcidSubmenu: NSMenu?
+  private var groupStyleMenuItem: NSMenuItem?
+  private var groupStyleSubmenu: NSMenu?
   
   weak var windowController: iRASPAWindowController?
   
@@ -176,6 +178,7 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
     
     self.setupReplaceAminoAcidMenuIfNeeded()
     self.setupAtomColorMenuIfNeeded()
+    self.setupGroupStyleMenuIfNeeded()
     self.reloadData()
   }
   
@@ -370,6 +373,11 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
             textField.isEditable = proxyProject.isEnabled && isAtomEditor
           }
           (localview as? AtomGroupStackView)?.configureHorizontalLayout()
+          let badgeText: String? = node.styleOverride != .inherit ? node.styleOverride.shortBadge : nil
+          let badgeToolTip: String? = node.styleOverride != .inherit
+            ? String(format: NSLocalizedString("Style override: %@", comment: ""), node.styleOverride.displayName)
+            : nil
+          (localview as? AtomGroupStackView)?.configureStyleBadge(text: badgeText, toolTip: badgeToolTip)
           return localview
         }
       }
@@ -404,7 +412,16 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
           view = outlineView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "atomName"), owner: self) as? NSTableCellView
           view?.textField?.stringValue = atomNode.displayName
           view?.textField?.isEditable = node.isEditable && proxyProject.isEnabled && isAtomEditor
-          view?.toolTip = NSLocalizedString("copies", comment: "copies") + " (\(atomNode.numberOfCopies)), " + NSLocalizedString("duplicates", comment: "duplicates")  + " (\(atomNode.numberOfDuplicates))"
+          var nameToolTip: String = NSLocalizedString("copies", comment: "copies") + " (\(atomNode.numberOfCopies)), " + NSLocalizedString("duplicates", comment: "duplicates")  + " (\(atomNode.numberOfDuplicates))"
+          let effectiveStyle: SKAtomGroupStyleOverride = node.effectiveStyleOverride.style
+          if effectiveStyle != .inherit
+          {
+            let suffix: String = node.styleOverride != .inherit
+              ? String(format: NSLocalizedString("Style override: %@", comment: ""), effectiveStyle.displayName)
+              : String(format: NSLocalizedString("Inherited style: %@", comment: ""), effectiveStyle.displayName)
+            nameToolTip += " — " + suffix
+          }
+          view?.toolTip = nameToolTip
           if let view: NSTableCellView = view
           {
             let colorDot: AtomColorDot = AtomColorDot.installed(in: view)
@@ -1936,6 +1953,275 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     resetColorMenuItem.target = self
     selectionMenu.addItem(resetColorMenuItem)
   }
+  
+  private func setupGroupStyleMenuIfNeeded()
+  {
+    guard let contextMenu: NSMenu = self.atomContextMenu,
+          self.groupStyleMenuItem == nil else { return }
+    
+    let submenu: NSMenu = NSMenu(title: NSLocalizedString("Style", comment: ""))
+    submenu.delegate = self
+    
+    let inheritItem: NSMenuItem = NSMenuItem(title: SKAtomGroupStyleOverride.inherit.displayName,
+                                             action: #selector(setGroupStyleOverride(_:)),
+                                             keyEquivalent: "")
+    inheritItem.target = self
+    inheritItem.tag = SKAtomGroupStyleOverride.inherit.rawValue
+    submenu.addItem(inheritItem)
+    submenu.addItem(NSMenuItem.separator())
+    
+    for style in SKAtomGroupStyleOverride.allCases where style != .inherit
+    {
+      let item: NSMenuItem = NSMenuItem(title: style.displayName,
+                                        action: #selector(setGroupStyleOverride(_:)),
+                                        keyEquivalent: "")
+      item.target = self
+      item.tag = style.rawValue
+      submenu.addItem(item)
+    }
+    
+    submenu.addItem(NSMenuItem.separator())
+    let clearAllItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Clear All Style Overrides", comment: ""),
+                                              action: #selector(clearAllGroupStyleOverrides(_:)),
+                                              keyEquivalent: "")
+    clearAllItem.target = self
+    submenu.addItem(clearAllItem)
+    
+    let parentItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Style", comment: ""), action: nil, keyEquivalent: "")
+    parentItem.submenu = submenu
+    
+    // Insert right after the "Selection" submenu if present, otherwise at the top.
+    if let selectionIndex: Int = contextMenu.items.firstIndex(where: { item in
+      item.submenu?.items.contains(where: { $0.action == #selector(selectionInversion(_:)) }) ?? false
+    })
+    {
+      contextMenu.insertItem(parentItem, at: selectionIndex + 1)
+    }
+    else
+    {
+      contextMenu.insertItem(parentItem, at: 0)
+    }
+    
+    self.groupStyleMenuItem = parentItem
+    self.groupStyleSubmenu = submenu
+  }
+  
+  private func contextMenuTargetStyleNodes() -> [SKAtomTreeNode]
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return [] }
+    
+    let rawNodes: [SKAtomTreeNode]
+    if let outlineView: AtomOutlineView = self.atomOutlineView,
+       outlineView.clickedRow >= 0,
+       let clickedNode: SKAtomTreeNode = outlineView.item(atRow: outlineView.clickedRow) as? SKAtomTreeNode
+    {
+      if outlineView.isRowSelected(outlineView.clickedRow) && !structure.atomTreeController.selectedTreeNodes.isEmpty
+      {
+        rawNodes = Array(structure.atomTreeController.selectedTreeNodes)
+      }
+      else
+      {
+        rawNodes = [clickedNode]
+      }
+    }
+    else
+    {
+      rawNodes = Array(structure.atomTreeController.selectedTreeNodes)
+    }
+    
+    // Prefer top-level selected nodes so styling a selected group does not stamp every descendant redundantly.
+    let nodeSet: Set<SKAtomTreeNode> = Set(rawNodes)
+    return rawNodes.filter { node in
+      var ancestor: SKAtomTreeNode? = node.parentNode
+      while let current: SKAtomTreeNode = ancestor
+      {
+        if nodeSet.contains(current) { return false }
+        ancestor = current.parentNode
+      }
+      return true
+    }
+  }
+  
+  private func updateGroupStyleMenu(for menu: NSMenu)
+  {
+    self.setupGroupStyleMenuIfNeeded()
+    
+    guard let contextMenu: NSMenu = self.atomContextMenu,
+          menu == contextMenu || menu == self.groupStyleSubmenu,
+          let parentItem: NSMenuItem = self.groupStyleMenuItem,
+          let submenu: NSMenu = self.groupStyleSubmenu else { return }
+    
+    guard let proxyProject: ProjectTreeNode = self.proxyProject,
+          proxyProject.isEnabled,
+          let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else
+    {
+      parentItem.isHidden = true
+      return
+    }
+    
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    let hasAnyOverrides: Bool = structure.hasGroupStyleOverrides
+    parentItem.isHidden = targets.isEmpty && !hasAnyOverrides
+    parentItem.isEnabled = !targets.isEmpty || hasAnyOverrides
+    
+    let styles: Set<SKAtomGroupStyleOverride> = Set(targets.map { $0.styleOverride })
+    for item in submenu.items
+    {
+      if item.action == #selector(setGroupStyleOverride(_:)),
+         let itemStyle: SKAtomGroupStyleOverride = SKAtomGroupStyleOverride(rawValue: item.tag)
+      {
+        if targets.isEmpty
+        {
+          item.state = .off
+        }
+        else if styles.count == 1 && styles.contains(itemStyle)
+        {
+          item.state = .on
+        }
+        else if styles.contains(itemStyle)
+        {
+          item.state = .mixed
+        }
+        else
+        {
+          item.state = .off
+        }
+      }
+    }
+  }
+  
+  @objc func setGroupStyleOverride(_ sender: NSMenuItem)
+  {
+    guard let style: SKAtomGroupStyleOverride = SKAtomGroupStyleOverride(rawValue: sender.tag),
+          let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return }
+    
+    var styleChanges: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)] = []
+    var visibilityChanges: [(atom: SKAsymmetricAtom, isVisible: Bool)] = []
+    var seenAtoms: Set<ObjectIdentifier> = []
+    
+    for node in targets
+    {
+      if node.styleOverride != style
+      {
+        styleChanges.append((node: node, style: style, scale: node.styleScaleFactor))
+      }
+      
+      // Smart convenience: when applying an explicit style to a hidden node/group (e.g. a protein residue
+      // whose atoms are unchecked), automatically make its atoms visible in the same atomic Undo action.
+      if style != .inherit
+      {
+        let leaves: [SKAtomTreeNode] = node.isGroup ? node.flattenedLeafNodes() : [node]
+        let allLeavesHidden: Bool = !leaves.isEmpty && leaves.allSatisfy { !$0.representedObject.isVisible }
+        if allLeavesHidden || !node.representedObject.isVisible
+        {
+          let affected: [SKAtomTreeNode] = node.isGroup ? node.flattenedNodes() : [node]
+          for affectedNode in affected
+          {
+            let atom: SKAsymmetricAtom = affectedNode.representedObject
+            if seenAtoms.insert(ObjectIdentifier(atom)).inserted && !atom.isVisible
+            {
+              visibilityChanges.append((atom: atom, isVisible: true))
+            }
+          }
+        }
+      }
+    }
+    
+    guard !styleChanges.isEmpty || !visibilityChanges.isEmpty else { return }
+    
+    let actionName: String = style == .inherit
+      ? NSLocalizedString("Reset Group Style", comment: "")
+      : String(format: NSLocalizedString("Set Group Style to %@", comment: ""), style.displayName)
+    self.applyGroupStyleChanges(styleChanges, visibilityChanges: visibilityChanges, in: structure, actionName: actionName)
+  }
+  
+  @objc func clearAllGroupStyleOverrides(_ sender: NSMenuItem)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    
+    var styleChanges: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)] = []
+    func collect(_ nodes: [SKAtomTreeNode])
+    {
+      for node in nodes
+      {
+        if node.styleOverride != .inherit || node.styleScaleFactor != 1.0
+        {
+          styleChanges.append((node: node, style: .inherit, scale: 1.0))
+        }
+        if !node.childNodes.isEmpty
+        {
+          collect(node.childNodes)
+        }
+      }
+    }
+    collect(structure.atomTreeController.rootNodes)
+    
+    guard !styleChanges.isEmpty else { return }
+    self.applyGroupStyleChanges(styleChanges,
+                                visibilityChanges: [],
+                                in: structure,
+                                actionName: NSLocalizedString("Clear All Style Overrides", comment: ""))
+  }
+  
+  func applyGroupStyleChanges(_ styleChanges: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)],
+                              visibilityChanges: [(atom: SKAsymmetricAtom, isVisible: Bool)],
+                              in structure: Structure,
+                              actionName: String)
+  {
+    guard (!styleChanges.isEmpty || !visibilityChanges.isEmpty),
+          let document: iRASPADocument = self.windowController?.currentDocument,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    
+    let reverseStyles: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)] = styleChanges.map {
+      (node: $0.node, style: $0.node.styleOverride, scale: $0.node.styleScaleFactor)
+    }
+    let reverseVisibilities: [(atom: SKAsymmetricAtom, isVisible: Bool)] = visibilityChanges.map {
+      (atom: $0.atom, isVisible: $0.atom.isVisible)
+    }
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applyGroupStyleChanges(reverseStyles, visibilityChanges: reverseVisibilities, in: structure, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    
+    for change in styleChanges
+    {
+      change.node.styleOverride = change.style
+      change.node.styleScaleFactor = change.scale
+    }
+    for change in visibilityChanges
+    {
+      change.atom.isVisible = change.isVisible
+    }
+    if !visibilityChanges.isEmpty
+    {
+      structure.atomTreeController.tag()
+    }
+    
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.reloadVisibility()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+    
+    if self.isDisplayingObject(structure)
+    {
+      let savedObserveNotifications: Bool = observeNotifications
+      observeNotifications = false
+      self.atomOutlineView?.reloadData()
+      self.programmaticallySetSelection()
+      observeNotifications = savedObserveNotifications
+    }
+    
+    project.isEdited = true
+    document.recordProjectChange(undoManager: project.undoManager)
+  }
 
   // the "Selection" menu commands operate on the selected atoms only; groups expand to their atoms
   private func contextMenuTargetAtoms() -> [SKAsymmetricAtom]
@@ -2116,6 +2402,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   {
     self.atomOutlineView?.window?.makeFirstResponder(self.atomOutlineView)
     self.updateReplaceAminoAcidMenu(for: menu)
+    self.updateGroupStyleMenu(for: menu)
   }
   
   private final class ReplaceAminoAcidContext: NSObject
@@ -2428,6 +2715,20 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     if (menuItem.action == #selector(resetColorOfSelectedAtoms(_:)))
     {
       return self.contextMenuTargetAtoms().contains(where: {$0.colorOverride != nil})
+    }
+    
+    if (menuItem.action == #selector(setGroupStyleOverride(_:)))
+    {
+      return !self.contextMenuTargetStyleNodes().isEmpty
+    }
+    
+    if (menuItem.action == #selector(clearAllGroupStyleOverrides(_:)))
+    {
+      if let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure
+      {
+        return structure.hasGroupStyleOverrides
+      }
+      return false
     }
     
     if (menuItem.action == #selector(visibilityInversion))

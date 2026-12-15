@@ -283,7 +283,7 @@ class MetalAmbientOcclusionShader
             structure.atomAmbientOcclusionPatchSize = structure.atomAmbientOcclusionTextureSize/structure.atomAmbientOcclusionPatchNumber
           }
           
-          if let bondSource: RKRenderBondSource = structure as? RKRenderBondSource, bondSource.drawBonds
+          if let bondSource: RKRenderBondSource = structure as? RKRenderBondSource, bondSource.effectiveDrawBonds
           {
             // A double or triple bond is drawn as several cylinders and each gets its own patch, so what
             // is counted here is cylinders rather than bonds. The internal bonds take the first range of
@@ -417,7 +417,7 @@ class MetalAmbientOcclusionShader
           let ribbonSourceForAO: RKRenderRibbonSource? = structure.rkRibbonSource
           let shouldBakeAtomAO: Bool = {
             guard let atomSource: RKRenderAtomSource = atomSourceForAO else {return false}
-            return atomSource.drawAtoms &&
+            return atomSource.effectiveDrawAtoms &&
                    atomSource.atomAmbientOcclusion &&
                    structure.isVisible
           }()
@@ -431,7 +431,7 @@ class MetalAmbientOcclusionShader
           let bondSourceForAO: RKRenderBondSource? = structure as? RKRenderBondSource
           let shouldBakeBondAO: Bool = {
             guard let bondSource: RKRenderBondSource = bondSourceForAO else {return false}
-            return bondSource.drawBonds &&
+            return bondSource.effectiveDrawBonds &&
                    bondSource.bondAmbientOcclusion &&
                    structure.isVisible
           }()
@@ -590,7 +590,7 @@ class MetalAmbientOcclusionShader
               
               srand48(0)
               
-              let ribbonUsesRenderUniformsForShadow: Bool = needFreshRibbonBake && !(atomSourceForAO?.drawAtoms ?? false)
+              let ribbonUsesRenderUniformsForShadow: Bool = needFreshRibbonBake && !(atomSourceForAO?.effectiveDrawAtoms ?? false)
               
               for k in 0..<directions.count
               {
@@ -627,7 +627,7 @@ class MetalAmbientOcclusionShader
                                                structureUniformBuffers: structureAmbientOcclusionUniformBuffers,
                                                structureUniformOffset: l * MemoryLayout<RKStructureUniforms>.stride,
                                                shadowUniformOffset: k * MemoryLayout<RKShadowUniforms>.stride,
-                                               includeHiddenAtomsForRibbonOcclusion: needFreshRibbonBake && (atomSourceForAO?.drawAtoms ?? false),
+                                               includeHiddenAtomsForRibbonOcclusion: needFreshRibbonBake && (atomSourceForAO?.effectiveDrawAtoms ?? false),
                                                atomShader: atomShader,
                                                atomOrthographicImposterShader: atomOrthographicImposterShader)
                     if needFreshRibbonBake
@@ -1065,7 +1065,7 @@ class MetalAmbientOcclusionShader
     guard sceneIndex < renderStructures.count,
           structureIndex < renderStructures[sceneIndex].count,
           let bondSource: RKRenderBondSource = renderStructures[sceneIndex][structureIndex] as? RKRenderBondSource,
-          bondSource.drawBonds
+          bondSource.effectiveDrawBonds
     else {return}
 
     // the hull is generated in the vertex shader with view-dependent winding
@@ -1101,7 +1101,7 @@ class MetalAmbientOcclusionShader
                                      internalBondShader: MetalInternalBondShader,
                                      externalBondShader: MetalExternalBondShader) -> [(buffers: [[MTLBuffer?]], subCylinders: Int, external: Bool)]
   {
-    if bondSource.isUnity
+    if bondSource.effectiveIsUnity
     {
       return [(internalBondShader.instanceBufferAllBonds, 1, false),
               (externalBondShader.instanceBufferAllBonds, 1, true)]
@@ -1178,7 +1178,7 @@ class MetalAmbientOcclusionShader
           structureIndex < renderStructures[sceneIndex].count,
           let atomSource: RKRenderAtomSource = renderStructures[sceneIndex][structureIndex] as? RKRenderAtomSource,
           atomSource.atomAmbientOcclusion || (renderStructures[sceneIndex][structureIndex] as? RKRenderBondSource)?.bondAmbientOcclusion == true || renderStructures[sceneIndex][structureIndex].rkRibbonSource?.ribbonAmbientOcclusion == true,
-          atomSource.drawAtoms || includeHiddenAtomsForRibbonOcclusion,
+          atomSource.effectiveDrawAtoms || includeHiddenAtomsForRibbonOcclusion,
           let instanceBuffer: MTLBuffer = atomShader.instanceBuffer[sceneIndex][structureIndex],
           let vertexBuffer: MTLBuffer = atomOrthographicImposterShader.vertexBuffer,
           let indexBuffer: MTLBuffer = atomOrthographicImposterShader.indexBuffer

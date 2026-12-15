@@ -87,6 +87,8 @@ public protocol RKRenderAtomSource: RKRenderObject
 {
   var numberOfAtoms: Int {get}
   var drawAtoms: Bool {get}
+  var hasGroupStyleOverrides: Bool {get}
+  var effectiveDrawAtoms: Bool {get}
 
   /// The cues drawn where these atoms meet something else. The bonds of the same structure follow it.
   var atomEdgeCueing: RKEdgeCueing {get}
@@ -148,6 +150,9 @@ public protocol RKRenderBondSource: RKRenderObject
   var renderExternalBonds: [RKInPerInstanceAttributesBonds] {get}
   var renderSelectedExternalBonds: [RKInPerInstanceAttributesBonds] {get}
   var drawBonds: Bool {get}
+  var hasGroupStyleOverrides: Bool {get}
+  var effectiveDrawBonds: Bool {get}
+  var effectiveIsUnity: Bool {get}
   
   var bondAmbientColor: NSColor {get}
   var bondDiffuseColor: NSColor {get}
@@ -186,6 +191,19 @@ public protocol RKRenderBondSource: RKRenderObject
   var bondSelectionWorleyNoise3DJitter: Double {get}
   var bondSelectionIntensity: Double {get}
   var bondSelectionScaling: Double {get}
+}
+
+public extension RKRenderAtomSource
+{
+  var hasGroupStyleOverrides: Bool { return false }
+  var effectiveDrawAtoms: Bool { return drawAtoms }
+}
+
+public extension RKRenderBondSource
+{
+  var hasGroupStyleOverrides: Bool { return false }
+  var effectiveDrawBonds: Bool { return drawBonds }
+  var effectiveIsUnity: Bool { return isUnity }
 }
 
 public protocol RKRenderRibbonSource: AnyObject

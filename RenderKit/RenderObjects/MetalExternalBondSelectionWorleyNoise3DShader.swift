@@ -92,7 +92,7 @@ class MetalExternalBondSelectionWorleyNoise3DShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, instanceRenderer: MetalExternalBondSelectionShader, bondShader: MetalExternalBondShader, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
     // draw internal bonds
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderBondSource}.reduce(false, {$0 || $1.drawBonds}))
+    if (self.renderStructures.joined().compactMap{$0 as? RKRenderBondSource}.reduce(false, {$0 || $1.effectiveDrawBonds}))
     {
       // same rate as the scene bonds; see perSampleImposterPipeLine
       commandEncoder.setRenderPipelineState(RKMetal.perSampleImposterShading ? perSampleImposterPipeLine : imposterPipeLine)
@@ -119,7 +119,7 @@ class MetalExternalBondSelectionWorleyNoise3DShader
             let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferAllBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .WorleyNoise3D && structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .WorleyNoise3D && structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -143,7 +143,7 @@ class MetalExternalBondSelectionWorleyNoise3DShader
             let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferSingleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -167,7 +167,7 @@ class MetalExternalBondSelectionWorleyNoise3DShader
             let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferDoubleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -191,7 +191,7 @@ class MetalExternalBondSelectionWorleyNoise3DShader
             let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferPartialDoubleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -215,7 +215,7 @@ class MetalExternalBondSelectionWorleyNoise3DShader
             let buffer: MTLBuffer = self.metalBuffer(instanceRenderer.instanceBufferTripleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.bondSelectionStyle == .WorleyNoise3D && !structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)

@@ -143,7 +143,7 @@ class MetalAtomSelectionGlowPerspectiveImposterShader
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride
             
             if let structure: RKRenderAtomSource = structure as? RKRenderAtomSource,
-               (structure.atomSelectionStyle == .glow && structure.drawAtoms && structure.isVisible &&  (instanceCount > 0) )
+               (structure.atomSelectionStyle == .glow && structure.effectiveDrawAtoms && structure.isVisible &&  (instanceCount > 0) )
             {
               // same rate as the scene atoms; see perSamplePipeLine
               commandEncoder.setRenderPipelineState(RKMetal.perSampleImposterShading ? perSamplePipeLine : pipeLine)

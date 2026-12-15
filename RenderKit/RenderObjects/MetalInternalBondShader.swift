@@ -185,7 +185,7 @@ class MetalInternalBondShader
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, frameUniformBuffer: MTLBuffer, structureUniformBuffers: MTLBuffer?, lightUniformBuffers: MTLBuffer?, ambientOcclusionTextures: [[MTLTexture]], shadowMask: MTLTexture, size: CGSize)
   {
     // draw internal bonds
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderBondSource}.reduce(false, {$0 || $1.drawBonds}))
+    if (self.renderStructures.joined().compactMap{$0 as? RKRenderBondSource}.reduce(false, {$0 || $1.effectiveDrawBonds}))
     {
       commandEncoder.setDepthStencilState(depthState)
       commandEncoder.setFragmentTexture(shadowMask, index: 1)
@@ -212,7 +212,7 @@ class MetalInternalBondShader
              let buffer: MTLBuffer = self.metalBuffer(instanceBufferAllBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -241,7 +241,7 @@ class MetalInternalBondShader
              let buffer: MTLBuffer = self.metalBuffer(instanceBufferSingleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (!structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (!structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -271,7 +271,7 @@ class MetalInternalBondShader
              let buffer: MTLBuffer = self.metalBuffer(instanceBufferDoubleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (!structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (!structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -301,7 +301,7 @@ class MetalInternalBondShader
              let buffer: MTLBuffer = self.metalBuffer(instanceBufferPartialDoubleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (!structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (!structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)
@@ -331,7 +331,7 @@ class MetalInternalBondShader
              let buffer: MTLBuffer = self.metalBuffer(instanceBufferTripleBonds, sceneIndex: i, movieIndex: j)
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesBonds>.stride
-            if (!structure.isUnity && structure.drawBonds && structure.isVisible && instanceCount > 0)
+            if (!structure.effectiveIsUnity && structure.effectiveDrawBonds && structure.isVisible && instanceCount > 0)
             {
               commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
               commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)

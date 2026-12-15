@@ -807,6 +807,26 @@ extension Structure
     return self.atomRepresentationType == .unity
   }
   
+  public var hasGroupStyleOverrides: Bool
+  {
+    return self.atomTreeController.hasGroupStyleOverrides
+  }
+  
+  public var effectiveDrawAtoms: Bool
+  {
+    return self.drawAtoms || self.atomTreeController.hasGroupStyleOverrides
+  }
+  
+  public var effectiveDrawBonds: Bool
+  {
+    return self.drawBonds || self.atomTreeController.hasGroupBondDrawingOverrides
+  }
+  
+  public var effectiveIsUnity: Bool
+  {
+    return self.isUnity && !self.atomTreeController.hasGroupStyleOverrides
+  }
+  
   public func drawRadius(elementId: Int) -> Double
   {
     switch(self.atomRepresentationType)

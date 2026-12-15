@@ -99,7 +99,7 @@ extension RKRenderObject
   var ribbonAmbientOcclusionCacheKey: NSString
   {
     let atomSource: RKRenderAtomSource? = self as? RKRenderAtomSource
-    let includeAtomShadows: Bool = (atomSource?.atomAmbientOcclusion ?? false) && (atomSource?.drawAtoms ?? false)
+    let includeAtomShadows: Bool = (atomSource?.atomAmbientOcclusion ?? false) && (atomSource?.effectiveDrawAtoms ?? false)
     let ribbonSource: RKRenderRibbonSource? = self.rkRibbonSource
     let ribbonAOEnabled: Bool = ribbonSource?.ribbonAmbientOcclusion ?? false
     let textureWidth: Int = ribbonSource?.ribbonAmbientOcclusionTextureWidth ?? 0
@@ -113,11 +113,11 @@ extension RKRenderObject
   var bondAmbientOcclusionCacheKey: NSString
   {
     let atomSource: RKRenderAtomSource? = self as? RKRenderAtomSource
-    let includeAtomShadows: Bool = (atomSource?.atomAmbientOcclusion ?? false) && (atomSource?.drawAtoms ?? false)
+    let includeAtomShadows: Bool = (atomSource?.atomAmbientOcclusion ?? false) && (atomSource?.effectiveDrawAtoms ?? false)
     let bondSource: RKRenderBondSource? = self as? RKRenderBondSource
     let textureSize: Int = bondSource?.bondAmbientOcclusionTextureSize ?? 0
     let scale: Double = bondSource?.bondScaleFactor ?? 0.0
-    let unity: Bool = bondSource?.isUnity ?? false
+    let unity: Bool = bondSource?.effectiveIsUnity ?? false
     return NSString(string: "bond-ao-v1-\(textureSize)-scale-\(scale)-unity-\(unity)-atomShadows-\(includeAtomShadows)-\(ObjectIdentifier(self).hashValue)")
   }
 }

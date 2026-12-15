@@ -49,6 +49,116 @@ import SimulationKit
 /// `Molecule`, `Protein`, `ProteinCrystal`, `DNA`, and `DNACrystal`.
 public enum StructureRenderBuilder
 {
+  // MARK: - Group Style Override Resolution
+  
+  private static func resolvedAtomStyleMetrics(
+    for atom: SKAsymmetricAtom,
+    override: (style: SKAtomGroupStyleOverride, scale: Double)?,
+    structure: Structure,
+    hasOverrides: Bool,
+    scaleByOccupancy: Bool) -> (visibleByStyle: Bool, instanceRadius: Double, worldRadius: Double)
+  {
+    let safeAtomScale: Double = hasOverrides ? max(structure.atomScaleFactor, 1.0e-4) : structure.atomScaleFactor
+    if let ov = override, ov.style != .inherit
+    {
+      let element: SKElement = PredefinedElements.sharedInstance.elementSet[atom.elementIdentifier]
+      let baseWorldRadius: Double
+      switch ov.style
+      {
+      case .ballAndStick, .ballsOnly:
+        baseWorldRadius = element.covalentRadius * 0.7
+      case .licorice:
+        baseWorldRadius = 0.25
+      case .spaceFilling:
+        baseWorldRadius = element.VDWRadius
+      case .wireframe:
+        baseWorldRadius = 0.06
+      case .forceField:
+        let sigma: Double = atom.potentialParameters.y > 0.0
+          ? atom.potentialParameters.y
+          : (SKForceFieldSet.defaultType(symbol: element.chemicalSymbol)?.potentialParameters.y ?? 0.0)
+        let r: Double = SKGeometricSurface.inflatedRadius(atomSigma: sigma, probeSigma: 0.0)
+        baseWorldRadius = r > 0.0 ? r : element.VDWRadius
+      case .inherit:
+        baseWorldRadius = atom.drawRadius * safeAtomScale
+      }
+      let occupancyFactor: Double = (scaleByOccupancy && !ov.style.isUnityStyle) ? atom.occupancy : 1.0
+      let worldRadius: Double = baseWorldRadius * ov.scale * occupancyFactor
+      // When `hasOverrides == true`, `RKStructureUniforms.isUnity` is false so shaders multiply `atomScaleFactor * instanceRadius`.
+      return (true, worldRadius / safeAtomScale, worldRadius)
+    }
+    else
+    {
+      let visibleByStyle: Bool = structure.drawAtoms
+      if hasOverrides
+      {
+        // `effectiveIsUnity` is false when overrides exist, so inherited unity atoms encode `bondScaleFactor` directly.
+        let radius: Double = structure.isUnity
+          ? structure.bondScaleFactor
+          : (scaleByOccupancy ? atom.drawRadius * atom.occupancy : atom.drawRadius)
+        return (visibleByStyle, radius, radius * safeAtomScale)
+      }
+      else
+      {
+        let radius: Double = structure.isUnity
+          ? 1.0
+          : (scaleByOccupancy ? atom.drawRadius * atom.occupancy : atom.drawRadius)
+        let worldRadius: Double = (structure.isUnity ? structure.bondScaleFactor : radius) * structure.atomScaleFactor
+        return (visibleByStyle, radius, worldRadius)
+      }
+    }
+  }
+  
+  private static func resolvedBondStyleMetrics(
+    atom1: SKAsymmetricAtom,
+    atom2: SKAsymmetricAtom,
+    override1: (style: SKAtomGroupStyleOverride, scale: Double)?,
+    override2: (style: SKAtomGroupStyleOverride, scale: Double)?,
+    asymmetricBondType: SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType,
+    structure: Structure,
+    hasOverrides: Bool) -> (visibleByStyle: Bool, bondScaleMultiplier: Double, drawRadius1: Double, drawRadius2: Double, bondTypeRaw: UInt32)
+  {
+    if !hasOverrides
+    {
+      return (true, 1.0, atom1.drawRadius, atom2.drawRadius, UInt32(asymmetricBondType.rawValue))
+    }
+    
+    let drawsBonds1: Bool = (override1 != nil && override1!.style != .inherit) ? override1!.style.drawsBonds : structure.drawBonds
+    let drawsBonds2: Bool = (override2 != nil && override2!.style != .inherit) ? override2!.style.drawsBonds : structure.drawBonds
+    let visibleByStyle: Bool = drawsBonds1 && drawsBonds2
+    
+    func endpointBondWorldRadius(_ ov: (style: SKAtomGroupStyleOverride, scale: Double)?) -> Double
+    {
+      if let ov = ov, ov.style != .inherit
+      {
+        switch ov.style
+        {
+        case .ballAndStick:
+          return 0.15 * ov.scale
+        case .licorice:
+          return 0.25 * ov.scale
+        case .wireframe:
+          return 0.06 * ov.scale
+        case .inherit, .spaceFilling, .ballsOnly, .forceField:
+          return structure.bondScaleFactor
+        }
+      }
+      return structure.bondScaleFactor
+    }
+    
+    let targetBondRadius: Double = min(endpointBondWorldRadius(override1), endpointBondWorldRadius(override2))
+    let safeStructBondScale: Double = max(structure.bondScaleFactor, 1.0e-4)
+    let bondScaleMultiplier: Double = targetBondRadius / safeStructBondScale
+    
+    let unity1: Bool = (override1 != nil && override1!.style != .inherit) ? override1!.style.isUnityStyle : structure.isUnity
+    let unity2: Bool = (override2 != nil && override2!.style != .inherit) ? override2!.style.isUnityStyle : structure.isUnity
+    let bondTypeRaw: UInt32 = (unity1 || unity2) ? UInt32(SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>.SKBondType.single.rawValue) : UInt32(asymmetricBondType.rawValue)
+    
+    let metrics1 = resolvedAtomStyleMetrics(for: atom1, override: override1, structure: structure, hasOverrides: true, scaleByOccupancy: false)
+    let metrics2 = resolvedAtomStyleMetrics(for: atom2, override: override2, structure: structure, hasOverrides: true, scaleByOccupancy: false)
+    return (visibleByStyle, bondScaleMultiplier, metrics1.instanceRadius, metrics2.instanceRadius, bondTypeRaw)
+  }
+  
   // MARK: - Atom & Bond Render Buffers
   
   public static func renderAtoms(for structure: Structure,
@@ -59,7 +169,8 @@ public enum StructureRenderBuilder
     
     let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
     let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
-    let isUnity: Bool = structure.isUnity
+    let styleOverrides: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = structure.atomTreeController.effectiveStyleOverridesByAtom()
+    let hasOverrides: Bool = !styleOverrides.isEmpty
     
     if let periodic: PeriodicDomain = structure.periodicDomain
     {
@@ -74,6 +185,8 @@ public enum StructureRenderBuilder
       {
         let atomType: SKForceFieldType? = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]
         let typeIsVisible: Bool = atomType?.isVisible ?? true
+        let atomOverride: (style: SKAtomGroupStyleOverride, scale: Double)? = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+        let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: scaleByOccupancy)
         let copies: [SKAtomCopy] = asymmetricAtom.copies.filter{$0.type == .copy}
         
         for copy in copies
@@ -100,10 +213,10 @@ public enum StructureRenderBuilder
                 }
                 
                 let parent: SKAsymmetricAtom = copy.asymmetricParentAtom
-                let w: Double = (typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+                let w: Double = (metrics.visibleByStyle && typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
                 let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: Float(w))
                 
-                let radius: Double = isUnity ? 1.0 : (scaleByOccupancy ? parent.drawRadius * parent.occupancy : parent.drawRadius)
+                let radius: Double = metrics.instanceRadius
                 let ambient: NSColor = parent.color
                 var diffuse: NSColor = parent.color
                 if scaleByOccupancy && parent.occupancy < 1.0
@@ -130,16 +243,18 @@ public enum StructureRenderBuilder
       {
         let atomType: SKForceFieldType? = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]
         let typeIsVisible: Bool = atomType?.isVisible ?? true
+        let atomOverride: (style: SKAtomGroupStyleOverride, scale: Double)? = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+        let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: false)
         let copies: [SKAtomCopy] = asymmetricAtom.copies.filter{$0.type == .copy}
         
         for copy in copies
         {
           let cartesianPosition: SIMD3<Double> = copy.position + structure.cell.contentShift
           let parent: SKAsymmetricAtom = copy.asymmetricParentAtom
-          let w: Double = (typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+          let w: Double = (metrics.visibleByStyle && typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
           let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: Float(w))
           
-          let radius: Double = isUnity ? 1.0 : parent.drawRadius
+          let radius: Double = metrics.instanceRadius
           let ambient: NSColor = parent.color
           let diffuse: NSColor = parent.color
           let specular: NSColor = structure.atomSpecularColor
@@ -174,6 +289,8 @@ public enum StructureRenderBuilder
     let forceFieldSets: SKForceFieldSets? = DocumentContext.forceFieldSets
     let forceFieldSet: SKForceFieldSet? = forceFieldSets?[structure.atomForceFieldIdentifier]
     let periodic: PeriodicDomain? = structure.periodicDomain
+    let styleOverrides: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = structure.atomTreeController.effectiveStyleOverridesByAtom()
+    let hasOverrides: Bool = !styleOverrides.isEmpty
     
     let minR: SIMD3<Int32> = periodic != nil ? structure.cell.minimumReplica : SIMD3<Int32>(0, 0, 0)
     let maxR: SIMD3<Int32> = periodic != nil ? structure.cell.maximumReplica : SIMD3<Int32>(0, 0, 0)
@@ -193,7 +310,17 @@ public enum StructureRenderBuilder
         let typeIsVisible1: Bool = forceFieldSet?[asymmetricAtom1.uniqueForceFieldName]?.isVisible ?? true
         let typeIsVisible2: Bool = forceFieldSet?[asymmetricAtom2.uniqueForceFieldName]?.isVisible ?? true
         
-        let w: Double = (asymmetricBond.isVisible && typeIsVisible1 && typeIsVisible2 &&
+        let ov1 = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom1)] : nil
+        let ov2 = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom2)] : nil
+        let bondMetrics = resolvedBondStyleMetrics(atom1: asymmetricAtom1,
+                                                   atom2: asymmetricAtom2,
+                                                   override1: ov1,
+                                                   override2: ov2,
+                                                   asymmetricBondType: asymmetricBond.bondType,
+                                                   structure: structure,
+                                                   hasOverrides: hasOverrides)
+        
+        let w: Double = (bondMetrics.visibleByStyle && asymmetricBond.isVisible && typeIsVisible1 && typeIsVisible2 &&
                          asymmetricAtom1.isVisible && asymmetricAtom2.isVisible &&
                          asymmetricAtom1.isVisibleEnabled && asymmetricAtom2.isVisibleEnabled) ? 1.0 : -1.0
         
@@ -227,17 +354,17 @@ public enum StructureRenderBuilder
                   pos2 = atomPos2 + cellOffset + asymmetricAtom2.displacement
                 }
                 let bondLength: Double = length(pos2 - pos1)
-                let drawRadius1: Double = bondLength > 1.0e-12 ? (asymmetricAtom1.drawRadius / bondLength) : 0.0
-                let drawRadius2: Double = bondLength > 1.0e-12 ? (asymmetricAtom2.drawRadius / bondLength) : 0.0
+                let drawRadius1: Double = bondLength > 1.0e-12 ? (bondMetrics.drawRadius1 / bondLength) : 0.0
+                let drawRadius2: Double = bondLength > 1.0e-12 ? (bondMetrics.drawRadius2 / bondLength) : 0.0
                 let radiusRatio: Double = drawRadius2 > 1.0e-12 ? (drawRadius1 / drawRadius2) : 1.0
                 
                 data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(xyz: pos1, w: w),
                                                            position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: w),
                                                            color1: SIMD4<Float>(color: color1),
                                                            color2: SIMD4<Float>(color: color2),
-                                                           scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: radiusRatio),
+                                                           scale: SIMD4<Float>(x: drawRadius1, y: bondMetrics.bondScaleMultiplier, z: drawRadius2, w: radiusRatio),
                                                            tag: UInt32(asymmetricBondIndex),
-                                                           type: UInt32(asymmetricBond.bondType.rawValue)))
+                                                           type: bondMetrics.bondTypeRaw))
               }
             }
           }
@@ -247,17 +374,17 @@ public enum StructureRenderBuilder
           let pos1: SIMD3<Double> = atom1.position + structure.cell.contentShift + asymmetricAtom1.displacement
           let pos2: SIMD3<Double> = atom2.position + structure.cell.contentShift + asymmetricAtom2.displacement
           let bondLength: Double = length(pos2 - pos1)
-          let drawRadius1: Double = bondLength > 1.0e-12 ? (asymmetricAtom1.drawRadius / bondLength) : 0.0
-          let drawRadius2: Double = bondLength > 1.0e-12 ? (asymmetricAtom2.drawRadius / bondLength) : 0.0
+          let drawRadius1: Double = bondLength > 1.0e-12 ? (bondMetrics.drawRadius1 / bondLength) : 0.0
+          let drawRadius2: Double = bondLength > 1.0e-12 ? (bondMetrics.drawRadius2 / bondLength) : 0.0
           let radiusRatio: Double = drawRadius2 > 1.0e-12 ? (drawRadius1 / drawRadius2) : 1.0
           
           data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(x: pos1.x, y: pos1.y, z: pos1.z, w: w),
                                                      position2: SIMD4<Float>(x: pos2.x, y: pos2.y, z: pos2.z, w: w),
                                                      color1: SIMD4<Float>(color: color1),
                                                      color2: SIMD4<Float>(color: color2),
-                                                     scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: radiusRatio),
+                                                     scale: SIMD4<Float>(x: drawRadius1, y: bondMetrics.bondScaleMultiplier, z: drawRadius2, w: radiusRatio),
                                                      tag: UInt32(asymmetricBondIndex),
-                                                     type: UInt32(asymmetricBond.bondType.rawValue)))
+                                                     type: bondMetrics.bondTypeRaw))
         }
       }
     }
@@ -286,6 +413,8 @@ public enum StructureRenderBuilder
     var data: [RKInPerInstanceAttributesBonds] = []
     let forceFieldSets: SKForceFieldSets? = DocumentContext.forceFieldSets
     let forceFieldSet: SKForceFieldSet? = forceFieldSets?[structure.atomForceFieldIdentifier]
+    let styleOverrides: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = structure.atomTreeController.effectiveStyleOverridesByAtom()
+    let hasOverrides: Bool = !styleOverrides.isEmpty
     
     let minR: SIMD3<Int32> = structure.cell.minimumReplica
     let maxR: SIMD3<Int32> = structure.cell.maximumReplica
@@ -307,7 +436,16 @@ public enum StructureRenderBuilder
         
         let typeIsVisible1: Bool = forceFieldSet?[asymmetricAtom1.uniqueForceFieldName]?.isVisible ?? true
         let typeIsVisible2: Bool = forceFieldSet?[asymmetricAtom2.uniqueForceFieldName]?.isVisible ?? true
-        let w: Double = (asymmetricBond.isVisible && typeIsVisible1 && typeIsVisible2 &&
+        let ov1 = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom1)] : nil
+        let ov2 = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom2)] : nil
+        let bondMetrics = resolvedBondStyleMetrics(atom1: asymmetricAtom1,
+                                                   atom2: asymmetricAtom2,
+                                                   override1: ov1,
+                                                   override2: ov2,
+                                                   asymmetricBondType: asymmetricBond.bondType,
+                                                   structure: structure,
+                                                   hasOverrides: hasOverrides)
+        let w: Double = (bondMetrics.visibleByStyle && asymmetricBond.isVisible && typeIsVisible1 && typeIsVisible2 &&
                          asymmetricAtom1.isVisible && asymmetricAtom2.isVisible &&
                          asymmetricAtom1.isVisibleEnabled && asymmetricAtom2.isVisibleEnabled) ? 1.0 : -1.0
         
@@ -331,8 +469,8 @@ public enum StructureRenderBuilder
               
               dr = structure.cell.convertToCartesian(dr)
               let bondLength: Double = length(dr)
-              let drawRadius1: Double = bondLength > 1.0e-12 ? (asymmetricAtom1.drawRadius / bondLength) : 0.0
-              let drawRadius2: Double = bondLength > 1.0e-12 ? (asymmetricAtom2.drawRadius / bondLength) : 0.0
+              let drawRadius1: Double = bondLength > 1.0e-12 ? (bondMetrics.drawRadius1 / bondLength) : 0.0
+              let drawRadius2: Double = bondLength > 1.0e-12 ? (bondMetrics.drawRadius2 / bondLength) : 0.0
               let ratio12: Double = drawRadius2 > 1.0e-12 ? (drawRadius1 / drawRadius2) : 1.0
               let ratio21: Double = drawRadius1 > 1.0e-12 ? (drawRadius2 / drawRadius1) : 1.0
               
@@ -340,16 +478,16 @@ public enum StructureRenderBuilder
                                                          position2: SIMD4<Float>(x: pos1.x + dr.x, y: pos1.y + dr.y, z: pos1.z + dr.z, w: w),
                                                          color1: SIMD4<Float>(color: color1),
                                                          color2: SIMD4<Float>(color: color2),
-                                                         scale: SIMD4<Float>(x: drawRadius1, y: 1.0, z: drawRadius2, w: ratio12),
+                                                         scale: SIMD4<Float>(x: drawRadius1, y: bondMetrics.bondScaleMultiplier, z: drawRadius2, w: ratio12),
                                                          tag: UInt32(asymmetricBondIndex),
-                                                         type: UInt32(asymmetricBond.bondType.rawValue)))
+                                                         type: bondMetrics.bondTypeRaw))
               data.append(RKInPerInstanceAttributesBonds(position1: SIMD4<Float>(xyz: pos2, w: w),
                                                          position2: SIMD4<Float>(x: pos2.x - dr.x, y: pos2.y - dr.y, z: pos2.z - dr.z, w: w),
                                                          color1: SIMD4<Float>(color: color2),
                                                          color2: SIMD4<Float>(color: color1),
-                                                         scale: SIMD4<Float>(x: drawRadius2, y: 1.0, z: drawRadius1, w: ratio21),
+                                                         scale: SIMD4<Float>(x: drawRadius2, y: bondMetrics.bondScaleMultiplier, z: drawRadius1, w: ratio21),
                                                          tag: UInt32(asymmetricBondIndex),
-                                                         type: UInt32(asymmetricBond.bondType.rawValue)))
+                                                         type: bondMetrics.bondTypeRaw))
             }
           }
         }
@@ -363,7 +501,8 @@ public enum StructureRenderBuilder
   {
     let forceFieldSets: SKForceFieldSets? = DocumentContext.forceFieldSets
     let forceFieldSet: SKForceFieldSet? = forceFieldSets?[structure.atomForceFieldIdentifier]
-    let isUnity: Bool = structure.isUnity
+    let styleOverrides: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = structure.atomTreeController.effectiveStyleOverridesByAtom()
+    let hasOverrides: Bool = !styleOverrides.isEmpty
     
     let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.allSelectedNodes.compactMap{$0.representedObject}
     
@@ -382,6 +521,8 @@ public enum StructureRenderBuilder
         for (asymmetricIndex, asymmetricAtom) in asymmetricAtoms.enumerated()
         {
           let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
+          let atomOverride = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+          let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: false)
           let displacement: SIMD3<Double> = structure.cell.convertToFractional(asymmetricAtom.displacement)
           let images: [SIMD3<Double>] = periodic.spaceGroup.listOfSymmetricPositions(asymmetricAtom.position + displacement)
           
@@ -397,9 +538,9 @@ public enum StructureRenderBuilder
                   let fractionalPosition: SIMD3<Double> = SIMD3<Double>(x: pos.x + Double(k1), y: pos.y + Double(k2), z: pos.z + Double(k3)) + structure.cell.contentShift
                   let cartesianPosition: SIMD3<Double> = structure.cell.convertToCartesian(fractionalPosition)
                   
-                  let w: Double = (typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+                  let w: Double = (metrics.visibleByStyle && typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
                   let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: Float(w))
-                  let radius: Double = isUnity ? 1.0 : asymmetricAtom.drawRadius
+                  let radius: Double = metrics.instanceRadius
                   let color: SIMD4<Float> = SIMD4<Float>(color: asymmetricAtom.color)
                   
                   data.append(RKInPerInstanceAttributesAtoms(position: atomPosition, ambient: color, diffuse: color, specular: SIMD4<Float>(color: structure.atomSpecularColor), scale: Float(radius), tag: UInt32(asymmetricIndex)))
@@ -419,6 +560,8 @@ public enum StructureRenderBuilder
         for (asymmetricIndex, asymmetricAtom) in asymmetricAtoms.enumerated()
         {
           let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
+          let atomOverride = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+          let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: scaleByOccupancy)
           let copies: [SKAtomCopy] = asymmetricAtom.copies.filter{$0.type == .copy}
           for copy in copies
           {
@@ -431,9 +574,9 @@ public enum StructureRenderBuilder
                 {
                   let cartesianPosition: SIMD3<Double> = pos + structure.cell.unitCell * SIMD3<Double>(x: Double(k1), y: Double(k2), z: Double(k3))
                   let parent: SKAsymmetricAtom = copy.asymmetricParentAtom
-                  let w: Double = (typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+                  let w: Double = (metrics.visibleByStyle && typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
                   let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: Float(w))
-                  let radius: Double = isUnity ? 1.0 : (scaleByOccupancy ? parent.drawRadius * parent.occupancy : parent.drawRadius)
+                  let radius: Double = metrics.instanceRadius
                   let color: SIMD4<Float> = SIMD4<Float>(color: parent.color)
                   
                   data[index] = RKInPerInstanceAttributesAtoms(position: atomPosition, ambient: color, diffuse: color, specular: SIMD4<Float>(color: structure.atomSpecularColor), scale: Float(radius), tag: UInt32(asymmetricIndex))
@@ -455,14 +598,16 @@ public enum StructureRenderBuilder
       for (asymmetricIndex, asymmetricAtom) in asymmetricAtoms.enumerated()
       {
         let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
+        let atomOverride = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+        let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: false)
         let copies: [SKAtomCopy] = asymmetricAtom.copies.filter{$0.type == .copy}
         for copy in copies
         {
           let cartesianPosition: SIMD3<Double> = copy.position + asymmetricAtom.displacement + structure.cell.contentShift
           let parent: SKAsymmetricAtom = copy.asymmetricParentAtom
-          let w: Double = (typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+          let w: Double = (metrics.visibleByStyle && typeIsVisible && parent.isVisible && parent.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
           let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(cartesianPosition.x), y: Float(cartesianPosition.y), z: Float(cartesianPosition.z), w: Float(w))
-          let radius: Double = isUnity ? 1.0 : parent.drawRadius
+          let radius: Double = metrics.instanceRadius
           let color: SIMD4<Float> = SIMD4<Float>(color: parent.color)
           
           data[index] = RKInPerInstanceAttributesAtoms(position: atomPosition, ambient: color, diffuse: color, specular: SIMD4<Float>(color: structure.atomSpecularColor), scale: Float(radius), tag: UInt32(asymmetricIndex))
@@ -567,6 +712,9 @@ public enum StructureRenderBuilder
     let forceFieldSets: SKForceFieldSets? = DocumentContext.forceFieldSets
     let forceFieldSet: SKForceFieldSet? = forceFieldSets?[structure.atomForceFieldIdentifier]
     
+    let styleOverrides: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = structure.atomTreeController.effectiveStyleOverridesByAtom()
+    let hasOverrides: Bool = !styleOverrides.isEmpty
+    
     if let periodic: PeriodicDomain = structure.periodicDomain
     {
       let minR: SIMD3<Int32> = structure.cell.minimumReplica
@@ -575,13 +723,15 @@ public enum StructureRenderBuilder
       for asymmetricAtom in asymmetricAtoms
       {
         let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
+        let atomOverride = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+        let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: false)
         for copy in asymmetricAtom.copies where copy.type == .copy
         {
           let pos: SIMD3<Double> = periodic.isFractional
             ? SIMD3<Double>.flip(v: copy.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
             : copy.position
-          let w: Float = (typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
-          let radius: Float = Float(asymmetricAtom.drawRadius)
+          let w: Float = (metrics.visibleByStyle && typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+          let radius: Float = Float(metrics.instanceRadius)
           let text: String = labelText(for: copy)
           
           for k1 in Int(minR.x)...Int(maxR.x)
@@ -607,12 +757,14 @@ public enum StructureRenderBuilder
       for asymmetricAtom in asymmetricAtoms
       {
         let typeIsVisible: Bool = forceFieldSet?[asymmetricAtom.uniqueForceFieldName]?.isVisible ?? true
+        let atomOverride = hasOverrides ? styleOverrides[ObjectIdentifier(asymmetricAtom)] : nil
+        let metrics = resolvedAtomStyleMetrics(for: asymmetricAtom, override: atomOverride, structure: structure, hasOverrides: hasOverrides, scaleByOccupancy: false)
         for copy in asymmetricAtom.copies where copy.type == .copy
         {
           let pos: SIMD3<Double> = copy.position + structure.cell.contentShift
-          let w: Float = (typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
+          let w: Float = (metrics.visibleByStyle && typeIsVisible && asymmetricAtom.isVisible && asymmetricAtom.isVisibleEnabled && asymmetricAtom.symmetryType != .container) ? 1.0 : -1.0
           let atomPosition: SIMD4<Float> = SIMD4<Float>(x: Float(pos.x), y: Float(pos.y), z: Float(pos.z), w: w)
-          let radius: Float = Float(asymmetricAtom.drawRadius)
+          let radius: Float = Float(metrics.instanceRadius)
           let text: String = labelText(for: copy)
           data += fontAtlas.buildMeshWithString(position: atomPosition, scale: SIMD4<Float>(radius, radius, radius, 1.0), text: text, alignment: structure.atomTextAlignment)
         }

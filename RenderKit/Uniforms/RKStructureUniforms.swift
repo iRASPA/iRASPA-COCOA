@@ -245,7 +245,7 @@ public struct RKStructureUniforms
     {
       self.colorAtomsWithBondColor = structure.colorAtomsWithBondColor
     
-      self.atomScaleFactor = Float(structure.atomScaleFactor)
+      self.atomScaleFactor = structure.hasGroupStyleOverrides ? max(Float(structure.atomScaleFactor), 1.0e-4) : Float(structure.atomScaleFactor)
       self.atomHue = Float(structure.atomHue)
       self.atomSaturation = Float(structure.atomSaturation)
       self.atomValue = Float(structure.atomValue)
@@ -292,7 +292,7 @@ public struct RKStructureUniforms
    
     if let structure: RKRenderBondSource = structure as? RKRenderBondSource
     {
-      self.bondScaling = Float(structure.bondScaleFactor)
+      self.bondScaling = structure.hasGroupStyleOverrides ? max(Float(structure.bondScaleFactor), 1.0e-4) : Float(structure.bondScaleFactor)
       self.bondColorMode = Int32(structure.bondColorMode.rawValue)
     
       self.bondHDR = structure.bondHDR ? 1 : 0
@@ -309,7 +309,7 @@ public struct RKStructureUniforms
       self.bondSpecularColor = Float(structure.bondSpecularIntensity) * SIMD4<Float>(color: structure.bondSpecularColor)
       self.bondShininess = Float(structure.bondShininess)
       
-      self.isUnity = structure.isUnity
+      self.isUnity = structure.effectiveIsUnity
       
       self.bondAmbientOcclusion = structure.bondAmbientOcclusion ? 1 : 0
       self.bondAmbientOcclusionPatchNumber = Int32(structure.bondAmbientOcclusionPatchNumber)

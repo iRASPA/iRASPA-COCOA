@@ -143,7 +143,7 @@ class MetalAtomSelectionGlowOrthographicImposterShader
           {
             let instanceCount: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride
               
-            if (structure.atomSelectionStyle == .glow && structure.drawAtoms && structure.isVisible &&  (instanceCount > 0) )
+            if (structure.atomSelectionStyle == .glow && structure.effectiveDrawAtoms && structure.isVisible &&  (instanceCount > 0) )
             {
               // same rate as the scene atoms; see perSamplePipeLine
               commandEncoder.setRenderPipelineState(RKMetal.perSampleImposterShading ? perSamplePipeLine : pipeLine)

@@ -522,12 +522,13 @@ public class MetalPathTracerShader
           let axisX: SIMD3<Float> = external ? -v1 : v2
           let axisZ: SIMD3<Float> = external ? -v2 : v1
 
+          let instanceBondScaling: Float = bondScaling * max(bond.scale.y, 0.0)
           for sub in 0..<subCylinderCount
           {
             var radiusFactor: Float = 1.0
             let offset: SIMD2<Float> = MetalPathTracerShader.subCylinderOffset(type: type, sub: sub, radiusFactor: &radiusFactor)
-            let displacement: SIMD3<Float> = bondScaling * (offset.x * axisX + offset.y * axisZ)
-            let radius: Float = radiusScale * bondScaling * radiusFactor
+            let displacement: SIMD3<Float> = instanceBondScaling * (offset.x * axisX + offset.y * axisZ)
+            let radius: Float = radiusScale * instanceBondScaling * radiusFactor
             guard radius > 0.0 else {continue}
 
             let pointA: SIMD3<Float> = position1 + displacement
@@ -666,14 +667,14 @@ public class MetalPathTracerShader
       {
         let uniforms: RKStructureUniforms = RKStructureUniforms(structureIdentifier: structureIndex, structure: structure)
         modelMatrix = uniforms.modelMatrix
-        let isUnity: Bool = (structure as? RKRenderBondSource)?.isUnity ?? false
+        let isUnity: Bool = (structure as? RKRenderBondSource)?.effectiveIsUnity ?? false
 
         // -- atoms ------------------------------------------------------------
         if let atomSource: RKRenderAtomSource = structure as? RKRenderAtomSource,
-           atomSource.drawAtoms, structure.isVisible
+           atomSource.effectiveDrawAtoms, structure.isVisible
         {
-          let bondScaling: Float = Float((structure as? RKRenderBondSource)?.bondScaleFactor ?? 1.0)
-          let radiusScale: Float = (isUnity ? bondScaling : 1.0) * Float(atomSource.atomScaleFactor)
+          let bondScaling: Float = uniforms.bondScaling
+          let radiusScale: Float = (isUnity ? bondScaling : 1.0) * uniforms.atomScaleFactor
 
           if atomSource.numberOfAtoms > 0
           {
@@ -694,9 +695,9 @@ public class MetalPathTracerShader
 
         // -- bonds ------------------------------------------------------------
         if let bondSource: RKRenderBondSource = structure as? RKRenderBondSource,
-           bondSource.drawBonds, structure.isVisible
+           bondSource.effectiveDrawBonds, structure.isVisible
         {
-          let bondScaling: Float = Float(bondSource.bondScaleFactor)
+          let bondScaling: Float = uniforms.bondScaling
 
           appendCylinders([(bonds: bondSource.renderInternalBonds, external: false),
                            (bonds: bondSource.renderExternalBonds, external: true)],

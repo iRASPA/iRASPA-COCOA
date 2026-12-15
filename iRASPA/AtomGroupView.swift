@@ -36,13 +36,14 @@ class AtomGroupStackView: NSStackView
 {
   @IBOutlet private weak var textField: NSTextField?
   @IBOutlet private weak var checkBox: NSButton?
-  
+  private var styleBadgeField: NSTextField?
 
   var isSelected: Bool = false
   {
     didSet
     {
       textField?.cell?.backgroundStyle = isSelected ? NSView.BackgroundStyle.emphasized : NSView.BackgroundStyle.normal
+      updateStyleBadgeAppearance()
     }
   }
   
@@ -68,6 +69,61 @@ class AtomGroupStackView: NSStackView
     textField?.alignment = .left
     textField?.setContentHuggingPriority(.defaultLow, for: .horizontal)
     textField?.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+  }
+  
+  func configureStyleBadge(text: String?, toolTip: String?)
+  {
+    guard let text: String = text, !text.isEmpty else
+    {
+      styleBadgeField?.isHidden = true
+      styleBadgeField?.toolTip = nil
+      return
+    }
+    
+    let badge: NSTextField
+    if let existing: NSTextField = styleBadgeField
+    {
+      badge = existing
+    }
+    else
+    {
+      let field: NSTextField = NSTextField(labelWithString: "")
+      field.font = NSFont.systemFont(ofSize: 10.0, weight: .medium)
+      field.alignment = .center
+      field.lineBreakMode = .byTruncatingTail
+      field.isEditable = false
+      field.isSelectable = false
+      field.isBordered = false
+      field.drawsBackground = false
+      field.wantsLayer = true
+      field.layer?.cornerRadius = 4.0
+      field.layer?.masksToBounds = true
+      field.setContentHuggingPriority(.required, for: .horizontal)
+      field.setContentCompressionResistancePriority(.required, for: .horizontal)
+      self.addArrangedSubview(field)
+      self.styleBadgeField = field
+      badge = field
+    }
+    
+    badge.stringValue = " \(text) "
+    badge.toolTip = toolTip
+    badge.isHidden = false
+    updateStyleBadgeAppearance()
+  }
+  
+  private func updateStyleBadgeAppearance()
+  {
+    guard let badge: NSTextField = styleBadgeField, !badge.isHidden else { return }
+    if isSelected
+    {
+      badge.textColor = NSColor.white
+      badge.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
+    }
+    else
+    {
+      badge.textColor = NSColor.controlAccentColor
+      badge.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.14).cgColor
+    }
   }
   
   var draggingImageComponents: [NSDraggingImageComponent]

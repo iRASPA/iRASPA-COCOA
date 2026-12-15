@@ -100,7 +100,7 @@ class MetalAtomSelectionStripesPerspectiveImposterShader
   
   public func renderWithEncoder(_ commandEncoder: MTLRenderCommandEncoder, renderPassDescriptor: MTLRenderPassDescriptor, instanceBuffer: [[MTLBuffer?]], atomPerspectiveImposterShader: MetalAtomPerspectiveImposterShader, frameUniformBuffer: MTLBuffer, structureUniformBuffers:MTLBuffer?, lightUniformBuffers: MTLBuffer?, size: CGSize)
   {
-    if (self.renderStructures.joined().compactMap{$0 as? RKRenderAtomSource}.reduce(false, {$0 || $1.drawAtoms}))
+    if (self.renderStructures.joined().compactMap{$0 as? RKRenderAtomSource}.reduce(false, {$0 || $1.effectiveDrawAtoms}))
     {
       commandEncoder.setDepthStencilState(self.transparentDepthState)
       
@@ -130,7 +130,7 @@ class MetalAtomSelectionStripesPerspectiveImposterShader
             {
               let numberOfAtoms: Int = buffer.length/MemoryLayout<RKInPerInstanceAttributesAtoms>.stride
               
-              if (structure.atomSelectionStyle != .glow && structure.drawAtoms && structure.isVisible &&  (numberOfAtoms > 0) )
+              if (structure.atomSelectionStyle != .glow && structure.effectiveDrawAtoms && structure.isVisible &&  (numberOfAtoms > 0) )
               {
                 commandEncoder.setVertexBuffer(buffer, offset: 0, index: 1)
                 commandEncoder.setVertexBufferOffset(index * MemoryLayout<RKStructureUniforms>.stride, index: 3)

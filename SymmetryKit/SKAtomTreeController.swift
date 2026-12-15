@@ -516,6 +516,63 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
     return item.isDescendantOfNode(hiddenRootNode)
   }
   
+  /// Returns `true` if any node in the atom tree defines a non-`.inherit` visual style override.
+  public var hasGroupStyleOverrides: Bool
+  {
+    func scan(_ nodes: [SKAtomTreeNode]) -> Bool
+    {
+      for node in nodes
+      {
+        if node.styleOverride != .inherit { return true }
+        if !node.childNodes.isEmpty && scan(node.childNodes) { return true }
+      }
+      return false
+    }
+    return scan(hiddenRootNode.childNodes)
+  }
+  
+  /// Returns `true` if any node in the atom tree defines a style override that draws bonds.
+  public var hasGroupBondDrawingOverrides: Bool
+  {
+    func scan(_ nodes: [SKAtomTreeNode]) -> Bool
+    {
+      for node in nodes
+      {
+        if node.styleOverride.drawsBonds { return true }
+        if !node.childNodes.isEmpty && scan(node.childNodes) { return true }
+      }
+      return false
+    }
+    return scan(hiddenRootNode.childNodes)
+  }
+  
+  /// Single O(N) top-down pass mapping each overridden leaf `SKAsymmetricAtom` to its inherited `(style, scale)`.
+  public func effectiveStyleOverridesByAtom() -> [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)]
+  {
+    var result: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = [:]
+    func traverse(_ nodes: [SKAtomTreeNode], inheritedStyle: SKAtomGroupStyleOverride, inheritedScale: Double)
+    {
+      for node in nodes
+      {
+        let activeStyle: SKAtomGroupStyleOverride = node.styleOverride != .inherit ? node.styleOverride : inheritedStyle
+        let activeScale: Double = node.styleOverride != .inherit ? node.styleScaleFactor : inheritedScale
+        if node.isGroup
+        {
+          if !node.childNodes.isEmpty
+          {
+            traverse(node.childNodes, inheritedStyle: activeStyle, inheritedScale: activeScale)
+          }
+        }
+        else if activeStyle != .inherit
+        {
+          result[ObjectIdentifier(node.representedObject)] = (activeStyle, activeScale)
+        }
+      }
+    }
+    traverse(hiddenRootNode.childNodes, inheritedStyle: .inherit, inheritedScale: 1.0)
+    return result
+  }
+  
   // MARK: -
   // MARK: Binary Encodable support
   

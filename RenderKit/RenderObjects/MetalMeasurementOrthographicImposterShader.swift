@@ -134,7 +134,7 @@ class MetalMeasurementOrthographicImposterShader
               for structure in structures
               {
                 if let structure: RKRenderAtomSource = structure as? RKRenderAtomSource,
-                   (structure === renderMeasurementStructure[k] && structure.drawAtoms)
+                   (structure === renderMeasurementStructure[k] && structure.effectiveDrawAtoms)
                 {
                   commandEncoder.setRenderPipelineState(pipeLine)
                   

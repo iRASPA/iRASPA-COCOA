@@ -53,7 +53,7 @@ vertex ShadowMapVertexShaderOut AtomShadowMapVertexShader(const device InPerVert
 {
   ShadowMapVertexShaderOut vert;
   
-  float4 scale = structureUniforms.atomScaleFactor * positions[iid].scale;
+  float4 scale = (structureUniforms.isUnity ? structureUniforms.bondScaling : 1.0) * structureUniforms.atomScaleFactor * positions[iid].scale;
   
   vert.eye_position = shadowUniforms.viewMatrix * structureUniforms.modelMatrix * positions[iid].position;
   
@@ -63,6 +63,11 @@ vertex ShadowMapVertexShaderOut AtomShadowMapVertexShader(const device InPerVert
   float4 pos2 = shadowUniforms.viewMatrix * structureUniforms.modelMatrix *  positions[iid].position;
   pos2.xy += scale.xy * vertices[vid].position.xy;
   vert.position = shadowUniforms.projectionMatrix * pos2;
+  
+  if (positions[iid].position.w < 0.0)
+  {
+    vert.position = float4(0.0, 0.0, 0.0, -1.0);
+  }
   
   return vert;
 }
@@ -116,7 +121,7 @@ vertex AmbientOcclusionVertexShaderOut AmbientOcclusionVertexShader(const device
   AmbientOcclusionVertexShaderOut vert;
   
   vert.atomCenterPosition = structureUniforms.modelMatrix *  instance[iid].position;
-  vert.sphere_radius = structureUniforms.atomScaleFactor * instance[iid].scale;
+  vert.sphere_radius = (structureUniforms.isUnity ? structureUniforms.bondScaling : 1.0) * structureUniforms.atomScaleFactor * instance[iid].scale;
   
   uint patchNumber=structureUniforms.ambientOcclusionPatchNumber;
   float patchSize=structureUniforms.ambientOcclusionPatchSize;

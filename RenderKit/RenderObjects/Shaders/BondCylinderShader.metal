@@ -162,13 +162,14 @@ static BondCylinderFrame bondCylinderFrame(const device InPerInstanceAttributesB
 
   // internal: model x maps to v2 and model z to v1; external: model x to -v1 and model z to -v2. These
   // match the orientationMatrix of the triangle-mesh bond shaders.
-  float3 displacement = structureUniforms.bondScaling * (external ? (offset.x * (-v1) + offset.y * (-v2))
-                                                                  : (offset.x * v2 + offset.y * v1));
+  float instanceBondScale = structureUniforms.bondScaling * max(positions[iid].scale.y, 0.0);
+  float3 displacement = instanceBondScale * (external ? (offset.x * (-v1) + offset.y * (-v2))
+                                                      : (offset.x * v2 + offset.y * v1));
 
   BondCylinderFrame frame;
   frame.a = (modelView * float4(pos1.xyz + displacement, 1.0)).xyz;
   frame.b = (modelView * float4(pos2.xyz + displacement, 1.0)).xyz;
-  frame.radius = structureUniforms.bondScaling * radiusFactor;
+  frame.radius = instanceBondScale * radiusFactor;
   frame.axis1 = normalize((modelView * float4(v1, 0.0)).xyz);
   frame.axis2 = normalize((modelView * float4(v2, 0.0)).xyz);
   return frame;
@@ -841,8 +842,9 @@ vertex BondCylinderPickingImposterVertexShaderOut PickingInternalBondCylinderImp
   float3 v2 = normalize(cross(dr, v1));
   
   // model x-axis maps to v2, model z-axis maps to v1 (matches the orientationMatrix of BondCylinderVertexShader)
-  float3 displacement = structureUniforms.bondScaling * (offset.x * v2 + offset.y * v1);
-  float radius = structureUniforms.bondScaling * radiusFactor;
+  float instanceBondScale = structureUniforms.bondScaling * max(positions[iid].scale.y, 0.0);
+  float3 displacement = instanceBondScale * (offset.x * v2 + offset.y * v1);
+  float radius = instanceBondScale * radiusFactor;
   
   float4x4 mv = frameUniforms.viewMatrix * structureUniforms.modelMatrix;
   float3 a = (mv * float4(pos1.xyz + displacement, 1.0)).xyz;
@@ -912,8 +914,9 @@ vertex BondCylinderPickingImposterVertexShaderOut PickingExternalBondCylinderImp
   float3 v2 = normalize(cross(dr, v1));
   
   // model x-axis maps to -v1, model z-axis maps to -v2 (matches the orientationMatrix of ExternalBondCylinderVertexShader)
-  float3 displacement = structureUniforms.bondScaling * (offset.x * (-v1) + offset.y * (-v2));
-  float radius = structureUniforms.bondScaling * radiusFactor;
+  float instanceBondScale = structureUniforms.bondScaling * max(positions[iid].scale.y, 0.0);
+  float3 displacement = instanceBondScale * (offset.x * (-v1) + offset.y * (-v2));
+  float radius = instanceBondScale * radiusFactor;
   
   float4x4 mv = frameUniforms.viewMatrix * structureUniforms.modelMatrix;
   float3 a = (mv * float4(pos1.xyz + displacement, 1.0)).xyz;
@@ -1044,8 +1047,9 @@ vertex BondSelectionImposterVertexShaderOut internalBondSelectionImposterVertexS
   float3 v2 = normalize(cross(dr, v1));
   
   // model x-axis maps to v2, model z-axis maps to v1 (matches the orientationMatrix of BondCylinderVertexShader)
-  float3 displacement = structureUniforms.bondScaling * (offset.x * v2 + offset.y * v1);
-  float radius = structureUniforms.bondScaling * radiusFactor * 1.01 * structureUniforms.bondSelectionScaling;
+  float instanceBondScale = structureUniforms.bondScaling * max(positions[iid].scale.y, 0.0);
+  float3 displacement = instanceBondScale * (offset.x * v2 + offset.y * v1);
+  float radius = instanceBondScale * radiusFactor * 1.01 * structureUniforms.bondSelectionScaling;
   
   float4x4 mv = frameUniforms.viewMatrix * structureUniforms.modelMatrix;
   float3 a = (mv * float4(pos1.xyz + displacement, 1.0)).xyz;
@@ -1107,8 +1111,9 @@ vertex BondSelectionImposterVertexShaderOut externalBondSelectionImposterVertexS
   float3 v2 = normalize(cross(dr, v1));
   
   // model x-axis maps to -v1, model z-axis maps to -v2 (matches the orientationMatrix of ExternalBondCylinderVertexShader)
-  float3 displacement = structureUniforms.bondScaling * (offset.x * (-v1) + offset.y * (-v2));
-  float radius = structureUniforms.bondScaling * radiusFactor * 1.01 * structureUniforms.bondSelectionScaling;
+  float instanceBondScale = structureUniforms.bondScaling * max(positions[iid].scale.y, 0.0);
+  float3 displacement = instanceBondScale * (offset.x * (-v1) + offset.y * (-v2));
+  float radius = instanceBondScale * radiusFactor * 1.01 * structureUniforms.bondSelectionScaling;
   
   float4x4 mv = frameUniforms.viewMatrix * structureUniforms.modelMatrix;
   float3 a = (mv * float4(pos1.xyz + displacement, 1.0)).xyz;
