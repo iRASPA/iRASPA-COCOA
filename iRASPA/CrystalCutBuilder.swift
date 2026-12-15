@@ -103,12 +103,23 @@ extension CrystalCutSource
     let fixed: Bool
   }
 
-  @MainActor func structure(from original: Structure, document: iRASPADocument, name: String, cell: SKCell?,
-                            labels: [String], atoms: [Placement], periodicInPlane: Bool) throws -> Structure
+  enum Boundary { case isolated, slab, periodic }
+
+  @MainActor private func siteParents(in original: Structure) throws -> [SKAsymmetricAtom]
   {
     guard try CrystalCutSource(original) == self else
     { throw Invalid("The source changed. Review the updated preview.") }
     let parents = original.atomTreeController.flattenedLeafNodes().map(\.representedObject)
+    return sites.map { parents[$0.parent] }
+  }
+
+  /// For a two-material cut, indices into the second source follow the first source's sites.
+  @MainActor func structure(from original: Structure, document: iRASPADocument, name: String, cell: SKCell?,
+                            labels: [String], atoms: [Placement], boundary: Boundary,
+                            second: (CrystalCutSource, Structure)? = nil) throws -> Structure
+  {
+    var parents = try siteParents(in: original)
+    if let (snapshot, other) = second { parents += try snapshot.siteParents(in: other) }
     let structure = cell == nil ? Structure.molecule(name: name) : Structure.crystal(name: name)
     if let cell { structure.cell = cell }
     structure.structureMaterialType = original.structureMaterialType
@@ -123,7 +134,7 @@ extension CrystalCutSource
     }
     for (i,site) in atoms.enumerated()
     {
-      let atom = SKAsymmetricAtom(atom: parents[sites[site.source].parent])
+      let atom = SKAsymmetricAtom(atom: parents[site.source])
       atom.fractional = cell != nil
       if let cell
       {
@@ -151,8 +162,8 @@ extension CrystalCutSource
     // with unusually large bond-distance criteria.
     let bonds = structure.computeBonds()
     structure.bondSetController.bonds = bonds.filter {
-      if cell == nil { return true }
-      if !periodicInPlane { return $0.boundaryType == .internal }
+      if cell == nil || boundary == .periodic { return true }
+      if boundary == .isolated { return $0.boundaryType == .internal }
       return abs($0.atom1.position.z - $0.atom2.position.z) <= 0.5
     }
     structure.bondSetController.tag()

@@ -199,6 +199,120 @@ struct MaterialsBuilderChecks
     return source
   }
 
+  @MainActor static func checkInterfaces(_ document: iRASPADocument) throws
+  {
+    let binary = slabFixture(), copper = particleFixture()
+    func cut(_ source: Structure, _ indices: SIMD3<Int> = SIMD3(0,0,1)) throws -> SlabCut
+    {
+      try SlabCut(source: CrystalCutSource(source), indices: indices)
+    }
+    let base = try cut(binary), film = try cut(copper)
+    var recipe = InterfaceRecipe(substrateTop: 1, substrateLayers: 3, filmLayers: 2, gap: 2, vacuum: 12)
+    let stack = try recipe.geometry(substrate: base, film: film)
+    let m = stack.match
+    precondition(m.substrate.determinant == 1 && m.film.determinant == 4 && m.mismatch < 1e-10)
+    precondition(stack.atoms.count == 11 && stack.atoms[2].source == 1 && stack.labels.count == 5)
+    precondition(stack.cell.unitCell[2].z == 20 && stack.atoms[3].position.z - stack.atoms[2].position.z == 2)
+    precondition(Set(stack.atoms.filter { $0.isFilm }.map(\.position)).count == 8)
+    let output = try stack.structure(substrate: binary, film: copper, document: document)
+    let encoder = BinaryEncoder()
+    encoder.encode(iRASPAObject(structure: output))
+    let restored = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+    for sample in [output,restored]
+    {
+      let tree = sample.atomTreeController
+      precondition(sample.spaceGroupHallNumber == 1 && sample.isFractional)
+      precondition(tree.rootNodes.map(\.displayName) == stack.labels)
+      let atoms = tree.flattenedLeafNodes().map(\.representedObject)
+      precondition(atoms.count == 11 && atoms[0].elementIdentifier == 17 && atoms[1].charge == 1)
+      precondition(atoms.suffix(8).allSatisfy { $0.elementIdentifier == 29 && $0.charge == 0.25 && $0.occupancy == 0.8 })
+      precondition(atoms.allSatisfy { $0.position.min() >= 0 && $0.position.max() < 1 })
+      precondition(sample.bondSetController.bonds.allSatisfy { abs($0.atom1.position.z - $0.atom2.position.z) <= 0.5 })
+    }
+    recipe.repeats = 3
+    recipe.vacuum = nil
+    let periodic = try recipe.geometry(substrate: base, film: film)
+    precondition(periodic.periodic && periodic.cell.unitCell[2].z == 30 && periodic.labels.count == 15)
+    precondition(periodic.atoms.count == 33 && periodic.atoms[11].position.z - periodic.atoms[0].position.z == 10)
+    recipe.repeats = 1
+    recipe.gap = 0.3
+    recipe.shift = SIMD2(0.99,-1)
+    recipe.substrateLayers = 2
+    // The bottom substrate plane and the top film plane also meet across z.
+    let contacts = try recipe.geometry(substrate: base, film: film)
+    precondition(contacts.overlaps.count == 2)
+    precondition((try? contacts.structure(substrate: binary, film: copper, document: document)) == nil)
+    recipe.vacuum = 10
+    let free = try recipe.geometry(substrate: base, film: film)
+    precondition(free.overlaps.count == 1)
+    recipe.removeOverlaps = true
+    let cleaned = try recipe.geometry(substrate: base, film: film)
+    precondition(cleaned.removed == 1 && cleaned.atoms.count == 9 && cleaned.overlaps.isEmpty)
+    recipe.shift = SIMD2(0.25,0.25)
+    let shifted = try recipe.geometry(substrate: base, film: film)
+    precondition(shifted.removed == 0 && shifted.atoms.count == 10)
+    recipe.shift = .zero
+    recipe.substrateTop = 0
+    precondition((try? recipe.geometry(substrate: base, film: base)) == nil) // would remove a layer
+
+    // A square lattice rotated by atan(3/4) has a coincidence cell of index 5.
+    let angle = atan2(3.0,4.0) * 180 / Double.pi
+    var search = InterfaceMatch.Search(maxCells: 5, angle: angle, tolerance: 0, mismatch: 0, strain: 0)
+    let twisted = try InterfaceRecipe(search: search, substrateLayers: 1, filmLayers: 1)
+      .geometry(substrate: film, film: film)
+    precondition(abs(twisted.match.angle - angle) < 1e-8 && twisted.atoms.count == 10)
+    precondition(abs(twisted.match.common.determinant - 20) < 1e-8)
+    for material in [true,false]
+    {
+      let points = twisted.atoms.filter { $0.isFilm == material }.map { SIMD2<Int>(round($0.uv * 1e6)) }
+      precondition(Set(points).count == 5)
+    }
+    search.maxCells = 4
+    precondition((try? search.best(substrate: film, film: film)) == nil)
+    search.maxCells = 5
+    search.angle = -angle
+    let reverse = try search.best(substrate: film, film: film)
+    precondition(abs(reverse.angle + angle) < 1e-8)
+    let strained = particleFixture()
+    strained.cell = SKCell(unitCell: double3x3(diagonal: SIMD3(2.08,2.08,2)))
+    let larger = try cut(strained)
+    search = InterfaceMatch.Search(maxCells: 1, strain: 0.021)
+    precondition((try? search.best(substrate: film, film: larger)) == nil)
+    search.constraint = .shared
+    let shared = try search.best(substrate: film, film: larger)
+    precondition(abs(shared.common[0].x - 2.04) < 1e-8 && abs(shared.substrateStrain - 0.02) < 1e-8)
+    precondition(abs(shared.filmStrain - 0.04 / 2.08) < 1e-8)
+    search.strain = 0.05
+    search.constraint = .fixedFilm
+    let fixed = try search.best(substrate: film, film: larger)
+    precondition(fixed.filmStrain == 0 && abs(fixed.substrateStrain - 0.04) < 1e-8)
+    search.mismatch = 0.03
+    precondition((try? search.best(substrate: film, film: larger)) == nil)
+    // A shear leaves the area unchanged but still stretches a principal axis.
+    let shear = particleFixture()
+    shear.cell = SKCell(unitCell: double3x3(columns: (SIMD3(2,0,0), SIMD3(0.2,2,0), SIMD3(0,0,2))))
+    let sheared = try cut(shear)
+    search = InterfaceMatch.Search(maxCells: 1, tolerance: 3, mismatch: 0.05, strain: 0.06)
+    precondition((try? search.best(substrate: film, film: sheared)) == nil)
+    search.mismatch = 0.06
+    let distorted = try search.best(substrate: film, film: sheared)
+    precondition(abs(distorted.angle - atan(0.05) * 180 / Double.pi) < 1e-8)
+    precondition(abs(distorted.filmStrain - (sqrt(1.0025) + 0.05 - 1)) < 1e-8)
+    let tilted = try cut(copper, SIMD3(1,1,1))
+    let oblique = try InterfaceRecipe().geometry(substrate: tilted, film: tilted)
+    precondition(oblique.atoms.count == 7 && abs(oblique.match.common.determinant - 4 * sqrt(3)) < 1e-8)
+    let side = try cut(binary, SIMD3(1,0,0))
+    let cross = try InterfaceRecipe(filmBottom: 1).geometry(substrate: base, film: side)
+    precondition(cross.atoms[4].source == 1 && cross.atoms[3].source == 0)
+    for bad in [InterfaceRecipe(substrateLayers: 0), InterfaceRecipe(filmBottom: 5), InterfaceRecipe(gap: -1),
+                InterfaceRecipe(repeats: 0), InterfaceRecipe(vacuum: 0), InterfaceRecipe(cutoff: .nan),
+                InterfaceRecipe(substrateLayers: 512, repeats: 64),
+                InterfaceRecipe(substrateLayers: 1, filmLayers: 1, gap: 0, repeats: 2)]
+    { precondition((try? bad.geometry(substrate: base, film: film)) == nil) }
+    copper.atomTreeController.rootNodes[0].representedObject.charge = 0
+    precondition((try? stack.structure(substrate: binary, film: copper, document: document)) == nil)
+  }
+
   @MainActor static func checkSlabGeometry(_ document: iRASPADocument) throws
   {
     let crystal = slabFixture()
@@ -798,11 +912,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 10 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 11 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder", "Surface and Slab Builder", "Nanoparticle Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder", "Surface and Slab Builder", "Nanoparticle Builder", "Interface and Heterostructure Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -1757,6 +1871,80 @@ struct MaterialsBuilderChecks
     builderTabs.modelChanged()
     precondition(builderTabs.activeStructure?.materialType == .molecule)
     undo.undo()
+    builderTabs.modelChanged()
+    try checkInterfaces(document)
+    let interfaceBase = slabFixture()
+    precondition(builderTabs.insertStructure(interfaceBase))
+    builderTabs.modelChanged()
+    selectBuilder("Interface and Heterostructure Builder")
+    let interfacePage = builderTabs.activeBuilder as! InterfaceBuilderViewController
+    let interfaceButtons = interfacePage.view.allSubViewsOf(type: NSButton.self)
+    let makeInterface = interfaceButtons.first { $0.title == "New Interface" }!
+    let interfaceModel = interfacePage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    func waitForInterface()
+    {
+      let end = Date().addingTimeInterval(4)
+      while !makeInterface.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+      precondition(makeInterface.isEnabled && interfaceModel.chain != nil)
+    }
+    func setInterface(_ title: String, _ value: String)
+    {
+      let field = interfacePage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == title }!
+      field.stringValue = value
+      interfacePage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+    }
+    waitForInterface()
+    precondition(interfaceModel.chain?.atoms.count == 16 && interfaceModel.chain?.atoms.last?.element == 29)
+    for height in [510, 750, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      testWindow.layoutIfNeeded()
+      for control in interfacePage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let rect = control.convert(control.bounds, to: interfacePage.view)
+        precondition(interfacePage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped interface control \(control)")
+      }
+      precondition(interfaceModel.bounds.height > 32)
+    }
+    setInterface("Film l", "0")
+    precondition(!makeInterface.isEnabled && interfaceModel.chain == nil)
+    setInterface("Film l", "1")
+    setInterface("Interface gap", "0.5")
+    let endOverlap = Date().addingTimeInterval(4)
+    while interfaceModel.chain == nil && Date() < endOverlap { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(!makeInterface.isEnabled && interfaceModel.chain?.clashes.count == 1)
+    let removeFilm = interfaceButtons.first { $0.title == "Remove overlapping film atoms" }!
+    removeFilm.state = .on
+    removeFilm.sendAction(removeFilm.action, to: removeFilm.target)
+    waitForInterface()
+    precondition(interfaceModel.chain?.atoms.count == 15)
+    setInterface("Interface gap", "2")
+    setInterface("Layer pairs", "2")
+    setInterface("Film shift u", "1/4")
+    let modeMenu = interfacePage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("Periodic stack") }!
+    modeMenu.selectItem(at: 1)
+    modeMenu.sendAction(modeMenu.action, to: modeMenu.target)
+    waitForInterface()
+    precondition(interfaceModel.chain?.atoms.count == 32)
+    let tile = interfaceButtons.first { $0.title == "3 × 3 preview" }!
+    tile.state = .on
+    tile.sendAction(tile.action, to: tile.target)
+    precondition(interfaceModel.chain?.atoms.count == 9 * 32)
+    makeInterface.sendAction(makeInterface.action, to: makeInterface.target)
+    builderTabs.modelChanged()
+    let interface = builderTabs.activeStructure!
+    precondition(interface !== interfaceBase && interface !== particleSource && interface.spaceGroupHallNumber == 1)
+    precondition(interface.atomTreeController.rootNodes.count == 14 && interface.cell.unitCell[2].z == 28)
+    precondition(interface.atomTreeController.flattenedLeafNodes().count == 32)
+    precondition(interfaceBase.atomTreeController.rootNodes.count == 2 && particleSource.atomTreeController.rootNodes.count == 1)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === interfaceBase)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === interface)
+    undo.undo()
+    undo.undo()
     frame.object = structure
     builderTabs.modelChanged()
     selectBuilder("MOF Builder")
@@ -1807,7 +1995,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, ten-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, eleven-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

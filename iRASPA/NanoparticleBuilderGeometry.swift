@@ -345,6 +345,6 @@ struct NanoparticleGeometry
       }
     }
     return try source.structure(from: original, document: document, name: name, cell: cell,
-                                labels: labels, atoms: placements, periodicInPlane: false)
+                                labels: labels, atoms: placements, boundary: .isolated)
   }
 }

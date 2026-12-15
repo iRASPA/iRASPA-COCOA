@@ -332,6 +332,6 @@ struct SlabGeometry
     let sites = atoms.map { CrystalCutSource.Placement(source: $0.source, position: $0.position,
                                                        group: $0.layer, fixed: $0.layer < frozen) }
     return try source.structure(from: original, document: document, name: name, cell: cell,
-                                labels: labels, atoms: sites, periodicInPlane: true)
+                                labels: labels, atoms: sites, boundary: .slab)
   }
 }
