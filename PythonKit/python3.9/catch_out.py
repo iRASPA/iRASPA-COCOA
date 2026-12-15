@@ -178,6 +178,38 @@ class InteractiveConsole:
       sys.stderr.write(self._format_exception())
     return False
 
+  def run_script_file(self, path):
+    """Read and execute a .py script file inside the interactive console namespace."""
+    self.buffer = []
+    try:
+      with open(path, "r", encoding="utf-8") as handle:
+        source = handle.read()
+    except BaseException:
+      sys.stderr.write(self._format_exception())
+      return False
+
+    try:
+      code = compile(source, path, "exec")
+    except SyntaxError:
+      sys.stderr.write(self._format_exception())
+      return False
+
+    had_file = "__file__" in self.namespace
+    old_file = self.namespace.get("__file__")
+    self.namespace["__file__"] = path
+    try:
+      exec(code, self.namespace)
+    except SystemExit:
+      sys.stderr.write("SystemExit ignored in embedded console.\n")
+    except BaseException:
+      sys.stderr.write(self._format_exception())
+    finally:
+      if had_file:
+        self.namespace["__file__"] = old_file
+      else:
+        self.namespace.pop("__file__", None)
+    return True
+
 
 _console = None
 
@@ -193,6 +225,13 @@ def push_line(line):
   if _console is None:
     _console = InteractiveConsole({})
   return _console.push(line)
+
+
+def run_script_file(path):
+  global _console
+  if _console is None:
+    _console = InteractiveConsole({})
+  return _console.run_script_file(path)
 
 
 def reset_console_buffer():

@@ -38,6 +38,10 @@ public class PythonScriptTextView: LineNumberView
 {
   public var previousTextCount: Int = 0
   private var committedLinePrompts: [Int: String] = [:]
+  private var isHighlightingPythonDrop: Bool = false
+  public var onDropPythonFiles: (([URL]) -> Void)? = nil
+  public var onRequestRunScript: (() -> Void)? = nil
+  public var onRequestClearConsole: (() -> Void)? = nil
   public var activePrompt: String = ">>>"
   {
     didSet
@@ -65,6 +69,7 @@ public class PythonScriptTextView: LineNumberView
     self.isSelectable = true
     
     self.font = NSFont.userFixedPitchFont(ofSize: NSFont.systemFontSize)
+    self.registerForDraggedTypes([.fileURL, .string])
   }
 
   public override func setUpLineNumberView()
@@ -255,6 +260,147 @@ public class PythonScriptTextView: LineNumberView
     var rect = rect
     rect.size.width += caretSize - 1
     super.setNeedsDisplay(rect, avoidAdditionalLayout: flag)
+  }
+
+  // MARK: - Clear Console & Context Menu
+
+  public func clearConsole(banner: String)
+  {
+    self.committedLinePrompts.removeAll()
+    self.string = ""
+    self.previousTextCount = 0
+    if !banner.isEmpty
+    {
+      self.pythonOut(string: NSString(string: banner))
+    }
+    let end: Int = (self.string as NSString).length
+    self.setSelectedRange(NSMakeRange(end, 0))
+    self.scrollRangeToVisible(NSMakeRange(end, 0))
+    self.lineNumberRulerView?.needsDisplay = true
+  }
+
+  public override func menu(for event: NSEvent) -> NSMenu?
+  {
+    let menu: NSMenu = super.menu(for: event) ?? NSMenu()
+    var insertionIndex: Int = 0
+    if onRequestRunScript != nil
+    {
+      let runItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Run Python Script…", comment: ""),
+                                           action: #selector(handleRunScriptMenuItem(_:)),
+                                           keyEquivalent: "")
+      runItem.target = self
+      menu.insertItem(runItem, at: insertionIndex)
+      insertionIndex += 1
+    }
+    if onRequestClearConsole != nil
+    {
+      let clearItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Clear Console", comment: ""),
+                                             action: #selector(handleClearConsoleMenuItem(_:)),
+                                             keyEquivalent: "")
+      clearItem.target = self
+      menu.insertItem(clearItem, at: insertionIndex)
+      insertionIndex += 1
+    }
+    if insertionIndex > 0
+    {
+      menu.insertItem(NSMenuItem.separator(), at: insertionIndex)
+    }
+    return menu
+  }
+
+  @objc private func handleRunScriptMenuItem(_ sender: Any?)
+  {
+    onRequestRunScript?()
+  }
+
+  @objc private func handleClearConsoleMenuItem(_ sender: Any?)
+  {
+    onRequestClearConsole?()
+  }
+
+  // MARK: - Drag & Drop .py Scripts
+
+  private func pythonScriptURLs(from sender: NSDraggingInfo) -> [URL]
+  {
+    let pasteboard: NSPasteboard = sender.draggingPasteboard
+    guard let urls: [URL] = pasteboard.readObjects(forClasses: [NSURL.self],
+                                                   options: [.urlReadingFileURLsOnly: true]) as? [URL] else
+    {
+      return []
+    }
+    return urls.filter { $0.pathExtension.lowercased() == "py" }
+  }
+
+  private func setPythonDropHighlight(_ active: Bool)
+  {
+    guard isHighlightingPythonDrop != active else { return }
+    isHighlightingPythonDrop = active
+    let targetView: NSView = self.enclosingScrollView ?? self
+    targetView.wantsLayer = true
+    if active
+    {
+      targetView.layer?.borderWidth = 2.0
+      targetView.layer?.borderColor = NSColor.controlAccentColor.cgColor
+      targetView.layer?.cornerRadius = 4.0
+    }
+    else
+    {
+      targetView.layer?.borderWidth = 0.0
+      targetView.layer?.borderColor = nil
+    }
+  }
+
+  public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation
+  {
+    if !pythonScriptURLs(from: sender).isEmpty
+    {
+      setPythonDropHighlight(true)
+      return .copy
+    }
+    return super.draggingEntered(sender)
+  }
+
+  public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation
+  {
+    if !pythonScriptURLs(from: sender).isEmpty
+    {
+      setPythonDropHighlight(true)
+      return .copy
+    }
+    return super.draggingUpdated(sender)
+  }
+
+  public override func draggingExited(_ sender: NSDraggingInfo?)
+  {
+    setPythonDropHighlight(false)
+    super.draggingExited(sender)
+  }
+
+  public override func draggingEnded(_ sender: NSDraggingInfo)
+  {
+    setPythonDropHighlight(false)
+    super.draggingEnded(sender)
+  }
+
+  public override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool
+  {
+    if !pythonScriptURLs(from: sender).isEmpty
+    {
+      return true
+    }
+    return super.prepareForDragOperation(sender)
+  }
+
+  public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool
+  {
+    let urls: [URL] = pythonScriptURLs(from: sender)
+    setPythonDropHighlight(false)
+    if !urls.isEmpty
+    {
+      onDropPythonFiles?(urls)
+      return true
+    }
+    return super.performDragOperation(sender)
   }
  
 }

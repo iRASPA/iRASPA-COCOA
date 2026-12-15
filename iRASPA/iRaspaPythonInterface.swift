@@ -55,6 +55,287 @@ struct PythonDirtyFlags: OptionSet
   static let boundingBox: PythonDirtyFlags  = PythonDirtyFlags(rawValue: 1 << 6)
 }
 
+private struct PythonStructureUndoSnapshot
+{
+  struct NodeState
+  {
+    let node: SKAtomTreeNode
+    let displayName: String
+    let children: [SKAtomTreeNode]
+    let styleOverride: SKAtomGroupStyleOverride
+    let styleScaleFactor: Double
+  }
+
+  struct AtomState
+  {
+    let atom: SKAsymmetricAtom
+    let position: SIMD3<Double>
+    let displacement: SIMD3<Double>
+    let elementIdentifier: Int
+    let displayName: String
+    let uniqueForceFieldName: String
+    let residueName: String
+    let residueSequenceNumber: Int
+    let chainIdentifier: Character
+    let segmentIdentifier: String
+    let charge: Double
+    let occupancy: Double
+    let temperaturefactor: Double
+    let drawRadius: Double
+    let color: NSColor
+    let colorOverride: NSColor?
+    let isVisible: Bool
+    let isRibbonVisible: Bool
+  }
+
+  let rootNodes: [SKAtomTreeNode]
+  let nodeStates: [NodeState]
+  let atomStates: [AtomState]
+  let selectedTreeNodes: Set<SKAtomTreeNode>
+  let selectedTreeNode: SKAtomTreeNode?
+
+  let structureDisplayName: String
+  let isVisible: Bool
+  let drawAtoms: Bool
+  let drawBonds: Bool
+  let drawUnitCell: Bool
+  let atomScaleFactor: Double
+  let bondScaleFactor: Double
+  let atomRepresentationStyle: Structure.RepresentationStyle
+  let atomRepresentationType: Structure.RepresentationType
+  let drawRibbon: Bool?
+  let ribbonScaleFactor: Double?
+  let drawPolyhedra: Bool
+  let polyhedraOpacity: Double
+  let polyhedraClipToUnitCell: Bool
+  let polyhedraEdgeStrength: Double
+  let polyhedraDrawRanges: [RKPolyhedronDrawRange]
+  let polyhedraSavedColors: [NSColor]?
+  let polyhedraSavedVisibleIndices: Set<Int>?
+
+  static func capture(from structure: Structure) -> PythonStructureUndoSnapshot
+  {
+    var nodes: [NodeState] = []
+    var atoms: [AtomState] = []
+    var seenAtoms: Set<ObjectIdentifier> = []
+
+    func visit(_ list: [SKAtomTreeNode])
+    {
+      for node in list
+      {
+        nodes.append(NodeState(node: node,
+                               displayName: node.displayName,
+                               children: node.childNodes,
+                               styleOverride: node.styleOverride,
+                               styleScaleFactor: node.styleScaleFactor))
+        let atom: SKAsymmetricAtom = node.representedObject
+        if seenAtoms.insert(ObjectIdentifier(atom)).inserted
+        {
+          atoms.append(AtomState(atom: atom,
+                                 position: atom.position,
+                                 displacement: atom.displacement,
+                                 elementIdentifier: atom.elementIdentifier,
+                                 displayName: atom.displayName,
+                                 uniqueForceFieldName: atom.uniqueForceFieldName,
+                                 residueName: atom.residueName,
+                                 residueSequenceNumber: atom.residueSequenceNumber,
+                                 chainIdentifier: atom.chainIdentifier,
+                                 segmentIdentifier: atom.segmentIdentifier,
+                                 charge: atom.charge,
+                                 occupancy: atom.occupancy,
+                                 temperaturefactor: atom.temperaturefactor,
+                                 drawRadius: atom.drawRadius,
+                                 color: atom.color,
+                                 colorOverride: atom.colorOverride,
+                                 isVisible: atom.isVisible,
+                                 isRibbonVisible: atom.isRibbonVisible))
+        }
+        if !node.childNodes.isEmpty
+        {
+          visit(node.childNodes)
+        }
+      }
+    }
+
+    let roots: [SKAtomTreeNode] = structure.atomTreeController.rootNodes
+    visit(roots)
+
+    return PythonStructureUndoSnapshot(
+      rootNodes: roots,
+      nodeStates: nodes,
+      atomStates: atoms,
+      selectedTreeNodes: structure.atomTreeController.selectedTreeNodes,
+      selectedTreeNode: structure.atomTreeController.selectedTreeNode,
+      structureDisplayName: structure.displayName,
+      isVisible: structure.isVisible,
+      drawAtoms: structure.drawAtoms,
+      drawBonds: structure.drawBonds,
+      drawUnitCell: structure.drawUnitCell,
+      atomScaleFactor: structure.atomScaleFactor,
+      bondScaleFactor: structure.bondScaleFactor,
+      atomRepresentationStyle: structure.atomRepresentationStyle,
+      atomRepresentationType: structure.atomRepresentationType,
+      drawRibbon: structure.ribbonAppearanceEditor?.drawRibbon,
+      ribbonScaleFactor: structure.ribbonAppearanceEditor?.ribbonScaleFactor,
+      drawPolyhedra: structure.drawPolyhedra,
+      polyhedraOpacity: structure.polyhedraOpacity,
+      polyhedraClipToUnitCell: structure.polyhedraClipToUnitCell,
+      polyhedraEdgeStrength: structure.polyhedraEdgeStrength,
+      polyhedraDrawRanges: structure.polyhedraDrawRanges,
+      polyhedraSavedColors: structure.polyhedraSavedColors,
+      polyhedraSavedVisibleIndices: structure.polyhedraSavedVisibleIndices
+    )
+  }
+
+  func differs(from structure: Structure) -> Bool
+  {
+    if structureDisplayName != structure.displayName ||
+       isVisible != structure.isVisible ||
+       drawAtoms != structure.drawAtoms ||
+       drawBonds != structure.drawBonds ||
+       drawUnitCell != structure.drawUnitCell ||
+       atomScaleFactor != structure.atomScaleFactor ||
+       bondScaleFactor != structure.bondScaleFactor ||
+       atomRepresentationStyle != structure.atomRepresentationStyle ||
+       atomRepresentationType != structure.atomRepresentationType ||
+       drawRibbon != structure.ribbonAppearanceEditor?.drawRibbon ||
+       ribbonScaleFactor != structure.ribbonAppearanceEditor?.ribbonScaleFactor ||
+       drawPolyhedra != structure.drawPolyhedra ||
+       polyhedraOpacity != structure.polyhedraOpacity ||
+       polyhedraClipToUnitCell != structure.polyhedraClipToUnitCell ||
+       polyhedraEdgeStrength != structure.polyhedraEdgeStrength ||
+       polyhedraDrawRanges.count != structure.polyhedraDrawRanges.count
+    {
+      return true
+    }
+    for (a, b) in zip(polyhedraDrawRanges, structure.polyhedraDrawRanges)
+    {
+      if a.isVisible != b.isVisible || a.color != b.color { return true }
+    }
+    let currentRoots: [SKAtomTreeNode] = structure.atomTreeController.rootNodes
+    if currentRoots.count != rootNodes.count { return true }
+    for (a, b) in zip(rootNodes, currentRoots) where a !== b { return true }
+
+    for ns in nodeStates
+    {
+      if ns.node.displayName != ns.displayName ||
+         ns.node.styleOverride != ns.styleOverride ||
+         ns.node.styleScaleFactor != ns.styleScaleFactor ||
+         ns.node.childNodes.count != ns.children.count
+      {
+        return true
+      }
+      for (c1, c2) in zip(ns.children, ns.node.childNodes) where c1 !== c2 { return true }
+    }
+    for s in atomStates
+    {
+      let a: SKAsymmetricAtom = s.atom
+      if a.position != s.position ||
+         a.displacement != s.displacement ||
+         a.elementIdentifier != s.elementIdentifier ||
+         a.displayName != s.displayName ||
+         a.uniqueForceFieldName != s.uniqueForceFieldName ||
+         a.charge != s.charge ||
+         a.occupancy != s.occupancy ||
+         a.temperaturefactor != s.temperaturefactor ||
+         a.drawRadius != s.drawRadius ||
+         a.isVisible != s.isVisible ||
+         a.isRibbonVisible != s.isRibbonVisible ||
+         a.color != s.color ||
+         a.colorOverride != s.colorOverride
+      {
+        return true
+      }
+    }
+    return false
+  }
+
+  func restore(to structure: Structure)
+  {
+    var geometryChanged: Bool = false
+    var ribbonChanged: Bool = false
+
+    for ns in nodeStates
+    {
+      ns.node.displayName = ns.displayName
+      ns.node.childNodes = ns.children
+      ns.node.styleOverride = ns.styleOverride
+      ns.node.styleScaleFactor = ns.styleScaleFactor
+      for child in ns.children
+      {
+        child.parentNode = ns.node
+      }
+    }
+    structure.atomTreeController.rootNodes = rootNodes
+    structure.atomTreeController.selectedTreeNodes = selectedTreeNodes
+    structure.atomTreeController.selectedTreeNode = selectedTreeNode
+
+    for s in atomStates
+    {
+      let a: SKAsymmetricAtom = s.atom
+      let posChanged: Bool = (a.position != s.position || a.displacement != s.displacement || a.elementIdentifier != s.elementIdentifier)
+      if a.isRibbonVisible != s.isRibbonVisible || a.colorOverride != s.colorOverride
+      {
+        ribbonChanged = true
+      }
+      a.position = s.position
+      a.displacement = s.displacement
+      a.elementIdentifier = s.elementIdentifier
+      a.displayName = s.displayName
+      a.uniqueForceFieldName = s.uniqueForceFieldName
+      a.residueName = s.residueName
+      a.residueSequenceNumber = s.residueSequenceNumber
+      a.chainIdentifier = s.chainIdentifier
+      a.segmentIdentifier = s.segmentIdentifier
+      a.charge = s.charge
+      a.occupancy = s.occupancy
+      a.temperaturefactor = s.temperaturefactor
+      a.drawRadius = s.drawRadius
+      a.color = s.color
+      a.colorOverride = s.colorOverride
+      a.isVisible = s.isVisible
+      a.isRibbonVisible = s.isRibbonVisible
+      if posChanged
+      {
+        structure.expandSymmetry(asymmetricAtom: a)
+        geometryChanged = true
+      }
+    }
+
+    structure.displayName = structureDisplayName
+    structure.isVisible = isVisible
+    structure.drawAtoms = drawAtoms
+    structure.drawBonds = drawBonds
+    structure.drawUnitCell = drawUnitCell
+    structure.atomScaleFactor = atomScaleFactor
+    structure.bondScaleFactor = bondScaleFactor
+    structure.atomRepresentationStyle = atomRepresentationStyle
+    structure.atomRepresentationType = atomRepresentationType
+    if let r = drawRibbon { structure.ribbonAppearanceEditor?.drawRibbon = r; ribbonChanged = true }
+    if let rs = ribbonScaleFactor { structure.ribbonAppearanceEditor?.ribbonScaleFactor = rs; ribbonChanged = true }
+    structure.drawPolyhedra = drawPolyhedra
+    structure.polyhedraOpacity = polyhedraOpacity
+    structure.polyhedraClipToUnitCell = polyhedraClipToUnitCell
+    structure.polyhedraEdgeStrength = polyhedraEdgeStrength
+    structure.polyhedraDrawRanges = polyhedraDrawRanges
+    structure.polyhedraSavedColors = polyhedraSavedColors
+    structure.polyhedraSavedVisibleIndices = polyhedraSavedVisibleIndices
+
+    structure.atomTreeController.tag()
+    structure.atomTreeController.updateFilteredNodes()
+    SKBuildingBlockAssigner.reorderBonds(of: structure.bondSetController)
+    if geometryChanged
+    {
+      structure.reComputeBoundingBox()
+      structure.invalidatePolyhedraCache()
+    }
+    if ribbonChanged && structure.ribbonAppearanceEditor?.drawRibbon == true
+    {
+      structure.rebuildRibbonMesh()
+    }
+  }
+}
+
 final class PythonBridgeContext
 {
   weak var windowController: iRASPAWindowController?
@@ -69,6 +350,9 @@ final class PythonBridgeContext
   /// User-selected working directory (defaults to real ~/Downloads in sandboxed app).
   var workingDirectoryURL: URL? = nil
   private var securityScopedURLs: [URL] = []
+  private var pendingUndoSnapshots: [(structure: Structure, snapshot: PythonStructureUndoSnapshot)] = []
+  private var undoScopeMutated: Bool = false
+  private var undoScopeDepth: Int = 0
 
   deinit
   {
@@ -367,6 +651,14 @@ final class PythonBridgeContext
     let renderVC: RenderViewController? = renderTab?.currentRenderViewController
     let detailTab: StructureDetailTabViewController? = windowController?.detailTabViewController?.structureDetailTabViewController
 
+    if flags.contains(.atomGeometry) || flags.contains(.appearance) || flags.contains(.visibility)
+    {
+      if undoScopeDepth > 0
+      {
+        undoScopeMutated = true
+      }
+    }
+
     if flags.contains(.atomGeometry) || flags.contains(.appearance)
     {
       activeProject?.isEdited = true
@@ -455,6 +747,104 @@ final class PythonBridgeContext
     if pumpDisplay
     {
       pumpMetalDisplay()
+    }
+  }
+
+  // MARK: - Console Undo Bridge
+
+  func beginUndoScope()
+  {
+    undoScopeDepth += 1
+    guard undoScopeDepth == 1 else { return }
+    undoScopeMutated = false
+    pendingUndoSnapshots.removeAll(keepingCapacity: true)
+    guard let project: ProjectStructureNode = activeProject else { return }
+    for scene in project.sceneList.scenes
+    {
+      for movie in scene.movies
+      {
+        if let structure: Structure = currentStructure(for: movie),
+           structure.atomTreeController.flattenedLeafNodes().count <= 50_000
+        {
+          pendingUndoSnapshots.append((structure: structure, snapshot: PythonStructureUndoSnapshot.capture(from: structure)))
+        }
+      }
+    }
+  }
+
+  func endUndoScope(actionName: String)
+  {
+    guard undoScopeDepth > 0 else { return }
+    undoScopeDepth -= 1
+    guard undoScopeDepth == 0 else { return }
+    let snapshots = pendingUndoSnapshots
+    let didMutate: Bool = undoScopeMutated || dirtyFlags.contains(.atomGeometry) || dirtyFlags.contains(.appearance) || dirtyFlags.contains(.visibility)
+    pendingUndoSnapshots.removeAll(keepingCapacity: false)
+    undoScopeMutated = false
+
+    guard didMutate, !snapshots.isEmpty,
+          let project: ProjectStructureNode = activeProject else { return }
+
+    let changedPairs: [(structure: Structure, before: PythonStructureUndoSnapshot)] = snapshots.compactMap { entry in
+      entry.snapshot.differs(from: entry.structure) ? (structure: entry.structure, before: entry.snapshot) : nil
+    }
+    guard !changedPairs.isEmpty else { return }
+
+    let undoManager: UndoManager = project.undoManager
+    registerPythonUndo(changedPairs, in: project, undoManager: undoManager, actionName: actionName)
+    if let document: iRASPADocument = windowController?.document as? iRASPADocument
+    {
+      document.recordProjectChange(undoManager: undoManager)
+    }
+  }
+
+  private func registerPythonUndo(_ entries: [(structure: Structure, before: PythonStructureUndoSnapshot)],
+                                  in project: ProjectStructureNode,
+                                  undoManager: UndoManager,
+                                  actionName: String)
+  {
+    undoManager.registerUndo(withTarget: self) { target in
+      let redoEntries: [(structure: Structure, before: PythonStructureUndoSnapshot)] = entries.map {
+        (structure: $0.structure, before: PythonStructureUndoSnapshot.capture(from: $0.structure))
+      }
+      target.registerPythonUndo(redoEntries, in: project, undoManager: undoManager, actionName: actionName)
+      if !undoManager.isUndoing
+      {
+        undoManager.setActionName(actionName)
+      }
+
+      var restoredStructures: [Structure] = []
+      for entry in entries
+      {
+        entry.before.restore(to: entry.structure)
+        restoredStructures.append(entry.structure)
+      }
+
+      project.isEdited = true
+      if let renderTab: RenderTabViewController = target.renderTabController
+      {
+        renderTab.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: restoredStructures)
+        renderTab.reloadPolyhedraData()
+        renderTab.reloadData()
+        renderTab.reloadVisibility()
+        renderTab.reloadRenderDataSelectedAtoms()
+        renderTab.reloadSequenceStrip()
+        renderTab.redraw()
+      }
+      target.windowController?.detailTabViewController?.structureDetailTabViewController?.reloadData()
+      for structure in restoredStructures
+      {
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.AtomsShouldReloadNotification), object: structure)
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+      }
+      if let document: iRASPADocument = target.windowController?.document as? iRASPADocument
+      {
+        document.recordProjectChange(undoManager: undoManager)
+      }
+    }
+    if !undoManager.isUndoing
+    {
+      undoManager.setActionName(actionName)
     }
   }
 

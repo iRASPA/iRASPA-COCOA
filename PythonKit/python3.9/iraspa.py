@@ -1851,7 +1851,30 @@ def run(path=None, namespace=None):
     resolved = _native.resolve_path(str(path))
   with open(resolved, "r", encoding="utf-8") as handle:
     source = handle.read()
-  ns = namespace if namespace is not None else {"__name__": "__main__", "__file__": resolved, "iraspa": sys.modules[__name__]}
+  if namespace is not None:
+    ns = namespace
+  else:
+    mod = sys.modules[__name__]
+    ns = {
+      "__name__": "__main__",
+      "__file__": resolved,
+      "iraspa": mod,
+      "select": select,
+      "atomselect": atomselect,
+      "groups": groups,
+      "group": group,
+      "cbus": cbus,
+      "tiles": tiles,
+      "polyhedra": polyhedra,
+      "assign_building_blocks": assign_building_blocks,
+      "camera": camera,
+      "movie": movie,
+    }
+    try:
+      import vmd as _vmd_mod
+      ns["vmd"] = _vmd_mod
+    except Exception:
+      pass
   code = compile(source, resolved, "exec")
   exec(code, ns)
   update(redraw=True)
@@ -1907,7 +1930,30 @@ VMD Selection Language:
     bfactor, beta, radius, mass, within/exwithin/pbwithin <d> of <sel>,
     withinbonds <n> of <sel>, bonded to <sel>,
     same residue/chain/resname/fragment as <sel>,
+    group '<name/glob>', style <mode>,
     arithmetic (+ - * / sqr sqrt abs sin cos exp log), regex (=~)
+
+Atom Tree Groups & Per-Group Styles:
+  groups() / groups("H2O*") / group("HETATM") / group("Chain A/HETATM")
+  g.style("licorice"|"vdw"|"ball_and_stick"|"wireframe"|"balls_only"|"forcefield"|"inherit")
+  g.color("orange") / g.ribbon_color("teal") / g.show()/hide() / g.solo()
+  g.focus() / g.select() / g.rename("Ligand") / g.ungroup()
+  g.formula / g.mass / g.charge / g.atom_count / g.atoms
+  sel.style("vdw") / sel.group("Active Site") / sel.solo() / sel.focus()
+  camera.focus(sel) / camera.focus(group("HETATM"))
+
+Zeolite / MOF Building Blocks, CBUs, Natural Tilings & Polyhedra:
+  assign_building_blocks("auto"|"sbu"|"cbu"|"mof"|"cof"|"perovskite"|"pieces")
+  cbus()                               Detect all official IZA zeolite CBUs
+  tiles()                              Zeolite/ZIF natural tiling cages (TileType)
+  polyhedra()                          MOF/perovskite coordination polyhedra
+  t = tiles()[0]; t.color("teal").solo() / t.show()/hide() / t.focus() / t.atoms
+  s.draw_polyhedra / s.polyhedra_opacity / s.polyhedra_clip / s.show_polyhedra()
+
+Running Scripts & Undo:
+  Drag & drop any .py file directly onto the console (or right-click -> Run Script...)
+  iraspa.run("script.py") / iraspa.run()   Run a Python script file
+  Edits made from the console or dropped scripts support Cmd-Z / Shift-Cmd-Z Undo
 
 Analysis & Live Editing:
   sel.get(attr) / sel.set(attr, val) / sel.color("orange") / sel.show()/hide()

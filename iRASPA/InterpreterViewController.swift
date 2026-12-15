@@ -31,6 +31,7 @@
  *************************************************************************************************************/
 
 import Cocoa
+import UniformTypeIdentifiers
 
 import RenderKit
 import iRASPAKit
@@ -91,8 +92,17 @@ class InterpreterViewController: NSViewController, WindowControllerConsumer, NST
     
     pythonScriptView?.setUpLineNumberView()
     pythonScriptView?.activePrompt = currentPrompt
+    pythonScriptView?.onDropPythonFiles = { [weak self] urls in
+      self?.runDroppedPythonScripts(urls)
+    }
+    pythonScriptView?.onRequestRunScript = { [weak self] in
+      self?.openAndRunPythonScript(self)
+    }
+    pythonScriptView?.onRequestClearConsole = { [weak self] in
+      self?.clearConsole(self)
+    }
     
-    let banner: String = NSLocalizedString("iRASPA Python Console Ready — type iraspa.help() for commands\n", comment: "")
+    let banner: String = NSLocalizedString("iRASPA Python Console Ready — type iraspa.help() or drop a .py script here\n", comment: "")
     self.pythonScriptView?.pythonOut(string: NSString(string: banner))
   }
   
@@ -195,6 +205,13 @@ catch_out.init_console(__main__.__dict__)
     pythonScriptView.commitCurrentInputPrompts()
     pythonScriptView.pythonOut(string: "\n")
 
+    let trimmed: String = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
+    let shouldTrackUndo: Bool = !isAwaitingContinuation && !trimmed.isEmpty && !trimmed.hasPrefix("#")
+    if shouldTrackUndo
+    {
+      bridgeContext?.beginUndoScope()
+    }
+
     PyThreadState_Swap(state)
     let needsMoreObj: PythonObject? = mainModule?.push_line(cmd)
     let needsMore: Bool = needsMoreObj.flatMap { Bool($0) } ?? false
@@ -203,6 +220,7 @@ catch_out.init_console(__main__.__dict__)
     if !needsMore
     {
       bridgeContext?.flush(pumpDisplay: false)
+      bridgeContext?.endUndoScope(actionName: NSLocalizedString("Python Command", comment: ""))
     }
 
     if let pythonOutputObj: PythonObject = mainModule?.catchOut.print(),
@@ -215,6 +233,110 @@ catch_out.init_console(__main__.__dict__)
 
     pythonScriptView.activePrompt = currentPrompt
     pythonScriptView.needsDisplay = true
+  }
+
+  @IBAction func openAndRunPythonScript(_ sender: Any?)
+  {
+    let panel: NSOpenPanel = NSOpenPanel()
+    panel.title = NSLocalizedString("Run Python Script", comment: "")
+    panel.prompt = NSLocalizedString("Run", comment: "")
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = true
+    if let pyType: UTType = UTType(filenameExtension: "py")
+    {
+      panel.allowedContentTypes = [pyType]
+    }
+    let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+      guard response == .OK, !panel.urls.isEmpty else { return }
+      self?.runDroppedPythonScripts(panel.urls)
+    }
+    if let window: NSWindow = self.view.window
+    {
+      panel.beginSheetModal(for: window, completionHandler: finish)
+    }
+    else
+    {
+      finish(panel.runModal())
+    }
+  }
+
+  @IBAction func clearConsole(_ sender: Any?)
+  {
+    if isAwaitingContinuation, let state: UnsafeMutablePointer<PyThreadState> = tstate
+    {
+      PyThreadState_Swap(state)
+      _ = mainModule?.reset_console_buffer()
+      isAwaitingContinuation = false
+      bridgeContext?.endUndoScope(actionName: "")
+    }
+    let banner: String = NSLocalizedString("iRASPA Python Console Ready — type iraspa.help() or drop a .py script here\n", comment: "")
+    pythonScriptView?.clearConsole(banner: banner)
+    pythonScriptView?.activePrompt = currentPrompt
+  }
+
+  func runDroppedPythonScripts(_ urls: [URL])
+  {
+    for url in urls
+    {
+      runPythonScript(at: url)
+    }
+  }
+
+  func runPythonScript(at url: URL)
+  {
+    guard let pythonScriptView: PythonScriptTextView = pythonScriptView,
+          let state: UnsafeMutablePointer<PyThreadState> = tstate else
+    {
+      return
+    }
+
+    let didStartAccess: Bool = url.startAccessingSecurityScopedResource()
+    defer
+    {
+      if didStartAccess
+      {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+
+    if isAwaitingContinuation
+    {
+      PyThreadState_Swap(state)
+      _ = mainModule?.reset_console_buffer()
+      isAwaitingContinuation = false
+      bridgeContext?.endUndoScope(actionName: "")
+    }
+
+    let fileName: String = url.lastPathComponent
+    let headerCommand: String = "# Run script: \(fileName)"
+    pythonScriptView.replaceCurrentCommandLine(with: headerCommand)
+    pythonScriptView.commitCurrentInputPrompts()
+    pythonScriptView.pythonOut(string: "\n")
+
+    bridgeContext?.beginUndoScope()
+
+    PyThreadState_Swap(state)
+    _ = mainModule?.run_script_file(url.path)
+
+    bridgeContext?.flush(pumpDisplay: false)
+    let actionName: String = String(format: NSLocalizedString("Run %@", comment: ""), fileName)
+    bridgeContext?.endUndoScope(actionName: actionName)
+
+    if let pythonOutputObj: PythonObject = mainModule?.catchOut.print(),
+       let outputString: String = String(pythonOutputObj),
+       !outputString.isEmpty
+    {
+      let formatted: String = outputString.hasSuffix("\n") ? outputString : (outputString + "\n")
+      pythonScriptView.pythonOut(string: NSString(string: formatted))
+    }
+
+    pythonScriptView.activePrompt = currentPrompt
+    let end: Int = (pythonScriptView.string as NSString).length
+    pythonScriptView.setSelectedRange(NSMakeRange(end, 0))
+    pythonScriptView.scrollRangeToVisible(NSMakeRange(end, 0))
+    pythonScriptView.needsDisplay = true
+    self.view.window?.makeFirstResponder(pythonScriptView)
   }
 
   private func navigateHistory(delta: Int)
@@ -271,6 +393,7 @@ catch_out.init_console(__main__.__dict__)
         PyThreadState_Swap(state)
         _ = mainModule?.reset_console_buffer()
         isAwaitingContinuation = false
+        bridgeContext?.endUndoScope(actionName: "")
         pythonScriptView.commitCurrentInputPrompts()
         pythonScriptView.pythonOut(string: "\n")
         pythonScriptView.activePrompt = currentPrompt
