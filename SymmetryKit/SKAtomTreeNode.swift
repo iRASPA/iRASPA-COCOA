@@ -163,7 +163,9 @@ public struct SKAtomGroupSummary
     return String(format: NSLocalizedString("%d atoms", comment: ""), countDisplay)
   }
   
-  public func detailedToolTip(styleOverride: SKAtomGroupStyleOverride = .inherit) -> String
+  public func detailedToolTip(styleOverride: SKAtomGroupStyleOverride = .inherit,
+                              styleScaleFactor: Double = 1.0,
+                              excludeFromSurface: Bool = false) -> String
   {
     guard asymmetricAtomCount > 0 else
     {
@@ -193,6 +195,14 @@ public struct SKAtomGroupSummary
     if styleOverride != .inherit
     {
       lines.append(String(format: NSLocalizedString("Style: %@", comment: ""), styleOverride.displayName))
+    }
+    if abs(styleScaleFactor - 1.0) > 1.0e-6
+    {
+      lines.append(String(format: NSLocalizedString("Scale: %.3g×", comment: ""), styleScaleFactor))
+    }
+    if excludeFromSurface
+    {
+      lines.append(NSLocalizedString("Excluded from adsorption/VDW surface", comment: ""))
     }
     return lines.joined(separator: "\n")
   }
@@ -248,7 +258,7 @@ public struct SKAtomGroupSummary
 
 public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardWriting, BinaryDecodable, BinaryEncodable, Copying
 {
-  private static var classVersionNumber: Int = 3
+  private static var classVersionNumber: Int = 4
 
   public var displayName: String = "Empty"
   
@@ -287,22 +297,58 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
   /// Optional visual representation override applied to this node and inherited by its descendants.
   public var styleOverride: SKAtomGroupStyleOverride = .inherit
   
-  /// Optional scale multiplier applied alongside `styleOverride` (default 1.0).
+  /// Optional scale multiplier applied alongside `styleOverride` or standalone on inherited style (default 1.0).
   public var styleScaleFactor: Double = 1.0
   
-  /// Resolves the effective style override by walking up the tree to the nearest non-`.inherit` node.
+  /// When true, this node and all its descendants are excluded from adsorption energy / VDW geometric surfaces.
+  public var excludeFromSurface: Bool = false
+  
+  /// Whether this node directly defines a style or non-unit scale override.
+  public var hasStyleOrScaleOverride: Bool
+  {
+    return self.styleOverride != .inherit || abs(self.styleScaleFactor - 1.0) > 1.0e-6
+  }
+  
+  /// Resolves the effective style and scale overrides independently by walking up the tree.
   public var effectiveStyleOverride: (style: SKAtomGroupStyleOverride, scale: Double)
+  {
+    var resolvedStyle: SKAtomGroupStyleOverride = .inherit
+    var resolvedScale: Double = 1.0
+    var hasScale: Bool = false
+    var cursor: SKAtomTreeNode? = self
+    while let node: SKAtomTreeNode = cursor
+    {
+      if resolvedStyle == .inherit && node.styleOverride != .inherit
+      {
+        resolvedStyle = node.styleOverride
+      }
+      if !hasScale && abs(node.styleScaleFactor - 1.0) > 1.0e-6
+      {
+        resolvedScale = node.styleScaleFactor
+        hasScale = true
+      }
+      if resolvedStyle != .inherit && hasScale
+      {
+        break
+      }
+      cursor = node.parentNode
+    }
+    return (resolvedStyle, resolvedScale)
+  }
+  
+  /// Whether this node or any ancestor is excluded from adsorption/VDW surface generation.
+  public var isExcludedFromSurface: Bool
   {
     var cursor: SKAtomTreeNode? = self
     while let node: SKAtomTreeNode = cursor
     {
-      if node.styleOverride != .inherit
+      if node.excludeFromSurface
       {
-        return (node.styleOverride, node.styleScaleFactor)
+        return true
       }
       cursor = node.parentNode
     }
-    return (.inherit, 1.0)
+    return false
   }
   
   /// The object the tree node represents.
@@ -332,6 +378,7 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     self.isGroup = treeNode.groupKind != .none
     self.styleOverride = treeNode.styleOverride
     self.styleScaleFactor = treeNode.styleScaleFactor
+    self.excludeFromSurface = treeNode.excludeFromSurface
     self.childNodes = treeNode.childNodes
     
     super.init()
@@ -352,6 +399,7 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     self.isEditable = copy.isEditable
     self.styleOverride = copy.styleOverride
     self.styleScaleFactor = copy.styleScaleFactor
+    self.excludeFromSurface = copy.excludeFromSurface
     self.childNodes = []
   }
   
@@ -448,6 +496,9 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
       self.init(name: atom.displayName, representedObject: atom.representedObject, isGroup: atom.isGroup)
       self.isEditable = atom.isEditable
       self.groupKind = atom.groupKind
+      self.styleOverride = atom.styleOverride
+      self.styleScaleFactor = atom.styleScaleFactor
+      self.excludeFromSurface = atom.excludeFromSurface
       self.childNodes = atom.childNodes
       self.filteredAndSortedNodes = atom.filteredAndSortedNodes
       self.matchesFilter = atom.matchesFilter
@@ -462,6 +513,9 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
       self.init(name: atom.displayName, representedObject: atom.representedObject, isGroup: atom.isGroup)
       self.isEditable = atom.isEditable
       self.groupKind = atom.groupKind
+      self.styleOverride = atom.styleOverride
+      self.styleScaleFactor = atom.styleScaleFactor
+      self.excludeFromSurface = atom.excludeFromSurface
       self.childNodes = atom.childNodes
       self.filteredAndSortedNodes = atom.filteredAndSortedNodes
       self.matchesFilter = atom.matchesFilter
@@ -912,6 +966,7 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     encoder.encode(self.groupKind.rawValue)
     encoder.encode(self.styleOverride.rawValue)
     encoder.encode(self.styleScaleFactor)
+    encoder.encode(self.excludeFromSurface)
     
     encoder.encode(self.representedObject)
     encoder.encode(self.childNodes)
@@ -966,6 +1021,11 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
       let rawStyle: Int = try decoder.decode(Int.self)
       self.styleOverride = SKAtomGroupStyleOverride(rawValue: rawStyle) ?? .inherit
       self.styleScaleFactor = try decoder.decode(Double.self)
+    }
+    
+    if readVersionNumber >= 4
+    {
+      self.excludeFromSurface = try decoder.decode(Bool.self)
     }
     
     self.representedObject = try decoder.decode(SKAsymmetricAtom.self)

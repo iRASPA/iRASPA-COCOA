@@ -853,6 +853,14 @@ class AtomGroup:
   def style_scale(self, value):
     _native.set_group_prop(self._structure_index, self.path, "style_scale", float(value), self.frame)
 
+  @property
+  def exclude_from_surface(self):
+    return bool(self._info().get("exclude_from_surface", False))
+
+  @exclude_from_surface.setter
+  def exclude_from_surface(self, value):
+    _native.set_group_prop(self._structure_index, self.path, "exclude_from_surface", bool(value), self.frame)
+
   def style(self, mode=None, scale=None):
     """Get or set this group's visual style override ('inherit', 'ball_and_stick', 'licorice', 'vdw', 'wireframe', 'balls_only', 'forcefield')."""
     if mode is None and scale is None:

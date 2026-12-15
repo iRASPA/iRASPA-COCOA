@@ -521,8 +521,23 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
     return item.isDescendantOfNode(hiddenRootNode)
   }
   
-  /// Returns `true` if any node in the atom tree defines a non-`.inherit` visual style override.
+  /// Returns `true` if any node in the atom tree defines a style or non-unit scale override.
   public var hasGroupStyleOverrides: Bool
+  {
+    func scan(_ nodes: [SKAtomTreeNode]) -> Bool
+    {
+      for node in nodes
+      {
+        if node.hasStyleOrScaleOverride { return true }
+        if !node.childNodes.isEmpty && scan(node.childNodes) { return true }
+      }
+      return false
+    }
+    return scan(hiddenRootNode.childNodes)
+  }
+  
+  /// Returns `true` if any node in the atom tree defines an explicit (non-`.inherit`) visual style override.
+  public var hasExplicitGroupStyleOverrides: Bool
   {
     func scan(_ nodes: [SKAtomTreeNode]) -> Bool
     {
@@ -551,6 +566,48 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
     return scan(hiddenRootNode.childNodes)
   }
   
+  /// Returns `true` if any node in the atom tree is marked to be excluded from adsorption/VDW surfaces.
+  public var hasExcludedSurfaceNodes: Bool
+  {
+    func scan(_ nodes: [SKAtomTreeNode]) -> Bool
+    {
+      for node in nodes
+      {
+        if node.excludeFromSurface { return true }
+        if !node.childNodes.isEmpty && scan(node.childNodes) { return true }
+      }
+      return false
+    }
+    return scan(hiddenRootNode.childNodes)
+  }
+  
+  /// Single O(N) top-down pass collecting leaf `SKAsymmetricAtom` identifiers excluded from surface generation.
+  public func excludedFromSurfaceAtomIDs() -> Set<ObjectIdentifier>
+  {
+    guard hasExcludedSurfaceNodes else { return [] }
+    var result: Set<ObjectIdentifier> = []
+    func traverse(_ nodes: [SKAtomTreeNode], inheritedExcluded: Bool)
+    {
+      for node in nodes
+      {
+        let excluded: Bool = inheritedExcluded || node.excludeFromSurface
+        if node.isGroup
+        {
+          if !node.childNodes.isEmpty
+          {
+            traverse(node.childNodes, inheritedExcluded: excluded)
+          }
+        }
+        else if excluded
+        {
+          result.insert(ObjectIdentifier(node.representedObject))
+        }
+      }
+    }
+    traverse(hiddenRootNode.childNodes, inheritedExcluded: false)
+    return result
+  }
+  
   /// Single O(N) top-down pass mapping each overridden leaf `SKAsymmetricAtom` to its inherited `(style, scale)`.
   public func effectiveStyleOverridesByAtom() -> [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)]
   {
@@ -560,7 +617,7 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
       for node in nodes
       {
         let activeStyle: SKAtomGroupStyleOverride = node.styleOverride != .inherit ? node.styleOverride : inheritedStyle
-        let activeScale: Double = node.styleOverride != .inherit ? node.styleScaleFactor : inheritedScale
+        let activeScale: Double = abs(node.styleScaleFactor - 1.0) > 1.0e-6 ? node.styleScaleFactor : inheritedScale
         if node.isGroup
         {
           if !node.childNodes.isEmpty
@@ -568,7 +625,7 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
             traverse(node.childNodes, inheritedStyle: activeStyle, inheritedScale: activeScale)
           }
         }
-        else if activeStyle != .inherit
+        else if activeStyle != .inherit || abs(activeScale - 1.0) > 1.0e-6
         {
           result[ObjectIdentifier(node.representedObject)] = (activeStyle, activeScale)
         }

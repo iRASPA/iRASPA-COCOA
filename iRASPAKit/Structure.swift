@@ -316,11 +316,23 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   /// Shared adsorption-surface and volume-rendering appearance settings (forwarded via `AdsorptionSurfaceAppearanceBacked`).
   public var adsorptionSurfaceAppearance: AdsorptionSurfaceAppearance = AdsorptionSurfaceAppearance(defaultTransferFunction: .RASPA_PES)
   
+  /// Atom copies participating in adsorption/VDW surface generation (omits any group/node marked `excludeFromSurface`).
+  public var surfaceAtomCopies: [SKAtomCopy]
+  {
+    let excluded: Set<ObjectIdentifier> = self.atomTreeController.excludedFromSurfaceAtomIDs()
+    let leafNodes: [SKAtomTreeNode] = self.atomTreeController.flattenedLeafNodes()
+    let asymmetricAtoms: [SKAsymmetricAtom] = excluded.isEmpty
+      ? leafNodes.compactMap { $0.representedObject }
+      : leafNodes.compactMap { node -> SKAsymmetricAtom? in
+          let atom: SKAsymmetricAtom = node.representedObject
+          return excluded.contains(ObjectIdentifier(atom)) ? nil : atom
+        }
+    return asymmetricAtoms.flatMap { $0.copies }.filter { $0.type == .copy }
+  }
+  
   public var potentialParameters: [SIMD2<Double>]
   {
-    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
-    return atoms.map{$0.asymmetricParentAtom.potentialParameters}
+    return surfaceAtomCopies.map { $0.asymmetricParentAtom.potentialParameters }
   }
   
   public var atomUnitCellPositions: [SIMD3<Double>]
@@ -329,8 +341,7 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
   }
   public var atomUnitCellElementIdentifiers: [Int]
   {
-    let asymmetricAtoms: [SKAsymmetricAtom] = self.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    return asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}.map { $0.asymmetricParentAtom.elementIdentifier }
+    return surfaceAtomCopies.map { $0.asymmetricParentAtom.elementIdentifier }
   }
   public var minimumGridEnergyValue: Float? = nil
   public var maximumGridEnergyValue: Float? = nil

@@ -90,12 +90,14 @@ public enum StructureRenderBuilder
     else
     {
       let visibleByStyle: Bool = structure.drawAtoms
+      let scaleMultiplier: Double = override?.scale ?? 1.0
       if hasOverrides
       {
         // `effectiveIsUnity` is false when overrides exist, so inherited unity atoms encode `bondScaleFactor` directly.
-        let radius: Double = structure.isUnity
+        let baseRadius: Double = structure.isUnity
           ? structure.bondScaleFactor
           : (scaleByOccupancy ? atom.drawRadius * atom.occupancy : atom.drawRadius)
+        let radius: Double = baseRadius * scaleMultiplier
         return (visibleByStyle, radius, radius * safeAtomScale)
       }
       else
@@ -129,19 +131,23 @@ public enum StructureRenderBuilder
     
     func endpointBondWorldRadius(_ ov: (style: SKAtomGroupStyleOverride, scale: Double)?) -> Double
     {
-      if let ov = ov, ov.style != .inherit
+      if let ov = ov
       {
-        switch ov.style
+        if ov.style != .inherit
         {
-        case .ballAndStick:
-          return 0.15 * ov.scale
-        case .licorice:
-          return 0.25 * ov.scale
-        case .wireframe:
-          return 0.06 * ov.scale
-        case .inherit, .spaceFilling, .ballsOnly, .forceField:
-          return structure.bondScaleFactor
+          switch ov.style
+          {
+          case .ballAndStick:
+            return 0.15 * ov.scale
+          case .licorice:
+            return 0.25 * ov.scale
+          case .wireframe:
+            return 0.06 * ov.scale
+          case .inherit, .spaceFilling, .ballsOnly, .forceField:
+            return structure.bondScaleFactor * ov.scale
+          }
         }
+        return structure.bondScaleFactor * ov.scale
       }
       return structure.bondScaleFactor
     }

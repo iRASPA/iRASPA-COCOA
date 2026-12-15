@@ -64,6 +64,7 @@ private struct PythonStructureUndoSnapshot
     let children: [SKAtomTreeNode]
     let styleOverride: SKAtomGroupStyleOverride
     let styleScaleFactor: Double
+    let excludeFromSurface: Bool
   }
 
   struct AtomState
@@ -127,7 +128,8 @@ private struct PythonStructureUndoSnapshot
                                displayName: node.displayName,
                                children: node.childNodes,
                                styleOverride: node.styleOverride,
-                               styleScaleFactor: node.styleScaleFactor))
+                               styleScaleFactor: node.styleScaleFactor,
+                               excludeFromSurface: node.excludeFromSurface))
         let atom: SKAsymmetricAtom = node.representedObject
         if seenAtoms.insert(ObjectIdentifier(atom)).inserted
         {
@@ -221,6 +223,7 @@ private struct PythonStructureUndoSnapshot
       if ns.node.displayName != ns.displayName ||
          ns.node.styleOverride != ns.styleOverride ||
          ns.node.styleScaleFactor != ns.styleScaleFactor ||
+         ns.node.excludeFromSurface != ns.excludeFromSurface ||
          ns.node.childNodes.count != ns.children.count
       {
         return true
@@ -261,6 +264,7 @@ private struct PythonStructureUndoSnapshot
       ns.node.childNodes = ns.children
       ns.node.styleOverride = ns.styleOverride
       ns.node.styleScaleFactor = ns.styleScaleFactor
+      ns.node.excludeFromSurface = ns.excludeFromSurface
       for child in ns.children
       {
         child.parentNode = ns.node
@@ -824,6 +828,7 @@ final class PythonBridgeContext
       if let renderTab: RenderTabViewController = target.renderTabController
       {
         renderTab.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: restoredStructures)
+        renderTab.invalidateIsosurface(cachedIsosurfaces: restoredStructures)
         renderTab.reloadPolyhedraData()
         renderTab.reloadData()
         renderTab.reloadVisibility()
@@ -5708,6 +5713,7 @@ private let pyListGroups: PyCFunction = { _, args in
     pyDictSet(dict, "style", pyString(groupStyleName(group.effectiveStyleOverride.style)))
     pyDictSet(dict, "style_override", pyString(groupStyleName(group.styleOverride)))
     pyDictSet(dict, "style_scale", pyDouble(group.styleScaleFactor))
+    pyDictSet(dict, "exclude_from_surface", pyBool(group.excludeFromSurface))
     pyDictSet(dict, "visible", pyBool(group.representedObject.isVisible))
     pyDictSet(dict, "atom_count", pyInt(summary.asymmetricAtomCount))
     pyDictSet(dict, "copy_count", pyInt(summary.totalCopyCount))
@@ -5805,6 +5811,14 @@ private let pySetGroupProp: PyCFunction = { _, args in
     }
     group.styleScaleFactor = scale
     ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+    ctx.markDirty(.appearance, structure: structure)
+  case "exclude_from_surface":
+    guard let exclude: Bool = extractBool(valueObj) else
+    {
+      return pySetError(PyExc_TypeError, "exclude_from_surface must be a bool")
+    }
+    group.excludeFromSurface = exclude
+    ctx.renderTabController?.invalidateIsosurface(cachedIsosurfaces: [structure])
     ctx.markDirty(.appearance, structure: structure)
   case "visible":
     guard let visible: Bool = extractBool(valueObj) else

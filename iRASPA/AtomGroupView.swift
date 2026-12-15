@@ -36,6 +36,7 @@ class AtomGroupStackView: NSStackView
 {
   @IBOutlet private weak var textField: NSTextField?
   @IBOutlet private weak var checkBox: NSButton?
+  private var groupColorDot: AtomColorDot?
   private var summaryField: NSTextField?
   private var styleBadgeField: NSTextField?
 
@@ -71,6 +72,53 @@ class AtomGroupStackView: NSStackView
     textField?.alignment = .left
     textField?.setContentHuggingPriority(.defaultLow, for: .horizontal)
     textField?.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+  }
+  
+  func configureColorDot(color: NSColor?,
+                         isOverridden: Bool,
+                         isEnabled: Bool,
+                         target: AnyObject?,
+                         action: Selector?,
+                         toolTip: String?)
+  {
+    guard let color: NSColor = color else
+    {
+      groupColorDot?.isHidden = true
+      groupColorDot?.toolTip = nil
+      return
+    }
+    
+    let dot: AtomColorDot
+    if let existing: AtomColorDot = groupColorDot
+    {
+      dot = existing
+    }
+    else
+    {
+      let created: AtomColorDot = AtomColorDot(frame: NSRect(x: 0.0, y: 0.0, width: 12.0, height: 12.0))
+      created.translatesAutoresizingMaskIntoConstraints = false
+      created.setContentHuggingPriority(.required, for: .horizontal)
+      created.setContentCompressionResistancePriority(.required, for: .horizontal)
+      if let checkBox: NSButton = self.checkBox,
+         let checkIndex: Int = self.arrangedSubviews.firstIndex(of: checkBox)
+      {
+        self.insertArrangedSubview(created, at: checkIndex + 1)
+      }
+      else
+      {
+        self.insertArrangedSubview(created, at: 0)
+      }
+      self.groupColorDot = created
+      dot = created
+    }
+    
+    dot.color = color
+    dot.isOverridden = isOverridden
+    dot.isEnabled = isEnabled
+    dot.target = target
+    dot.action = action
+    dot.toolTip = toolTip
+    dot.isHidden = false
   }
   
   func configureSummary(text: String?, toolTip: String?)

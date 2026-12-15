@@ -814,7 +814,7 @@ extension Structure
   
   public var effectiveDrawAtoms: Bool
   {
-    return self.drawAtoms || self.atomTreeController.hasGroupStyleOverrides
+    return self.drawAtoms || self.atomTreeController.hasExplicitGroupStyleOverrides
   }
   
   public var effectiveDrawBonds: Bool

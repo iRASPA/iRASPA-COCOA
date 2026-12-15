@@ -212,8 +212,7 @@ public final class PeriodicDomain
   
   public func atomUnitCellPositions(of structure: Structure) -> [SIMD3<Double>]
   {
-    let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().compactMap{$0.representedObject}
-    let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
+    let atoms: [SKAtomCopy] = structure.surfaceAtomCopies
     
     var data: [SIMD3<Double>] = [SIMD3<Double>](repeating: SIMD3<Double>(), count: atoms.count)
     switch coordinateRepresentation

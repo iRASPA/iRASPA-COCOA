@@ -49,6 +49,9 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
   private var replaceAminoAcidSubmenu: NSMenu?
   private var groupStyleMenuItem: NSMenuItem?
   private var groupStyleSubmenu: NSMenu?
+  private var groupStyleScaleSubmenu: NSMenu?
+  private var groupExcludeSurfaceMenuItem: NSMenuItem?
+  private var groupTogglePolyhedraMenuItem: NSMenuItem?
   private var groupWorkflowMenuItem: NSMenuItem?
   private var groupWorkflowSubmenu: NSMenu?
   private var focusCameraMenuItem: NSMenuItem?
@@ -379,13 +382,56 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
             textField.isEditable = proxyProject.isEnabled && isAtomEditor
           }
           (localview as? AtomGroupStackView)?.configureHorizontalLayout()
+          let groupLeaves: [SKAtomTreeNode] = node.flattenedLeafNodes()
+          if !groupLeaves.isEmpty
+          {
+            let firstOverride: NSColor? = groupLeaves.first(where: { $0.representedObject.colorOverride != nil })?.representedObject.colorOverride
+            let isGroupColorOverridden: Bool = firstOverride != nil
+            let dotColor: NSColor = firstOverride ?? groupLeaves[0].representedObject.color
+            let dotToolTip: String = isGroupColorOverridden
+              ? NSLocalizedString("Click to change group atom color (custom color active)", comment: "")
+              : NSLocalizedString("Click to change group atom color", comment: "")
+            (localview as? AtomGroupStackView)?.configureColorDot(color: dotColor,
+                                                                  isOverridden: isGroupColorOverridden,
+                                                                  isEnabled: proxyProject.isEnabled,
+                                                                  target: self,
+                                                                  action: #selector(groupColorDotClicked(_:)),
+                                                                  toolTip: dotToolTip)
+          }
+          else
+          {
+            (localview as? AtomGroupStackView)?.configureColorDot(color: nil,
+                                                                  isOverridden: false,
+                                                                  isEnabled: false,
+                                                                  target: nil,
+                                                                  action: nil,
+                                                                  toolTip: nil)
+          }
           let summary: SKAtomGroupSummary = node.computeGroupSummary()
-          let summaryToolTip: String = summary.detailedToolTip(styleOverride: node.styleOverride)
+          let summaryToolTip: String = summary.detailedToolTip(styleOverride: node.styleOverride,
+                                                               styleScaleFactor: node.styleScaleFactor,
+                                                               excludeFromSurface: node.excludeFromSurface)
           (localview as? AtomGroupStackView)?.configureSummary(text: summary.compactBadgeText, toolTip: summaryToolTip)
-          let badgeText: String? = node.styleOverride != .inherit ? node.styleOverride.shortBadge : nil
-          let badgeToolTip: String? = node.styleOverride != .inherit
-            ? String(format: NSLocalizedString("Style override: %@", comment: ""), node.styleOverride.displayName)
-            : nil
+          var badgeParts: [String] = []
+          var badgeTipParts: [String] = []
+          if node.styleOverride != .inherit
+          {
+            badgeParts.append(node.styleOverride.shortBadge)
+            badgeTipParts.append(String(format: NSLocalizedString("Style override: %@", comment: ""), node.styleOverride.displayName))
+          }
+          if abs(node.styleScaleFactor - 1.0) > 1.0e-6
+          {
+            let scaleText: String = Self.formatGroupScale(node.styleScaleFactor)
+            badgeParts.append(scaleText)
+            badgeTipParts.append(String(format: NSLocalizedString("Scale: %@", comment: ""), scaleText))
+          }
+          if node.excludeFromSurface
+          {
+            badgeParts.append(NSLocalizedString("No Surf", comment: ""))
+            badgeTipParts.append(NSLocalizedString("Excluded from adsorption/VDW surface", comment: ""))
+          }
+          let badgeText: String? = badgeParts.isEmpty ? nil : badgeParts.joined(separator: " · ")
+          let badgeToolTip: String? = badgeTipParts.isEmpty ? nil : badgeTipParts.joined(separator: " — ")
           (localview as? AtomGroupStackView)?.configureStyleBadge(text: badgeText, toolTip: badgeToolTip)
           return localview
         }
@@ -422,13 +468,21 @@ class StructureAtomDetailViewController: NSViewController, NSMenuItemValidation,
           view?.textField?.stringValue = atomNode.displayName
           view?.textField?.isEditable = node.isEditable && proxyProject.isEnabled && isAtomEditor
           var nameToolTip: String = NSLocalizedString("copies", comment: "copies") + " (\(atomNode.numberOfCopies)), " + NSLocalizedString("duplicates", comment: "duplicates")  + " (\(atomNode.numberOfDuplicates))"
-          let effectiveStyle: SKAtomGroupStyleOverride = node.effectiveStyleOverride.style
-          if effectiveStyle != .inherit
+          let effectiveOverride: (style: SKAtomGroupStyleOverride, scale: Double) = node.effectiveStyleOverride
+          if effectiveOverride.style != .inherit
           {
             let suffix: String = node.styleOverride != .inherit
-              ? String(format: NSLocalizedString("Style override: %@", comment: ""), effectiveStyle.displayName)
-              : String(format: NSLocalizedString("Inherited style: %@", comment: ""), effectiveStyle.displayName)
+              ? String(format: NSLocalizedString("Style override: %@", comment: ""), effectiveOverride.style.displayName)
+              : String(format: NSLocalizedString("Inherited style: %@", comment: ""), effectiveOverride.style.displayName)
             nameToolTip += " — " + suffix
+          }
+          if abs(effectiveOverride.scale - 1.0) > 1.0e-6
+          {
+            nameToolTip += " — " + String(format: NSLocalizedString("Scale: %@", comment: ""), Self.formatGroupScale(effectiveOverride.scale))
+          }
+          if node.isExcludedFromSurface
+          {
+            nameToolTip += " — " + NSLocalizedString("Excluded from surface", comment: "")
           }
           view?.toolTip = nameToolTip
           if let view: NSTableCellView = view
@@ -1998,6 +2052,11 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     selectionMenu.addItem(resetColorMenuItem)
   }
   
+  private static func formatGroupScale(_ scale: Double) -> String
+  {
+    return String(format: "%.3g×", scale)
+  }
+  
   private func setupGroupStyleMenuIfNeeded()
   {
     guard let contextMenu: NSMenu = self.atomContextMenu,
@@ -2023,6 +2082,45 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       item.tag = style.rawValue
       submenu.addItem(item)
     }
+    
+    submenu.addItem(NSMenuItem.separator())
+    
+    let scaleSubmenu: NSMenu = NSMenu(title: NSLocalizedString("Scale", comment: ""))
+    scaleSubmenu.delegate = self
+    let scaleOptions: [(title: String, tag: Int)] = [
+      ("0.5×", 50),
+      ("0.75×", 75),
+      (NSLocalizedString("1.0× (Default)", comment: ""), 100),
+      ("1.25×", 125),
+      ("1.5×", 150),
+      ("2.0×", 200)
+    ]
+    for option in scaleOptions
+    {
+      let scaleItem: NSMenuItem = NSMenuItem(title: option.title,
+                                             action: #selector(setGroupStyleScale(_:)),
+                                             keyEquivalent: "")
+      scaleItem.target = self
+      scaleItem.tag = option.tag
+      scaleSubmenu.addItem(scaleItem)
+    }
+    let scaleParentItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Scale", comment: ""), action: nil, keyEquivalent: "")
+    scaleParentItem.submenu = scaleSubmenu
+    submenu.addItem(scaleParentItem)
+    
+    submenu.addItem(NSMenuItem.separator())
+    
+    let excludeSurfaceItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Exclude from Adsorption / VDW Surface", comment: ""),
+                                                    action: #selector(toggleExcludeGroupFromSurface(_:)),
+                                                    keyEquivalent: "")
+    excludeSurfaceItem.target = self
+    submenu.addItem(excludeSurfaceItem)
+    
+    let togglePolyhedraItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Toggle Polyhedra for Group", comment: ""),
+                                                     action: #selector(togglePolyhedraForTargetGroup(_:)),
+                                                     keyEquivalent: "")
+    togglePolyhedraItem.target = self
+    submenu.addItem(togglePolyhedraItem)
     
     submenu.addItem(NSMenuItem.separator())
     let presetGuestsItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Preset: Highlight Guests (VDW · Wireframe Host)", comment: ""),
@@ -2061,6 +2159,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     self.groupStyleMenuItem = parentItem
     self.groupStyleSubmenu = submenu
+    self.groupStyleScaleSubmenu = scaleSubmenu
+    self.groupExcludeSurfaceMenuItem = excludeSurfaceItem
+    self.groupTogglePolyhedraMenuItem = togglePolyhedraItem
   }
   
   private func contextMenuTargetStyleNodes() -> [SKAtomTreeNode]
@@ -2104,7 +2205,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     self.setupGroupStyleMenuIfNeeded()
     
     guard let contextMenu: NSMenu = self.atomContextMenu,
-          menu == contextMenu || menu == self.groupStyleSubmenu,
+          menu == contextMenu || menu == self.groupStyleSubmenu || menu == self.groupStyleScaleSubmenu,
           let parentItem: NSMenuItem = self.groupStyleMenuItem,
           let submenu: NSMenu = self.groupStyleSubmenu else { return }
     
@@ -2145,6 +2246,320 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         }
       }
     }
+    
+    if let scaleSubmenu: NSMenu = self.groupStyleScaleSubmenu
+    {
+      let scaleTags: Set<Int> = Set(targets.map { Int(($0.styleScaleFactor * 100.0).rounded()) })
+      for item in scaleSubmenu.items where item.action == #selector(setGroupStyleScale(_:))
+      {
+        if targets.isEmpty
+        {
+          item.state = .off
+        }
+        else if scaleTags.count == 1 && scaleTags.contains(item.tag)
+        {
+          item.state = .on
+        }
+        else if scaleTags.contains(item.tag)
+        {
+          item.state = .mixed
+        }
+        else
+        {
+          item.state = .off
+        }
+      }
+    }
+    
+    if let excludeItem: NSMenuItem = self.groupExcludeSurfaceMenuItem
+    {
+      let excludedFlags: Set<Bool> = Set(targets.map { $0.excludeFromSurface })
+      if targets.isEmpty
+      {
+        excludeItem.state = .off
+      }
+      else if excludedFlags == [true]
+      {
+        excludeItem.state = .on
+      }
+      else if excludedFlags.contains(true)
+      {
+        excludeItem.state = .mixed
+      }
+      else
+      {
+        excludeItem.state = .off
+      }
+    }
+  }
+  
+  @objc func setGroupStyleScale(_ sender: NSMenuItem)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let scale: Double = max(0.1, Double(sender.tag) / 100.0)
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return }
+    
+    var styleChanges: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)] = []
+    for node in targets
+    {
+      if abs(node.styleScaleFactor - scale) > 1.0e-6
+      {
+        styleChanges.append((node: node, style: node.styleOverride, scale: scale))
+      }
+    }
+    guard !styleChanges.isEmpty else { return }
+    
+    let actionName: String = abs(scale - 1.0) < 1.0e-6
+      ? NSLocalizedString("Reset Group Scale", comment: "")
+      : String(format: NSLocalizedString("Set Group Scale to %@", comment: ""), Self.formatGroupScale(scale))
+    self.applyGroupStyleChanges(styleChanges, visibilityChanges: [], in: structure, actionName: actionName)
+  }
+  
+  @objc func toggleExcludeGroupFromSurface(_ sender: NSMenuItem)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return }
+    
+    let allExcluded: Bool = targets.allSatisfy { $0.excludeFromSurface }
+    let newExclude: Bool = !allExcluded
+    let changes: [(node: SKAtomTreeNode, exclude: Bool)] = targets.compactMap { node in
+      node.excludeFromSurface != newExclude ? (node: node, exclude: newExclude) : nil
+    }
+    guard !changes.isEmpty else { return }
+    
+    let actionName: String = newExclude
+      ? NSLocalizedString("Exclude Group from Surface", comment: "")
+      : NSLocalizedString("Include Group in Surface", comment: "")
+    self.applySurfaceExclusionChanges(changes, in: structure, actionName: actionName)
+  }
+  
+  func applySurfaceExclusionChanges(_ changes: [(node: SKAtomTreeNode, exclude: Bool)],
+                                    in structure: Structure,
+                                    actionName: String)
+  {
+    guard !changes.isEmpty,
+          let document: iRASPADocument = self.windowController?.currentDocument,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    
+    let reverseChanges: [(node: SKAtomTreeNode, exclude: Bool)] = changes.map {
+      (node: $0.node, exclude: $0.node.excludeFromSurface)
+    }
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applySurfaceExclusionChanges(reverseChanges, in: structure, actionName: actionName)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    
+    for change in changes
+    {
+      change.node.excludeFromSurface = change.exclude
+    }
+    
+    self.windowController?.detailTabViewController?.renderViewController?.invalidateIsosurface(cachedIsosurfaces: [structure])
+    self.windowController?.detailTabViewController?.renderViewController?.reloadData()
+    self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    
+    if self.isDisplayingObject(structure)
+    {
+      let savedObserveNotifications: Bool = observeNotifications
+      observeNotifications = false
+      self.atomOutlineView?.reloadData()
+      self.programmaticallySetSelection()
+      observeNotifications = savedObserveNotifications
+    }
+    
+    project.isEdited = true
+    document.recordProjectChange(undoManager: project.undoManager)
+  }
+  
+  private func resolvePolyhedraForGroup(in structure: Structure,
+                                        targetAtomIndices: Set<Int>) -> (matchedTypeIndices: [Int], rebuilt: Bool)?
+  {
+    guard !targetAtomIndices.isEmpty,
+          let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else { return nil }
+    
+    let leafNodes: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    let asymmetricAtoms: [SKAsymmetricAtom] = leafNodes.map { $0.representedObject }
+    guard !asymmetricAtoms.isEmpty else { return nil }
+    let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+    
+    let wantsZeoliteTiles: Bool = SKBuildingBlockAssigner.schemes(for: structure.chemicalMaterialType).contains(.secondaryBuildingUnits)
+    let wantsZIFTiles: Bool = structure.chemicalMaterialType == .zif
+    if wantsZeoliteTiles || wantsZIFTiles
+    {
+      let net: SKNaturalTilingAssigner.ExtractedNet? = wantsZeoliteTiles
+        ? SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+        : SKNaturalTilingAssigner.extractZIFNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+      if let net: SKNaturalTilingAssigner.ExtractedNet = net,
+         let mapped: SKNaturalTilingAssigner.MappedTiling = SKNaturalTilingAssigner.compute(extractedNet: net),
+         mapped.tiling.isSpaceFilling
+      {
+        var rebuilt: Bool = false
+        if structure.polyhedraDrawRanges.count != mapped.tiling.tileTypes.count || !structure.polyhedraMatchesCurrentCellTransform
+        {
+          structure.setNaturalTilingPolyhedra(mapped,
+                                              colors: structure.polyhedraSavedColors,
+                                              visibleTypeIndices: structure.polyhedraSavedVisibleIndices)
+          rebuilt = true
+        }
+        let matched: [Int] = mapped.tileTypeAsymmetricAtomIndices.enumerated().compactMap { (idx, indices) in
+          !targetAtomIndices.isDisjoint(with: indices) ? idx : nil
+        }
+        if !matched.isEmpty
+        {
+          return (matched, rebuilt)
+        }
+      }
+    }
+    
+    let wantsPerovskite: Bool = structure.chemicalMaterialType == .perovskite
+    let mappedCoord: SKCoordinationPolyhedraAssigner.MappedPolyhedra? = wantsPerovskite
+      ? (SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+         ?? SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates))
+      : (SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+         ?? SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates))
+    
+    if let mappedCoord: SKCoordinationPolyhedraAssigner.MappedPolyhedra = mappedCoord
+    {
+      var rebuilt: Bool = false
+      if structure.polyhedraDrawRanges.count != mappedCoord.polyhedronTypes.count || !structure.polyhedraMatchesCurrentCellTransform
+      {
+        structure.setCoordinationPolyhedra(mappedCoord,
+                                           colors: structure.polyhedraSavedColors,
+                                           visibleTypeIndices: structure.polyhedraSavedVisibleIndices)
+        rebuilt = true
+      }
+      let matched: [Int] = mappedCoord.polyhedronTypes.enumerated().compactMap { (idx, polyType) in
+        !targetAtomIndices.isDisjoint(with: polyType.asymmetricAtomIndices) ? idx : nil
+      }
+      if !matched.isEmpty
+      {
+        return (matched, rebuilt)
+      }
+    }
+    
+    return nil
+  }
+  
+  @objc func togglePolyhedraForTargetGroup(_ sender: NSMenuItem)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let targets: [SKAtomTreeNode] = self.contextMenuTargetStyleNodes()
+    guard !targets.isEmpty else { return }
+    
+    let allLeaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    var indexByAtomID: [ObjectIdentifier: Int] = [:]
+    indexByAtomID.reserveCapacity(allLeaves.count)
+    for (idx, leaf) in allLeaves.enumerated()
+    {
+      indexByAtomID[ObjectIdentifier(leaf.representedObject)] = idx
+    }
+    
+    var targetAtomIndices: Set<Int> = []
+    for node in targets
+    {
+      let leaves: [SKAtomTreeNode] = node.isGroup ? node.flattenedLeafNodes() : [node]
+      for leaf in leaves
+      {
+        if let idx: Int = indexByAtomID[ObjectIdentifier(leaf.representedObject)]
+        {
+          targetAtomIndices.insert(idx)
+        }
+      }
+    }
+    guard !targetAtomIndices.isEmpty,
+          let resolved = self.resolvePolyhedraForGroup(in: structure, targetAtomIndices: targetAtomIndices),
+          !structure.polyhedraDrawRanges.isEmpty else
+    {
+      NSSound.beep()
+      return
+    }
+    
+    let matchedSet: Set<Int> = Set(resolved.matchedTypeIndices.filter { $0 >= 0 && $0 < structure.polyhedraDrawRanges.count })
+    guard !matchedSet.isEmpty else { return }
+    
+    let allMatchedVisible: Bool = structure.drawPolyhedra && matchedSet.allSatisfy { structure.polyhedraDrawRanges[$0].isVisible }
+    var newVisible: [Bool] = structure.polyhedraDrawRanges.map { $0.isVisible }
+    let newDraw: Bool
+    if allMatchedVisible
+    {
+      for idx in matchedSet
+      {
+        newVisible[idx] = false
+      }
+      newDraw = newVisible.contains(true)
+    }
+    else if !structure.drawPolyhedra
+    {
+      newVisible = structure.polyhedraDrawRanges.indices.map { matchedSet.contains($0) }
+      newDraw = true
+    }
+    else
+    {
+      for idx in matchedSet
+      {
+        newVisible[idx] = true
+      }
+      newDraw = true
+    }
+    
+    let actionName: String = allMatchedVisible
+      ? NSLocalizedString("Hide Group Polyhedra", comment: "")
+      : NSLocalizedString("Show Group Polyhedra", comment: "")
+    self.applyGroupPolyhedraVisibility(in: structure,
+                                       drawPolyhedra: newDraw,
+                                       visibleFlags: newVisible,
+                                       actionName: actionName,
+                                       reloadGeometry: resolved.rebuilt)
+  }
+  
+  func applyGroupPolyhedraVisibility(in structure: Structure,
+                                     drawPolyhedra: Bool,
+                                     visibleFlags: [Bool],
+                                     actionName: String,
+                                     reloadGeometry: Bool = false)
+  {
+    guard let document: iRASPADocument = self.windowController?.currentDocument,
+          let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode else { return }
+    
+    let oldDraw: Bool = structure.drawPolyhedra
+    let oldFlags: [Bool] = structure.polyhedraDrawRanges.map { $0.isVisible }
+    
+    project.undoManager.registerUndo(withTarget: self, handler: {
+      $0.applyGroupPolyhedraVisibility(in: structure,
+                                       drawPolyhedra: oldDraw,
+                                       visibleFlags: oldFlags,
+                                       actionName: actionName,
+                                       reloadGeometry: false)
+    })
+    if !project.undoManager.isUndoing
+    {
+      project.undoManager.setActionName(actionName)
+    }
+    
+    structure.drawPolyhedra = drawPolyhedra
+    for idx in structure.polyhedraDrawRanges.indices where idx < visibleFlags.count
+    {
+      structure.polyhedraDrawRanges[idx].isVisible = visibleFlags[idx]
+    }
+    structure.polyhedraSavedVisibleIndices = Set(structure.polyhedraDrawRanges.indices.filter { structure.polyhedraDrawRanges[$0].isVisible })
+    
+    if reloadGeometry
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.reloadPolyhedraData()
+    }
+    else
+    {
+      self.windowController?.detailTabViewController?.renderViewController?.redraw()
+    }
+    self.windowController?.detailTabViewController?.renderViewController?.reloadSequenceStripNow()
+    
+    project.isEdited = true
+    document.recordProjectChange(undoManager: project.undoManager)
   }
   
   @objc func setGroupStyleOverride(_ sender: NSMenuItem)
@@ -2286,19 +2701,19 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   private struct AtomTreeHierarchySnapshot
   {
     let rootNodes: [SKAtomTreeNode]
-    let childEntries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)]
+    let childEntries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double, excludeFromSurface: Bool)]
     let selectedNodes: Set<SKAtomTreeNode>
     let selectedNode: SKAtomTreeNode?
   }
   
   private func captureHierarchySnapshot(for structure: Structure) -> AtomTreeHierarchySnapshot
   {
-    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double, excludeFromSurface: Bool)] = []
     func visit(_ nodes: [SKAtomTreeNode])
     {
       for node in nodes
       {
-        entries.append((node: node, children: node.childNodes, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor))
+        entries.append((node: node, children: node.childNodes, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor, excludeFromSurface: node.excludeFromSurface))
         if !node.childNodes.isEmpty
         {
           visit(node.childNodes)
@@ -2332,6 +2747,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       entry.node.childNodes = entry.children
       entry.node.styleOverride = entry.styleOverride
       entry.node.styleScaleFactor = entry.styleScaleFactor
+      entry.node.excludeFromSurface = entry.excludeFromSurface
       for child in entry.children
       {
         child.parentNode = entry.node
@@ -2602,7 +3018,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     
     // Compute the target snapshot without mutating live pointers prematurely.
     let targetIds: Set<ObjectIdentifier> = Set(targets.map { ObjectIdentifier($0) })
-    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double, excludeFromSurface: Bool)] = []
     
     func buildChildren(of parent: SKAtomTreeNode?, existing: [SKAtomTreeNode]) -> [SKAtomTreeNode]
     {
@@ -2621,7 +3037,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         }
         updated.append(child)
         let nested: [SKAtomTreeNode] = buildChildren(of: child, existing: child.childNodes)
-        entries.append((node: child, children: nested, styleOverride: child.styleOverride, styleScaleFactor: child.styleScaleFactor))
+        entries.append((node: child, children: nested, styleOverride: child.styleOverride, styleScaleFactor: child.styleScaleFactor, excludeFromSurface: child.excludeFromSurface))
       }
       if parent === insertionParent && !insertedNewGroup
       {
@@ -2636,7 +3052,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     {
       for node in nodes
       {
-        entries.append((node: node, children: node.childNodes, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor))
+        entries.append((node: node, children: node.childNodes, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor, excludeFromSurface: node.excludeFromSurface))
         if !node.childNodes.isEmpty
         {
           preserveSubtree(node.childNodes)
@@ -2644,7 +3060,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       }
     }
     preserveSubtree(targets)
-    entries.append((node: newGroup, children: targets, styleOverride: .inherit, styleScaleFactor: 1.0))
+    entries.append((node: newGroup, children: targets, styleOverride: .inherit, styleScaleFactor: 1.0, excludeFromSurface: false))
     
     let snapshot: AtomTreeHierarchySnapshot = AtomTreeHierarchySnapshot(rootNodes: newRoots,
                                                                         childEntries: entries,
@@ -2667,7 +3083,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     guard !targetGroups.isEmpty else { return }
     
     let groupIds: Set<ObjectIdentifier> = Set(targetGroups.map { ObjectIdentifier($0) })
-    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double, excludeFromSurface: Bool)] = []
     var promotedSelection: Set<SKAtomTreeNode> = []
     
     func splice(_ nodes: [SKAtomTreeNode]) -> [SKAtomTreeNode]
@@ -2677,17 +3093,18 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       {
         if groupIds.contains(ObjectIdentifier(node))
         {
-          // Propagate an active style override onto direct children that were inheriting, so visual appearance stays intact.
+          // Propagate active style, scale, and surface exclusion overrides onto direct children so visual appearance stays intact.
           for child in node.childNodes
           {
             let childStyle: SKAtomGroupStyleOverride = (child.styleOverride == .inherit && node.styleOverride != .inherit)
               ? node.styleOverride
               : child.styleOverride
-            let childScale: Double = (child.styleOverride == .inherit && node.styleOverride != .inherit)
+            let childScale: Double = (abs(child.styleScaleFactor - 1.0) <= 1.0e-6 && abs(node.styleScaleFactor - 1.0) > 1.0e-6)
               ? node.styleScaleFactor
               : child.styleScaleFactor
+            let childExclude: Bool = child.excludeFromSurface || node.excludeFromSurface
             let nested: [SKAtomTreeNode] = splice(child.childNodes)
-            entries.append((node: child, children: nested, styleOverride: childStyle, styleScaleFactor: childScale))
+            entries.append((node: child, children: nested, styleOverride: childStyle, styleScaleFactor: childScale, excludeFromSurface: childExclude))
             result.append(child)
             promotedSelection.insert(child)
           }
@@ -2695,7 +3112,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         else
         {
           let nested: [SKAtomTreeNode] = splice(node.childNodes)
-          entries.append((node: node, children: nested, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor))
+          entries.append((node: node, children: nested, styleOverride: node.styleOverride, styleScaleFactor: node.styleScaleFactor, excludeFromSurface: node.excludeFromSurface))
           result.append(node)
         }
       }
@@ -2716,7 +3133,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
   {
     guard let document: iRASPADocument = self.windowController?.currentDocument else { return }
     var newRoots: [SKAtomTreeNode] = []
-    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double, excludeFromSurface: Bool)] = []
     
     for bucket in buckets
     {
@@ -2731,13 +3148,13 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
           let subGroup: SKAtomTreeNode = self.makeGroupTreeNode(name: sub.name, for: structure, document: document, groupKind: .custom, isVisible: subVisible)
           for leaf in sub.leaves
           {
-            entries.append((node: leaf, children: [], styleOverride: leaf.styleOverride, styleScaleFactor: leaf.styleScaleFactor))
+            entries.append((node: leaf, children: [], styleOverride: leaf.styleOverride, styleScaleFactor: leaf.styleScaleFactor, excludeFromSurface: leaf.excludeFromSurface))
           }
-          entries.append((node: subGroup, children: sub.leaves, styleOverride: .inherit, styleScaleFactor: 1.0))
+          entries.append((node: subGroup, children: sub.leaves, styleOverride: .inherit, styleScaleFactor: 1.0, excludeFromSurface: false))
           childGroups.append(subGroup)
         }
         let parentGroup: SKAtomTreeNode = self.makeGroupTreeNode(name: bucket.name, for: structure, document: document, groupKind: .custom, isVisible: anyParentVisible)
-        entries.append((node: parentGroup, children: childGroups, styleOverride: .inherit, styleScaleFactor: 1.0))
+        entries.append((node: parentGroup, children: childGroups, styleOverride: .inherit, styleScaleFactor: 1.0, excludeFromSurface: false))
         newRoots.append(parentGroup)
       }
       else if !bucket.leaves.isEmpty
@@ -2746,9 +3163,9 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         let group: SKAtomTreeNode = self.makeGroupTreeNode(name: bucket.name, for: structure, document: document, groupKind: .custom, isVisible: groupVisible)
         for leaf in bucket.leaves
         {
-          entries.append((node: leaf, children: [], styleOverride: leaf.styleOverride, styleScaleFactor: leaf.styleScaleFactor))
+          entries.append((node: leaf, children: [], styleOverride: leaf.styleOverride, styleScaleFactor: leaf.styleScaleFactor, excludeFromSurface: leaf.excludeFromSurface))
         }
-        entries.append((node: group, children: bucket.leaves, styleOverride: .inherit, styleScaleFactor: 1.0))
+        entries.append((node: group, children: bucket.leaves, styleOverride: .inherit, styleScaleFactor: 1.0, excludeFromSurface: false))
         newRoots.append(group)
       }
     }
@@ -2991,10 +3408,10 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     let oldLeaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
     guard !oldLeaves.isEmpty else { return }
     
-    var styleByAtom: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = [:]
-    for leaf in oldLeaves where leaf.styleOverride != .inherit || leaf.styleScaleFactor != 1.0
+    var styleByAtom: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double, excludeFromSurface: Bool)] = [:]
+    for leaf in oldLeaves where leaf.hasStyleOrScaleOverride || leaf.excludeFromSurface
     {
-      styleByAtom[ObjectIdentifier(leaf.representedObject)] = (leaf.styleOverride, leaf.styleScaleFactor)
+      styleByAtom[ObjectIdentifier(leaf.representedObject)] = (leaf.styleOverride, leaf.styleScaleFactor, leaf.excludeFromSurface)
     }
     
     let asymmetricAtoms: [SKAsymmetricAtom] = oldLeaves.map { $0.representedObject }
@@ -3023,24 +3440,27 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       return
     }
     
-    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double, excludeFromSurface: Bool)] = []
     func collect(_ nodes: [SKAtomTreeNode])
     {
       for node in nodes
       {
         let resolvedStyle: SKAtomGroupStyleOverride
         let resolvedScale: Double
+        let resolvedExclude: Bool
         if !node.isGroup, let prev = styleByAtom[ObjectIdentifier(node.representedObject)]
         {
           resolvedStyle = prev.style
           resolvedScale = prev.scale
+          resolvedExclude = prev.excludeFromSurface
         }
         else
         {
           resolvedStyle = node.styleOverride
           resolvedScale = node.styleScaleFactor
+          resolvedExclude = node.excludeFromSurface
         }
-        entries.append((node: node, children: node.childNodes, styleOverride: resolvedStyle, styleScaleFactor: resolvedScale))
+        entries.append((node: node, children: node.childNodes, styleOverride: resolvedStyle, styleScaleFactor: resolvedScale, excludeFromSurface: resolvedExclude))
         if !node.childNodes.isEmpty
         {
           collect(node.childNodes)
@@ -3190,6 +3610,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
                                                       groupKind: node.groupKind)
       clonedNode.styleOverride = node.styleOverride
       clonedNode.styleScaleFactor = node.styleScaleFactor
+      clonedNode.excludeFromSurface = node.excludeFromSurface
       clonedNode.isEditable = node.isEditable
       clonedNode.matchesFilter = true
       for child in node.childNodes
@@ -3617,6 +4038,51 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     self.pickColor(for: asymmetricAtoms, in: structure, clickedNode: nil, initialColor: firstAtom.color)
   }
 
+  @objc func groupColorDotClicked(_ sender: AtomColorDot)
+  {
+    guard let outlineView: AtomOutlineView = self.atomOutlineView,
+          let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let row: Int = outlineView.row(for: sender)
+    guard row >= 0,
+          let clickedNode: SKAtomTreeNode = outlineView.item(atRow: row) as? SKAtomTreeNode else { return }
+    
+    let targetNodes: [SKAtomTreeNode]
+    if outlineView.isRowSelected(row) && !structure.atomTreeController.selectedTreeNodes.isEmpty
+    {
+      targetNodes = Array(structure.atomTreeController.selectedTreeNodes)
+    }
+    else
+    {
+      targetNodes = [clickedNode]
+    }
+    
+    var seen: Set<ObjectIdentifier> = []
+    let asymmetricAtoms: [SKAsymmetricAtom] = targetNodes
+      .flatMap { $0.flattenedLeafNodes() }
+      .map { $0.representedObject }
+      .filter { seen.insert(ObjectIdentifier($0)).inserted }
+    guard !asymmetricAtoms.isEmpty else { return }
+    
+    let initialColor: NSColor = asymmetricAtoms.first(where: { $0.colorOverride != nil })?.colorOverride ?? asymmetricAtoms[0].color
+    let targetIDs: Set<ObjectIdentifier> = Set(asymmetricAtoms.map { ObjectIdentifier($0) })
+    AtomColorPicker.run(in: self.view, initialColor: initialColor,
+      isStillValid: { [weak self, weak structure, weak clickedNode] in
+        guard let self = self,
+              let structure = structure,
+              let clickedNode = clickedNode,
+              ((self.representedObject as? iRASPAObject)?.object as? Structure) === structure,
+              structure.atomTreeController.contains(clickedNode) else { return false }
+        let currentNodes: [SKAtomTreeNode] = structure.atomTreeController.selectedTreeNodes.contains(clickedNode)
+          ? Array(structure.atomTreeController.selectedTreeNodes)
+          : [clickedNode]
+        let currentIDs: Set<ObjectIdentifier> = Set(currentNodes.flatMap { $0.flattenedLeafNodes() }.map { ObjectIdentifier($0.representedObject) })
+        return currentIDs == targetIDs
+      },
+      apply: { [weak self] color, isFirstChange in
+        self?.setColorOverrides(Array(repeating: color, count: asymmetricAtoms.count), of: asymmetricAtoms, in: structure, registerUndo: isFirstChange)
+      })
+  }
+  
   @objc func atomColorDotClicked(_ sender: AtomColorDot)
   {
     guard let outlineView: AtomOutlineView = self.atomOutlineView else {return}
@@ -3694,8 +4160,41 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     guard let outlineView: AtomOutlineView = self.atomOutlineView,
           outlineView.numberOfRows > 0 else {return}
     let column: Int = outlineView.column(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "atomNameColumn"))
-    guard column >= 0 else {return}
-    outlineView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<outlineView.numberOfRows), columnIndexes: IndexSet(integer: column))
+    if column >= 0
+    {
+      outlineView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<outlineView.numberOfRows), columnIndexes: IndexSet(integer: column))
+    }
+    let visibleRows: NSRange = outlineView.rows(in: outlineView.visibleRect)
+    if visibleRows.location != NSNotFound && visibleRows.length > 0
+    {
+      let isEnabled: Bool = self.proxyProject?.isEnabled ?? false
+      for row in visibleRows.location..<(visibleRows.location + visibleRows.length)
+      {
+        guard let node: SKAtomTreeNode = outlineView.item(atRow: row) as? SKAtomTreeNode,
+              node.isGroup,
+              let groupView: AtomGroupStackView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? AtomGroupStackView else { continue }
+        let leaves: [SKAtomTreeNode] = node.flattenedLeafNodes()
+        if !leaves.isEmpty
+        {
+          let firstOverride: NSColor? = leaves.first(where: { $0.representedObject.colorOverride != nil })?.representedObject.colorOverride
+          let isOverridden: Bool = firstOverride != nil
+          let dotColor: NSColor = firstOverride ?? leaves[0].representedObject.color
+          let dotToolTip: String = isOverridden
+            ? NSLocalizedString("Click to change group atom color (custom color active)", comment: "")
+            : NSLocalizedString("Click to change group atom color", comment: "")
+          groupView.configureColorDot(color: dotColor,
+                                      isOverridden: isOverridden,
+                                      isEnabled: isEnabled,
+                                      target: self,
+                                      action: #selector(groupColorDotClicked(_:)),
+                                      toolTip: dotToolTip)
+        }
+        else
+        {
+          groupView.configureColorDot(color: nil, isOverridden: false, isEnabled: false, target: nil, action: nil, toolTip: nil)
+        }
+      }
+    }
   }
   
   private func contextMenuClickedNode() -> SKAtomTreeNode?
@@ -4098,8 +4597,17 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       return self.contextMenuTargetAtoms().contains(where: {$0.colorOverride != nil})
     }
     
-    if (menuItem.action == #selector(setGroupStyleOverride(_:)))
+    if (menuItem.action == #selector(setGroupStyleOverride(_:)) ||
+        menuItem.action == #selector(setGroupStyleScale(_:)) ||
+        menuItem.action == #selector(toggleExcludeGroupFromSurface(_:)))
     {
+      return !self.contextMenuTargetStyleNodes().isEmpty
+    }
+    
+    if (menuItem.action == #selector(togglePolyhedraForTargetGroup(_:)))
+    {
+      guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure,
+            structure.buildingBlockCoordinates != nil else { return false }
       return !self.contextMenuTargetStyleNodes().isEmpty
     }
     
