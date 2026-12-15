@@ -48,6 +48,116 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func checkCarbonGeometry(_ document: iRASPADocument) throws
+  {
+    func checked(_ recipe: CarbonRecipe) throws -> CarbonGeometry
+    {
+      let g = try recipe.geometry()
+      precondition((g.cell != nil) == recipe.periodic)
+      var graph = Array(repeating: Set<Int>(), count: g.atoms.count)
+      for e in g.bonds
+      {
+        let a = g.atoms[e.a], b = g.atoms[e.b]
+        precondition(e.a != e.b && a.group == b.group)
+        precondition(graph[e.a].insert(e.b).inserted && graph[e.b].insert(e.a).inserted)
+        var displacement = a.position - b.position
+        if let cell = g.cell
+        {
+          precondition(e.external == (abs(displacement).max() > 0.5))
+          displacement = cell.unitCell * (displacement - round(displacement))
+        }
+        let length = simd_length(displacement)
+        if a.element == 1 || b.element == 1 { precondition(abs(length - 1.09) < 1e-7) }
+        else if recipe.kind.tubular { precondition(length > 0.96 * recipe.bond && length < recipe.bond + 1e-7) }
+        else { precondition(abs(length - recipe.bond) < 1e-7, "\(g.name) \(length)") }
+      }
+      var remaining = Set(g.atoms.indices)
+      var components = 0
+      while let start = remaining.first
+      {
+        components += 1
+        var stack = [start]
+        while let i = stack.popLast()
+        {
+          if remaining.remove(i) != nil { stack.append(contentsOf: graph[i]) }
+        }
+      }
+      precondition(components == g.groups.count)
+      for (i, atom) in g.atoms.enumerated()
+      {
+        if g.cell != nil { precondition(atom.position.min() >= 0 && atom.position.max() < 1) }
+        if atom.element == 1 { precondition(graph[i].count == 1 && recipe.hasEdges && recipe.hydrogen) }
+        else if recipe.hydrogen || !recipe.hasEdges { precondition(graph[i].count == 3) }
+        else { precondition((2...3).contains(graph[i].count)) }
+      }
+      return g
+    }
+
+    let sheet = try checked(CarbonRecipe(length: 3, width: 4))
+    precondition(sheet.atoms.count == 48 && sheet.bonds.count == 72 && sheet.bonds.contains { $0.external })
+    let bare = try checked(CarbonRecipe(periodic: false, hydrogen: false))
+    let capped = try checked(CarbonRecipe(periodic: false))
+    precondition(capped.atoms.count > bare.atoms.count && capped.atoms.filter { $0.element == 6 }.count == bare.atoms.count)
+    for stacking in CarbonRecipe.Stacking.allCases
+    {
+      let g = try checked(CarbonRecipe(kind: .graphite, stacking: stacking))
+      precondition(g.atoms.count == 6 * 6 * 4 * 6 && g.groups.count == 6)
+      let offset = g.previewPositions[144] - g.previewPositions[0]
+      precondition(abs(offset.z - 3.35) < 1e-8 && abs(offset.x - (stacking == .aa ? 0 : 1.42)) < 1e-8)
+      precondition(abs(g.periods.z - 6 * 3.35) < 1e-8)
+      _ = try checked(CarbonRecipe(kind: .graphite, periodic: false, stacking: stacking, layers: 3))
+    }
+    for edge in CarbonRecipe.Edge.allCases
+    {
+      let ribbon = try checked(CarbonRecipe(kind: .ribbon, length: 5, width: 7, edge: edge))
+      precondition(ribbon.atoms.filter { $0.element == 6 }.count == 70)
+      precondition(ribbon.atoms.filter { $0.element == 1 }.count == (edge == .zigzag ? 10 : 20))
+      _ = try checked(CarbonRecipe(kind: .ribbon, periodic: false, edge: edge))
+    }
+    for (n,m,count) in [(5,5,20), (9,0,36), (6,3,84), (7,2,268), (8,4,112)]
+    {
+      let tube = try checked(CarbonRecipe(kind: .tube, length: 3, n: n, m: m))
+      precondition(tube.atoms.count == 3 * count && tube.bonds.contains { $0.external })
+      let radius = 1.42 * sqrt(3 * Double(n * n + n * m + m * m)) / (2 * .pi)
+      precondition(tube.previewPositions.allSatisfy { abs(hypot($0.y, $0.z) - radius) < 1e-8 })
+      let finite = try checked(CarbonRecipe(kind: .tube, periodic: false, length: 2, n: n, m: m))
+      precondition(finite.atoms.contains { $0.element == 1 })
+    }
+    let multi = try checked(CarbonRecipe(kind: .multiWall, length: 2, walls: 3))
+    precondition(multi.atoms.count == 2 * (20 + 40 + 60) && multi.groups.count == 3)
+    _ = try checked(CarbonRecipe(kind: .multiWall, periodic: false, length: 3, n: 6, m: 3))
+    for cage in CarbonRecipe.Cage.allCases
+    {
+      for periodic in [false, true]
+      {
+        let g = try checked(CarbonRecipe(kind: .cage, periodic: periodic, cage: cage))
+        precondition(g.atoms.count == cage.rawValue && g.bonds.count == 3 * cage.rawValue / 2)
+        precondition(!g.bonds.contains { $0.external })
+      }
+    }
+    for invalid in [CarbonRecipe(length: 0), CarbonRecipe(width: Int.max),
+                    CarbonRecipe(kind: .graphite, stacking: .abc, layers: 4),
+                    CarbonRecipe(kind: .tube, n: 5, m: 6), CarbonRecipe(kind: .tube, n: 0, m: 0),
+                    CarbonRecipe(kind: .tube, n: 100, m: 99), CarbonRecipe(bond: .nan), CarbonRecipe(gap: 0)]
+    { precondition((try? invalid.geometry()) == nil) }
+
+    for geometry in [capped, multi, sheet]
+    {
+      let original = geometry.structure(document: document)
+      let encoder = BinaryEncoder()
+      encoder.encode(iRASPAObject(structure: original))
+      let restored = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+      for sample in [original, restored]
+      {
+        precondition(sample.chemicalMaterialType == .carbon && sample.isFractional == (geometry.cell != nil))
+        precondition(sample.atomTreeController.rootNodes.map(\.displayName) == geometry.groups)
+        precondition(sample.atomTreeController.flattenedLeafNodes().count == geometry.atoms.count)
+        precondition(sample.bondSetController.bonds.count == geometry.bonds.count)
+        precondition(sample.bondSetController.externalBonds.count == geometry.bonds.filter(\.external).count)
+      }
+    }
+  }
+
   @MainActor static func checkNucleicAcidGeometry(_ document: iRASPADocument) throws
   {
     let fasta = try NucleicAcidRecipe(sequence: ">Example\r\nag\nT").strands()
@@ -430,11 +540,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 7 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 8 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -1164,6 +1274,78 @@ struct MaterialsBuilderChecks
     precondition(builderTabs.activeStructure === helix)
     undo.undo()
     builderTabs.modelChanged()
+    try checkCarbonGeometry(document)
+    selectBuilder("Carbon Nanostructure Builder")
+    let carbonPage = builderTabs.activeBuilder as! CarbonBuilderViewController
+    let carbonButtons = carbonPage.view.allSubViewsOf(type: NSButton.self)
+    let addCarbon = carbonButtons.first { $0.title == "New Crystal" }!
+    let carbonPreview = carbonPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    func carbonOption(_ title: String)
+    {
+      let menu = carbonPage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains(title) }!
+      menu.selectItem(withTitle: title)
+      menu.sendAction(menu.action, to: menu.target)
+    }
+    func waitForPreview()
+    {
+      let end = Date().addingTimeInterval(4)
+      while !addCarbon.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+      precondition(addCarbon.isEnabled && carbonPreview.chain != nil)
+    }
+    for kind in CarbonRecipe.Kind.allCases
+    {
+      carbonOption(kind.rawValue)
+      waitForPreview()
+      for height in [510, 750, 600]
+      {
+        testWindow.setContentSize(NSSize(width: 1211, height: height))
+        testWindow.layoutIfNeeded()
+        for control in carbonPage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+        {
+          let rect = control.convert(control.bounds, to: carbonPage.view)
+          precondition(carbonPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped carbon control \(control)")
+        }
+        precondition(carbonPreview.bounds.height > 32)
+      }
+    }
+    carbonOption("Graphite")
+    carbonOption("Multi-wall nanotube")
+    let mIndex = carbonPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "Chiral index m" }!
+    mIndex.stringValue = "7"
+    carbonPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: mIndex))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    precondition(!addCarbon.isEnabled && carbonPreview.chain == nil)
+    mIndex.stringValue = "5"
+    carbonPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: mIndex))
+    waitForPreview()
+    addCarbon.sendAction(addCarbon.action, to: addCarbon.target)
+    builderTabs.modelChanged()
+    let carbon = builderTabs.activeStructure!
+    precondition(builderTabs.activeBuilder === carbonPage && carbonPage.prefers(carbon) && !crystal.prefers(carbon))
+    precondition(carbon.spaceGroupHallNumber == 1 && carbon.atomTreeController.rootNodes.count == 2)
+    precondition(carbon.bondSetController.externalBonds.count > 0)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === structure)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === carbon)
+    undo.undo()
+    builderTabs.modelChanged()
+    carbonOption("Fullerene")
+    carbonOption("C80")
+    let periodicCarbon = carbonButtons.first { $0.title == "Periodic box" }!
+    periodicCarbon.state = .off
+    periodicCarbon.sendAction(periodicCarbon.action, to: periodicCarbon.target)
+    waitForPreview()
+    precondition(addCarbon.title == "New Molecule")
+    addCarbon.sendAction(addCarbon.action, to: addCarbon.target)
+    builderTabs.modelChanged()
+    let fullerene = builderTabs.activeStructure!
+    precondition(fullerene.periodicDomain == nil && fullerene.bondSetController.bonds.count == 120)
+    precondition(carbonPage.prefers(fullerene))
+    undo.undo()
+    builderTabs.modelChanged()
     selectBuilder("MOF Builder")
     try checkPolymerGeometry(document)
     withExtendedLifetime((master,icons)) {}
@@ -1212,7 +1394,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, seven-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, eight-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

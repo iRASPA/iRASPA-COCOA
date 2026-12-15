@@ -229,7 +229,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   }
 }
 
-/// Orthographic heavy-atom preview shared by the chain builders.
+/// Rotatable orthographic preview shared by the chain and carbon builders.
 final class ChainPreviewView: NSView
 {
   struct Model
@@ -240,6 +240,8 @@ final class ChainPreviewView: NSView
     var strands: [[Int]] = []
     var highlighted: Set<Int> = []
     var clashes: Set<Int> = []
+    var showHydrogen = false
+    var depthCue = false
   }
 
   var chain: Model? { didSet { needsDisplay = true } }
@@ -281,21 +283,31 @@ final class ChainPreviewView: NSView
       color.withAlphaComponent(0.45).setStroke()
       trace.stroke()
     }
-    let segments = NSBezierPath()
-    segments.lineWidth = max(1, radius * 0.65)
-    for bond in chain.bonds where chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1
+    // Batch bonds at similar depths so a cage stays legible while rotating.
+    let depth = max(hi.z - lo.z, 1)
+    let paths = (0..<(chain.depthCue ? 12 : 1)).map { _ in NSBezierPath() }
+    for bond in chain.bonds where chain.showHydrogen || (chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1)
     {
+      let z = (positions[bond.a].z + positions[bond.b].z) / 2
+      let segments = paths[Int(((z - lo.z) / depth * Double(paths.count - 1)).rounded())]
       segments.move(to: point(bond.a))
       segments.line(to: point(bond.b))
     }
-    NSColor.secondaryLabelColor.setStroke()
-    segments.stroke()
-    for i in chain.atoms.indices.sorted(by: { positions[$0].z < positions[$1].z }) where chain.atoms[i].element != 1
+    for (i, path) in paths.enumerated()
+    {
+      let fraction = Double(i) / Double(max(1, paths.count - 1))
+      let color = chain.depthCue ? NSColor.labelColor.withAlphaComponent(0.16 + 0.62 * fraction) : .secondaryLabelColor
+      color.setStroke()
+      path.lineWidth = max(1, radius * (chain.depthCue ? 0.38 + 0.45 * fraction : 0.65))
+      path.stroke()
+    }
+    for i in chain.atoms.indices.sorted(by: { positions[$0].z < positions[$1].z }) where chain.showHydrogen || chain.atoms[i].element != 1
     {
       let atom = chain.atoms[i]
       let color: NSColor
       switch atom.element
       {
+      case 1: color = .secondaryLabelColor
       case 7: color = .systemBlue
       case 8: color = .systemRed
       case 9, 17: color = .systemGreen
@@ -303,7 +315,8 @@ final class ChainPreviewView: NSView
       case 16: color = .systemYellow
       default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
       }
-      color.setFill()
+      let fraction = (positions[i].z - lo.z) / depth
+      (chain.depthCue ? color.withAlphaComponent(0.25 + 0.75 * fraction) : color).setFill()
       let p = point(i)
       let circle = NSRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
       NSBezierPath(ovalIn: circle).fill()
@@ -320,7 +333,7 @@ final class ChainPreviewView: NSView
 
 extension Structure
 {
-  /// Both chain builders supply explicit connectivity and a residue hierarchy.
+  /// The builder supplies explicit connectivity and an atom hierarchy.
   /// Distance-based bond detection could join separate strands or side chains.
   typealias BuilderBond = SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>
 
@@ -337,7 +350,8 @@ extension Structure
       let a = sites[edge.a], b = sites[edge.b]
       var bond = BuilderBond(a, b)
       bond.bondType = edge.type
-      bond.copies = [SKBondNode(atom1: a.copies[0], atom2: b.copies[0], boundaryType: .internal)]
+      let external = self.isFractional && abs(a.position - b.position).max() > 0.5
+      bond.copies = [SKBondNode(atom1: a.copies[0], atom2: b.copies[0], boundaryType: external ? .external : .internal)]
       return bond
     }
     controller.tag()

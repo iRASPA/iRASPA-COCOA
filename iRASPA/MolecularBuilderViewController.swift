@@ -10,6 +10,6 @@ final class MolecularBuilderViewController: BlockBuilderViewController
 
   override func prefers(_ structure: Structure) -> Bool
   {
-    structure.materialType == .molecule || structure.materialType == .molecularCrystal
+    structure.chemicalMaterialType != .carbon && (structure.materialType == .molecule || structure.materialType == .molecularCrystal)
   }
 }

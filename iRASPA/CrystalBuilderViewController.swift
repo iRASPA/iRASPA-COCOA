@@ -37,7 +37,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
     RenderTabViewController.builderCanEdit(structure) && structure.periodicDomain != nil
   }
 
-  func prefers(_ structure: Structure) -> Bool { structure.materialType == .crystal && structure.chemicalMaterialType != .zeolite }
+  func prefers(_ structure: Structure) -> Bool { structure.materialType == .crystal && ![.zeolite, .carbon].contains(structure.chemicalMaterialType) }
   func place(at point: NSPoint) {}
   func invalidatePlacement() {}
   func drag(_ sender: NSDraggingInfo, drop: Bool) -> Bool { false }
