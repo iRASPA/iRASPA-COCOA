@@ -229,7 +229,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   }
 }
 
-/// Rotatable orthographic preview shared by the chain and carbon builders.
+/// Rotatable orthographic preview shared by structure builders.
 final class ChainPreviewView: NSView
 {
   struct Model
@@ -242,6 +242,8 @@ final class ChainPreviewView: NSView
     var clashes: Set<Int> = []
     var showHydrogen = false
     var depthCue = false
+    var cell: double3x3?
+    var colors: [NSColor] = []
   }
 
   var chain: Model? { didSet { needsDisplay = true } }
@@ -257,10 +259,19 @@ final class ChainPreviewView: NSView
 
   override func draw(_ dirtyRect: NSRect)
   {
-    guard let chain, bounds.height > 32 else { return }
+    guard let chain, !chain.positions.isEmpty, bounds.height > 32 else { return }
     NSColor.controlBackgroundColor.setFill()
     NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
-    let positions = chain.positions.map { rotation.act($0) }
+    var positions = chain.positions.map { rotation.act($0) }
+    let start = positions.count
+    if let cell = chain.cell
+    {
+      for i in 0..<8
+      {
+        let corner = SIMD3<Double>(i & 1 == 0 ? -0.5 : 0.5, i & 2 == 0 ? -0.5 : 0.5, i & 4 == 0 ? -0.5 : 0.5)
+        positions.append(rotation.act(cell * corner))
+      }
+    }
     var lo = positions[0], hi = lo
     for p in positions { lo = simd_min(lo, p); hi = simd_max(hi, p) }
     let scale = min((bounds.width - 26) / max(hi.x - lo.x, 1), (bounds.height - 26) / max(hi.y - lo.y, 1))
@@ -270,7 +281,21 @@ final class ChainPreviewView: NSView
       let p = (positions[i] - middle) * scale
       return NSPoint(x: bounds.midX + p.x, y: bounds.midY + p.y)
     }
-    let radius = min(5.5, max(1.0, scale * 0.18))
+    if chain.cell != nil
+    {
+      let box = NSBezierPath()
+      for i in 0..<8
+      {
+        for axis in [1,2,4] where i & axis == 0
+        {
+          box.move(to: point(start + i))
+          box.line(to: point(start + i + axis))
+        }
+      }
+      NSColor.tertiaryLabelColor.setStroke()
+      box.stroke()
+    }
+    let radius = chain.colors.isEmpty ? min(5.5, max(1.0, scale * 0.18)) : min(10, max(1.5, scale * 0.62))
     for (index, strand) in chain.strands.enumerated() where strand.count > 1
     {
       let trace = NSBezierPath()
@@ -316,10 +341,16 @@ final class ChainPreviewView: NSView
       default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
       }
       let fraction = (positions[i].z - lo.z) / depth
-      (chain.depthCue ? color.withAlphaComponent(0.25 + 0.75 * fraction) : color).setFill()
+      let fill = chain.colors.indices.contains(i) ? chain.colors[i] : color
+      (chain.depthCue ? fill.withAlphaComponent(0.25 + 0.75 * fraction) : fill).setFill()
       let p = point(i)
       let circle = NSRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
       NSBezierPath(ovalIn: circle).fill()
+      if !chain.colors.isEmpty
+      {
+        NSColor.tertiaryLabelColor.setStroke()
+        NSBezierPath(ovalIn: circle).stroke()
+      }
       if chain.clashes.contains(i) || chain.highlighted.contains(i)
       {
         (chain.clashes.contains(i) ? NSColor.systemOrange : NSColor.labelColor).setStroke()

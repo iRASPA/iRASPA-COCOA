@@ -1252,6 +1252,7 @@
                         <tabViewItem label="Protein Builder" id="bld-Vc-prb"/>
                         <tabViewItem label="Nucleic Acid Builder" id="bld-Vc-nuc"/>
                         <tabViewItem label="Carbon Nanostructure Builder" id="bld-Vc-car"/>
+                        <tabViewItem label="Surface and Slab Builder" id="bld-Vc-slb"/>
                     </tabViewItems>
                     <tabView key="tabView" type="noTabsNoBorder" id="bld-Vc-v01">
                         <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
@@ -1273,6 +1274,7 @@
                         <segue destination="bld-Pr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t06"/>
                         <segue destination="bld-Na-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t07"/>
                         <segue destination="bld-Ca-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t08"/>
+                        <segue destination="bld-Sl-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t09"/>
                     </connections>
                 </tabViewController>
                 <customObject id="bld-Vc-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
@@ -1342,6 +1344,14 @@
                 <customObject id="bld-Ca-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="4600" y="2540"/>
+        </scene>
+        <!--Surface and Slab Builder-->
+        <scene sceneID="bld-Sl-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="SlabBuilder" id="bld-Sl-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Sl-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="2900"/>
         </scene>
         <!--Structure Detail View Controller-->
         <scene sceneID="sUx-Mc-f58">

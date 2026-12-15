@@ -48,6 +48,131 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func slabFixture() -> Structure
+  {
+    let source = Structure.crystal(name: "Binary crystal")
+    source.cell = SKCell(unitCell: double3x3(diagonal: SIMD3(4,4,4)))
+    source.atomTreeController.rootNodes = [11,17].enumerated().map { i, number in
+      let element = PredefinedElements.sharedInstance.elementSet[number]
+      let atom = SKAsymmetricAtom(displayName: element.chemicalSymbol, elementId: number,
+        uniqueForceFieldName: element.chemicalSymbol, position: SIMD3<Double>(repeating: Double(i) / 2),
+        charge: i == 0 ? 1 : -1, color: i == 0 ? .systemBlue : .systemGreen, drawRadius: 1,
+        bondDistanceCriteria: element.covalentRadius, occupancy: 1)
+      atom.fractional = true
+      return SKAtomTreeNode(representedObject: atom)
+    }
+    source.expandSymmetry()
+    source.atomTreeController.tag()
+    return source
+  }
+
+  @MainActor static func checkSlabGeometry(_ document: iRASPADocument) throws
+  {
+    let crystal = slabFixture()
+    let source = try SlabSource(crystal)
+    precondition((try? SlabSource(Structure.molecule())) == nil)
+    precondition((try? SlabSource(Structure.crystal())) == nil)
+    precondition((try? SlabCut(source: source, indices: .zero)) == nil)
+    let cut = try SlabCut(source: source, indices: SIMD3(0,0,2))
+    precondition(cut.indices == SIMD3(0,0,1) && cut.spacing == 4 && cut.layers.count == 2)
+    let bulk = try cut.geometry(SlabRecipe(size: .layers(4), repeats: SIMD2(3,2), vacuum: 12, frozen: 2))
+    precondition(bulk.layerCount == 4 && bulk.thickness == 6 && bulk.atoms.count == 24)
+    precondition(bulk.cell!.unitCell[2] == SIMD3(0,0,18))
+    precondition(bulk.atoms.first!.source == 0 && bulk.atoms.last!.source == 1)
+    let opposite = try cut.geometry(SlabRecipe(termination: 1, size: .thickness(5.5)))
+    precondition(opposite.layerCount == 4 && opposite.thickness == 6 && opposite.atoms[0].source == 1)
+    let matching = try cut.geometry(SlabRecipe(size: .layers(4), symmetric: true))
+    precondition(matching.layerCount == 5 && matching.thickness == 8 && matching.netCharge == 4)
+    precondition(bulk.netCharge == 0)
+    precondition(matching.atoms.first!.source == matching.atoms.last!.source)
+    let finite = try cut.geometry(SlabRecipe(size: .layers(3), periodic: false, symmetric: true, frozen: 1))
+    let cluster = try finite.structure(from: crystal, document: document)
+    precondition(cluster.periodicDomain == nil && cluster.atomTreeController.rootNodes.count == 3)
+    precondition(cluster.bondSetController.externalBonds.isEmpty)
+    let monolayer = try cut.geometry(SlabRecipe(size: .layers(1), periodic: false))
+    precondition(monolayer.thickness == 0 && monolayer.atoms.count == 4)
+    for recipe in [SlabRecipe(termination: -1), SlabRecipe(size: .layers(0)), SlabRecipe(size: .thickness(.nan)),
+                   SlabRecipe(repeats: SIMD2(100,100)), SlabRecipe(vacuum: 0), SlabRecipe(frozen: 6)]
+    { precondition((try? cut.geometry(recipe)) == nil) }
+
+    let structure = try bulk.structure(from: crystal, document: document)
+    let encoder = BinaryEncoder()
+    encoder.encode(iRASPAObject(structure: structure))
+    let restored = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+    for sample in [structure,restored]
+    {
+      precondition(sample.spaceGroupHallNumber == 1 && sample.isFractional)
+      let tree = sample.atomTreeController
+      precondition(tree.rootNodes.count == 4 && tree.rootNodes.allSatisfy { $0.groupKind == .custom })
+      let sites = tree.flattenedLeafNodes().map(\.representedObject)
+      precondition(sites.count == 24 && sites.filter { $0.isFixed.x && $0.isFixed.y && $0.isFixed.z }.count == 12)
+      precondition(sites[0].charge == 1 && sites[6].charge == -1)
+      let heights = sites.map { sample.cell.convertToCartesian($0.position).z }
+      precondition(abs(heights.min()! - 6) < 1e-7 && abs(heights.max()! - 12) < 1e-7)
+    }
+    precondition(crystal.atomTreeController.rootNodes.count == 2 && !crystal.atomTreeController.rootNodes[0].representedObject.isFixed.x)
+    crystal.atomTreeController.rootNodes[0].representedObject.occupancy = 0.75
+    precondition((try? bulk.structure(from: crystal, document: document)) == nil)
+    crystal.atomTreeController.rootNodes[0].representedObject.occupancy = 1
+
+    // Non-centrosymmetric stacking must not be "fixed" by reflecting a half slab.
+    let polar = slabFixture()
+    polar.atomTreeController.rootNodes[1].representedObject.position.z = 0.25
+    polar.expandSymmetry()
+    let polarCut = try SlabCut(source: SlabSource(polar), indices: SIMD3(0,0,1))
+    precondition((try? polarCut.geometry(SlabRecipe(size: .layers(4), symmetric: true))) == nil)
+    let polarStack = try polarCut.geometry(SlabRecipe(size: .layers(4)))
+    precondition(polarStack.thickness == 5)
+
+    // A special position in Fm-3m has 4 sites, even before duplicate marking.
+    let centered = slabFixture()
+    centered.atomTreeController.rootNodes = [centered.atomTreeController.rootNodes[0]]
+    centered.spaceGroupHallNumber = 523
+    let fcc = try SlabSource(centered)
+    precondition(fcc.sites.count == 4)
+    let fcc111 = try SlabCut(source: fcc, indices: SIMD3(1,1,1))
+    precondition(fcc111.layers.count == 1 && abs(fcc111.spacing - 4 / sqrt(3.0)) < 1e-8)
+    let fccSlab = try fcc111.geometry(SlabRecipe(size: .layers(3), repeats: SIMD2(1,1), symmetric: true))
+    precondition(fccSlab.atoms.count == 12 && abs(fccSlab.thickness - 8 / sqrt(3.0)) < 1e-7)
+
+    let skew = double3x3(columns: (SIMD3(4,0,0), SIMD3(1.2,5,0), SIMD3(-0.7,1.3,6)))
+    crystal.cell = SKCell(unitCell: skew)
+    let skewSource = try SlabSource(crystal)
+    for hkl in [SIMD3(1,0,0), SIMD3(0,-1,0), SIMD3(0,0,-1), SIMD3(-1,1,1),
+                SIMD3(2,-3,4), SIMD3(-6,4,-3), SIMD3(0,3,-2)]
+    {
+      let plane = try SlabCut(source: skewSource, indices: hkl)
+      let g = skew.inverse.transpose * SIMD3<Double>(hkl)
+      precondition(simd_distance(plane.normal, simd_normalize(g)) < 1e-8)
+      precondition(abs(plane.basis.determinant - 1) < 1e-7)
+      precondition(abs(simd_length(simd_cross(plane.a, plane.b)) * plane.spacing - skew.determinant) < 1e-6)
+      let lattice = skew * plane.basis
+      precondition(abs(simd_dot(lattice[0],g)) < 1e-7 && abs(simd_dot(lattice[1],g)) < 1e-7)
+      let stack = try plane.geometry(SlabRecipe(size: .layers(plane.layers.count * 3), repeats: SIMD2(1,1)))
+      precondition(stack.atoms.count == 6)
+      let x = simd_normalize(lattice[0]), y = simd_cross(plane.normal, x)
+      let intoBulk = skew.inverse * double3x3(columns: (x,y,plane.normal))
+      let first = stack.atoms[0]
+      for atom in stack.atoms
+      {
+        let delta = intoBulk * (atom.position - first.position)
+        let offset = skewSource.sites[atom.source].fractional - skewSource.sites[first.source].fractional
+        precondition(simd_length(delta - offset - round(delta - offset)) < 1e-7, "Lost registry \(hkl)")
+      }
+    }
+    let molecular = Structure.molecularCrystal()
+    molecular.cell = crystal.cell
+    molecular.atomTreeController.rootNodes = crystal.atomTreeController.rootNodes.map {
+      let atom = SKAsymmetricAtom(atom: $0.representedObject)
+      atom.position = skew * atom.position
+      atom.fractional = false
+      return SKAtomTreeNode(representedObject: atom)
+    }
+    molecular.expandSymmetry()
+    let cartesian = try SlabSource(molecular)
+    precondition(simd_distance(cartesian.sites[1].fractional, skewSource.sites[1].fractional) < 1e-8)
+  }
+
   @MainActor static func checkCarbonGeometry(_ document: iRASPADocument) throws
   {
     func checked(_ recipe: CarbonRecipe) throws -> CarbonGeometry
@@ -540,11 +665,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 8 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 9 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder", "Surface and Slab Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -1346,6 +1471,87 @@ struct MaterialsBuilderChecks
     precondition(carbonPage.prefers(fullerene))
     undo.undo()
     builderTabs.modelChanged()
+    try checkSlabGeometry(document)
+    let substrate = slabFixture()
+    frame.object = substrate
+    builderTabs.modelChanged()
+    selectBuilder("Surface and Slab Builder")
+    let slabPage = builderTabs.activeBuilder as! SlabBuilderViewController
+    let slabButtons = slabPage.view.allSubViewsOf(type: NSButton.self)
+    let createSlab = slabButtons.first { $0.title == "New Slab" }!
+    let slabPreview = slabPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    func changeSlabField(_ title: String, _ value: String)
+    {
+      let field = slabPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == title }!
+      field.stringValue = value
+      slabPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+    }
+    func waitForSlab()
+    {
+      let end = Date().addingTimeInterval(4)
+      while !createSlab.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+      precondition(createSlab.isEnabled && slabPreview.chain != nil)
+    }
+    waitForSlab()
+    precondition(slabPreview.chain?.atoms.count == 20)
+    let slabMenus = slabPage.view.allSubViewsOf(type: NSPopUpButton.self)
+    let sizing = slabMenus.first { $0.itemTitles.contains("Minimum thickness") }!
+    let bottom = slabMenus.first { $0.itemTitles.first?.contains("Na ") == true }!
+    sizing.selectItem(at: 1)
+    sizing.sendAction(sizing.action, to: sizing.target)
+    bottom.selectItem(at: 1)
+    bottom.sendAction(bottom.action, to: bottom.target)
+    changeSlabField("Minimum thickness", "5.5")
+    waitForSlab()
+    precondition(slabPreview.chain?.atoms.count == 16 && slabPreview.chain?.atoms.first?.element == 17)
+    sizing.selectItem(at: 0)
+    sizing.sendAction(sizing.action, to: sizing.target)
+    changeSlabField("l", "0")
+    precondition(!createSlab.isEnabled && slabPreview.chain == nil)
+    changeSlabField("l", "1")
+    changeSlabField("Layers", "4")
+    changeSlabField("Frozen layers", "1")
+    let matchingFaces = slabButtons.first { $0.title == "Symmetric faces" }!
+    matchingFaces.state = .on
+    matchingFaces.sendAction(matchingFaces.action, to: matchingFaces.target)
+    waitForSlab()
+    precondition(slabPreview.chain?.atoms.count == 20 && slabPreview.chain?.highlighted.count == 4)
+    precondition(sizing.titleOfSelectedItem == "Minimum layers")
+    for height in [510, 750, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      testWindow.layoutIfNeeded()
+      for control in slabPage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let rect = control.convert(control.bounds, to: slabPage.view)
+        precondition(slabPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped slab control \(control)")
+      }
+      precondition(slabPreview.bounds.height > 32)
+    }
+    createSlab.sendAction(createSlab.action, to: createSlab.target)
+    builderTabs.modelChanged()
+    let newSlab = builderTabs.activeStructure!
+    precondition(newSlab !== substrate && newSlab.spaceGroupHallNumber == 1)
+    precondition(newSlab.atomTreeController.rootNodes.count == 5 && substrate.atomTreeController.rootNodes.count == 2)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === substrate)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === newSlab)
+    undo.undo()
+    builderTabs.modelChanged()
+    let periodicSlab = slabButtons.first { $0.title == "Periodic in plane" }!
+    periodicSlab.state = .off
+    periodicSlab.sendAction(periodicSlab.action, to: periodicSlab.target)
+    waitForSlab()
+    precondition(createSlab.title == "New Cluster")
+    createSlab.sendAction(createSlab.action, to: createSlab.target)
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure?.periodicDomain == nil && builderTabs.activeStructure !== substrate)
+    undo.undo()
+    frame.object = structure
+    builderTabs.modelChanged()
     selectBuilder("MOF Builder")
     try checkPolymerGeometry(document)
     withExtendedLifetime((master,icons)) {}
@@ -1394,7 +1600,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, eight-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nine-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }
