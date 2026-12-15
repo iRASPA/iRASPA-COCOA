@@ -1036,14 +1036,16 @@ extension RenderTabViewController
 
     let center: SIMD3<Double> = resolved.centerWorld
     var maxExtent: Double = 0.0
+    var maxVisR: Double = 0.35
     for copy in resolved.copies
     {
       let visR: Double = max(0.35, copy.atom.drawRadius * s.atomScaleFactor)
+      maxVisR = max(maxVisR, visR)
       maxExtent = max(maxExtent, length(copy.worldPos - center) + visR)
     }
-    // World-space scale in Å: ring radius (0.72 * scale) cleanly clears the selected atom(s),
-    // and scales naturally with camera zoom in both orthographic and perspective modes.
-    let worldScale: Double = min(max(2.0, maxExtent * 1.65), 10.0)
+    // World-space scale in Å: clears large atoms (e.g. Zn) and multi-atom spans cleanly,
+    // while scaling naturally with camera zoom in both orthographic and perspective modes.
+    let worldScale: Double = min(max(2.0, max(maxExtent * 1.65, maxVisR + 1.5)), 10.0)
     transformGizmoState.worldScale = worldScale
 
     let structRot: double3x3 = double3x3(s.orientation)

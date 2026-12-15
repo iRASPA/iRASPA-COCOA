@@ -127,6 +127,11 @@ public struct RKTransformGizmoState: Equatable
     default: return false
     }
   }
+
+  public var allowedAxisCount: Int
+  {
+    return (allowAxisX ? 1 : 0) + (allowAxisY ? 1 : 0) + (allowAxisZ ? 1 : 0)
+  }
 }
 
 /// Renders an interactive 3D Transform Gizmo (X/Y/Z translation arrows or rotation gimbal rings)
@@ -223,22 +228,32 @@ public final class MetalTransformGizmoShader
     case .translate:
       let transHandles: [RKTransformGizmoHandle] = [.translateX, .translateY, .translateZ]
       let depthMargin: Double = ref * 0.10
+      let isBidirectional: Bool = (state.allowedAxisCount == 1)
       for i in 0..<3
       {
         guard state.isAxisAllowed(i) else { continue }
-        let p0: SIMD3<Double> = state.center + axes[i] * (ref * 0.20)
-        let p1: SIMD3<Double> = state.center + axes[i] * arrowLen
-        let hit = closestDistanceAndRayT(rayOrigin: rayOrigin, rayDir: rd, segA: p0, segB: p1)
-        if hit.distance < arrowTol
+        let segments: [(SIMD3<Double>, SIMD3<Double>)] = isBidirectional
+          ? [
+              (state.center + axes[i] * (ref * 0.20), state.center + axes[i] * arrowLen),
+              (state.center - axes[i] * (ref * 0.20), state.center - axes[i] * arrowLen)
+            ]
+          : [
+              (state.center + axes[i] * (ref * 0.20), state.center + axes[i] * arrowLen)
+            ]
+        for (p0, p1) in segments
         {
-          let isBetter: Bool = (bestHandle == nil)
-            || (hit.rayT + depthMargin < bestRayT)
-            || (abs(hit.rayT - bestRayT) <= depthMargin && hit.distance < bestScore)
-          if isBetter
+          let hit = closestDistanceAndRayT(rayOrigin: rayOrigin, rayDir: rd, segA: p0, segB: p1)
+          if hit.distance < arrowTol
           {
-            bestScore = hit.distance
-            bestRayT = hit.rayT
-            bestHandle = transHandles[i]
+            let isBetter: Bool = (bestHandle == nil)
+              || (hit.rayT + depthMargin < bestRayT)
+              || (abs(hit.rayT - bestRayT) <= depthMargin && hit.distance < bestScore)
+            if isBetter
+            {
+              bestScore = hit.distance
+              bestRayT = hit.rayT
+              bestHandle = transHandles[i]
+            }
           }
         }
       }
@@ -446,16 +461,24 @@ public final class MetalTransformGizmoShader
     switch effectiveMode
     {
     case .translate:
+      let isBidirectional: Bool = (gizmoState.allowedAxisCount == 1)
       for i in 0..<3
       {
         guard gizmoState.isAxisAllowed(i) else { continue }
         let isTransActive: Bool = (gizmoState.activeHandle == transHandles[i] || gizmoState.hoveredHandle == transHandles[i])
         let tColor: SIMD4<Float> = isTransActive ? highlightColor : baseColors[i]
-        let pStart: SIMD3<Double> = c + ax[i] * (ref * 0.11)
-        let pShaftEnd: SIMD3<Double> = c + ax[i] * shaftLen
-        let pTipEnd: SIMD3<Double> = c + ax[i] * (shaftLen + tipLen)
-        Self.appendCylinder(from: pStart, to: pShaftEnd, radius: isTransActive ? shaftRadius * 1.25 : shaftRadius, color: tColor, slices: 18, vertices: &verts, indices: &idxs)
-        Self.appendCone(baseCenter: pShaftEnd, tip: pTipEnd, baseRadius: isTransActive ? tipRadius * 1.18 : tipRadius, color: tColor, slices: 20, vertices: &verts, indices: &idxs)
+        let rShaft: Double = isTransActive ? shaftRadius * 1.25 : shaftRadius
+        let rTip: Double = isTransActive ? tipRadius * 1.18 : tipRadius
+        let directions: [Double] = isBidirectional ? [1.0, -1.0] : [1.0]
+        for dirSign in directions
+        {
+          let dir: SIMD3<Double> = ax[i] * dirSign
+          let pStart: SIMD3<Double> = c + dir * (ref * 0.11)
+          let pShaftEnd: SIMD3<Double> = c + dir * shaftLen
+          let pTipEnd: SIMD3<Double> = c + dir * (shaftLen + tipLen)
+          Self.appendCylinder(from: pStart, to: pShaftEnd, radius: rShaft, color: tColor, slices: 18, vertices: &verts, indices: &idxs)
+          Self.appendCone(baseCenter: pShaftEnd, tip: pTipEnd, baseRadius: rTip, color: tColor, slices: 20, vertices: &verts, indices: &idxs)
+        }
       }
 
     case .rotate:
