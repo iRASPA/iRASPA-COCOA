@@ -52,6 +52,152 @@ final class SpaceGroupDatabaseTests: XCTestCase
     }
   }
 
+  func testDoubleGlideNamesAndFormerSymbols()
+  {
+    let names = [191: "A e m 2", 203: "A e a 2", 304: "C m c e", 316: "C m m e", 323: "C c c e"]
+    for (hall, name) in names
+    {
+      XCTAssertEqual(SKSpacegroup.spaceGroupData[hall].HM, name)
+      XCTAssertEqual(SKSpacegroup.HallNumberFromHMString(name), hall)
+    }
+
+    let changed = SKSpacegroup.spaceGroupData.filter { $0.legacyHM != nil }
+    XCTAssertEqual(changed.count, 36)
+    for setting in changed
+    {
+      let origin = setting.ext == 0 ? "" : String(setting.ext)
+      let alias = setting.legacyHM!.replacingOccurrences(of: " ", with: "")
+      let oldName = origin.isEmpty ? alias : alias + ":" + origin
+      let qualified = setting.HM + ":" + origin + setting.qualifier
+      XCTAssertEqual(SKSpacegroup.HallNumberFromHMString(oldName), setting.number, oldName)
+      XCTAssertEqual(SKSpacegroup.HallNumberFromHMString(qualified), setting.number, qualified)
+    }
+    XCTAssertEqual(SKSpacegroup.candidateHallNumbers(spaceGroupITNumber: 0, declaredHallNumber: nil,
+                                                     declaredHMSymbol: "Cccb"), [324, 325])
+    XCTAssertEqual(SKSpacegroup.candidateHallNumbers(spaceGroupITNumber: 0, declaredHallNumber: nil,
+                                                     declaredHMSymbol: "Ccce"), [322, 323, 324, 325])
+  }
+
+  func testStandardToSettingTransformations()
+  {
+    let settings = SKSpacegroup.spaceGroupData.dropFirst()
+    let standard = Dictionary(uniqueKeysWithValues: settings.filter { $0.standard }.map { ($0.spaceGroupNumber, $0) })
+    XCTAssertEqual(standard.count, 230)
+    for target in settings
+    {
+      let source = standard[target.spaceGroupNumber]!
+      let matrix = target.transformationMatrix
+      let label = describe(target.number)
+      XCTAssertEqual(matrix.determinant, target.qualifier == "R" ? 3 : 1, label)
+      if target.standard { XCTAssertEqual(matrix, .identity, label) }
+
+      // T G_source = G_target T also works when the H cell maps three-to-one onto R.
+      let change = SKSeitzIntegerMatrix(rotation: matrix.int3x3, translation: matrix.translation)
+      let mapped = Set(source.fullSeitzMatrices.operations.map { keyOf(change * $0) })
+      let expected = Set(target.fullSeitzMatrices.operations.map { keyOf($0 * change) })
+      XCTAssertEqual(mapped, expected, label)
+
+      // A different choice of equivalent origin can permute equal-multiplicity sites.
+      let group = SKSpacegroup(HallNumber: target.number)
+      for site in SKSpacegroup.wyckoffPositions[source.number]
+      {
+        let point = site.fractionalPosition(parameters: SIMD3(0.13729, 0.25831, 0.39471))
+        XCTAssertEqual(group.wyckoffLetter(at: change * point), site.letter, "\(label) \(site.symbol)")
+      }
+    }
+  }
+
+  func testVolumeABoundingLimits()
+  {
+    func check(_ hall: Int, _ limits: [Int])
+    {
+      let box = SKSpacegroup.spaceGroupData[hall].asymmetricUnit
+      XCTAssertEqual([box.a.0, box.a.1, box.b.0, box.b.1, box.c.0, box.c.1], limits, describe(hall))
+    }
+
+    // Monoclinic cell choices and signed permutations of the unique axis.
+    check(10, [0, 24, 0, 24, 0, 49])
+    check(73, [0, 49, 0, 49, 0, 12])
+    check(91, [0, 24, 0, 49, 0, 12])
+    check(94, [0, 12, -48, 0, 0, 24])
+    // Both origins of No. 68 with axes (b, a, -c).
+    check(324, [0, 24, 0, 12, -24, 0])
+    check(325, [0, 12, 0, 24, -24, 0])
+    check(426, [0, 24, 0, 24, 0, 6])
+    check(527, [0, 24, 0, 6, -6, 6])
+    // No. 167 on rhombohedral axes has upper x and y bounds of 5/4.
+    check(461, [12, 60, 12, 60, 12, 36])
+    let rhombohedral = SKSpacegroup.spaceGroupData[461].asymmetricUnit
+    // At x = 9/8 the diagonal x + z <= 3/2 limits z to 3/8.
+    XCTAssertEqual(rhombohedral.imageInside(SIMD3(0.125, 0.125, 0.375)), SIMD3(1.125, 1.125, 0.375))
+    XCTAssertNil(rhombohedral.imageInside(SIMD3(0.125, 0.125, 0.5)))
+  }
+
+  func testAsymmetricUnitPlanesAndPeriodicBoundaries()
+  {
+    let tetragonal = SKSpacegroup.spaceGroupData[376].asymmetricUnit
+    XCTAssertEqual(tetragonal.planes, [.init(1, -1, 0, 0)])
+    XCTAssertTrue(tetragonal.description.contains("x-y<=0"))
+    XCTAssertTrue(tetragonal.contains(SIMD3(0.25, 0.25, 0.1)))
+    XCTAssertFalse(tetragonal.contains(SIMD3(0.3, 0.2, 0.1)))
+    XCTAssertTrue(tetragonal.contains(SIMD3(0.25 + 1e-10, 0.25, 0.1)))
+    XCTAssertFalse(tetragonal.contains(SIMD3(0.25 + 1e-10, 0.25, 0.1), tolerance: 0))
+
+    // The skew face 2x - y <= 1 excludes this point even though x+y < 1.
+    let trigonal = SKSpacegroup.spaceGroupData[430].asymmetricUnit
+    XCTAssertFalse(trigonal.contains(SIMD3(0.625, 0.125, 0.5)))
+    XCTAssertTrue(trigonal.contains(SIMD3(0.625, 0.25, 0.5)))
+
+    // For z <= y <= x on R axes, two coordinates must change image together.
+    let rhombohedral = SKSpacegroup.spaceGroupData[451].asymmetricUnit
+    XCTAssertEqual(rhombohedral.imageInside(SIMD3(0, 0, 0.25)), SIMD3(1, 1, 0.25))
+    XCTAssertFalse(rhombohedral.contains(SIMD3(0.2, 0.4, 0.1)))
+
+    let outside = SIMD3(0.125, 0.25, 0.375)
+    XCTAssertFalse(SKAsymmetricUnit.isInsideIUCAsymmetricUnitCell(number: 221, point: outside))
+    XCTAssertTrue(SKAsymmetricUnit.isInsideIUCAsymmetricUnitCell(number: 221, point: SIMD3(0.375, 0.25, 0.125)))
+    XCTAssertFalse(SKAsymmetricUnit.isInsideIUCAsymmetricUnitCell(number: 0, point: .zero))
+  }
+
+  func testOneGenericImagePerAsymmetricUnit()
+  {
+    let settings = SKSpacegroup.spaceGroupData.dropFirst()
+    XCTAssertEqual(settings.filter { !$0.asymmetricUnit.planes.isEmpty }.count, 114)
+    XCTAssertEqual(settings.reduce(0) { $0 + $1.asymmetricUnit.planes.count }, 309)
+    for setting in settings
+    {
+      let unit = setting.asymmetricUnit
+      for point in [SIMD3(0.13729, 0.25831, 0.39471), SIMD3(0.82173, 0.06423, 0.55179)]
+      {
+        let images = setting.fullSeitzMatrices.operations.compactMap { unit.imageInside($0 * point) }
+        XCTAssertEqual(images.count, 1, describe(setting.number))
+        if let inside = images.first
+        {
+          XCTAssertEqual(unit.imageInside(inside), inside, describe(setting.number))
+        }
+      }
+    }
+  }
+
+  func testAsymmetricUnitCoversEveryWyckoffFamily()
+  {
+    let group = SKSpacegroup(HallNumber: 521)
+    let point = SIMD3(0.0, 0.0, 0.5)
+    XCTAssertEqual(group.wyckoffPosition(at: point)?.symbol, "6d")
+    XCTAssertTrue(group.listOfSymmetricPositions(point).contains { group.spaceGroupSetting.asymmetricUnit.contains($0) })
+    for hall in firstHallNumber...lastHallNumber
+    {
+      let setting = SKSpacegroup.spaceGroupData[hall]
+      let operations = setting.fullSeitzMatrices.operations
+      for site in SKSpacegroup.wyckoffPositions[hall]
+      {
+        let sample = site.fractionalPosition(parameters: SIMD3(0.13729, 0.25831, 0.39471))
+        XCTAssertTrue(operations.contains { setting.asymmetricUnit.contains($0 * sample) },
+                      "\(describe(hall)) \(site.symbol)")
+      }
+    }
+  }
+
   func testEncodedSeitzStringHoldsThreeCharactersPerOperation()
   {
     for hallNumber in firstHallNumber...lastHallNumber

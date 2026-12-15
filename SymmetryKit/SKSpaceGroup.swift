@@ -206,7 +206,9 @@ public struct SKSpacegroup
     let ext: UInt8 = setting.ext
     if ext == 0 {return false}
     let extQualifier: String = (ext > 0 && ext < 10) ? String(Int(ext)) : String(UnicodeScalar(ext)).lowercased()
-    return extQualifier == qualifier
+    // A double glide can give two axis settings the same name. Accept
+    // both the origin and axis qualifier together, e.g. Ccce:2ba-c.
+    return extQualifier == qualifier || extQualifier + setting.qualifier.lowercased() == qualifier
   }
   
   /// Splits a trailing ":qualifier" off a (lower-case, simplified) symbol; a quoted symbol closes after the qualifier
@@ -229,7 +231,7 @@ public struct SKSpacegroup
   
   /// The number of the setting with the given Hall symbol.
   ///
-  /// Three pairs of origin-choice-1 settings of group 68 (C c c a / C c c b, A b a a / A c a a, B b c b / B b a b)
+  /// Three pairs of origin-choice-1 settings of group 68 (C c c e, A e a a, B b e b)
   /// share a Hall symbol, their operations being identical; the bare symbol gives the first of a pair, and a
   /// setting qualifier after a colon ("C 2 2 -1ac :ba-c") selects the other, as for the Hermann-Mauguin symbols.
   public static func HallNumber(_ string: String) -> Int?
@@ -283,6 +285,11 @@ public struct SKSpacegroup
         let searchString: String = stripped ? spaceStrippedSearchString : spaceSearchGroupString
         
         var matches: Bool = matchSpacegroup(searchString, storedSpaceGroupString)
+        if !matches, let legacy = setting.legacyHM
+        {
+          let alias = legacy.lowercased()
+          matches = matchSpacegroup(searchString, stripped ? alias.removeWhitespace() : alias)
+        }
         // the H-prefixed symbol of the hexagonal-axes setting ("H -3 m", and without spaces "H-3m")
         if !matches && setting.qualifier == "H" && !storedSpaceGroupString.isEmpty
         {

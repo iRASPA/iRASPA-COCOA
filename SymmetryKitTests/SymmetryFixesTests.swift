@@ -937,12 +937,12 @@ class SymmetryStructureFixesTests: XCTestCase
     XCTAssertFalse(open.contains(SIMD3<Double>(1.0, 0.1, 0.1)))
     XCTAssertTrue(open.contains(SIMD3<Double>(1.0 - 1e-9, 0.1, 0.1)))
 
-    // A 1 2 1 (Hall 10) has an asymmetric unit with z in [-1/2, 0]: the representative keeps a z in that range
-    let setting: SKSpaceGroupSetting = SKSpacegroup(HallNumber: 10).spaceGroupSetting
+    // The reversed c axis of Hall 99 puts the representative in [-1/2, 0] along z.
+    let setting: SKSpaceGroupSetting = SKSpacegroup(HallNumber: 99).spaceGroupSetting
     XCTAssertEqual(setting.asymmetricUnit.c.0, -24)
     XCTAssertEqual(setting.asymmetricUnit.c.1, 0)
     let cell: double3x3 = double3x3([SIMD3<Double>(10.0, 0.0, 0.0), SIMD3<Double>(0.0, 11.0, 0.0), SIMD3<Double>(0.0, 0.0, 12.0)])
-    let atoms: [SymmetryTestAtom] = orbitOfSetting(10, site: SIMD3<Double>(0.3, 0.2, 0.1))
+    let atoms: [SymmetryTestAtom] = orbitOfSetting(setting.number, site: SIMD3<Double>(0.3, 0.2, 0.1))
     let asymmetric = setting.fullSeitzMatrices.asymmetricAtoms(asymmetricUnit: setting.asymmetricUnit, atoms: atoms, lattice: cell, allowPartialOccupancies: false, symmetryPrecision: 1e-2)
     XCTAssertEqual(asymmetric.count, 1)
     guard let representative = asymmetric.first?.fractionalPosition else {return}
@@ -961,11 +961,11 @@ class SymmetryStructureFixesTests: XCTestCase
     let wholeCell = SKAsymmetricUnit(a: (-48, 0), b: (0, 24), c: (0, 24))
     XCTAssertEqual(wholeCell.imageInside(SIMD3<Double>(0.0, 0.1, 0.1))?.x ?? .nan, 0.0, accuracy: 1e-12)
 
-    // [-1/2, 1) (Hall 14, 17, ...) holds 0.75 itself; it used to come back as its centred image -0.25
+    // The wider interval [-1/2, 1) should keep 0.75 itself instead of its centred image -0.25.
     let wide = SKAsymmetricUnit(a: (-24, 49), b: (0, 24), c: (0, 24))
     XCTAssertEqual(wide.imageInside(SIMD3<Double>(0.75, 0.1, 0.1))?.x ?? .nan, 0.75, accuracy: 1e-12)
     XCTAssertEqual(wide.imageInside(SIMD3<Double>(0.3, 0.1, 0.1))?.x ?? .nan, 0.3, accuracy: 1e-12)
-    // [-1, 1) (Hall 22, 25, ...): points in [0, 1) stay where they are
+    // Points in [0, 1) stay where they are in the wider interval [-1, 1).
     let twoCells = SKAsymmetricUnit(a: (-48, 49), b: (0, 24), c: (0, 24))
     XCTAssertEqual(twoCells.imageInside(SIMD3<Double>(0.9, 0.1, 0.1))?.x ?? .nan, 0.9, accuracy: 1e-12)
 
@@ -973,9 +973,9 @@ class SymmetryStructureFixesTests: XCTestCase
     XCTAssertEqual(wide.imageInside(SIMD3<Double>(1.25, 0.1, 0.1))?.x ?? .nan, 0.25, accuracy: 1e-12)
     XCTAssertEqual(wide.imageInside(SIMD3<Double>(-0.75, 0.1, 0.1))?.x ?? .nan, 0.25, accuracy: 1e-12)
 
-    // the representative of an atom already in a one-cell-wide unit is not moved by asymmetricAtoms (I 1 2 1, Hall 14)
+    // Hall 14 (I 1 1 2) spans [0, 1) along x.
     let setting: SKSpaceGroupSetting = SKSpacegroup(HallNumber: 14).spaceGroupSetting
-    XCTAssertEqual(setting.asymmetricUnit.a.0, -24)
+    XCTAssertEqual(setting.asymmetricUnit.a.0, 0)
     XCTAssertEqual(setting.asymmetricUnit.a.1, 49)
     let cell: double3x3 = double3x3([SIMD3<Double>(10.0, 0.0, 0.0), SIMD3<Double>(0.0, 11.0, 0.0), SIMD3<Double>(0.0, 0.0, 12.0)])
     let start = SIMD3<Double>(0.75, 0.1, 0.2)

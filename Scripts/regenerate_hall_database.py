@@ -170,83 +170,211 @@ def swift_tm_to_cpp(tm: str) -> str:
     return out.replace("SKTransformationMatrix.identity", "SKTransformationMatrix::identity")
 
 
-def rational_value(value) -> Fraction:
-    return Fraction(int(value.numerator()), int(value.denominator()))
+# Volume A, fifth edition. A change of basis maps the group exactly but
+# can carry a chosen asymmetric unit to a different region from the one
+# printed for that setting. Select the printed box before permuting axes.
+# All of these intervals use twenty-fourths of a cell.
+FULL, HALF, QUARTER, EIGHTH = (0, 24), (0, 12), (0, 6), (0, 3)
+ORIGIN_1_BOXES = {
+    48: (QUARTER, HALF, FULL),
+    50: (HALF, HALF, HALF),
+    59: (HALF, HALF, HALF),
+    68: (QUARTER, HALF, HALF),
+    70: (EIGHTH, QUARTER, FULL),
+    85: (HALF, HALF, HALF),
+    86: (HALF, FULL, QUARTER),
+    88: (QUARTER, QUARTER, FULL),
+    125: (HALF, HALF, HALF),
+    126: (HALF, HALF, QUARTER),
+    129: (HALF, HALF, HALF),
+    130: (HALF, HALF, QUARTER),
+    133: (HALF, HALF, QUARTER),
+    134: (HALF, FULL, QUARTER),
+    137: (HALF, HALF, QUARTER),
+    138: (QUARTER, HALF, FULL),
+    141: (HALF, HALF, EIGHTH),
+    142: (HALF, HALF, EIGHTH),
+    201: (FULL, HALF, HALF),
+    203: (HALF, QUARTER, (-6, 6)),
+    222: (HALF, HALF, HALF),
+    224: (HALF, HALF, (-6, 6)),
+    227: (HALF, EIGHTH, (-3, 3)),
+    228: (HALF, EIGHTH, (-3, 3)),
+}
+RHOMBOHEDRAL_BOXES = {
+    146: (FULL, FULL, FULL),
+    148: (FULL, FULL, HALF),
+    155: (FULL, FULL, HALF),
+    160: (FULL, FULL, FULL),
+    161: (FULL, FULL, FULL),
+    166: (FULL, FULL, HALF),
+    167: ((6, 30), (6, 30), (6, 18)),
+}
+# Other monoclinic choices use the same limits as cell 1 in unique axis b.
+MONOCLINIC_BOXES = {
+    (13, 2): (FULL, FULL, QUARTER),
+    (15, 2): (HALF, FULL, QUARTER),
+    (15, 3): (FULL, HALF, QUARTER),
+}
 
 
-def bound_to_swift48(value: Fraction, *, upper: bool) -> int:
-    if upper and value == 1:
-        return 49
-    return int(value * 48)
+def in_twenty_fourths(value) -> int:
+    if isinstance(value, int):
+        return value * 24
+    scaled = Fraction(24 * int(value.numerator()), int(value.denominator()))
+    if scaled.denominator != 1:
+        raise ValueError(f"Unrepresentable asymmetric-unit limit: {value}")
+    return int(scaled)
 
 
-def asymmetric_unit_for_hall(hall_number: int, space_group_number: int, info) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int]]:
-    asu = get_asu(space_group_number)
-    if not info.is_reference_setting():
-        cb = info.change_of_basis_op_to_reference_setting()
-        asu = asu.change_basis(cb.inverse().as_xyz())
-    box_min = asu.box_min()
-    box_max = asu.box_max()
-    bounds: list[tuple[int, int]] = []
-    for axis in range(3):
-        lo = rational_value(box_min[axis])
-        hi = rational_value(box_max[axis])
-        bounds.append((bound_to_swift48(lo, upper=False), bound_to_swift48(hi, upper=True)))
-    return (bounds[0], bounds[1], bounds[2])
+# Non-axial cuts where Volume A uses a region different from the reference
+# setting. Each tuple defines ax + by + cz <= d/24.
+Y_LE_X = (-1, 1, 0, 0)
+Z_LE_Y = (0, -1, 1, 0)
+Z_LE_X = (-1, 0, 1, 0)
+Z_GE_MINUS_Y = (0, -1, -1, 0)
+XY_LE_HALF = (1, 1, 0, 12)
+ORIGIN_1_PLANES = {
+    125: [XY_LE_HALF],
+    129: [XY_LE_HALF],
+    134: [(1, -1, 0, 0), (1, 1, 0, 24)],
+    138: [(1, -1, 0, 0), XY_LE_HALF],
+    201: [Y_LE_X, Z_LE_Y, (1, 1, 0, 24)],
+    203: [Y_LE_X, Z_LE_Y, Z_GE_MINUS_Y, XY_LE_HALF],
+    222: [Y_LE_X, Z_LE_Y],
+    224: [Y_LE_X, Z_LE_Y, Z_GE_MINUS_Y, (1, 0, -1, 12), (1, 0, 1, 12)],
+    227: [Y_LE_X, Z_LE_Y, Z_GE_MINUS_Y, XY_LE_HALF],
+    228: [Y_LE_X, Z_LE_Y, Z_GE_MINUS_Y, XY_LE_HALF],
+}
+RHOMBOHEDRAL_PLANES = {
+    146: [Z_LE_X, Z_LE_Y],
+    148: [Z_LE_X, Z_LE_Y, (0, 1, 1, 24), (1, 0, 1, 24)],
+    155: [Z_LE_X, Z_LE_Y, (0, 1, 1, 24), (1, 0, 1, 24)],
+    160: [Y_LE_X, Z_LE_Y],
+    161: [Y_LE_X, Z_LE_Y],
+    166: [Y_LE_X, Z_LE_Y, (1, 0, 1, 24)],
+    167: [Y_LE_X, Z_LE_Y, (1, 0, 1, 36)],
+}
 
 
-def rotation_from_rt_array(arr: list[int]) -> tuple[int, ...]:
-    return tuple(int(arr[i]) // 12 for i in range(9))
+def asymmetric_unit_for_hall(symbol):
+    number, choice = symbol.number(), symbol.extension()
+    axes, cell = setting_axes(symbol)
+    if choice == "1":
+        box = ORIGIN_1_BOXES[number]
+        planes = ORIGIN_1_PLANES.get(number, [])
+    elif choice == "R":
+        box = RHOMBOHEDRAL_BOXES[number]
+        planes = RHOMBOHEDRAL_PLANES[number]
+    elif (number, cell) in MONOCLINIC_BOXES:
+        box = MONOCLINIC_BOXES[number, cell]
+        planes = []
+    else:
+        asu = get_asu(number)
+        box = tuple((in_twenty_fourths(lo), in_twenty_fourths(hi))
+                    for lo, hi in zip(asu.box_min(), asu.box_max()))
+        # cctbx uses inward normals, n.x + c >= 0. Axial faces are
+        # already represented by the coordinate limits.
+        planes = [tuple(-int(x) for x in cut.n) + (in_twenty_fourths(cut.c),)
+                  for cut in asu.cuts if sum(x != 0 for x in cut.n) > 1]
+
+    order = [("abc".index(axis), sign) for axis, sign in signed_axes(axes)]
+    result = {}
+    for label, (i, sign) in zip("abc", order):
+        low, high = box[i]
+        if sign < 0:
+            low, high = -high, -low
+        # Keep both ends when a plane can distinguish x=0 from x=1.
+        open_end = (low, high) == FULL and not any(p[i] for p in planes)
+        result[label] = [2 * low, 2 * high + int(open_end)]
+    if planes:
+        result["planes"] = sorted([[sign * p[i] for i, sign in order] + [p[3]] for p in planes])
+    return result
 
 
-def translation_from_rt_array(arr: list[int]) -> tuple[int, int, int]:
-    return tuple(int(arr[9 + i]) * 2 for i in range(3))
+# Volume A, fifth edition, origin-choice-2 headers. In twenty-fourths of
+# a cell, this is the position of origin 2 as measured from origin 1.
+# Add it to the standard (choice 2) coordinates before permuting axes.
+ORIGIN_2_IN_1 = {
+    48: (-6, -6, -6), 50: (-6, -6, 0), 59: (-6, -6, 0), 68: (0, -6, -6),
+    70: (3, 3, 3), 85: (6, -6, 0), 86: (6, 6, 6), 88: (0, 6, 3),
+    125: (6, 6, 0), 126: (6, 6, 6), 129: (6, -6, 0), 130: (6, -6, 0),
+    133: (6, -6, 6), 134: (6, -6, 6), 137: (6, -6, 6), 138: (6, -6, 6),
+    141: (0, -6, 3), 142: (0, -6, 3), 201: (6, 6, 6), 203: (3, 3, 3),
+    222: (6, 6, 6), 224: (6, 6, 6), 227: (3, 3, 3), 228: (9, 9, 9),
+}
 
 
-def transformation_matrix_swift(
-    hall_number: int,
-    info,
-    rotation_names: dict[tuple[int, ...], str],
-    preserved_translations: dict[int, tuple[int, int, int]],
-) -> str:
-    cb = info.change_of_basis_op_to_reference_setting()
-    arr = list(cb.c().as_int_array())
-    rotation = rotation_from_rt_array(arr)
-    translation_24 = translation_from_rt_array(arr)
+def signed_axes(axes):
+    return [(token[-1], -1 if token.startswith("-") else 1)
+            for token in re.findall("-?[abc]", axes or "abc")]
 
-    if rotation != IDENTITY_ROT:
-        rot_name = rotation_names.get(rotation)
-        if rot_name:
-            return f"SKTransformationMatrix(SKRotationMatrix.{rot_name})"
-        rows = [rotation[i * 3 : (i + 1) * 3] for i in range(3)]
-        row_text = ", ".join(
-            f"SIMD3<Int32>({rows[i][0]}, {rows[i][1]}, {rows[i][2]})" for i in range(3)
-        )
-        return f"SKTransformationMatrix([{row_text}])"
 
-    if any(translation_24):
+def setting_axes(symbol):
+    axes = symbol.qualifier()
+    if 3 <= symbol.number() <= 15:
+        cell = int(axes[-1]) if axes[-1].isdigit() else 1
+        axes = {"b": "abc", "c": "cab", "a": "bca",
+                "-b": "c-ba", "-c": "ac-b", "-a": "-bac"}[axes.rstrip("123")]
+        return axes, cell
+    return axes, 1
+
+
+def setting_change(symbol):
+    """Fractional coordinates from the standard setting into this setting."""
+    number, choice = symbol.number(), symbol.extension()
+    if choice == "R":
+        return ((1, 0, 1), (-1, 1, 1), (0, -1, 1)), (0, 0, 0)
+
+    axes, cell = setting_axes(symbol)
+    rows = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    # Volume A, Tables 5.1.3.1 and 2.2.16.1. Cycle b1 -> b2 -> b3
+    # with Q(x,y,z) = (-z,y,x-z), then place the unique axis.
+    for _ in range(cell - 1):
+        x, y, z = rows
+        rows = tuple(-v for v in z), y, tuple(a-b for a, b in zip(x, z))
+
+    origin = ORIGIN_2_IN_1[number] if choice == "1" else (0, 0, 0)
+    order = [("abc".index(axis), sign) for axis, sign in signed_axes(axes)]
+    rotation = tuple(tuple(sign*v for v in rows[i]) for i, sign in order)
+    translation = tuple(sign * origin[i] for i, sign in order)
+    return rotation, translation
+
+
+def transformation_matrix_swift(symbol, rotation_names):
+    rotation, shift = setting_change(symbol)
+    # Both SKRotationMatrix and the raw SIMD array initializer take columns.
+    columns = tuple(zip(*rotation))
+    key = sum(columns, ())
+    if key == IDENTITY_ROT and not any(shift):
         return "SKTransformationMatrix.identity"
-
-    if info.is_reference_setting() and hall_number in preserved_translations:
-        tx, ty, tz = preserved_translations[hall_number]
-        if (tx, ty, tz) != (0, 0, 0):
-            return f"SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>({tx:>3}, {ty:>3}, {tz:>3}))"
-
-    return "SKTransformationMatrix.identity"
-
-
-def parse_existing_translations(text: str) -> dict[int, tuple[int, int, int]]:
-    preserved: dict[int, tuple[int, int, int]] = {}
-    pattern = re.compile(
-        r"spaceGroupHall(\d+) = SKSpaceGroupSetting\(.*?standard: true.*?"
-        r"transformationMatrix: SKTransformationMatrix\(SKRotationMatrix\.identity, SIMD3<Int32>\(\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\)\)"
-    )
-    for hall, tx, ty, tz in pattern.findall(text):
-        preserved[int(hall)] = (int(tx), int(ty), int(tz))
-    return preserved
+    name = "identity" if key == IDENTITY_ROT else rotation_names.get(key)
+    if name:
+        matrix = f"SKRotationMatrix.{name}"
+    else:
+        matrix = "[" + ", ".join(f"SIMD3<Int32>{v}" for v in columns) + "]"
+    translation = f", SIMD3<Int32>{shift}" if any(shift) else ""
+    return f"SKTransformationMatrix({matrix}{translation})"
 
 
-def regenerate(preserved_translations: dict[int, tuple[int, int, int]]) -> dict[int, dict[str, object]]:
+def double_glide_symbols(symbol):
+    # Table 4.3.2.1. Keep the former symbol as an input alias, including
+    # its axis information when two settings now have the same e symbol.
+    former = {39: "A b m 2", 41: "A b a 2", 64: "C m c a", 67: "C m m a", 68: "C c c a"}
+    if symbol.number() not in former:
+        return {}
+    lattice, *planes = former[symbol.number()].split()
+    order = [axis for axis, _ in signed_axes(symbol.qualifier())]
+    rename = dict(zip(order, "abc"))
+    lattice = rename[lattice.lower()].upper()
+    names = [planes["abc".index(axis)] for axis in order]
+    names = [rename.get(name, name) for name in names]
+    legacy = " ".join([lattice, *names])
+    names["ABC".index(lattice)] = "e"
+    return {"hm": " ".join([lattice, *names]), "legacy_hm": legacy}
+
+
+def regenerate() -> dict[int, dict[str, object]]:
     num_to_char = load_num_to_char()
     rotation_names = load_rotation_names()
     symbols = list(sgtbx.space_group_symbol_iterator())
@@ -266,13 +394,12 @@ def regenerate(preserved_translations: dict[int, tuple[int, int, int]]) -> dict[
 
         info = sgtbx.space_group_info(group=sgtbx.space_group(hall))
         standard = bool(info.is_reference_setting())
-        asymmetric_unit = asymmetric_unit_for_hall(hall_number, int(symbol.number()), info)
-        transformation_matrix = transformation_matrix_swift(
-            hall_number, info, rotation_names, preserved_translations
-        )
+        asymmetric_unit = asymmetric_unit_for_hall(symbol)
+        transformation_matrix = transformation_matrix_swift(symbol, rotation_names)
 
         results[hall_number] = {
             "hall": symbol.hall(),
+            **double_glide_symbols(symbol),
             "space_group_number": int(symbol.number()),
             "order": order,
             "standard": standard,
@@ -280,11 +407,7 @@ def regenerate(preserved_translations: dict[int, tuple[int, int, int]]) -> dict[
             "generators": generator_encoding,
             "operation_count": len(all_ops),
             "generator_triplet_count": len(generator_encoding) // 3,
-            "asymmetric_unit": {
-                "a": list(asymmetric_unit[0]),
-                "b": list(asymmetric_unit[1]),
-                "c": list(asymmetric_unit[2]),
-            },
+            "asymmetric_unit": asymmetric_unit,
             "transformation_matrix": transformation_matrix,
         }
 
@@ -314,18 +437,23 @@ def apply_to_swift(results: dict[int, dict[str, object]]) -> None:
         encoding = swift_escape_string(str(data["encoding"]))
         standard = "true" if data["standard"] else "false"
         au = data["asymmetric_unit"]
+        planes = ", ".join(f".init{tuple(p)}" for p in au.get("planes", []))
+        plane_arg = f", planes: [{planes}]" if planes else ""
         asymmetric_unit = (
             f"SKAsymmetricUnit(a: ({au['a'][0]},{au['a'][1]}), "
-            f"b: ({au['b'][0]},{au['b'][1]}), c: ({au['c'][0]},{au['c'][1]}))"
+            f"b: ({au['b'][0]},{au['b'][1]}), c: ({au['c'][0]},{au['c'][1]}){plane_arg})"
         )
         transformation_matrix = str(data["transformation_matrix"])
 
+        if "hm" in data:
+            body = re.sub(r'HM: *"[^"]*",(?: legacyHM: "[^"]*",)?',
+                          f'HM: "{data["hm"]}", legacyHM: "{data["legacy_hm"]}",', body, count=1)
         body = re.sub(r"(order:\s*)\d+", rf"\g<1>{data['order']}", body, count=1)
         body = re.sub(r"(standard:\s*)(?:true|false)", rf"\g<1>{standard}", body, count=1)
         body = re.sub(r'(generators: ")[^"]*(")', rf"\g<1>{generators}\2", body, count=1)
         body = re.sub(r'(encoding: ")[^"]*(")', rf"\g<1>{encoding}\2", body, count=1)
         body = re.sub(
-            r"asymmetricUnit: SKAsymmetricUnit\(a: \([^)]*\), b: \([^)]*\), c: \([^)]*\)\)",
+            r"asymmetricUnit: SKAsymmetricUnit\(a: \([^)]*\), b: \([^)]*\), c: \([^)]*\)(?:, planes: \[[^]]*\])?\)",
             f"asymmetricUnit: {asymmetric_unit}",
             body,
             count=1,
@@ -545,8 +673,7 @@ def compare_with_legacy_generators(results: dict[int, dict[str, object]]) -> Non
 
 
 def main() -> int:
-    preserved_translations = parse_existing_translations(SETTING_SWIFT.read_text(encoding="utf-8"))
-    results = regenerate(preserved_translations)
+    results = regenerate()
     compare_with_legacy_generators(results)
     OUTPUT_JSON.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"wrote {OUTPUT_JSON} ({len(results)} halls)")

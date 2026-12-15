@@ -236,18 +236,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "11": {
     "hall": " I 2y",
@@ -268,11 +268,11 @@
         24
       ],
       "c": [
-        -24,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "12": {
     "hall": " A 2",
@@ -310,19 +310,19 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        49
       ],
       "b": [
         0,
-        49
+        24
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "14": {
     "hall": " I 2",
@@ -335,7 +335,7 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -24,
+        0,
         49
       ],
       "b": [
@@ -347,7 +347,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "15": {
     "hall": " B 2x",
@@ -389,15 +389,15 @@
         24
       ],
       "b": [
-        -24,
-        0
+        0,
+        49
       ],
       "c": [
         0,
-        49
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "17": {
     "hall": " I 2x",
@@ -414,7 +414,7 @@
         24
       ],
       "b": [
-        -24,
+        0,
         49
       ],
       "c": [
@@ -422,7 +422,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "18": {
     "hall": " P -2y",
@@ -535,7 +535,7 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
+        0,
         49
       ],
       "b": [
@@ -547,7 +547,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "23": {
     "hall": " P -2ya",
@@ -568,11 +568,11 @@
         24
       ],
       "c": [
-        -48,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "24": {
     "hall": " P -2a",
@@ -614,7 +614,7 @@
         49
       ],
       "b": [
-        -48,
+        0,
         49
       ],
       "c": [
@@ -622,7 +622,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "26": {
     "hall": " P -2b",
@@ -635,8 +635,8 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
-        0
+        0,
+        49
       ],
       "b": [
         0,
@@ -647,7 +647,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "27": {
     "hall": " P -2xb",
@@ -693,11 +693,11 @@
         49
       ],
       "c": [
-        -48,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "29": {
     "hall": " P -2xc",
@@ -714,15 +714,15 @@
         24
       ],
       "b": [
-        -48,
-        0
+        0,
+        49
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "30": {
     "hall": " C -2y",
@@ -768,11 +768,11 @@
         12
       ],
       "c": [
-        -48,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "32": {
     "hall": " I -2y",
@@ -793,11 +793,11 @@
         12
       ],
       "c": [
-        -48,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "33": {
     "hall": " A -2",
@@ -835,8 +835,8 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
-        0
+        0,
+        49
       ],
       "b": [
         0,
@@ -847,7 +847,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "35": {
     "hall": " I -2",
@@ -860,7 +860,7 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
+        0,
         49
       ],
       "b": [
@@ -872,7 +872,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "36": {
     "hall": " B -2x",
@@ -914,15 +914,15 @@
         12
       ],
       "b": [
-        -48,
-        0
+        0,
+        49
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "38": {
     "hall": " I -2x",
@@ -939,7 +939,7 @@
         12
       ],
       "b": [
-        -48,
+        0,
         49
       ],
       "c": [
@@ -947,7 +947,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "39": {
     "hall": " C -2yc",
@@ -993,11 +993,11 @@
         12
       ],
       "c": [
-        -48,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "41": {
     "hall": " I -2ya",
@@ -1011,18 +1011,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        96
+        49
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -48,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "42": {
     "hall": " A -2ya",
@@ -1039,15 +1039,15 @@
         49
       ],
       "b": [
-        0,
-        12
+        -12,
+        0
       ],
       "c": [
-        -48,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0)])"
   },
   "43": {
     "hall": " C -2yac",
@@ -1060,19 +1060,19 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        12,
-        60
+        0,
+        49
       ],
       "b": [
-        12,
-        24
+        -12,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(-1, 0, -1)])"
   },
   "44": {
     "hall": " I -2yc",
@@ -1089,15 +1089,15 @@
         49
       ],
       "b": [
-        0,
-        12
+        -12,
+        0
       ],
       "c": [
-        -48,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(0, 0, 1)])"
   },
   "45": {
     "hall": " A -2a",
@@ -1135,7 +1135,7 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
+        0,
         49
       ],
       "b": [
@@ -1147,7 +1147,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "47": {
     "hall": " I -2b",
@@ -1160,19 +1160,19 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
-        0
+        0,
+        49
       ],
       "b": [
         0,
-        96
+        49
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "48": {
     "hall": " B -2b",
@@ -1185,19 +1185,19 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
-        0
+        0,
+        49
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        0,
-        12
+        -12,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0)])"
   },
   "49": {
     "hall": " A -2ab",
@@ -1214,15 +1214,15 @@
         49
       ],
       "b": [
-        -48,
+        0,
         49
       ],
       "c": [
-        0,
-        12
+        -12,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(-1, -1, 0)])"
   },
   "50": {
     "hall": " I -2a",
@@ -1235,7 +1235,7 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -48,
+        0,
         49
       ],
       "b": [
@@ -1243,11 +1243,11 @@
         49
       ],
       "c": [
-        0,
-        12
+        -12,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, -1, 0), SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(1, 0, 0)])"
   },
   "51": {
     "hall": " B -2xb",
@@ -1289,7 +1289,7 @@
         12
       ],
       "b": [
-        -48,
+        0,
         49
       ],
       "c": [
@@ -1297,7 +1297,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "53": {
     "hall": " I -2xc",
@@ -1314,15 +1314,15 @@
         12
       ],
       "b": [
-        -48,
-        0
+        0,
+        49
       ],
       "c": [
         0,
-        96
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "54": {
     "hall": " C -2xc",
@@ -1335,19 +1335,19 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        0,
-        12
+        -12,
+        0
       ],
       "b": [
-        -48,
-        0
+        0,
+        49
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
   },
   "55": {
     "hall": " B -2xab",
@@ -1360,19 +1360,19 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        0,
-        12
+        -12,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -48,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, -1, -1)])"
   },
   "56": {
     "hall": " I -2xb",
@@ -1385,11 +1385,11 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        0,
-        12
+        -12,
+        0
       ],
       "b": [
-        -48,
+        0,
         49
       ],
       "c": [
@@ -1397,7 +1397,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
   },
   "57": {
     "hall": "-P 2y",
@@ -1586,18 +1586,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        24
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -24,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "65": {
     "hall": "-I 2y",
@@ -1618,11 +1618,11 @@
         12
       ],
       "c": [
-        -24,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "66": {
     "hall": "-A 2",
@@ -1660,19 +1660,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        49
       ],
       "b": [
         0,
-        49
+        24
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "68": {
     "hall": "-I 2",
@@ -1685,7 +1685,7 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
+        0,
         49
       ],
       "b": [
@@ -1697,7 +1697,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "69": {
     "hall": "-B 2x",
@@ -1739,15 +1739,15 @@
         12
       ],
       "b": [
-        -24,
-        0
+        0,
+        49
       ],
       "c": [
         0,
-        49
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "71": {
     "hall": "-I 2x",
@@ -1764,7 +1764,7 @@
         12
       ],
       "b": [
-        -24,
+        0,
         49
       ],
       "c": [
@@ -1772,7 +1772,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "72": {
     "hall": "-P 2yc",
@@ -1810,8 +1810,8 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        24
+        0,
+        49
       ],
       "b": [
         0,
@@ -1819,10 +1819,10 @@
       ],
       "c": [
         0,
-        24
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "74": {
     "hall": "-P 2ya",
@@ -1843,11 +1843,11 @@
         49
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "75": {
     "hall": "-P 2a",
@@ -1886,18 +1886,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        24
+        12
       ],
       "b": [
-        -24,
-        24
+        0,
+        49
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "77": {
     "hall": "-P 2b",
@@ -1910,8 +1910,8 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
@@ -1922,7 +1922,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "78": {
     "hall": "-P 2xb",
@@ -1965,14 +1965,14 @@
       ],
       "b": [
         0,
-        24
+        12
       ],
       "c": [
-        -24,
-        24
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "80": {
     "hall": "-P 2xc",
@@ -1989,15 +1989,15 @@
         49
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "81": {
     "hall": "-P 2ybc",
@@ -2035,7 +2035,7 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -48,
+        0,
         49
       ],
       "b": [
@@ -2047,7 +2047,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "83": {
     "hall": "-P 2yab",
@@ -2068,11 +2068,11 @@
         12
       ],
       "c": [
-        -48,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "84": {
     "hall": "-P 2ac",
@@ -2114,7 +2114,7 @@
         49
       ],
       "b": [
-        -48,
+        0,
         49
       ],
       "c": [
@@ -2122,7 +2122,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "86": {
     "hall": "-P 2bc",
@@ -2135,8 +2135,8 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -48,
-        0
+        0,
+        49
       ],
       "b": [
         0,
@@ -2147,7 +2147,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "87": {
     "hall": "-P 2xab",
@@ -2193,11 +2193,11 @@
         49
       ],
       "c": [
-        -48,
+        0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "89": {
     "hall": "-P 2xac",
@@ -2214,15 +2214,15 @@
         12
       ],
       "b": [
-        -48,
-        0
+        0,
+        49
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "90": {
     "hall": "-C 2yc",
@@ -2265,14 +2265,14 @@
       ],
       "b": [
         0,
-        24
+        49
       ],
       "c": [
-        -24,
-        24
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB2)"
   },
   "92": {
     "hall": "-I 2ya",
@@ -2293,11 +2293,11 @@
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toB3)"
   },
   "93": {
     "hall": "-A 2ya",
@@ -2314,15 +2314,15 @@
         24
       ],
       "b": [
-        0,
-        24
-      ],
-      "c": [
         -24,
         0
+      ],
+      "c": [
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0)])"
   },
   "94": {
     "hall": "-C 2yac",
@@ -2335,19 +2335,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        12,
-        36
+        0,
+        12
       ],
       "b": [
-        -12,
-        12
+        -48,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(-1, 0, -1)])"
   },
   "95": {
     "hall": "-I 2yc",
@@ -2361,18 +2361,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        24
+        12
       ],
       "b": [
-        0,
-        24
+        -24,
+        0
       ],
       "c": [
-        -24,
-        24
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(0, 0, 1)])"
   },
   "96": {
     "hall": "-A 2a",
@@ -2410,8 +2410,8 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        24
+        0,
+        12
       ],
       "b": [
         0,
@@ -2419,10 +2419,10 @@
       ],
       "c": [
         0,
-        24
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC2)"
   },
   "98": {
     "hall": "-I 2b",
@@ -2435,8 +2435,8 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        12
       ],
       "b": [
         0,
@@ -2447,7 +2447,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC3)"
   },
   "99": {
     "hall": "-B 2b",
@@ -2460,19 +2460,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        0,
-        24
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0)])"
   },
   "100": {
     "hall": "-A 2ab",
@@ -2489,15 +2489,15 @@
         24
       ],
       "b": [
-        -24,
-        24
+        0,
+        12
       ],
       "c": [
-        0,
-        24
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(-1, -1, 0)])"
   },
   "101": {
     "hall": "-I 2a",
@@ -2510,19 +2510,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        24
+        0,
+        49
       ],
       "b": [
         0,
-        24
+        12
       ],
       "c": [
-        0,
-        24
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, -1, 0), SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(1, 0, 0)])"
   },
   "102": {
     "hall": "-B 2xb",
@@ -2561,18 +2561,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        24
+        49
       ],
       "b": [
-        -24,
-        24
+        0,
+        12
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA2)"
   },
   "104": {
     "hall": "-I 2xc",
@@ -2589,15 +2589,15 @@
         24
       ],
       "b": [
-        -24,
-        0
+        0,
+        12
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA3)"
   },
   "105": {
     "hall": "-C 2xc",
@@ -2610,19 +2610,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
-      ],
-      "b": [
         -24,
         0
+      ],
+      "b": [
+        0,
+        24
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
   },
   "106": {
     "hall": "-B 2xab",
@@ -2635,19 +2635,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -48,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        24
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 1, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, -1, -1)])"
   },
   "107": {
     "hall": "-I 2xb",
@@ -2660,19 +2660,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
-        -24,
-        24
+        0,
+        49
       ],
       "c": [
         0,
-        24
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 1, 1)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 1, 0)])"
   },
   "108": {
     "hall": " P 2 2",
@@ -3214,15 +3214,15 @@
         24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "130": {
     "hall": " P -2a 2a",
@@ -3260,19 +3260,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "132": {
     "hall": " P -2 -2b",
@@ -3310,19 +3310,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "134": {
     "hall": " P 2 -2c",
@@ -3439,15 +3439,15 @@
         49
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "139": {
     "hall": " P -2b 2",
@@ -3485,19 +3485,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "141": {
     "hall": " P -2c -2c",
@@ -3535,19 +3535,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "143": {
     "hall": " P 2c -2ac",
@@ -3589,15 +3589,15 @@
         49
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "145": {
     "hall": " P -2b 2a",
@@ -3635,19 +3635,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "147": {
     "hall": " P -2bc -2c",
@@ -3685,19 +3685,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "149": {
     "hall": " P 2 -2bc",
@@ -3739,15 +3739,15 @@
         49
       ],
       "b": [
-        -24,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "151": {
     "hall": " P -2ac 2",
@@ -3785,19 +3785,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "153": {
     "hall": " P -2ab -2ab",
@@ -3835,19 +3835,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "155": {
     "hall": " P 2ac -2",
@@ -3889,15 +3889,15 @@
         24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "157": {
     "hall": " P -2ab 2ab",
@@ -3935,19 +3935,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "159": {
     "hall": " P -2 -2bc",
@@ -3985,19 +3985,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "161": {
     "hall": " P 2 -2ab",
@@ -4114,15 +4114,15 @@
         24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "166": {
     "hall": " P -2bc 2a",
@@ -4160,19 +4160,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "168": {
     "hall": " P -2n -2ac",
@@ -4210,19 +4210,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "170": {
     "hall": " P 2 -2n",
@@ -4414,15 +4414,15 @@
         24
       ],
       "b": [
-        -24,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "178": {
     "hall": " A -2a 2a",
@@ -4460,19 +4460,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "180": {
     "hall": " B -2 -2b",
@@ -4510,19 +4510,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "182": {
     "hall": " C 2 -2c",
@@ -4639,15 +4639,15 @@
         24
       ],
       "b": [
-        -24,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "187": {
     "hall": " B -2 2",
@@ -4685,19 +4685,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "189": {
     "hall": " C -2 -2",
@@ -4735,22 +4735,24 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "191": {
     "hall": " A 2 -2b",
+    "hm": "A e m 2",
+    "legacy_hm": "A b m 2",
     "space_group_number": 39,
     "order": 8,
     "standard": true,
@@ -4776,6 +4778,8 @@
   },
   "192": {
     "hall": " B 2 -2a",
+    "hm": "B m e 2",
+    "legacy_hm": "B m a 2",
     "space_group_number": 39,
     "order": 8,
     "standard": false,
@@ -4789,18 +4793,20 @@
         12
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "193": {
     "hall": " B -2a 2",
+    "hm": "B 2 e m",
+    "legacy_hm": "B 2 c m",
     "space_group_number": 39,
     "order": 8,
     "standard": false,
@@ -4826,6 +4832,8 @@
   },
   "194": {
     "hall": " C -2a 2",
+    "hm": "C 2 m e",
+    "legacy_hm": "C 2 m b",
     "space_group_number": 39,
     "order": 8,
     "standard": false,
@@ -4835,22 +4843,24 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "195": {
     "hall": " C -2a -2a",
+    "hm": "C m 2 e",
+    "legacy_hm": "C m 2 a",
     "space_group_number": 39,
     "order": 8,
     "standard": false,
@@ -4876,6 +4886,8 @@
   },
   "196": {
     "hall": " A -2b -2b",
+    "hm": "A e 2 m",
+    "legacy_hm": "A c 2 m",
     "space_group_number": 39,
     "order": 8,
     "standard": false,
@@ -4885,19 +4897,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "197": {
     "hall": " A 2 -2a",
@@ -4939,15 +4951,15 @@
         24
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "199": {
     "hall": " B -2b 2",
@@ -4985,19 +4997,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "201": {
     "hall": " C -2c -2c",
@@ -5035,22 +5047,24 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "203": {
     "hall": " A 2 -2ab",
+    "hm": "A e a 2",
+    "legacy_hm": "A b a 2",
     "space_group_number": 41,
     "order": 8,
     "standard": true,
@@ -5076,6 +5090,8 @@
   },
   "204": {
     "hall": " B 2 -2ab",
+    "hm": "B b e 2",
+    "legacy_hm": "B b a 2",
     "space_group_number": 41,
     "order": 8,
     "standard": false,
@@ -5089,18 +5105,20 @@
         24
       ],
       "b": [
-        -24,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "205": {
     "hall": " B -2ab 2",
+    "hm": "B 2 e b",
+    "legacy_hm": "B 2 c b",
     "space_group_number": 41,
     "order": 8,
     "standard": false,
@@ -5126,6 +5144,8 @@
   },
   "206": {
     "hall": " C -2ac 2",
+    "hm": "C 2 c e",
+    "legacy_hm": "C 2 c b",
     "space_group_number": 41,
     "order": 8,
     "standard": false,
@@ -5135,22 +5155,24 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "207": {
     "hall": " C -2ac -2ac",
+    "hm": "C c 2 e",
+    "legacy_hm": "C c 2 a",
     "space_group_number": 41,
     "order": 8,
     "standard": false,
@@ -5176,6 +5198,8 @@
   },
   "208": {
     "hall": " A -2ab -2ab",
+    "hm": "A e 2 a",
+    "legacy_hm": "A c 2 a",
     "space_group_number": 41,
     "order": 8,
     "standard": false,
@@ -5185,19 +5209,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "209": {
     "hall": " F 2 -2",
@@ -5539,15 +5563,15 @@
         49
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        0,
-        24
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "223": {
     "hall": " I -2b 2",
@@ -5585,19 +5609,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "225": {
     "hall": " I -2c -2c",
@@ -5635,19 +5659,19 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        24
+        -24,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "227": {
     "hall": "-P 2 2",
@@ -5685,19 +5709,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        -12,
-        36
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(-6, -6, -6))"
   },
   "229": {
     "hall": "-P 2ab 2bc",
@@ -5722,7 +5746,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "230": {
     "hall": "-P 2 2c",
@@ -5810,19 +5834,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        24
       ],
       "b": [
-        -12,
-        36
+        0,
+        24
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(-6, -6, 0))"
   },
   "234": {
     "hall": "-P 2ab 2b",
@@ -5847,7 +5871,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   0))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "235": {
     "hall": " P 2 2 -1bc",
@@ -5864,15 +5888,15 @@
         24
       ],
       "b": [
-        -12,
-        0
+        0,
+        24
       ],
       "c": [
-        -12,
-        36
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1, SIMD3<Int32>(0, -6, -6))"
   },
   "236": {
     "hall": "-P 2b 2bc",
@@ -5910,19 +5934,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        36
+        0,
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -12,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1, SIMD3<Int32>(-6, 0, -6))"
   },
   "238": {
     "hall": "-P 2a 2c",
@@ -5989,15 +6013,15 @@
         24
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "241": {
     "hall": "-P 2 2b",
@@ -6035,19 +6059,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "243": {
     "hall": "-P 2c 2",
@@ -6085,19 +6109,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "245": {
     "hall": "-P 2a 2bc",
@@ -6139,15 +6163,15 @@
         12
       ],
       "b": [
-        -48,
-        0
+        0,
+        49
       ],
       "c": [
-        0,
-        24
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "247": {
     "hall": "-P 2n 2b",
@@ -6185,19 +6209,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -48,
-        0
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "249": {
     "hall": "-P 2ab 2n",
@@ -6235,19 +6259,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -48,
-        0
+        0,
+        49
       ],
       "b": [
-        0,
-        24
+        -24,
+        0
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "251": {
     "hall": "-P 2ac 2",
@@ -6289,15 +6313,15 @@
         49
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        12
+        -12,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "253": {
     "hall": "-P 2ab 2ab",
@@ -6335,19 +6359,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        12
+        -12,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "255": {
     "hall": "-P 2 2bc",
@@ -6385,19 +6409,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        12
+        -12,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "257": {
     "hall": "-P 2a 2ac",
@@ -6439,15 +6463,15 @@
         24
       ],
       "b": [
-        -24,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "259": {
     "hall": "-P 2a 2b",
@@ -6485,19 +6509,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "261": {
     "hall": "-P 2bc 2b",
@@ -6535,19 +6559,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "263": {
     "hall": "-P 2 2ab",
@@ -6739,15 +6763,15 @@
         49
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        12
+        -12,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "271": {
     "hall": "-P 2ac 2a",
@@ -6785,19 +6809,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        12
+        -12,
+        0
       ],
       "b": [
         0,
         49
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "273": {
     "hall": "-P 2a 2ab",
@@ -6835,19 +6859,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        12
+        -12,
+        0
       ],
       "c": [
         0,
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "275": {
     "hall": "-P 2 2n",
@@ -6935,19 +6959,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
         0,
-        49
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(-6, -6, 0))"
   },
   "279": {
     "hall": "-P 2ab 2a",
@@ -6972,7 +6996,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   0))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "280": {
     "hall": " P 2bc 2 -1bc",
@@ -6986,18 +7010,18 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        24
       ],
       "b": [
-        -12,
-        0
+        0,
+        24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1, SIMD3<Int32>(0, -6, -6))"
   },
   "281": {
     "hall": "-P 2c 2bc",
@@ -7035,19 +7059,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
-        49
+        24
       ],
       "c": [
-        -12,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1, SIMD3<Int32>(-6, 0, -6))"
   },
   "283": {
     "hall": "-P 2c 2a",
@@ -7114,15 +7138,15 @@
         24
       ],
       "b": [
-        -24,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "286": {
     "hall": "-P 2a 2n",
@@ -7160,19 +7184,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "288": {
     "hall": "-P 2ac 2b",
@@ -7210,19 +7234,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "290": {
     "hall": "-P 2ac 2ab",
@@ -7272,7 +7296,7 @@
         0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "292": {
     "hall": "-P 2ac 2n",
@@ -7314,15 +7338,15 @@
         12
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        49
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "294": {
     "hall": "-P 2c 2ab",
@@ -7360,19 +7384,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "296": {
     "hall": "-P 2n 2a",
@@ -7410,19 +7434,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "298": {
     "hall": "-C 2c 2",
@@ -7464,15 +7488,15 @@
         24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        0,
-        12
+        -12,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "300": {
     "hall": "-A 2a 2a",
@@ -7510,19 +7534,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        12
+        -12,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "302": {
     "hall": "-B 2 2b",
@@ -7560,22 +7584,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        0,
-        12
+        -12,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "304": {
     "hall": "-C 2ac 2",
+    "hm": "C m c e",
+    "legacy_hm": "C m c a",
     "space_group_number": 64,
     "order": 16,
     "standard": true,
@@ -7601,6 +7627,8 @@
   },
   "305": {
     "hall": "-C 2ac 2ac",
+    "hm": "C c m e",
+    "legacy_hm": "C c m b",
     "space_group_number": 64,
     "order": 16,
     "standard": false,
@@ -7614,18 +7642,20 @@
         24
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        0,
-        24
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, -1, 0), SIMD3<Int32>(1, 0, 0), SIMD3<Int32>(0, 0, 1)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "306": {
     "hall": "-A 2ab 2ab",
+    "hm": "A e m a",
+    "legacy_hm": "A b m a",
     "space_group_number": 64,
     "order": 16,
     "standard": false,
@@ -7651,6 +7681,8 @@
   },
   "307": {
     "hall": "-A 2 2ab",
+    "hm": "A e a m",
+    "legacy_hm": "A c a m",
     "space_group_number": 64,
     "order": 16,
     "standard": false,
@@ -7660,22 +7692,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "308": {
     "hall": "-B 2 2ab",
+    "hm": "B b e m",
+    "legacy_hm": "B b c m",
     "space_group_number": 64,
     "order": 16,
     "standard": false,
@@ -7701,6 +7735,8 @@
   },
   "309": {
     "hall": "-B 2ab 2",
+    "hm": "B m e b",
+    "legacy_hm": "B m a b",
     "space_group_number": 64,
     "order": 16,
     "standard": false,
@@ -7710,19 +7746,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        24
+        -24,
+        0
       ],
       "c": [
         0,
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "310": {
     "hall": "-C 2 2",
@@ -7876,6 +7912,8 @@
   },
   "316": {
     "hall": "-C 2a 2",
+    "hm": "C m m e",
+    "legacy_hm": "C m m a",
     "space_group_number": 67,
     "order": 16,
     "standard": true,
@@ -7901,6 +7939,8 @@
   },
   "317": {
     "hall": "-C 2a 2a",
+    "hm": "C m m e",
+    "legacy_hm": "C m m b",
     "space_group_number": 67,
     "order": 16,
     "standard": false,
@@ -7910,22 +7950,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        12,
-        36
+        0,
+        12
       ],
       "b": [
-        12,
+        0,
         24
       ],
       "c": [
-        0,
-        24
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "318": {
     "hall": "-A 2b 2b",
+    "hm": "A e m m",
+    "legacy_hm": "A b m m",
     "space_group_number": 67,
     "order": 16,
     "standard": false,
@@ -7951,6 +7993,8 @@
   },
   "319": {
     "hall": "-A 2 2b",
+    "hm": "A e m m",
+    "legacy_hm": "A c m m",
     "space_group_number": 67,
     "order": 16,
     "standard": false,
@@ -7960,22 +8004,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "320": {
     "hall": "-B 2 2a",
+    "hm": "B m e m",
+    "legacy_hm": "B m c m",
     "space_group_number": 67,
     "order": 16,
     "standard": false,
@@ -8001,6 +8047,8 @@
   },
   "321": {
     "hall": "-B 2a 2",
+    "hm": "B m e m",
+    "legacy_hm": "B m a m",
     "space_group_number": 67,
     "order": 16,
     "standard": false,
@@ -8010,22 +8058,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "322": {
     "hall": " C 2 2 -1ac",
+    "hm": "C c c e",
+    "legacy_hm": "C c c a",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8035,22 +8085,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        12
       ],
       "b": [
-        -12,
-        0
+        0,
+        24
       ],
       "c": [
-        12,
-        36
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(0, -6, -6))"
   },
   "323": {
     "hall": "-C 2a 2ac",
+    "hm": "C c c e",
+    "legacy_hm": "C c c a",
     "space_group_number": 68,
     "order": 16,
     "standard": true,
@@ -8072,10 +8124,12 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  0,   6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "324": {
     "hall": " C 2 2 -1ac",
+    "hm": "C c c e",
+    "legacy_hm": "C c c b",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8085,22 +8139,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        12,
-        36
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC, SIMD3<Int32>(-6, 0, 6))"
   },
   "325": {
     "hall": "-C 2a 2c",
+    "hm": "C c c e",
+    "legacy_hm": "C c c b",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8110,22 +8166,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
+        0,
         12
       ],
       "b": [
-        -12,
-        0
-      ],
-      "c": [
         0,
         24
+      ],
+      "c": [
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "326": {
     "hall": " A 2 2 -1ab",
+    "hm": "A e a a",
+    "legacy_hm": "A b a a",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8135,22 +8193,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        12,
-        36
+        0,
+        24
       ],
       "b": [
-        -24,
-        0
+        0,
+        12
       ],
       "c": [
-        -12,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1, SIMD3<Int32>(-6, 0, -6))"
   },
   "327": {
     "hall": "-A 2a 2b",
+    "hm": "A e a a",
+    "legacy_hm": "A b a a",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8176,6 +8236,8 @@
   },
   "328": {
     "hall": " A 2 2 -1ab",
+    "hm": "A e a a",
+    "legacy_hm": "A c a a",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8185,22 +8247,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        12,
-        36
-      ],
-      "b": [
         -24,
         0
       ],
+      "b": [
+        0,
+        24
+      ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toC1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC, SIMD3<Int32>(6, -6, 0))"
   },
   "329": {
     "hall": "-A 2ab 2b",
+    "hm": "A e a a",
+    "legacy_hm": "A c a a",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8210,22 +8274,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        24
+        -24,
+        0
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "330": {
     "hall": " B 2 2 -1ab",
+    "hm": "B b e b",
+    "legacy_hm": "B b c b",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8235,22 +8301,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        24
       ],
       "b": [
-        12,
-        36
+        0,
+        24
       ],
       "c": [
-        -24,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1, SIMD3<Int32>(-6, -6, 0))"
   },
   "331": {
     "hall": "-B 2ab 2b",
+    "hm": "B b e b",
+    "legacy_hm": "B b c b",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8276,6 +8344,8 @@
   },
   "332": {
     "hall": " B 2 2 -1ab",
+    "hm": "B b e b",
+    "legacy_hm": "B b a b",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8285,22 +8355,24 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        12,
-        36
-      ],
-      "c": [
         -24,
         0
+      ],
+      "c": [
+        0,
+        24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.monoclinicB1toA1)"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC, SIMD3<Int32>(0, 6, -6))"
   },
   "333": {
     "hall": "-B 2b 2ab",
+    "hm": "B b e b",
+    "legacy_hm": "B b a b",
     "space_group_number": 68,
     "order": 16,
     "standard": false,
@@ -8310,19 +8382,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
+      ],
+      "b": [
+        -24,
+        0
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "334": {
     "hall": "-F 2 2",
@@ -8360,19 +8432,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        6,
-        12
+        0,
+        6
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        6,
-        54
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(3, 3, 3))"
   },
   "336": {
     "hall": "-F 2uv 2vw",
@@ -8397,7 +8469,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( -3,  -3,  -3))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "337": {
     "hall": "-I 2 2",
@@ -8535,19 +8607,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        12,
+        0,
         24
       ],
       "b": [
-        -12,
+        0,
         12
       ],
       "c": [
-        12,
-        36
+        -24,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "343": {
     "hall": "-I 2b 2",
@@ -8585,19 +8657,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        12,
-        24
+        0,
+        12
       ],
       "b": [
-        -12,
-        0
+        0,
+        12
       ],
       "c": [
-        12,
-        60
+        -48,
+        0
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicBAmCtoABC)"
   },
   "345": {
     "hall": "-I 2c 2c",
@@ -8635,19 +8707,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        0,
-        49
+        -48,
+        0
       ],
       "b": [
         0,
         12
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(0, 0, -1), SIMD3<Int32>(0, 1, 0), SIMD3<Int32>(1, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicmCBAtoABC)"
   },
   "347": {
     "hall": "-I 2 2a",
@@ -8685,19 +8757,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        0
+        0,
+        12
       ],
       "b": [
-        0,
-        49
+        -48,
+        0
       ],
       "c": [
         0,
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 1), SIMD3<Int32>(0, 1, 0)])"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.orthorhombicAmCBtoABC)"
   },
   "349": {
     "hall": " P 4",
@@ -8960,8 +9032,8 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
@@ -8972,7 +9044,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 0))"
   },
   "360": {
     "hall": "-P 4a",
@@ -8997,7 +9069,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,   0))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "361": {
     "hall": " P 4n -1n",
@@ -9015,14 +9087,14 @@
       ],
       "b": [
         0,
-        24
+        49
       ],
       "c": [
-        12,
-        36
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, 6, 6))"
   },
   "362": {
     "hall": "-P 4bc",
@@ -9047,7 +9119,7 @@
         24
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( -6,  -6,  -6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "363": {
     "hall": "-I 4",
@@ -9089,15 +9161,15 @@
         12
       ],
       "b": [
-        12,
-        24
+        0,
+        12
       ],
       "c": [
-        6,
-        54
+        0,
+        49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(0, 6, 3))"
   },
   "365": {
     "hall": "-I 4ad",
@@ -9122,7 +9194,7 @@
         49
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( 12,   6,  -3))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "366": {
     "hall": " P 4 2",
@@ -9395,6 +9467,14 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9420,6 +9500,14 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9445,6 +9533,14 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9470,6 +9566,14 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9595,6 +9699,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9620,6 +9732,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9695,6 +9815,14 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9745,6 +9873,14 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9945,6 +10081,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -9995,6 +10139,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10035,19 +10187,27 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, 6, 0))"
   },
   "403": {
     "hall": "-P 4a 2b",
@@ -10070,9 +10230,17 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   0))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "404": {
     "hall": " P 4 2 -1n",
@@ -10085,19 +10253,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        -12,
-        0
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, 6, 6))"
   },
   "405": {
     "hall": "-P 4a 2bc",
@@ -10122,7 +10290,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "406": {
     "hall": "-P 4 2ab",
@@ -10145,6 +10313,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10185,8 +10361,8 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
@@ -10195,9 +10371,17 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 0))"
   },
   "409": {
     "hall": "-P 4a 2a",
@@ -10220,9 +10404,17 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,   0))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "410": {
     "hall": " P 4ab 2n -1ab",
@@ -10235,8 +10427,8 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
@@ -10247,7 +10439,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 0))"
   },
   "411": {
     "hall": "-P 4a 2ac",
@@ -10272,7 +10464,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,   0))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "412": {
     "hall": "-P 4c 2",
@@ -10320,6 +10512,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10335,19 +10535,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        12,
-        24
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 6))"
   },
   "415": {
     "hall": "-P 4ac 2b",
@@ -10372,7 +10572,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,  -6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "416": {
     "hall": " P 4n 2 -1n",
@@ -10385,19 +10585,33 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
-      ],
-      "b": [
         0,
         24
       ],
+      "b": [
+        0,
+        48
+      ],
       "c": [
-        -12,
+        0,
         12
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 6))"
   },
   "417": {
     "hall": "-P 4ac 2bc",
@@ -10420,9 +10634,17 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "418": {
     "hall": "-P 4c 2ab",
@@ -10470,6 +10692,14 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10485,19 +10715,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        12,
-        24
+        0,
+        12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 6))"
   },
   "421": {
     "hall": "-P 4ac 2a",
@@ -10522,7 +10752,7 @@
         12
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,  -6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "422": {
     "hall": " P 4n 2ab -1n",
@@ -10535,19 +10765,33 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        12
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -12,
-        12
+        0,
+        49
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, -6, 6))"
   },
   "423": {
     "hall": "-P 4ac 2ac",
@@ -10570,9 +10814,17 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,  -6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "424": {
     "hall": "-I 4 2",
@@ -10595,6 +10847,14 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          1,
+          -1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10620,6 +10880,14 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10635,19 +10903,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        6,
-        12
+        0,
+        6
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(0, -6, 3))"
   },
   "427": {
     "hall": "-I 4bd 2",
@@ -10672,7 +10940,7 @@
         6
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  0,   6,  -3))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "428": {
     "hall": " I 4bw 2aw -1bw",
@@ -10685,19 +10953,19 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        0
+        0,
+        24
       ],
       "b": [
         0,
         24
       ],
       "c": [
-        -18,
-        -12
+        0,
+        6
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(0, -6, 3))"
   },
   "429": {
     "hall": "-I 4bd 2c",
@@ -10722,7 +10990,7 @@
         6
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  0,   6,  -3))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "430": {
     "hall": " P 3",
@@ -10745,6 +11013,26 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10820,6 +11108,26 @@
       "c": [
         0,
         16
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10835,19 +11143,33 @@
     "generator_triplet_count": 1,
     "asymmetric_unit": {
       "a": [
-        -32,
-        16
+        0,
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
-        -24,
-        40
+        0,
+        48
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "435": {
     "hall": "-P 3",
@@ -10870,6 +11192,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10895,6 +11237,26 @@
       "c": [
         0,
         8
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10910,19 +11272,45 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -32,
-        8
+        0,
+        48
       ],
       "b": [
         0,
-        40
+        48
       ],
       "c": [
-        -24,
-        32
+        0,
+        24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          24
+        ],
+        [
+          1,
+          0,
+          1,
+          24
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "438": {
     "hall": " P 3 2",
@@ -10945,6 +11333,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -10970,6 +11378,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11095,6 +11523,26 @@
       "c": [
         0,
         8
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11110,19 +11558,45 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -32,
-        8
+        0,
+        48
       ],
       "b": [
         0,
-        40
+        48
       ],
       "c": [
-        -24,
-        32
+        0,
+        24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          24
+        ],
+        [
+          1,
+          0,
+          1,
+          24
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "446": {
     "hall": " P 3 -2\"",
@@ -11145,6 +11619,26 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -2,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          -2,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11170,6 +11664,26 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11195,6 +11709,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11220,6 +11754,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11245,6 +11799,26 @@
       "c": [
         0,
         16
+      ],
+      "planes": [
+        [
+          -2,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          -2,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11260,19 +11834,33 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -32,
-        16
+        0,
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
-        -16,
-        32
+        0,
+        48
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "452": {
     "hall": " R 3 -2\"c",
@@ -11295,6 +11883,26 @@
       "c": [
         0,
         8
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11310,19 +11918,33 @@
     "generator_triplet_count": 2,
     "asymmetric_unit": {
       "a": [
-        -32,
-        8
+        0,
+        48
       ],
       "b": [
         0,
-        40
+        48
       ],
       "c": [
-        -24,
-        32
+        0,
+        48
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "454": {
     "hall": "-P 3 2",
@@ -11345,6 +11967,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11370,6 +12012,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11395,6 +12057,20 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11420,6 +12096,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11445,6 +12141,26 @@
       "c": [
         0,
         8
+      ],
+      "planes": [
+        [
+          -2,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          -2,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11460,19 +12176,39 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -32,
-        8
+        0,
+        48
       ],
       "b": [
         0,
-        40
+        48
       ],
       "c": [
-        -16,
+        0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          24
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "460": {
     "hall": "-R 3 2\"c",
@@ -11495,6 +12231,26 @@
       "c": [
         0,
         4
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11510,19 +12266,39 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -32,
-        4
+        12,
+        60
       ],
       "b": [
-        0,
-        36
+        12,
+        60
       ],
       "c": [
-        -24,
-        28
+        12,
+        36
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          36
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(-1, 0, -1), SIMD3<Int32>(-1, 0, 0), SIMD3<Int32>(0, 0, 0)])"
+    "transformation_matrix": "SKTransformationMatrix([SIMD3<Int32>(1, -1, 0), SIMD3<Int32>(0, 1, -1), SIMD3<Int32>(1, 1, 1)])"
   },
   "462": {
     "hall": " P 6",
@@ -11545,6 +12321,26 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11611,15 +12407,23 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
         0,
         16
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11636,15 +12440,23 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
         0,
         16
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11670,6 +12482,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11695,6 +12527,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11720,6 +12572,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11745,6 +12617,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11770,6 +12662,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11836,15 +12748,23 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
         0,
         8
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11861,15 +12781,23 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
         0,
         8
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11895,6 +12823,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11920,6 +12868,20 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11945,6 +12907,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11970,6 +12952,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -11995,6 +12997,20 @@
       "c": [
         0,
         49
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12020,6 +13036,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -2,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          -2,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12045,6 +13081,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12070,6 +13126,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12095,6 +13171,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          24
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12120,6 +13216,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12145,6 +13255,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12170,6 +13300,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ],
+        [
+          2,
+          -1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12195,6 +13345,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -2,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          -2,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12211,15 +13381,35 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
-        49
+        48
       ],
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12245,6 +13435,38 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12261,7 +13483,7 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
@@ -12270,6 +13492,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12295,6 +13537,32 @@
       "c": [
         -24,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12320,6 +13588,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12345,6 +13627,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12360,19 +13656,39 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -24,
-        24
+        0,
+        48
       ],
       "b": [
-        -24,
-        0
+        0,
+        24
       ],
       "c": [
-        -24,
-        0
+        0,
+        24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, 6, 6))"
   },
   "496": {
     "hall": "-P 2ab 2bc 3",
@@ -12395,9 +13711,29 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "497": {
     "hall": "-F 2 2 3",
@@ -12420,6 +13756,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12445,9 +13801,35 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(3, 3, 3))"
   },
   "499": {
     "hall": "-F 2uv 2vw 3",
@@ -12470,9 +13852,35 @@
       "c": [
         -18,
         6
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          6
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          6
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( -3,  -3,  -3))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "500": {
     "hall": "-I 2 2 3",
@@ -12495,6 +13903,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12520,6 +13942,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12545,6 +13981,32 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12561,7 +14023,7 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
@@ -12570,6 +14032,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12595,6 +14077,56 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          -1,
+          0
+        ],
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          -1,
+          12
+        ],
+        [
+          0,
+          1,
+          1,
+          12
+        ],
+        [
+          1,
+          0,
+          -1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12620,6 +14152,32 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12645,6 +14203,38 @@
       "c": [
         -6,
         6
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12670,6 +14260,32 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12695,6 +14311,44 @@
       "c": [
         -24,
         12
+      ],
+      "planes": [
+        [
+          -2,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          12
+        ],
+        [
+          1,
+          -2,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          12
+        ],
+        [
+          2,
+          -1,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12720,6 +14374,44 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          -2,
+          0
+        ],
+        [
+          -1,
+          1,
+          0,
+          12
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          -1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          2,
+          36
+        ],
+        [
+          2,
+          1,
+          1,
+          36
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12745,6 +14437,32 @@
       "c": [
         -6,
         18
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          -1,
+          3
+        ],
+        [
+          0,
+          -1,
+          1,
+          6
+        ],
+        [
+          0,
+          1,
+          -1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12761,7 +14479,7 @@
     "asymmetric_unit": {
       "a": [
         0,
-        49
+        48
       ],
       "b": [
         0,
@@ -12770,6 +14488,26 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          24
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12795,6 +14533,32 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12820,6 +14584,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12845,6 +14623,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12870,6 +14662,32 @@
       "c": [
         -12,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12895,6 +14713,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12920,6 +14752,20 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -12945,9 +14791,23 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, 6, 6))"
   },
   "519": {
     "hall": "-P 4a 2bc 3",
@@ -12970,9 +14830,23 @@
       "c": [
         12,
         36
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(  6,   6,   6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "520": {
     "hall": "-P 4n 2 3",
@@ -12995,6 +14869,32 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -13010,19 +14910,51 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        24,
-        49
+        0,
+        24
       ],
       "b": [
-        24,
-        49
+        0,
+        24
       ],
       "c": [
-        12,
-        36
+        -12,
+        12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(6, 6, 6))"
   },
   "522": {
     "hall": "-P 4bc 2bc 3",
@@ -13045,9 +14977,41 @@
       "c": [
         0,
         24
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          -12
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          12
+        ],
+        [
+          1,
+          0,
+          1,
+          24
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( -6,  -6,  -6))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "523": {
     "hall": "-F 4 2 3",
@@ -13070,6 +15034,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -13095,6 +15079,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -13120,9 +15124,35 @@
       "c": [
         -6,
         6
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(3, 3, 3))"
   },
   "526": {
     "hall": "-F 4vw 2vw 3",
@@ -13145,9 +15175,35 @@
       "c": [
         -12,
         0
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          6
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          6
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( -3,  -3,  -3))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "527": {
     "hall": " F 4d 2 3 -1ad",
@@ -13160,19 +15216,45 @@
     "generator_triplet_count": 3,
     "asymmetric_unit": {
       "a": [
-        -12,
-        12
+        0,
+        24
       ],
       "b": [
-        -12,
-        -6
+        0,
+        6
       ],
       "c": [
-        -18,
-        -6
+        -6,
+        6
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          12
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix.identity"
+    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>(9, 9, 9))"
   },
   "528": {
     "hall": "-F 4ud 2vw 3",
@@ -13195,9 +15277,35 @@
       "c": [
         -12,
         0
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          6
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          6
+        ]
       ]
     },
-    "transformation_matrix": "SKTransformationMatrix(SKRotationMatrix.identity, SIMD3<Int32>( -9,  -9,  -9))"
+    "transformation_matrix": "SKTransformationMatrix.identity"
   },
   "529": {
     "hall": "-I 4 2 3",
@@ -13220,6 +15328,26 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          12
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"
@@ -13245,6 +15373,32 @@
       "c": [
         0,
         12
+      ],
+      "planes": [
+        [
+          -1,
+          0,
+          -1,
+          0
+        ],
+        [
+          0,
+          -1,
+          -1,
+          0
+        ],
+        [
+          0,
+          1,
+          -1,
+          0
+        ],
+        [
+          1,
+          0,
+          -1,
+          0
+        ]
       ]
     },
     "transformation_matrix": "SKTransformationMatrix.identity"

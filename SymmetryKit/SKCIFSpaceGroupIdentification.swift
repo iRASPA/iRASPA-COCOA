@@ -86,8 +86,9 @@ public extension SKSpacegroup
     
     if let declaredHMSymbol = declaredHMSymbol
     {
+      let symbol = declaredHMSymbol.removeWhitespace().lowercased()
       let halls: [Int] = SKSpacegroup.spaceGroupData
-        .filter { $0.HM.removeWhitespace() == declaredHMSymbol.removeWhitespace() }
+        .filter { $0.HM.removeWhitespace().lowercased() == symbol || $0.legacyHM?.removeWhitespace().lowercased() == symbol }
         .map { $0.number }
       if !halls.isEmpty
       {

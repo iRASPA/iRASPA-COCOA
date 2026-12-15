@@ -125,6 +125,7 @@
 		93338DFD1FFA8B2B004AE2CA /* BoundingBoxShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 93338DFC1FFA8B2B004AE2CA /* BoundingBoxShader.metal */; };
 		93369A672714217E00FDF3BB /* MetalUnitCubeGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93369A662714217E00FDF3BB /* MetalUnitCubeGeometry.swift */; };
 		933700CA1EDC610800DD5961 /* SKSpaceGroupSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933700C91EDC610800DD5961 /* SKSpaceGroupSetting.swift */; };
+		983A00022F10000100B20001 /* SKWyckoffPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 983A00012F10000100B20001 /* SKWyckoffPosition.swift */; };
 		9338251825716A6600BD7AC6 /* libpython3.10.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 9338251725716A6600BD7AC6 /* libpython3.10.a */; };
 		933A8F28218CD2100073C653 /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 93E3E0A31EAB8D8D00BC5652 /* Accelerate.framework */; };
 		933A8F2A218CD4AD0073C653 /* DataCompression.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933A8F29218CD4AD0073C653 /* DataCompression.swift */; };
@@ -419,6 +420,7 @@
 		93AA0005000000000000M002 /* SKMaterialType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M001 /* SKMaterialType.swift */; };
 		93AA0005000000000000M004 /* SKMaterialTypeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0005000000000000M003 /* SKMaterialTypeTests.swift */; };
 		93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */; };
+		983A00062F10000100B20001 /* SKWyckoffPositionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 983A00052F10000100B20001 /* SKWyckoffPositionTests.swift */; };
 		93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F001 /* SymmetryFixesTests.swift */; };
 		93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */; };
 		93AA0008000000000000P002 /* MetalPolyhedraShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AA0008000000000000P001 /* MetalPolyhedraShader.swift */; };
@@ -1790,6 +1792,7 @@
 		93338DFC1FFA8B2B004AE2CA /* BoundingBoxShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = BoundingBoxShader.metal; sourceTree = "<group>"; };
 		93369A662714217E00FDF3BB /* MetalUnitCubeGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalUnitCubeGeometry.swift; sourceTree = "<group>"; };
 		933700C91EDC610800DD5961 /* SKSpaceGroupSetting.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SKSpaceGroupSetting.swift; sourceTree = "<group>"; };
+		983A00012F10000100B20001 /* SKWyckoffPosition.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SKWyckoffPosition.swift; sourceTree = "<group>"; };
 		9338251725716A6600BD7AC6 /* libpython3.10.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libpython3.10.a; sourceTree = "<group>"; };
 		933A8F29218CD4AD0073C653 /* DataCompression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataCompression.swift; sourceTree = "<group>"; };
 		933BA4D426B29463005CD8AD /* SKPointSymmetrySet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPointSymmetrySet.swift; sourceTree = "<group>"; };
@@ -2161,6 +2164,7 @@
 		93AA0005000000000000M001 /* SKMaterialType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialType.swift; sourceTree = "<group>"; };
 		93AA0005000000000000M003 /* SKMaterialTypeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKMaterialTypeTests.swift; sourceTree = "<group>"; };
 		93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceGroupDatabaseTests.swift; sourceTree = "<group>"; };
+		983A00052F10000100B20001 /* SKWyckoffPositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKWyckoffPositionTests.swift; sourceTree = "<group>"; };
 		93AA0007000000000000F001 /* SymmetryFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymmetryFixesTests.swift; sourceTree = "<group>"; };
 		93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSpaceGroupTests.swift; sourceTree = "<group>"; };
 		93AA0008000000000000P001 /* MetalPolyhedraShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPolyhedraShader.swift; sourceTree = "<group>"; };
@@ -3138,6 +3142,7 @@
 				930DD4E21E26AA5200B8FE9B /* SKSpaceGroup.swift */,
 				93E20F9026A99A5800473702 /* SKAsymmetricUnit.swift */,
 				933700C91EDC610800DD5961 /* SKSpaceGroupSetting.swift */,
+				983A00012F10000100B20001 /* SKWyckoffPosition.swift */,
 				930DD4DE1E26AA5200B8FE9B /* SKFindSpaceGroup.swift */,
 				A1C2E3F42680D7A900D47403 /* SKCIFSpaceGroupIdentification.swift */,
 				930DD4E31E26AA5200B8FE9B /* SKIntegerSymmetryOperationSet.swift */,
@@ -3752,6 +3757,7 @@
 				93C0CA4D1F00006000CBT001 /* SKCompositeBuildingUnitAssignerTests.swift */,
 				93C0CA4D1F00006000NTT001 /* SKNaturalTilingAssignerTests.swift */,
 				93AA0006000000000000DB01 /* SpaceGroupDatabaseTests.swift */,
+				983A00052F10000100B20001 /* SKWyckoffPositionTests.swift */,
 				93AA0007000000000000F003 /* GeneratedSpaceGroupTests.swift */,
 				93AA0007000000000000F001 /* SymmetryFixesTests.swift */,
 				93AA0005000000000000C103 /* SKPOSCARParserTests.swift */,
@@ -5623,6 +5629,7 @@
 				93793B2721D7FE59004CAD9C /* SKStructure.swift in Sources */,
 				93AA0005000000000000M002 /* SKMaterialType.swift in Sources */,
 				933700CA1EDC610800DD5961 /* SKSpaceGroupSetting.swift in Sources */,
+				983A00022F10000100B20001 /* SKWyckoffPosition.swift in Sources */,
 				93518DE126FC8112009A7B8D /* SKVTKParser.swift in Sources */,
 				93A067AF2257D7C70099A880 /* CaseInsensitiveString.swift in Sources */,
 				930DD4EE1E26AA5200B8FE9B /* SKTranformationMatrix.swift in Sources */,
@@ -5972,6 +5979,7 @@
 				93C0CA4E1F00006000CBT002 /* SKCompositeBuildingUnitAssignerTests.swift in Sources */,
 				93C0CA4E1F00006000NTT002 /* SKNaturalTilingAssignerTests.swift in Sources */,
 				93AA0006000000000000DB02 /* SpaceGroupDatabaseTests.swift in Sources */,
+				983A00062F10000100B20001 /* SKWyckoffPositionTests.swift in Sources */,
 				93AA0007000000000000F004 /* GeneratedSpaceGroupTests.swift in Sources */,
 				93AA0007000000000000F002 /* SymmetryFixesTests.swift in Sources */,
 				93AA0005000000000000C104 /* SKPOSCARParserTests.swift in Sources */,

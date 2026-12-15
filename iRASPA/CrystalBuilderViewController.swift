@@ -277,8 +277,15 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
   {
     guard let p = fractionalPosition, let group = displayedStructure?.periodicDomain?.spaceGroup else
     { multiplicity.stringValue = ""; return }
-    let order = group.siteSymmetryFractionalProjector(at: p, tolerance: 1e-7).stabilizerOrder
-    multiplicity.stringValue = "Site multiplicity  \(group.operationSet().count / order)     ·     Site symmetry order  \(order)"
+    if let site = group.wyckoffPosition(at: p, tolerance: 1e-7)
+    {
+      multiplicity.stringValue = "Wyckoff position  \(site.symbol)     ·     Site point group  \(site.siteSymmetry)     ·     Order  \(site.stabilizerOrder)"
+    }
+    else
+    {
+      let order = group.siteSymmetryFractionalProjector(at: p, tolerance: 1e-7).stabilizerOrder
+      multiplicity.stringValue = "Site multiplicity  \(group.operationSet().count / order)     ·     Site symmetry order  \(order)"
+    }
   }
 
   @objc private func commit(_ sender: NSButton)

@@ -190,6 +190,8 @@ struct MaterialsBuilderChecks
     press("Apply Symmetry")
     precondition(structure.spaceGroupHallNumber == 2)
     changeMode(2)
+    let wyckoff = crystal.view.allSubViewsOf(type: NSTextField.self).first { $0.stringValue.hasPrefix("Wyckoff position") }!
+    precondition(wyckoff.stringValue.contains("1a"))
     press("Add Site")
     let special = structure.atomTreeController.rootNodes.first!.representedObject
     precondition(special.copies.filter { $0.type == .copy }.count == 1)
@@ -198,6 +200,7 @@ struct MaterialsBuilderChecks
     field("x").stringValue = "1/4"
     field("Occupancy").stringValue = "0.75"
     press("Add Site")
+    precondition(wyckoff.stringValue.contains("2i"))
     let first = structure.atomTreeController.rootNodes.first!
     precondition(first.representedObject.copies.count == 2 && first.representedObject.occupancy == 0.75)
     let duplicate = crystal.view.allSubViewsOf(type: NSButton.self).first { $0.title == "Add Site" }!
