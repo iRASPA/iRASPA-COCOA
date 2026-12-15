@@ -69,6 +69,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
 
   // 3D Transform Gizmo state (RenderTabViewController+TransformGizmo.swift)
   let transformGizmoState: TransformGizmoDragState = TransformGizmoDragState()
+  var builder: MaterialsBuilderTabViewController?
 
   
   enum Tracking {
@@ -220,6 +221,10 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     let sequenceStripMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Show Sequence Strip", comment: ""), action: #selector(toggleSequenceStrip(_:)), keyEquivalent: "")
     sequenceStripMenuItem.target = self
     self.view.menu?.addItem(sequenceStripMenuItem)
+
+    let buildItem = NSMenuItem(title: "Materials Builder", action: #selector(toggleBuilder(_:)), keyEquivalent: "")
+    buildItem.target = self
+    self.view.menu?.addItem(buildItem)
     
     self.view.menu?.addItem(NSMenuItem.separator())
     let gizmoTranslateMenuItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Translate Selection", comment: ""), action: #selector(toggleTransformGizmoTranslate(_:)), keyEquivalent: "t")
@@ -332,6 +337,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   override func viewWillDisappear()
   {
     super.viewWillDisappear()
+    closeBuilder()
     stopMoviePlayback(syncUI: false)
     
     if let view: RenderTabView = self.view as? RenderTabView
@@ -355,6 +361,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       if oldValue !== proxyProject
       {
+        closeBuilder()
         stopMoviePlayback(syncUI: false)
       }
       self.representedObject = proxyProject?.representedObject.loadedProjectStructureNode
@@ -477,6 +484,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   @objc func reloadData()
   {
+    builder?.modelChanged()
     reloadSequenceStrip()
     updateMoviePlayerUI()
     self.currentRenderViewController?.reloadData()
@@ -484,6 +492,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
 
   func reloadMovieFrame()
   {
+    builder?.modelChanged()
     reloadSequenceStrip()
     updateMoviePlayerUI()
     self.currentRenderViewController?.reloadMovieFrame()
@@ -491,6 +500,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func reloadVisibility()
   {
+    builder?.modelChanged()
     reloadSequenceStrip()
     self.currentRenderViewController?.reloadVisibility()
   }
@@ -507,6 +517,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func reloadRenderData()
   {
+    builder?.modelChanged()
     reloadSequenceStrip()
     updateMoviePlayerUI()
     self.currentRenderViewController?.reloadRenderData()
@@ -735,6 +746,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   public override func keyDown(with theEvent: NSEvent)
   {
+    if builder?.activeBuilder?.handleKey(theEvent) == true { return }
     let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if theEvent.charactersIgnoringModifiers == " " && flags.isEmpty && hasMultiFrameMovie
     {
@@ -1983,6 +1995,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
  
   func cameraDidChange()
   {
+    builder?.activeBuilder?.preview.needsDisplay = true
     let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.didChangeNotification), object: windowController)
     NotificationQueue(notificationCenter: NotificationCenter.default).enqueue(notification, postingStyle: NotificationQueue.PostingStyle.whenIdle)
   }
@@ -2004,6 +2017,11 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if menuItem.action == #selector(toggleBuilder(_:))
+    {
+      menuItem.state = builder == nil ? .off : .on
+      return canOpenBuilder
+    }
     if (menuItem.action == #selector(toggleSequenceStrip(_:)))
     {
       menuItem.title = sequenceStripMenuTitle
@@ -2690,7 +2708,14 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           }
         }
       case .mouseClickWithoutKeyModifiers:
-        setObjectToSelection(pickPointForMouseUp(releasePoint: point))
+        if let builder = builder?.activeBuilder, builder.isPlacing
+        {
+          builder.place(at: point)
+        }
+        else
+        {
+          setObjectToSelection(pickPointForMouseUp(releasePoint: point))
+        }
       case .draggedWithoutKeyModifiers, .none:
         break
       }

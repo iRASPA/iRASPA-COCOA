@@ -23,7 +23,7 @@
                     </splitView>
                     <connections>
                         <segue destination="KIP-W9-MGv" kind="relationship" relationship="splitItems" id="Dst-FF-C3n"/>
-                        <segue destination="TWR-Zb-1BZ" kind="relationship" relationship="splitItems" id="BVL-lb-FfC"/>
+                        <segue destination="bld-Sb-tab" kind="relationship" relationship="splitItems" id="BVL-lb-FfC"/>
                     </connections>
                 </splitViewController>
                 <customObject id="zFJ-je-Qt6" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
@@ -1213,6 +1213,85 @@
                 <customObject id="TbB-IS-Vbu" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="-157" y="2843"/>
+        </scene>
+        <!--Structure Sidebar Tab View Controller-->
+        <scene sceneID="bld-Sb-scn">
+            <objects>
+                <tabViewController storyboardIdentifier="StructureSidebar" selectedTabViewItemIndex="0" tabStyle="unspecified" canPropagateSelectedChildViewControllerTitle="NO" id="bld-Sb-tab" customClass="StructureSidebarTabViewController" customModule="iRASPA" customModuleProvider="target" sceneMemberID="viewController">
+                    <tabViewItems>
+                        <tabViewItem label="Details" id="bld-Sb-dtl"/>
+                        <tabViewItem label="Builder" id="bld-Sb-bld"/>
+                    </tabViewItems>
+                    <tabView key="tabView" type="noTabsNoBorder" id="bld-Sb-v01">
+                        <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <font key="font" metaFont="system"/>
+                        <connections>
+                            <outlet property="delegate" destination="bld-Sb-tab" id="bld-Sb-del"/>
+                        </connections>
+                    </tabView>
+                    <connections>
+                        <segue destination="TWR-Zb-1BZ" kind="relationship" relationship="tabItems" id="bld-Sb-t01"/>
+                        <segue destination="bld-Vc-ctl" kind="relationship" relationship="tabItems" id="bld-Sb-t02"/>
+                    </connections>
+                </tabViewController>
+                <customObject id="bld-Sb-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="3100" y="365"/>
+        </scene>
+        <!--Materials Builder Tab View Controller-->
+        <scene sceneID="bld-Vc-scn">
+            <objects>
+                <tabViewController selectedTabViewItemIndex="0" tabStyle="unspecified" canPropagateSelectedChildViewControllerTitle="NO" id="bld-Vc-ctl" customClass="MaterialsBuilderTabViewController" customModule="iRASPA" customModuleProvider="target" sceneMemberID="viewController">
+                    <tabViewItems>
+                        <tabViewItem label="Molecular Builder" id="bld-Vc-mol"/>
+                        <tabViewItem label="MOF Builder" id="bld-Vc-mof"/>
+                        <tabViewItem label="Crystal Builder" id="bld-Vc-cry"/>
+                    </tabViewItems>
+                    <tabView key="tabView" type="noTabsNoBorder" id="bld-Vc-v01">
+                        <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <constraints>
+                            <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="530" id="bld-Vc-w01"/>
+                        </constraints>
+                        <font key="font" metaFont="system"/>
+                        <connections>
+                            <outlet property="delegate" destination="bld-Vc-ctl" id="bld-Vc-del"/>
+                        </connections>
+                    </tabView>
+                    <connections>
+                        <segue destination="bld-Ml-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t01"/>
+                        <segue destination="bld-Mf-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t02"/>
+                        <segue destination="bld-Cr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t03"/>
+                    </connections>
+                </tabViewController>
+                <customObject id="bld-Vc-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="3900" y="365"/>
+        </scene>
+        <!--Molecular Builder-->
+        <scene sceneID="bld-Ml-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="MolecularBuilder" id="bld-Ml-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Ml-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="240"/>
+        </scene>
+        <!--MOF Builder-->
+        <scene sceneID="bld-Mf-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="MOFBuilder" id="bld-Mf-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Mf-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="490"/>
+        </scene>
+        <!--Crystal Builder-->
+        <scene sceneID="bld-Cr-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="CrystalBuilder" id="bld-Cr-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Cr-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="740"/>
         </scene>
         <!--Structure Detail View Controller-->
         <scene sceneID="sUx-Mc-f58">

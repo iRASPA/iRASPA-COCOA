@@ -1,0 +1,530 @@
+// Run after building the Debug macOS scheme, with D pointing at Build/Products/Debug:
+// swiftc -parse-as-library -I "$D" -F "$D" -I PythonKit Tests/MaterialsBuilderChecks.swift \
+//   "$D/iRASPA.app/Contents/MacOS/iRASPA.debug.dylib" -Xlinker -rpath -Xlinker "$D" \
+//   -Xlinker -rpath -Xlinker "$D/iRASPA.app/Contents/MacOS" -o /tmp/BuilderChecks && /tmp/BuilderChecks
+import Cocoa
+import simd
+import iRASPAKit
+import SymmetryKit
+import RenderKit
+@testable import iRASPA
+
+// Exercise the real document edit/undo path without a Metal drawable.
+@objc(BuilderTestRenderer)
+private final class TestRenderer: RenderTabViewController
+{
+  let testView = RenderViewController(nibName: nil, bundle: nil)
+  var pick: [Int32] = [0,0,0,0]
+  override var currentRenderViewController: RenderViewController? { testView }
+  override func pickPoint(_ pointInTabView: NSPoint) -> [Int32] { pick }
+  override func syncTransformationPanelToSelection(animated: Bool = true) {}
+  override func viewDidLoad() {}
+  override func reloadData() {}
+}
+
+private final class TestDrag: NSObject, NSDraggingInfo
+{
+  var draggingDestinationWindow: NSWindow? { nil }
+  let draggingSourceOperationMask: NSDragOperation = .copy
+  var draggingLocation = NSPoint.zero
+  var draggedImageLocation: NSPoint { draggingLocation }
+  var draggedImage: NSImage? { nil }
+  let draggingPasteboard = NSPasteboard.withUniqueName()
+  var draggingSource: Any?
+  let draggingSequenceNumber = 1
+  var draggingFormation: NSDraggingFormation = .none
+  var animatesToDestination = false
+  var numberOfValidItemsForDrop = 1
+  var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+  func slideDraggedImage(to screenPoint: NSPoint) {}
+  override func namesOfPromisedFilesDropped(atDestination dropDestination: URL) -> [String]? { nil }
+  func resetSpringLoading() {}
+  func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+                              searchOptions: [NSPasteboard.ReadingOptionKey : Any] = [:],
+                              using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+}
+
+@main
+struct MaterialsBuilderChecks
+{
+  @MainActor static func main() throws
+  {
+    _ = NSApplication.shared
+    let library = BuilderBlock.library
+    for block in library
+    {
+      precondition(!block.atoms.isEmpty)
+      for (i, port) in block.ports.enumerated()
+      {
+        precondition(block.atoms.indices.contains(port.atom))
+        precondition(abs(simd_length(port.direction) - 1) < 1e-6)
+        let moved = block.placed(at: .zero, port: i, toward: -port.direction, twist: 0.7)
+        precondition(moved[port.atom].position == .zero)
+        for (a,b) in block.bonds
+        {
+          let distance = simd_distance(block.atoms[a].position, block.atoms[b].position)
+          precondition(abs(simd_distance(moved[a].position, moved[b].position) - distance) < 1e-6)
+        }
+      }
+    }
+    let encoded = try JSONEncoder().encode(library)
+    let decoded = try JSONDecoder().decode([BuilderBlock].self, from: encoded)
+    precondition(decoded.map(\.name) == library.map(\.name))
+    func block(_ name: String) -> BuilderBlock { library.first { $0.name == name }! }
+    let layer = BuilderTopology.squareLayer(linker: block("BDC"))
+    precondition(layer.blocks.count == 12 && layer.wireframe().count == 8)
+    let structure = Structure.crystal(name: "Layer")
+    structure.cell = SKCell(unitCell: layer.cell)
+    let molecule = Structure.molecule(name: "Molecule")
+    let project = ProjectStructureNode(name: "Builder checks", sceneList: SceneList(frames: [iRASPAObject(structure: structure)]))
+    let camera = RKCamera()
+    project.renderCamera = camera
+    project.setInitialSelectionIfNeeded()
+    let proxy = ProjectTreeNode(representedObject: iRASPAProject(structureProject: project))
+    let document = iRASPADocument()
+    let testWindow = NSWindow(contentRect: NSRect(x:0, y:0, width:1211, height:600),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    let window = iRASPAWindowController(window: testWindow)
+    let archive = try NSKeyedArchiver.archivedData(withRootObject: NSTabViewController(), requiringSecureCoding: false)
+    let decoder = try NSKeyedUnarchiver(forReadingFrom: archive)
+    decoder.requiresSecureCoding = false
+    decoder.setClass(TestRenderer.self, forClassName: "NSTabViewController")
+    let renderer = decoder.decodeObject(forKey: NSKeyedArchiveRootObjectKey) as! TestRenderer
+    decoder.finishDecoding()
+    window.currentDocument = document
+    renderer.windowController = window
+    let host = RenderTabView(frame: NSRect(x: 0, y: 0, width: 680, height: 600))
+    host.addSubview(renderer.tabView)
+    renderer.testView.view = NSView(frame: host.bounds)
+    renderer.testView.view.autoresizingMask = [.width, .height]
+    host.addSubview(renderer.testView.view)
+    renderer.view = host
+    renderer.proxyProject = proxy
+
+    let detailTabs = DetailTabViewController()
+    let split = StructureViewController()
+    split.splitView.isVertical = true
+    split.splitView.frame = NSRect(x: 0, y: 0, width: 1211, height: 600)
+    let storyboard = NSStoryboard(name: "StructureViewer", bundle: Bundle(for: StructureSidebarTabViewController.self))
+    let sidebarTabs = storyboard.instantiateController(withIdentifier: "StructureSidebar") as! StructureSidebarTabViewController
+    let item = NSSplitViewItem(viewController: sidebarTabs)
+    item.canCollapse = true
+    split.addSplitViewItem(NSSplitViewItem(viewController: renderer))
+    split.addSplitViewItem(item)
+    detailTabs.addTabViewItem(NSTabViewItem(viewController: split))
+    detailTabs.selectedTabViewItemIndex = 0
+    detailTabs.windowController = window
+    testWindow.contentViewController = detailTabs
+    testWindow.setContentSize(NSSize(width:1211, height:600))
+    testWindow.layoutIfNeeded()
+    precondition(sidebarTabs.tabStyle == .unspecified && sidebarTabs.tabView.tabViewType == .noTabsNoBorder)
+    precondition(sidebarTabs.tabViewItems.count == 2 && sidebarTabs.selectedTabViewItemIndex == 0)
+    let detailPages = detailTabs.structureDetailTabViewController!
+    detailPages.selectedTabViewItemIndex = 1
+    item.isCollapsed = true
+    renderer.toggleBuilder(nil)
+    split.view.layoutSubtreeIfNeeded()
+    let builderTabs = sidebarTabs.builder!
+    precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
+    precondition(builderTabs.tabViewItems.count == 3 && builderTabs.selectedTabViewItemIndex == 2)
+    func selectBuilder(_ name: String)
+    {
+      let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder"]
+      }!
+      picker.selectItem(withTitle: name)
+      picker.sendAction(picker.action, to: picker.target)
+      split.view.layoutSubtreeIfNeeded()
+      precondition(host.builder === builderTabs.activeBuilder && host.allSubViewsOf(type: BuilderPreview.self).count == 1)
+    }
+    let crystal = builderTabs.activeBuilder as! CrystalBuilderViewController
+    let undo = project.undoManager
+    undo.groupsByEvent = false
+    let frame = project.sceneList.selectedScene!.selectedMovie!.selectedFrame!
+    let originalCell = structure.cell
+    let originalTree = structure.atomTreeController
+    precondition(!crystal.supports(molecule) && crystal.supports(Structure.molecularCrystal()))
+    precondition(!crystal.supports(Structure.proteinCrystal()))
+    let modes = crystal.view.allSubViewsOf(type: NSSegmentedControl.self).first!
+    func changeMode(_ index: Int)
+    {
+      modes.selectedSegment = index
+      modes.sendAction(modes.action, to: modes.target)
+      testWindow.layoutIfNeeded()
+      for control in crystal.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let bounds = control.convert(control.bounds, to: crystal.view)
+        precondition(crystal.view.bounds.insetBy(dx: -1, dy: -1).contains(bounds), "Mode \(index) clips \(control)")
+      }
+    }
+    changeMode(0)
+    func press(_ title: String)
+    {
+      let button = crystal.view.allSubViewsOf(type: NSButton.self).first { $0.title == title }!
+      precondition(button.isEnabled)
+      undo.beginUndoGrouping()
+      button.sendAction(button.action, to: button.target)
+      undo.endUndoGrouping()
+      builderTabs.modelChanged()
+    }
+    func field(_ label: String) -> NSTextField
+    {
+      crystal.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == label }!
+    }
+    let presets = crystal.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("Cubic F") }!
+    for index in 1..<presets.numberOfItems
+    {
+      presets.selectItem(at: index)
+      presets.sendAction(presets.action, to: presets.target)
+      press("Apply Lattice")
+      precondition(structure.spaceGroupHallNumber != 1, "Preset \(index)")
+      undo.undo()
+      builderTabs.modelChanged()
+      precondition(structure.cell.unitCell == originalCell.unitCell && structure.atomTreeController === originalTree)
+    }
+    precondition(CrystalGeometry.lattice([2,2,2,10,10,175], in: structure) == nil)
+    precondition(CrystalGeometry.lattice([9999,9999,9999,90,90,90], in: structure) == nil)
+    changeMode(1)
+    let groups = crystal.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.numberOfItems > 500 }!
+    groups.selectItem(withTag: 2)
+    press("Apply Symmetry")
+    precondition(structure.spaceGroupHallNumber == 2)
+    changeMode(2)
+    press("Add Site")
+    let special = structure.atomTreeController.rootNodes.first!.representedObject
+    precondition(special.copies.filter { $0.type == .copy }.count == 1)
+    undo.undo()
+    builderTabs.modelChanged()
+    field("x").stringValue = "1/4"
+    field("Occupancy").stringValue = "0.75"
+    press("Add Site")
+    let first = structure.atomTreeController.rootNodes.first!
+    precondition(first.representedObject.copies.count == 2 && first.representedObject.occupancy == 0.75)
+    let duplicate = crystal.view.allSubViewsOf(type: NSButton.self).first { $0.title == "Add Site" }!
+    duplicate.sendAction(duplicate.action, to: duplicate.target)
+    precondition(structure.atomTreeController.rootNodes.count == 1)
+    field("y").stringValue = "0.25"
+    press("Update Selected Site")
+    precondition(structure.atomTreeController.rootNodes[0].representedObject.position.y == 0.25)
+    changeMode(3)
+    let defects = crystal.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("Vacancy") }!
+    defects.selectItem(at: 1)
+    defects.sendAction(defects.action, to: defects.target)
+    field("Element").stringValue = "N"
+    press("Create Defect")
+    precondition(structure.atomTreeController.rootNodes[0].representedObject.elementIdentifier == 7)
+    defects.selectItem(at: 0)
+    defects.sendAction(defects.action, to: defects.target)
+    press("Create Defect")
+    precondition(structure.atomTreeController.rootNodes.isEmpty)
+    undo.undo()
+    undo.undo()
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(structure.atomTreeController.rootNodes.first === first)
+    changeMode(4)
+    press("Make Supercell")
+    precondition(structure.atomTreeController.rootNodes.count == 16 && structure.spaceGroupHallNumber == 1)
+    undo.undo()
+    precondition(structure.atomTreeController.rootNodes.first === first && structure.spaceGroupHallNumber == 2)
+    undo.redo()
+    precondition(structure.atomTreeController.rootNodes.count == 16)
+    undo.undo()
+    let angled = CrystalGeometry.supercell([1,1,0,-1,1,0,0,0,1], in: structure)!
+    precondition(angled.atoms.rootNodes.count == 4 && abs(angled.cell.volume / originalCell.volume - 2) < 1e-8)
+    precondition(CrystalGeometry.supercell([1,0,0,0,0,0,0,0,1], in: structure) == nil)
+    undo.undo()
+    undo.undo()
+    precondition(structure.atomTreeController === originalTree && originalTree.rootNodes.isEmpty)
+    let cartesian = Structure.molecularCrystal(name: "Cartesian")
+    frame.object = cartesian
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeBuilder is MolecularBuilderViewController)
+    selectBuilder("Crystal Builder")
+    changeMode(3)
+    defects.selectItem(at: 2)
+    defects.sendAction(defects.action, to: defects.target)
+    field("x").stringValue = "1/2"
+    field("y").stringValue = "0"
+    field("z").stringValue = "0"
+    press("Create Defect")
+    let interstitial = cartesian.atomTreeController.rootNodes[0].representedObject
+    precondition(abs(interstitial.position.x - cartesian.cell.a / 2) < 1e-8)
+    let resized = CrystalGeometry.lattice([8,9,10,90,90,90], in: cartesian)!
+    precondition(abs(resized.atoms.rootNodes[0].representedObject.position.x - 4) < 1e-8)
+    undo.undo()
+    let periodic = cartesian.periodicDomain
+    cartesian.periodicDomain = nil
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeBuilder is MolecularBuilderViewController)
+    cartesian.periodicDomain = periodic
+    frame.object = molecule
+    builderTabs.modelChanged()
+    let molecular = builderTabs.activeBuilder as! MolecularBuilderViewController
+    let sidebar = builderTabs.view
+    let palette = molecular.view.allSubViewsOf(type: BuilderPalette.self).first!
+    let toolPicker = molecular.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("Crystal Builder") }!
+    precondition(!toolPicker.itemArray[1].isEnabled && !toolPicker.itemArray[2].isEnabled)
+    func checkBuilderLayout()
+    {
+      testWindow.layoutIfNeeded()
+      let tab = sidebarTabs.tabView
+      let frame = sidebar.convert(sidebar.bounds, to: tab)
+      precondition(frame == tab.contentRect, "Builder \(frame) should fill \(tab.contentRect)")
+      let page = builderTabs.activeBuilder!.view
+      precondition(page.convert(page.bounds, to: builderTabs.tabView) == builderTabs.tabView.contentRect)
+      let library = page.allSubViewsOf(type: BuilderPalette.self).first!
+      precondition(library.convert(library.bounds, to: nil).minY == split.view.convert(split.view.bounds, to: nil).minY)
+    }
+    checkBuilderLayout()
+    for height in [980, 510, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      checkBuilderLayout()
+    }
+    precondition(!item.isCollapsed && sidebarTabs.selectedTabViewItemIndex == 1)
+    precondition(palette.blocks.contains { $0.name == "Methyl" } && !palette.blocks.contains(where: \.isFrameworkBlock))
+    precondition(molecular.view.allSubViewsOf(type: NSSegmentedControl.self).first?.segmentCount == 2)
+    let molecularNew = molecular.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.pullsDown }!
+    precondition(molecularNew.itemTitles.contains("Empty molecule") && !molecularNew.itemTitles.contains(layer.name))
+    precondition(detailTabs.structureDetailTabViewController === detailPages)
+    precondition(renderer.builder === sidebarTabs.builder && sidebar.window === testWindow)
+    precondition(host.allSubViewsOf(type: BuilderPalette.self).isEmpty)
+    precondition(host.registeredDraggedTypes.contains(BuilderPalette.pasteboardType))
+    precondition(molecular.isPlacing)
+    let molecularSearch = palette.allSubViewsOf(type: NSSearchField.self).first!
+    molecularSearch.stringValue = "Hydroxyl"
+    palette.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: molecularSearch))
+    palette.onSelect?(palette.blocks.firstIndex { $0.name == "Hydroxyl" }!)
+    let done = sidebar.allSubViewsOf(type: NSButton.self).first { $0.title == "Done" }!
+    done.sendAction(done.action, to: done.target)
+    precondition(host.builder == nil && !host.registeredDraggedTypes.contains(BuilderPalette.pasteboardType))
+    precondition(item.isCollapsed && sidebarTabs.selectedTabViewItemIndex == 0 && detailPages.selectedTabViewItemIndex == 1)
+    item.isCollapsed = false
+    split.view.layoutSubtreeIfNeeded()
+    frame.object = structure
+    func edit(_ structure: Structure, remove: [SKAtomTreeNode] = [], insert: [(String,[BuilderAtom])])
+    {
+      undo.beginUndoGrouping()
+      precondition(renderer.applyBuilderEdit(to: structure, removing: remove, inserting: insert, actionName: "Test"))
+      undo.endUndoGrouping()
+    }
+    func site(_ node: SKAtomTreeNode, _ structure: Structure) -> BuilderSite
+    {
+      let copy = node.representedObject.copies[0]
+      return BuilderSite(structure: structure, position: BuilderSite.cartesian(copy.position, in: structure), node: node, copy: copy)
+    }
+    edit(structure, insert: layer.blocks)
+    let tree = structure.atomTreeController
+    let original = tree.rootNodes
+    precondition(original.count == 12)
+    let bonds = structure.bondSetController.bonds
+    precondition(bonds.contains { $0.boundaryType == .external })
+    precondition(BuilderSite.fragment(original[4].childNodes, in: structure)?.ports.count == 4)
+    precondition(BuilderSite.fragment(tree.flattenedLeafNodes(), in: structure) == nil)
+    let seam = Structure.crystal(name: "Across boundary")
+    seam.cell = SKCell(unitCell: double3x3(diagonal: SIMD3<Double>(repeating: 10)))
+    edit(seam, insert: [("Across boundary", [BuilderAtom(element: 6, position: SIMD3<Double>(9.3,5,5)),
+                                            BuilderAtom(element: 6, position: SIMD3<Double>(0.8,5,5))])])
+    let unwrapped = BuilderSite.fragment(seam.atomTreeController.flattenedLeafNodes(), in: seam)!
+    precondition(abs(simd_distance(unwrapped.atoms[0].position,unwrapped.atoms[1].position) - 1.5) < 1e-6)
+    undo.undo()
+    let net = BuilderPreview()
+    net.updateNet(structure)
+    precondition(net.hasNet)
+    camera.resetForNewBoundingBox(project.renderBoundingBox)
+    camera.updateCameraForWindowResize(width: host.bounds.width, height: host.bounds.height)
+    camera.resetCameraDistance()
+    renderer.toggleBuilder(nil)
+    // The same generic crystal now has recognizable framework groups.
+    let builder = builderTabs.activeBuilder as! MOFBuilderViewController
+    let blocks = builder.view.allSubViewsOf(type: BuilderPalette.self).first!
+    split.view.layoutSubtreeIfNeeded()
+    checkBuilderLayout()
+    precondition(blocks !== palette && blocks.blocks.contains { $0.name == "Cu₂ paddlewheel" })
+    precondition(!blocks.blocks.contains { $0.name == "Methyl" })
+    precondition(Set((palette.blocks + blocks.blocks).map(\.name)).isSuperset(of: library.map(\.name)))
+    let search = blocks.allSubViewsOf(type: NSSearchField.self).first!
+    search.stringValue = "BDC"
+    blocks.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
+    blocks.onSelect?(blocks.blocks.firstIndex { $0.name == "NH₂-BDC" }!)
+    precondition(sidebar.allSubViewsOf(type: NSTextField.self).contains { $0.stringValue == "NH₂-BDC" })
+    renderer.pick = [1,0,0,8]
+    let table = blocks.allSubViewsOf(type: NSTableView.self).first!
+    let drag = TestDrag()
+    drag.draggingSource = table
+    drag.draggingLocation = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
+    let payload = blocks.tableView(table, pasteboardWriterForRow: table.selectedRow)!
+    precondition(drag.draggingPasteboard.writeObjects([payload]))
+    precondition(host.draggingEntered(drag) == .copy)
+    precondition(builder.preview.placement?.block.name == "NH₂-BDC")
+    host.draggingExited(drag)
+    precondition(builder.preview.placement == nil && tree.rootNodes == original)
+    precondition(host.draggingUpdated(drag) == .copy && host.performDragOperation(drag))
+    drag.draggingPasteboard.releaseGlobally()
+    split.view.layoutSubtreeIfNeeded()
+    precondition(builder.preview.placement?.exchange == true && tree.rootNodes == original)
+    let controls = sidebar.allSubViewsOf(type: NSSegmentedControl.self)
+    let mode = controls.first { $0.segmentCount == 3 && $0.label(forSegment: 2) == "Net" }!
+    precondition(mode.isEnabled(forSegment: 2))
+    mode.selectedSegment = 2
+    mode.sendAction(mode.action, to: mode.target)
+    split.view.layoutSubtreeIfNeeded()
+    precondition(builder.preview.showNet && builder.preview.placement == nil)
+    let bridge = layer.wireframe()[0]
+    let center = builder.preview.netPoint((bridge.0 + bridge.1) / 2, in: structure)
+    builder.place(at: center)
+    precondition(builder.preview.placement?.exchange == true)
+    selectBuilder("Molecular Builder")
+    checkBuilderLayout()
+    precondition(builderTabs.activeBuilder === molecular && molecularSearch.stringValue == "Hydroxyl")
+    precondition(builder.preview.superview == nil && builder.preview.placement == nil && !builder.preview.hasNet)
+    precondition(molecular.preview.superview === host && !molecular.preview.showNet && tree.rootNodes == original)
+    molecular.place(at: center)
+    precondition(molecular.preview.placement?.block.name == "Hydroxyl" && molecular.preview.placement?.exchange == false)
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeBuilder === molecular && molecular.preview.placement == nil)
+    renderer.closeBuilder()
+    renderer.toggleBuilder(nil)
+    precondition(builderTabs.activeBuilder === molecular)
+    selectBuilder("MOF Builder")
+    checkBuilderLayout()
+    precondition(builderTabs.activeBuilder === builder && builder.preview.showNet && search.stringValue == "BDC")
+    builder.place(at: center)
+    precondition(builder.preview.placement?.exchange == true)
+    renderer.closeBuilder()
+    precondition(builder.preview.placement == nil && builder.preview.sites.isEmpty && !builder.preview.hasNet)
+    precondition(builder.preview.superview == nil && sidebarTabs.selectedTabViewItemIndex == 0 && !item.isCollapsed)
+    // Simulate a saved block from another window without writing user preferences.
+    let saved = BuilderBlock(name: "Other window", category: "My Blocks", atoms: block("Methane").atoms, ports: [])
+    UserDefaults.standard.register(defaults: ["MaterialsBuilder.MyBlocks": try JSONEncoder().encode([saved])])
+    renderer.toggleBuilder(nil)
+    precondition(builderTabs.activeBuilder === builder && builder.preview.showNet && builder.preview.placement == nil)
+    precondition(blocks.blocks.last?.name == saved.name && search.stringValue == "BDC")
+    builder.place(at: center)
+    precondition(builder.preview.placement?.exchange == true)
+    split.view.layoutSubtreeIfNeeded()
+    checkBuilderLayout()
+    precondition(blocks.frame.width > 230 && blocks.frame.height > sidebar.bounds.height - 60)
+    precondition(builder.preview.frame == host.bounds)
+    if let path = ProcessInfo.processInfo.environment["BUILDER_PREVIEW"]
+    {
+      sidebar.wantsLayer = true
+      sidebar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+      let rep = split.view.bitmapImageRepForCachingDisplay(in: split.view.bounds)!
+      split.view.cacheDisplay(in: split.view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+    }
+    let buttons = sidebar.allSubViewsOf(type: NSButton.self)
+    let apply = buttons.first { $0.title == "Apply" }!
+    let scope = buttons.first { $0.title == "All matching linkers" }!
+    scope.state = .on
+    scope.sendAction(scope.action, to: scope.target)
+    precondition(builder.preview.placement?.groups.count == 8)
+    undo.beginUndoGrouping()
+    apply.sendAction(apply.action, to: apply.target)
+    undo.endUndoGrouping()
+    precondition(tree.rootNodes.filter { $0.displayName == "NH₂-BDC" }.count == 8)
+    undo.undo()
+    precondition(tree.rootNodes == original)
+
+    let master = MasterTabViewController()
+    let structureMaster = StructureMasterViewController()
+    structureMaster.view = NSView()
+    let tabs = NSTabViewController()
+    // The command-line test bundle lacks the three outline-view icons.
+    let icons = ["MovieSingleFrameIcon","MovieMultipleFramesIcon","UnknownIcon"].map { name in
+      let icon = NSImage(size: NSSize(width: 16, height: 16))
+      icon.setName(name)
+      return icon
+    }
+    let listArchive = try NSKeyedArchiver.archivedData(withRootObject: NSViewController(), requiringSecureCoding: false)
+    let listDecoder = try NSKeyedUnarchiver(forReadingFrom: listArchive)
+    listDecoder.requiresSecureCoding = false
+    listDecoder.setClass(MovieListViewController.self, forClassName: "NSViewController")
+    let list = listDecoder.decodeObject(forKey: NSKeyedArchiveRootObjectKey) as! MovieListViewController
+    listDecoder.finishDecoding()
+    list.view = NSView()
+    list.proxyProject = proxy
+    tabs.addTabViewItem(NSTabViewItem(viewController: list))
+    structureMaster.addChild(tabs)
+    master.addTabViewItem(NSTabViewItem(viewController: structureMaster))
+    master.selectedTabViewItemIndex = 0
+    master.windowController = window
+    let create = sidebar.allSubViewsOf(type: NSPopUpButton.self).first { $0.pullsDown }!
+    precondition(!create.itemTitles.contains("Empty molecule") && create.itemTitles.contains(layer.name))
+    create.selectItem(withTitle: layer.name)
+    create.sendAction(create.action, to: create.target)
+    let added = project.sceneList.selectedScene?.selectedMovie?.selectedFrame?.object as? Structure
+    precondition(added !== structure && added?.atomTreeController.rootNodes.count == 12)
+    undo.undo()
+    precondition(project.sceneList.scenes.count == 1 && project.sceneList.selectedScene?.selectedMovie?.selectedFrame?.object === structure)
+    undo.redo()
+    precondition(added?.atomTreeController.rootNodes.count == 12)
+    undo.undo()
+    builderTabs.modelChanged()
+    create.selectItem(withTitle: "Empty crystal")
+    create.sendAction(create.action, to: create.target)
+    precondition(builderTabs.activeStructure !== structure && builderTabs.activeStructure?.atomTreeController.rootNodes.isEmpty == true)
+    precondition(builderTabs.activeBuilder === builder)
+    selectBuilder("Molecular Builder")
+    precondition(palette.blocks.last?.name == saved.name)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === structure && builderTabs.activeBuilder === builder)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeBuilder === molecular)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeBuilder === builder)
+    withExtendedLifetime((master,icons)) {}
+    renderer.proxyProject = nil
+    precondition(renderer.builder == nil && !item.isCollapsed && sidebarTabs.selectedTabViewItemIndex == 0)
+    precondition(detailTabs.structureDetailTabViewController === detailPages && detailPages.selectedTabViewItemIndex == 1)
+    renderer.proxyProject = proxy
+    let copperBonds = bonds.filter { $0.atom1.asymmetricParentAtom.elementIdentifier == 29 || $0.atom2.asymmetricParentAtom.elementIdentifier == 29 }
+    precondition(copperBonds.filter { $0.atom1.asymmetricParentAtom.elementIdentifier == 8 || $0.atom2.asymmetricParentAtom.elementIdentifier == 8 }.count == 32)
+    let linker = site(original[4].childNodes[0], structure)
+    let amino = block("NH₂-BDC")
+    precondition(linker.placement(amino, port: 0, twist: 0, length: nil)?.exchange == false)
+    for all in [false,true]
+    {
+      let plan = linker.placement(amino, port: 1, twist: 0, length: nil, exchange: all ? .all : .single)!
+      precondition(plan.exchange && plan.groups.count == (all ? 8 : 1))
+      edit(structure, remove: plan.removed, insert: plan.groups.map { (amino.name,$0) })
+      precondition(tree.rootNodes.count == 12 && tree.rootNodes.filter { $0.displayName == amino.name }.count == plan.groups.count)
+      net.updateNet(structure)
+      precondition(net.hasNet)
+      undo.undo()
+      precondition(tree.rootNodes == original && structure.bondSetController.bonds.count == bonds.count)
+      undo.redo()
+      precondition(tree.rootNodes.last?.displayName == amino.name)
+      undo.undo()
+    }
+    let methyl = block("Methyl")
+    edit(molecule, insert: [(methyl.name, methyl.placed(at: .zero, port: 0, toward: SIMD3<Double>(0,1,0), twist: 0.2))])
+    let ports = BuilderSite.openPorts(in: molecule, library: library)
+    precondition(ports.count == 1 && simd_distance(ports[0].direction!, SIMD3<Double>(0,1,0)) < 1e-6)
+    let attachment = ports[0].placement(methyl, port: 0, twist: 0, length: 1.52)!
+    edit(molecule, insert: [(methyl.name,attachment.groups[0])])
+    precondition(BuilderSite.openPorts(in: molecule, library: library).isEmpty)
+    precondition(molecule.bondSetController.bonds.count == 7)
+    undo.undo()
+    undo.undo()
+    edit(molecule, insert: [("Methane",block("Methane").atoms)])
+    let methane = molecule.atomTreeController.rootNodes[0]
+    let hydrogen = methane.childNodes[1]
+    let plan = site(hydrogen, molecule).placement(block("Hydroxyl"), port: 0, twist: 0.4, length: nil)!
+    precondition(plan.removed == [hydrogen] && !plan.hasCloseContact())
+    edit(molecule, remove: plan.removed, insert: [("Hydroxyl",plan.groups[0])])
+    precondition(molecule.atomTreeController.flattenedLeafNodes().count == 6)
+    precondition(molecule.bondSetController.bonds.count == 5)
+    undo.undo()
+    precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
+    undo.redo()
+    precondition(molecule.bondSetController.bonds.count == 5)
+    print("Passed: Crystal edits and presets, Molecular/MOF/Crystal switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    withExtendedLifetime((window,document,proxy,detailTabs)) {}
+  }
+}

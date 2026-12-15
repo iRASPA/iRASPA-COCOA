@@ -197,6 +197,20 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   {
     self.masterTabViewController?.importFileOpenPanel()
   }
+
+  @IBAction func toggleMaterialsBuilder(_ sender: Any?)
+  {
+    guard let renderer = detailTabViewController?.renderViewController,
+          renderer.view.window != nil, renderer.canOpenBuilder else
+    {
+      let alert = NSAlert()
+      alert.messageText = "Select an editable structure project first."
+      alert.informativeText = "You can create one from the File menu."
+      if let window = window { alert.beginSheetModal(for: window) }
+      return
+    }
+    renderer.toggleBuilder(sender)
+  }
   
   
   // MARK: Sharing
@@ -342,6 +356,12 @@ class iRASPAWindowController: NSWindowController, NSMenuItemValidation, WindowCo
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if menuItem.action == #selector(toggleMaterialsBuilder(_:))
+    {
+      let renderer = detailTabViewController?.renderViewController
+      menuItem.state = renderer?.builder == nil ? .off : .on
+      return renderer?.view.window != nil && renderer?.canOpenBuilder == true
+    }
     if (menuItem.action == #selector(importProject(_:)))
     {
       guard let masterTabViewController = self.masterTabViewController else {return false}

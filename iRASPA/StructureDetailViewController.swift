@@ -37,6 +37,46 @@ import SymmetryKit
 
 
 
+class BorderlessSidebarTabViewController: NSTabViewController
+{
+  func selectPage(at index: Int)
+  {
+    selectedTabViewItemIndex = index
+    // Start with the full tab content rect, not the storyboard page's fitting
+    // size. NSTabView uses the page's autoresizing mask for subsequent resizes.
+    guard let content = tabView.selectedTabViewItem?.view else { return }
+    content.frame = tabView.contentRect
+    content.autoresizingMask = [.width, .height]
+    content.translatesAutoresizingMaskIntoConstraints = true
+  }
+}
+
+/// Independent of the detail inspector's own Camera, Elements, Info, etc. tabs.
+final class StructureSidebarTabViewController: BorderlessSidebarTabViewController, Reloadable
+{
+  enum Page: Int { case details, builder }
+
+  var details: StructureDetailViewController?
+  {
+    tabViewItems.first?.viewController as? StructureDetailViewController
+  }
+
+  var builder: MaterialsBuilderTabViewController?
+  {
+    tabViewItems.last?.viewController as? MaterialsBuilderTabViewController
+  }
+
+  func show(_ page: Page)
+  {
+    selectPage(at: page.rawValue)
+  }
+
+  func reloadData()
+  {
+    details?.reloadData()
+  }
+}
+
 class StructureDetailViewController: NSViewController, WindowControllerConsumer, Reloadable
 {
   weak var windowController: iRASPAWindowController?

@@ -38,6 +38,27 @@ import PowerSourceKit
 class RenderTabView: NSView, CALayerDelegate, ProjectConsumer
 {
   var proxyProject: ProjectTreeNode?
+  weak var builder: StructureBuilder?
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation
+  {
+    return draggingUpdated(sender)
+  }
+
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation
+  {
+    return builder?.drag(sender, drop: false) == true ? .copy : []
+  }
+
+  override func draggingExited(_ sender: NSDraggingInfo?)
+  {
+    builder?.invalidatePlacement()
+  }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool
+  {
+    return builder?.drag(sender, drop: true) == true
+  }
  
   var useSelectionAnimation: Bool = true
   let pulseAnimation:CABasicAnimation = CABasicAnimation(keyPath: "bloomPulse")

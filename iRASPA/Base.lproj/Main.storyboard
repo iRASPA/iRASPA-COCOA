@@ -255,6 +255,13 @@
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="WRV-NI-Exz"/>
+                                        <menuItem title="Materials Builder" keyEquivalent="b" id="bld-Vx-e01">
+                                            <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                            <connections>
+                                                <action selector="toggleMaterialsBuilder:" target="Ady-hI-5gd" id="bld-Vx-e02"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="bld-Vx-e03"/>
                                         <menuItem title="Cut" keyEquivalent="x" id="uRl-iY-unG">
                                             <connections>
                                                 <action selector="cut:" target="Ady-hI-5gd" id="YJe-68-I9s"/>
@@ -887,6 +894,19 @@
                                         </connections>
                                     </segmentedControl>
                                 </toolbarItem>
+                                <toolbarItem implicitItemIdentifier="org.iraspa.materialsBuilder" label="Build" paletteLabel="Materials Builder" sizingBehavior="auto" id="bld-Vx-t01">
+                                    <button key="view" verticalHuggingPriority="750" toolTip="Materials Builder (⇧⌘B)" id="bld-Vx-t02">
+                                        <rect key="frame" x="0.0" y="14" width="62" height="24"/>
+                                        <autoresizingMask key="autoresizingMask"/>
+                                        <buttonCell key="cell" type="roundTextured" title="Build" bezelStyle="texturedRounded" alignment="center" borderStyle="border" inset="2" id="bld-Vx-t03">
+                                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                                            <font key="font" metaFont="system"/>
+                                        </buttonCell>
+                                        <connections>
+                                            <action selector="toggleMaterialsBuilder:" target="VT5-Pi-c4M" id="bld-Vx-t04"/>
+                                        </connections>
+                                    </button>
+                                </toolbarItem>
                                 <toolbarItem implicitItemIdentifier="1E21BCA9-1D46-49BC-8D31-923B883006AE" label="Custom View" paletteLabel="Custom View" image="NSShareTemplate" sizingBehavior="auto" id="3p5-Gt-37B">
                                     <nil key="toolTip"/>
                                     <button key="view" verticalHuggingPriority="750" id="kR8-gs-8wp">
@@ -915,6 +935,7 @@
                                 <toolbarItem reference="nMe-Ou-BZg"/>
                                 <toolbarItem reference="EiK-hi-bHy"/>
                                 <toolbarItem reference="nMe-Ou-BZg"/>
+                                <toolbarItem reference="bld-Vx-t01"/>
                                 <toolbarItem reference="3p5-Gt-37B"/>
                                 <toolbarItem reference="nch-YA-QVb"/>
                             </defaultToolbarItems>

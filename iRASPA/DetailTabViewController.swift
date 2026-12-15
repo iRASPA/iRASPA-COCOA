@@ -92,10 +92,10 @@ class DetailTabViewController: NSTabViewController, WindowControllerConsumer, Re
   
   var structureDetailTabViewController: StructureDetailTabViewController?
   {
-    guard self.tabViewItems.indices.contains(0),
-          let root = self.tabViewItems[0].viewController,
-          root.children.indices.contains(1) else { return nil }
-    return root.children[1].children.first as? StructureDetailTabViewController
+    // Frame and selection updates still target the inspector while building.
+    guard let root = tabViewItems.first?.viewController as? StructureViewController,
+          let sidebar = root.splitViewItems.last?.viewController as? StructureSidebarTabViewController else { return nil }
+    return sidebar.details?.children.first as? StructureDetailTabViewController
   }
   
   public enum ProjectViewType: Int
