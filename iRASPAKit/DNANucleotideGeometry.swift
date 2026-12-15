@@ -185,7 +185,8 @@ public struct DNANucleotideGeometry
     }
   }
   
-  /// Greedy 1-to-1 nearest complementary base pairs across chains within Watson-Crick N1–N9 anchor distance.
+  /// Prefer the same N1–N3 contact as the sequence strip. In a twisted helix
+  /// an adjacent base can have a shorter glycosidic anchor distance.
   public static func detectWatsonCrickPairs(_ geometry: DNANucleotideGeometry) -> [DNANucleotideBasePair]
   {
     let minPairDistance: Double = 7.0
@@ -193,7 +194,13 @@ public struct DNANucleotideGeometry
     let minPairDistanceSquared: Double = minPairDistance * minPairDistance
     let maxPairDistanceSquared: Double = maxPairDistance * maxPairDistance
 
-    var candidates: [(indexA: Int, indexB: Int, distanceSquared: Double)] = []
+    let kinds = geometry.residues.map { SKNucleotideBase.baseKindFromResidueName($0.residueName) }
+    let contacts = geometry.residues.enumerated().map { index, residue -> SIMD3<Double>? in
+      let purine = kinds[index] == .adenine || kinds[index] == .guanine
+      let name = purine ? "N1" : "N3"
+      return residue.baseRingAtoms.first { SKNucleotide.normalizedAtomName($0.displayName) == name }?.position
+    }
+    var candidates: [(indexA: Int, indexB: Int, score: Double)] = []
     for indexA in 0..<geometry.residues.count
     {
       let residueA: DNANucleotideResidueGeometry = geometry.residues[indexA]
@@ -205,18 +212,25 @@ public struct DNANucleotideGeometry
         let residueB: DNANucleotideResidueGeometry = geometry.residues[indexB]
         if residueB.chainIdentifier == residueA.chainIdentifier {continue}
         guard let anchorAtomB: SKAsymmetricAtom = residueB.baseAnchor else {continue}
-        guard SKNucleotideBase.areWatsonCrickComplementary(residueNameA: residueA.residueName,
-                                                           residueNameB: residueB.residueName) else {continue}
+        guard SKNucleotideBase.areWatsonCrickComplementary(kinds[indexA], kinds[indexB]) else {continue}
         let delta: SIMD3<Double> = anchorAtomB.position - anchorA
         let distanceSquared: Double = length_squared(delta)
         if distanceSquared >= minPairDistanceSquared && distanceSquared <= maxPairDistanceSquared
         {
-          candidates.append((indexA: indexA, indexB: indexB, distanceSquared: distanceSquared))
+          // Incomplete residues retain the anchor-only ordering, after full contacts.
+          var score = sqrt(distanceSquared)
+          if let a = contacts[indexA], let b = contacts[indexB]
+          {
+            let distance = simd_distance(a, b)
+            guard (2.0...4.0).contains(distance) else {continue}
+            score = abs(distance - 2.95)
+          }
+          candidates.append((indexA: indexA, indexB: indexB, score: score))
         }
       }
     }
 
-    candidates.sort { $0.distanceSquared < $1.distanceSquared }
+    candidates.sort { $0.score < $1.score }
 
     var paired: Set<Int> = []
     var pairs: [DNANucleotideBasePair] = []

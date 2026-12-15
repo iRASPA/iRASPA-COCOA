@@ -1250,6 +1250,7 @@
                         <tabViewItem label="Zeolite Builder" id="bld-Vc-zeo"/>
                         <tabViewItem label="Polymer Builder" id="bld-Vc-pol"/>
                         <tabViewItem label="Protein Builder" id="bld-Vc-prb"/>
+                        <tabViewItem label="Nucleic Acid Builder" id="bld-Vc-nuc"/>
                     </tabViewItems>
                     <tabView key="tabView" type="noTabsNoBorder" id="bld-Vc-v01">
                         <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
@@ -1269,6 +1270,7 @@
                         <segue destination="bld-Ze-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t04"/>
                         <segue destination="bld-Po-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t05"/>
                         <segue destination="bld-Pr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t06"/>
+                        <segue destination="bld-Na-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t07"/>
                     </connections>
                 </tabViewController>
                 <customObject id="bld-Vc-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
@@ -1322,6 +1324,14 @@
                 <customObject id="bld-Pr-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="4600" y="1820"/>
+        </scene>
+        <!--Nucleic Acid Builder-->
+        <scene sceneID="bld-Na-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="NucleicAcidBuilder" id="bld-Na-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Na-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="2180"/>
         </scene>
         <!--Structure Detail View Controller-->
         <scene sceneID="sUx-Mc-f58">

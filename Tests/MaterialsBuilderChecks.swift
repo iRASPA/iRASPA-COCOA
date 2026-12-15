@@ -48,6 +48,113 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func checkNucleicAcidGeometry(_ document: iRASPADocument) throws
+  {
+    let fasta = try NucleicAcidRecipe(sequence: ">Example\r\nag\nT").strands()
+    precondition(fasta == [Array("AGT"), Array("ACT")])
+    let reverse = try NucleicAcidRecipe(sequence: "agU", form: .aRNA, reverseInput: true).strands()
+    precondition(reverse == [Array("UGA"), Array("UCA")])
+    for text in ["", "A1", "U", "N", ">A\nAA\n>B\nA", String(repeating: "A", count: NucleicAcidRecipe.limit + 1)]
+    {
+      precondition((try? NucleicAcidRecipe(sequence: text).geometry()) == nil)
+    }
+    precondition((try? NucleicAcidRecipe(sequence: "T", form: .aRNA).geometry()) == nil)
+    var custom = NucleicAcidRecipe(sequence: "CGCG")
+    custom.custom = custom.form.defaults
+    custom.custom?.rise = 3.5
+    custom.custom?.twist = 35
+    let adjusted = try custom.geometry()
+    let positions = adjusted.atoms.filter { $0.chain == "A" && $0.name == "C1'" }.map(\.position)
+    precondition(abs(positions[1].z - positions[0].z - 3.5) < 1e-7)
+    let rotation = simd_quatd(angle: 35 * .pi / 180, axis: SIMD3<Double>(0,0,1))
+    precondition(simd_distance(rotation.act(positions[0]) + SIMD3(0,0,3.5), positions[1]) < 1e-7)
+    custom.custom?.rise = .nan
+    precondition((try? custom.geometry()) == nil)
+    custom.custom?.rise = 5
+    custom.custom?.twist = 50
+    precondition((try? custom.geometry()) == nil)
+
+    for form in NucleicAcidRecipe.Form.allCases
+    {
+      for duplex in [false, true]
+      {
+        let input = form == .aRNA ? "CGUAUGCA" : "CGTATGCA"
+        let recipe = NucleicAcidRecipe(sequence: input, form: form, duplex: duplex)
+        let g = try recipe.geometry()
+        let n = input.count
+        let chains = duplex ? 2 : 1
+        precondition(g.strands.count == chains && !g.nonAlternatingZ)
+        precondition(g.atoms.filter { $0.name == "O2'" }.count == (form == .aRNA ? n * chains : 0))
+        precondition(g.atoms.filter { $0.element == 15 }.count == (n - 1) * chains)
+        precondition(g.atoms.map(\.charge).reduce(0,+) == -Double((n - 1) * chains))
+        var links = 0
+        for (i,j,_) in g.bonds
+        {
+          let a = g.atoms[i], b = g.atoms[j]
+          precondition(a.chain == b.chain)
+          let d = simd_distance(a.position, b.position)
+          precondition((1.15...1.65).contains(d), "\(form) \(a.name)–\(b.name) \(d)")
+          if a.number != b.number
+          {
+            precondition(a.name == "O3'" && b.name == "P" && b.number == a.number + 1)
+            precondition(abs(d - 1.607) < 1e-6)
+            links += 1
+          }
+        }
+        precondition(links == (n - 1) * chains)
+        let c1 = g.atoms.filter { $0.name == "C1'" && $0.chain == "A" }.map(\.position)
+        let winding = simd_cross(c1[0], c1[2]).z
+        precondition((winding < 0) == (form == .zDNA))
+        precondition(abs(c1[2].z - c1[0].z - 2 * form.defaults.rise) < 1e-7)
+        let helix = try g.structure(document: document)
+        precondition(helix.chemicalMaterialType == .dnaRna && helix.periodicDomain == nil)
+        let tree = helix.atomTreeController
+        let atoms = tree.flattenedLeafNodes().map(\.representedObject)
+        precondition(atoms.count == g.atoms.count)
+        precondition(helix.bondSetController.bonds.count == g.bonds.count)
+        let strip = SequenceStripModel.residues(of: tree, structure: helix)
+        precondition(strip.map(\.letter).joined() == String(g.strands.joined()), "\(form) strip")
+        precondition(strip.filter { $0.basePairPartner != nil }.count == (duplex ? 2 * n : 0), "\(form) strip partners")
+        let geometry = DNANucleotideGeometry.build(from: atoms)
+        let pairs = DNANucleotideGeometry.detectWatsonCrickPairs(geometry)
+        precondition(pairs.count == (duplex ? n : 0), "\(form) pairs \(pairs.count)")
+        if duplex
+        {
+          for i in strip.indices
+          {
+            precondition(strip[i].basePairPartnerNode === strip[2 * n - 1 - i].node)
+          }
+          // A partial import may provide only the glycosidic anchors.
+          let anchors = [geometry.residues.first!.baseAnchor!, geometry.residues.last!.baseAnchor!]
+          let partial = DNANucleotideGeometry.build(from: anchors)
+          precondition(DNANucleotideGeometry.detectWatsonCrickPairs(partial).count == 1)
+        }
+        for pair in pairs
+        {
+          let a = geometry.residues[pair.residueGeometryIndexA], b = geometry.residues[pair.residueGeometryIndexB]
+          precondition(a.residueSequenceNumber + b.residueSequenceNumber == n + 1, "\(form) mismatched pair")
+        }
+        let ribbon = helix.dnaRibbon!
+        precondition(ribbon.backbone.nucleotideResidueCount == n * chains)
+        precondition(!ribbon.ribbonMesh.vertices.isEmpty && !ribbon.ribbonMesh.indices.isEmpty)
+      }
+    }
+
+    for five in NucleicAcidRecipe.End.allCases
+    {
+      for three in NucleicAcidRecipe.End.allCases
+      {
+        let g = try NucleicAcidRecipe(sequence: "A", duplex: false, fivePrime: five, threePrime: three).geometry()
+        let count = (five == .phosphate ? 1 : 0) + (three == .phosphate ? 1 : 0)
+        precondition(g.atoms.filter { $0.element == 15 }.count == count)
+        precondition(Set(g.atoms.map(\.name)).count == g.atoms.count)
+        precondition(g.atoms.map(\.charge).reduce(0,+) == -2 * Double(count))
+        let site = try g.structure(document: document)
+        precondition(site.dnaRibbon!.backbone.nucleotideResidueCount == 1)
+      }
+    }
+  }
+
   @MainActor static func checkProteinGeometry(_ document: iRASPADocument) throws
   {
     let fasta = try ProteinRecipe.parse(">Example\r\nag\nP", format: .letters)
@@ -323,11 +430,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 6 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 7 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -983,6 +1090,80 @@ struct MaterialsBuilderChecks
     precondition(builderTabs.activeStructure === protein)
     undo.undo()
     builderTabs.modelChanged()
+    try checkNucleicAcidGeometry(document)
+    selectBuilder("Nucleic Acid Builder")
+    let nucPage = builderTabs.activeBuilder as! NucleicAcidBuilderViewController
+    let nucButtons = nucPage.view.allSubViewsOf(type: NSButton.self)
+    let addHelix = nucButtons.first { $0.title == "New DNA" }!
+    let nucEditor = nucPage.view.allSubViewsOf(type: NSTextView.self).first!
+    func enterBases(_ value: String)
+    {
+      nucEditor.string = value
+      nucPage.textDidChange(Notification(name: NSText.didChangeNotification, object: nucEditor))
+    }
+    func helixOption(_ title: String)
+    {
+      let popup = nucPage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains(title) }!
+      popup.selectItem(withTitle: title)
+      popup.sendAction(popup.action, to: popup.target)
+    }
+    enterBases("AUG")
+    precondition(!addHelix.isEnabled)
+    helixOption("A-RNA")
+    precondition(addHelix.isEnabled && addHelix.title == "New RNA")
+    helixOption("Single-stranded")
+    helixOption("Double-stranded")
+    helixOption("3′ → 5′")
+    let riseField = nucPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "Rise" }!
+    riseField.stringValue = "nan"
+    nucPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: riseField))
+    precondition(!addHelix.isEnabled)
+    let resetHelix = nucButtons.first { $0.title == "Reset Helix" }!
+    resetHelix.sendAction(resetHelix.action, to: resetHelix.target)
+    precondition(addHelix.isEnabled && riseField.doubleValue == 2.8)
+    enterBases(String(repeating: "A", count: 100))
+    enterBases(">Example\nACGUAG")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    let helixPreview = nucPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    precondition(helixPreview.chain?.strands.map(\.count) == [35, 35])
+    for height in [510, 750, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      testWindow.layoutIfNeeded()
+      for control in nucPage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let rect = control.convert(control.bounds, to: nucPage.view)
+        precondition(nucPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped helix control \(control)")
+      }
+      precondition(nucPage.view.allSubViewsOf(type: ChainPreviewView.self).first!.bounds.height > 32)
+    }
+    precondition(addHelix.isEnabled)
+    addHelix.sendAction(addHelix.action, to: addHelix.target)
+    builderTabs.modelChanged()
+    let helix = builderTabs.activeStructure!
+    precondition(builderTabs.activeBuilder === nucPage && nucPage.prefers(helix))
+    precondition(!RenderTabViewController.builderCanEdit(helix))
+    let dnaEncoder = BinaryEncoder()
+    dnaEncoder.encode(iRASPAObject(structure: helix))
+    let decodedHelix = try BinaryDecoder(data: dnaEncoder.data).decode(iRASPAObject.self).object as! Structure
+    for sample in [helix, decodedHelix]
+    {
+      precondition(sample.chemicalMaterialType == .dnaRna)
+      let ribbon = sample.dnaRibbon!
+      precondition(ribbon.backbone.chains.count == 2 && ribbon.backbone.nucleotideResidueCount == 12)
+      precondition(!ribbon.ribbonMesh.vertices.isEmpty && !ribbon.ribbonMesh.indices.isEmpty)
+      let strip = SequenceStripModel.residues(of: sample.atomTreeController, structure: sample)
+      precondition(strip.map(\.letter).joined() == "GAUGCAUGCAUC")
+      precondition(sample.bondSetController.bonds.count == helix.bondSetController.bonds.count)
+    }
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === structure)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === helix)
+    undo.undo()
+    builderTabs.modelChanged()
     selectBuilder("MOF Builder")
     try checkPolymerGeometry(document)
     withExtendedLifetime((master,icons)) {}
@@ -1031,7 +1212,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, six-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, seven-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

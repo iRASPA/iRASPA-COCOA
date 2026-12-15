@@ -237,6 +237,7 @@ final class ChainPreviewView: NSView
     let positions: [SIMD3<Double>]
     let atoms: [(element: Int, backbone: Bool)]
     let bonds: [(a: Int, b: Int)]
+    var strands: [[Int]] = []
     var highlighted: Set<Int> = []
     var clashes: Set<Int> = []
   }
@@ -268,6 +269,18 @@ final class ChainPreviewView: NSView
       return NSPoint(x: bounds.midX + p.x, y: bounds.midY + p.y)
     }
     let radius = min(5.5, max(1.0, scale * 0.18))
+    for (index, strand) in chain.strands.enumerated() where strand.count > 1
+    {
+      let trace = NSBezierPath()
+      trace.lineWidth = max(2, radius * 2.4)
+      trace.lineJoinStyle = .round
+      trace.lineCapStyle = .round
+      trace.move(to: point(strand[0]))
+      for i in strand.dropFirst() { trace.line(to: point(i)) }
+      let color: NSColor = index == 0 ? .systemTeal : .systemPurple
+      color.withAlphaComponent(0.45).setStroke()
+      trace.stroke()
+    }
     let segments = NSBezierPath()
     segments.lineWidth = max(1, radius * 0.65)
     for bond in chain.bonds where chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1
@@ -286,6 +299,7 @@ final class ChainPreviewView: NSView
       case 7: color = .systemBlue
       case 8: color = .systemRed
       case 9, 17: color = .systemGreen
+      case 15: color = .systemOrange
       case 16: color = .systemYellow
       default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
       }
@@ -301,5 +315,33 @@ final class ChainPreviewView: NSView
         outline.stroke()
       }
     }
+  }
+}
+
+extension Structure
+{
+  /// Both chain builders supply explicit connectivity and a residue hierarchy.
+  /// Distance-based bond detection could join separate strands or side chains.
+  typealias BuilderBond = SKAsymmetricBond<SKAsymmetricAtom, SKAsymmetricAtom>
+
+  func installBuilderChain(sites: [SKAsymmetricAtom],
+                           bonds: [(a: Int, b: Int, type: BuilderBond.SKBondType)],
+                           document: iRASPADocument)
+  {
+    let tree = atomTreeController
+    self.expandSymmetry()
+    tree.tag()
+    tree.updateFilteredNodes()
+    let controller = self.bondSetController
+    controller.arrangedObjects = bonds.map { edge in
+      let a = sites[edge.a], b = sites[edge.b]
+      var bond = BuilderBond(a, b)
+      bond.bondType = edge.type
+      bond.copies = [SKBondNode(atom1: a.copies[0], atom2: b.copies[0], boundaryType: .internal)]
+      return bond
+    }
+    controller.tag()
+    self.setRepresentationStyle(style: .licorice, colorSets: document.colorSets)
+    self.setRepresentationForceField(forceField: self.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
   }
 }

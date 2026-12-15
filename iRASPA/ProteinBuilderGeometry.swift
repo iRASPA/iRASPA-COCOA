@@ -373,20 +373,7 @@ struct ProteinGeometry
     }
     let tree = structure.atomTreeController
     tree.rootNodes = ProteinAtomTreeBuilder.build(from: sites)
-    structure.expandSymmetry()
-    tree.tag()
-    tree.updateFilteredNodes()
-    let controller = structure.bondSetController
-    controller.arrangedObjects = bonds.map { edge in
-      let a = sites[edge.a], b = sites[edge.b]
-      var bond = Bond(a, b)
-      bond.bondType = edge.type
-      bond.copies = [SKBondNode(atom1: a.copies[0], atom2: b.copies[0], boundaryType: .internal)]
-      return bond
-    }
-    controller.tag()
-    structure.setRepresentationStyle(style: .licorice, colorSets: document.colorSets)
-    structure.setRepresentationForceField(forceField: structure.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+    structure.installBuilderChain(sites: sites, bonds: bonds, document: document)
     let ribbon = structure.proteinRibbon!
     ribbon.rebuildBackboneStructure(from: tree)
     guard ribbon.backbone.chains.count == 1, ribbon.backbone.chains[0].residues.count == count else
