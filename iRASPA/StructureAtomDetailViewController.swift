@@ -4710,11 +4710,7 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       if let object: Object = (self.representedObject as? iRASPAObject)?.object,
          let structure: Structure = object as? Structure
       {
-        structure.atomTreeController.filterPredicate = {
-          atomTreeNode in
-          let nodeString =  atomTreeNode.representedObject.displayName
-          return nodeString.range(of: searchString, options: [.caseInsensitive,.regularExpression]) != nil
-        }
+        structure.atomTreeController.filterPredicate = self.makeSmartAtomTreeFilterPredicate(for: searchString, in: structure)
         filterContent = true
         structure.atomTreeController.updateFilteredNodes()
         
@@ -4731,6 +4727,250 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
       }
     }
     
+  }
+  
+  private func makeSmartAtomTreeFilterPredicate(for rawQuery: String, in structure: Structure) -> (SKAtomTreeNode) -> Bool
+  {
+    // Tokenize by whitespace while respecting single/double quotes (e.g. group:"Chain A" element:O).
+    var terms: [String] = []
+    var current: String = ""
+    var activeQuote: Character? = nil
+    for ch in rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    {
+      if let q: Character = activeQuote
+      {
+        if ch == q
+        {
+          activeQuote = nil
+        }
+        else
+        {
+          current.append(ch)
+        }
+      }
+      else if ch == "\"" || ch == "'"
+      {
+        activeQuote = ch
+      }
+      else if ch.isWhitespace
+      {
+        if !current.isEmpty
+        {
+          terms.append(current)
+          current = ""
+        }
+      }
+      else
+      {
+        current.append(ch)
+      }
+    }
+    if !current.isEmpty
+    {
+      terms.append(current)
+    }
+    guard !terms.isEmpty else { return { _ in true } }
+    
+    let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
+    var selectedNodeIds: Set<ObjectIdentifier> = []
+    for sel in structure.atomTreeController.selectedTreeNodes
+    {
+      for n in (sel.isGroup ? sel.flattenedNodes() : [sel])
+      {
+        selectedNodeIds.insert(ObjectIdentifier(n))
+      }
+    }
+    
+    enum ParsedTerm
+    {
+      case group(String)
+      case element(String)
+      case forceField(String)
+      case residue(String)
+      case chain(String)
+      case style(String)
+      case visible(Bool)
+      case selected
+      case solvent(Bool)
+      case charge(op: String, value: Double)
+      case plain(String)
+      
+      var isLeafOnly: Bool
+      {
+        switch self
+        {
+        case .element, .forceField, .residue, .chain, .solvent, .charge:
+          return true
+        case .group, .style, .visible, .selected, .plain:
+          return false
+        }
+      }
+    }
+    
+    func parseTerm(_ raw: String) -> ParsedTerm
+    {
+      let lower: String = raw.lowercased()
+      if lower == "visible" { return .visible(true) }
+      if lower == "hidden" { return .visible(false) }
+      if lower == "selected" { return .selected }
+      if lower == "solvent" { return .solvent(true) }
+      if lower == "framework" { return .solvent(false) }
+      
+      if lower.hasPrefix("charge")
+      {
+        let tail: String = String(raw.dropFirst("charge".count))
+        for op in [">=", "<=", "!=", "==", ">", "<", "="]
+        {
+          if tail.hasPrefix(op), let val: Double = Double(tail.dropFirst(op.count).trimmingCharacters(in: .whitespaces))
+          {
+            return .charge(op: op == "=" ? "==" : op, value: val)
+          }
+        }
+      }
+      
+      if let colonIdx: String.Index = raw.firstIndex(of: ":")
+      {
+        let key: String = String(raw[..<colonIdx]).lowercased()
+        let val: String = String(raw[raw.index(after: colonIdx)...]).trimmingCharacters(in: .whitespaces)
+        if !val.isEmpty
+        {
+          switch key
+          {
+          case "group", "g":            return .group(val)
+          case "element", "el", "elem": return .element(val)
+          case "ff", "type":            return .forceField(val)
+          case "res", "resname":        return .residue(val)
+          case "chain":                 return .chain(val)
+          case "style":                 return .style(val)
+          default: break
+          }
+        }
+      }
+      return .plain(raw)
+    }
+    
+    let parsedTerms: [ParsedTerm] = terms.map(parseTerm)
+    let hasLeafOnlyTerms: Bool = parsedTerms.contains { $0.isLeafOnly }
+    
+    func textMatches(_ candidate: String, query: String) -> Bool
+    {
+      if candidate.range(of: query, options: [.caseInsensitive]) != nil { return true }
+      if candidate.range(of: query, options: [.caseInsensitive, .regularExpression]) != nil { return true }
+      return false
+    }
+    
+    func ancestorGroupNamesContain(_ node: SKAtomTreeNode, query: String) -> Bool
+    {
+      var cursor: SKAtomTreeNode? = node.isGroup ? node : node.parentNode
+      while let current: SKAtomTreeNode = cursor
+      {
+        if current.parentNode == nil { break }
+        if current.isGroup && textMatches(current.representedObject.displayName, query: query)
+        {
+          return true
+        }
+        cursor = current.parentNode
+      }
+      return false
+    }
+    
+    func styleMatches(_ node: SKAtomTreeNode, query: String) -> Bool
+    {
+      let lower: String = query.lowercased().replacingOccurrences(of: "-", with: "_").replacingOccurrences(of: " ", with: "_")
+      let eff: SKAtomGroupStyleOverride = node.effectiveStyleOverride.style
+      if lower == "override" || lower == "any" || lower == "custom"
+      {
+        return eff != .inherit
+      }
+      switch lower
+      {
+      case "inherit", "default", "none":             return eff == .inherit
+      case "ball_and_stick", "bs", "b&s", "sticks_and_balls": return eff == .ballAndStick
+      case "licorice", "sticks", "unity":            return eff == .licorice
+      case "space_filling", "vdw", "cpk":            return eff == .spaceFilling
+      case "wireframe", "wire":                      return eff == .wireframe
+      case "balls_only", "balls":                    return eff == .ballsOnly
+      case "forcefield", "force_field", "ff":        return eff == .forceField
+      default:
+        return textMatches(eff.displayName, query: query) || textMatches(eff.shortBadge, query: query)
+      }
+    }
+    
+    return { node in
+      // When any leaf-only filter is active (e.g. `group:"Chain A" element:O`), do not match group containers
+      // directly so `ancestorMatched` does not reveal non-matching siblings inside the group.
+      if node.isGroup && hasLeafOnlyTerms
+      {
+        return false
+      }
+      
+      let atom: SKAsymmetricAtom = node.representedObject
+      let elemId: Int = atom.elementIdentifier
+      let element: SKElement? = (elemId > 0 && elemId < elements.count) ? elements[elemId] : nil
+      
+      for term in parsedTerms
+      {
+        switch term
+        {
+        case .group(let q):
+          if !ancestorGroupNamesContain(node, query: q) { return false }
+        case .element(let q):
+          guard !node.isGroup, let el = element else { return false }
+          let lowerQ: String = q.lowercased()
+          if el.chemicalSymbol.lowercased() != lowerQ && !textMatches(el.name, query: q) { return false }
+        case .forceField(let q):
+          guard !node.isGroup else { return false }
+          if !textMatches(atom.uniqueForceFieldName, query: q) { return false }
+        case .residue(let q):
+          guard !node.isGroup else { return false }
+          if !textMatches(atom.residueName, query: q) { return false }
+        case .chain(let q):
+          guard !node.isGroup else { return false }
+          if String(atom.chainIdentifier).trimmingCharacters(in: .whitespaces).lowercased() != q.lowercased() { return false }
+        case .style(let q):
+          if !styleMatches(node, query: q) { return false }
+        case .visible(let expected):
+          if node.isGroup { return false }
+          if atom.isVisible != expected { return false }
+        case .selected:
+          if !selectedNodeIds.contains(ObjectIdentifier(node)) { return false }
+        case .solvent(let expected):
+          guard !node.isGroup else { return false }
+          if atom.solvent != expected { return false }
+        case .charge(let op, let val):
+          guard !node.isGroup else { return false }
+          let c: Double = atom.charge
+          let ok: Bool
+          switch op
+          {
+          case ">":  ok = c > val
+          case "<":  ok = c < val
+          case ">=": ok = c >= val - 1.0e-9
+          case "<=": ok = c <= val + 1.0e-9
+          case "==": ok = abs(c - val) <= 1.0e-6
+          case "!=": ok = abs(c - val) > 1.0e-6
+          default:   ok = false
+          }
+          if !ok { return false }
+        case .plain(let q):
+          if node.isGroup
+          {
+            if !textMatches(atom.displayName, query: q) { return false }
+          }
+          else
+          {
+            let matchedLeaf: Bool =
+              textMatches(atom.displayName, query: q) ||
+              textMatches(atom.uniqueForceFieldName, query: q) ||
+              (!atom.residueName.isEmpty && textMatches(atom.residueName, query: q)) ||
+              (element != nil && (element!.chemicalSymbol.lowercased() == q.lowercased() || textMatches(element!.name, query: q))) ||
+              (parsedTerms.count > 1 && ancestorGroupNamesContain(node, query: q))
+            if !matchedLeaf { return false }
+          }
+        }
+      }
+      return true
+    }
   }
   
   // MARK: Edit tableview

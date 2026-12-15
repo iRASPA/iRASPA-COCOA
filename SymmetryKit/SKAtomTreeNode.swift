@@ -820,15 +820,14 @@ public final class SKAtomTreeNode:  NSObject, NSPasteboardReading, NSPasteboardW
     }
   }
   
-  public func updateFilteredChildrenRecursively(_ predicate: (SKAtomTreeNode) -> Bool)
+  public func updateFilteredChildrenRecursively(_ predicate: (SKAtomTreeNode) -> Bool, ancestorMatched: Bool = false)
   {
-    self.matchesFilter = false
-    
-    self.matchesFilter = predicate(self)
+    let selfMatches: Bool = ancestorMatched || predicate(self)
+    self.matchesFilter = selfMatches
     
     for node in childNodes
     {
-      node.updateFilteredChildrenRecursively(predicate)
+      node.updateFilteredChildrenRecursively(predicate, ancestorMatched: selfMatches)
     }
     
     // if we have filtered nodes, then all parents of this node needs to be included

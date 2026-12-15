@@ -503,7 +503,12 @@ public class SKAtomTreeController: BinaryDecodable, BinaryEncodable
   
   public func updateFilteredNodes()
   {
-    self.hiddenRootNode.updateFilteredChildrenRecursively(filterPredicate)
+    self.hiddenRootNode.matchesFilter = false
+    for child in self.hiddenRootNode.childNodes
+    {
+      child.updateFilteredChildrenRecursively(filterPredicate, ancestorMatched: false)
+    }
+    self.hiddenRootNode.filteredAndSortedNodes = self.hiddenRootNode.childNodes.filter { $0.matchesFilter }
   }
   
   public func setFilteredNodesAsMatching()

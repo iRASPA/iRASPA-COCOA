@@ -1048,6 +1048,191 @@ private func parseRepresentationType(_ name: String) -> Structure.Representation
   }
 }
 
+private func groupStyleName(_ style: SKAtomGroupStyleOverride) -> String
+{
+  switch style
+  {
+  case .inherit:      return "inherit"
+  case .ballAndStick: return "ball_and_stick"
+  case .licorice:     return "licorice"
+  case .spaceFilling: return "space_filling"
+  case .wireframe:    return "wireframe"
+  case .ballsOnly:    return "balls_only"
+  case .forceField:   return "forcefield"
+  }
+}
+
+private func parseGroupStyle(_ raw: String) -> SKAtomGroupStyleOverride?
+{
+  switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "-", with: "_").replacingOccurrences(of: " ", with: "_")
+  {
+  case "inherit", "default", "none", "reset":
+    return .inherit
+  case "ball_and_stick", "ballandstick", "sticks_and_balls", "bs", "b&s":
+    return .ballAndStick
+  case "licorice", "sticks", "unity":
+    return .licorice
+  case "space_filling", "spacefilling", "vdw", "cpk":
+    return .spaceFilling
+  case "wireframe", "wire", "lines":
+    return .wireframe
+  case "balls_only", "ballsonly", "balls", "spheres":
+    return .ballsOnly
+  case "forcefield", "force_field", "ff":
+    return .forceField
+  default:
+    return nil
+  }
+}
+
+private func groupKindName(_ kind: SKAtomTreeGroupKind) -> String
+{
+  switch kind
+  {
+  case .none:                      return "atom"
+  case .custom:                    return "custom"
+  case .chain:                     return "chain"
+  case .secondaryStructureSegment: return "segment"
+  case .residue:                   return "residue"
+  case .hetatm:                    return "hetatm"
+  case .other:                     return "other"
+  case .dnaHelix:                  return "dna_helix"
+  case .otherNucleotides:          return "other_nucleotides"
+  case .buildingBlockKind:         return "building_block_kind"
+  case .buildingBlock:             return "building_block"
+  case .polymerChain:              return "polymer_chain"
+  }
+}
+
+private func ancestorGroupNames(of node: SKAtomTreeNode) -> [String]
+{
+  var names: [String] = []
+  var cursor: SKAtomTreeNode? = node.parentNode
+  while let current: SKAtomTreeNode = cursor
+  {
+    if current.parentNode == nil { break }
+    if current.isGroup
+    {
+      names.append(current.representedObject.displayName)
+    }
+    cursor = current.parentNode
+  }
+  return names.reversed()
+}
+
+private func allGroupNodes(in structure: Structure) -> [(node: SKAtomTreeNode, path: String, depth: Int)]
+{
+  var result: [(node: SKAtomTreeNode, path: String, depth: Int)] = []
+  func visit(_ nodes: [SKAtomTreeNode], prefix: String, depth: Int)
+  {
+    for node in nodes where node.isGroup
+    {
+      let name: String = node.representedObject.displayName
+      let path: String = prefix.isEmpty ? name : "\(prefix)/\(name)"
+      result.append((node: node, path: path, depth: depth))
+      if !node.childNodes.isEmpty
+      {
+        visit(node.childNodes, prefix: path, depth: depth + 1)
+      }
+    }
+  }
+  visit(structure.atomTreeController.rootNodes, prefix: "", depth: 0)
+  return result
+}
+
+private func resolveGroupNode(in structure: Structure, key: PyObjPtr) -> SKAtomTreeNode?
+{
+  let groups = allGroupNodes(in: structure)
+  if let idx: Int = extractInt(key)
+  {
+    let resolved: Int = idx < 0 ? (groups.count + idx) : idx
+    guard resolved >= 0 && resolved < groups.count else { return nil }
+    return groups[resolved].node
+  }
+  if let query: String = extractString(key)
+  {
+    if let exactPath = groups.first(where: { $0.path == query }) { return exactPath.node }
+    if let exactName = groups.first(where: { $0.node.representedObject.displayName == query }) { return exactName.node }
+    let lower: String = query.lowercased()
+    if let ciPath = groups.first(where: { $0.path.lowercased() == lower }) { return ciPath.node }
+    if let ciName = groups.first(where: { $0.node.representedObject.displayName.lowercased() == lower }) { return ciName.node }
+  }
+  return nil
+}
+
+private func worldBoundingBox(for atoms: [SKAsymmetricAtom], in structure: Structure) -> SKBoundingBox?
+{
+  guard !atoms.isEmpty else { return nil }
+  let centerOfRotation: SIMD3<Double> = structure.cell.boundingBox.center
+  let modelMatrix: double4x4 = double4x4(transformation: double4x4(simd_quatd: structure.orientation),
+                                         aroundPoint: centerOfRotation,
+                                         withTranslation: structure.origin)
+  var minPt: SIMD3<Double> = SIMD3<Double>(repeating: Double.greatestFiniteMagnitude)
+  var maxPt: SIMD3<Double> = SIMD3<Double>(repeating: -Double.greatestFiniteMagnitude)
+  var foundAny: Bool = false
+  
+  func includePoint(_ localCartesian: SIMD3<Double>, radius: Double)
+  {
+    let world4: SIMD4<Double> = modelMatrix * SIMD4<Double>(localCartesian.x, localCartesian.y, localCartesian.z, 1.0)
+    let p: SIMD3<Double> = SIMD3<Double>(world4.x, world4.y, world4.z)
+    let pad: SIMD3<Double> = SIMD3<Double>(repeating: max(0.5, radius))
+    minPt = min(minPt, p - pad)
+    maxPt = max(maxPt, p + pad)
+    foundAny = true
+  }
+  
+  if let periodic: PeriodicDomain = structure.periodicDomain
+  {
+    let minR: SIMD3<Int32> = structure.cell.minimumReplica
+    let maxR: SIMD3<Int32> = structure.cell.maximumReplica
+    for atom in atoms
+    {
+      let radius: Double = atom.drawRadius * max(structure.atomScaleFactor, 0.5)
+      let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+      for copy in copies
+      {
+        let basePos: SIMD3<Double> = periodic.isFractional
+          ? SIMD3<Double>.flip(v: copy.position, flip: structure.cell.contentFlip, boundary: SIMD3<Double>(1.0, 1.0, 1.0))
+          : copy.position
+        for k1 in Int(minR.x)...Int(maxR.x)
+        {
+          for k2 in Int(minR.y)...Int(maxR.y)
+          {
+            for k3 in Int(minR.z)...Int(maxR.z)
+            {
+              let replica: SIMD3<Double> = SIMD3<Double>(Double(k1), Double(k2), Double(k3))
+              let cart: SIMD3<Double> = periodic.isFractional
+                ? structure.cell.convertToCartesian(basePos + replica + structure.cell.contentShift)
+                : basePos + structure.cell.unitCell * replica + structure.cell.contentShift
+              includePoint(cart, radius: radius)
+            }
+          }
+        }
+      }
+    }
+  }
+  else
+  {
+    for atom in atoms
+    {
+      let radius: Double = atom.drawRadius * max(structure.atomScaleFactor, 0.5)
+      let copies: [SKAtomCopy] = atom.copies.filter { $0.type == .copy }
+      if copies.isEmpty
+      {
+        includePoint(atom.position + structure.cell.contentShift, radius: radius)
+      }
+      else
+      {
+        for copy in copies
+        {
+          includePoint(copy.position + structure.cell.contentShift, radius: radius)
+        }
+      }
+    }
+  }
+  return foundAny ? SKBoundingBox(minimum: minPt, maximum: maxPt) : nil
+}
+
 // MARK: - Kabsch / Horn Optimal Rigid-Body Superposition (4x4 Row-Major)
 
 /// Computes optimal proper rotation + translation (4x4 row-major, 16 doubles) mapping `mobile` onto `reference`.
@@ -1702,6 +1887,65 @@ private struct AtomSelectionEvaluator
     if let mask: [Bool] = evaluateZeroArgKeyword(kw)
     {
       return mask
+    }
+
+    // Tree group predicate: `group 'Chain A'`, `group H2O*`, `group =~ '.*Linker.*'`
+    if kw == "group"
+    {
+      if pos < tokens.count, case .op("=~") = tokens[pos]
+      {
+        pos += 1
+        guard pos < tokens.count, case .word(let pattern) = tokens[pos] else
+        {
+          throw EvalError.syntax("Expected regex pattern after 'group =~'")
+        }
+        pos += 1
+        guard let regex: NSRegularExpression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else
+        {
+          throw EvalError.syntax("Invalid regular expression '\(pattern)'")
+        }
+        return atoms.indices.map { i in
+          let names: [String] = ancestorGroupNames(of: leafNodes[i])
+          let fullPath: String = names.joined(separator: "/")
+          for candidate in names + (fullPath.isEmpty ? [] : [fullPath])
+          {
+            let range: NSRange = NSRange(location: 0, length: (candidate as NSString).length)
+            if regex.firstMatch(in: candidate, options: [], range: range) != nil { return true }
+          }
+          return false
+        }
+      }
+      let values: [String] = try parseStringValues(tokens: tokens, pos: &pos, keyword: kw)
+      return atoms.indices.map { i in
+        let names: [String] = ancestorGroupNames(of: leafNodes[i])
+        let fullPath: String = names.joined(separator: "/")
+        for pattern in values
+        {
+          if !fullPath.isEmpty && wildcardMatch(fullPath, pattern: pattern) { return true }
+          for name in names
+          {
+            if wildcardMatch(name, pattern: pattern) { return true }
+          }
+        }
+        return false
+      }
+    }
+
+    // Per-group/atom style override predicate: `style licorice`, `style vdw`, `style inherit`
+    if kw == "style"
+    {
+      let values: [String] = try parseStringValues(tokens: tokens, pos: &pos, keyword: kw)
+      let parsedTargets: [SKAtomGroupStyleOverride] = values.compactMap { parseGroupStyle($0) }
+      return atoms.indices.map { i in
+        let effective: SKAtomGroupStyleOverride = leafNodes[i].effectiveStyleOverride.style
+        if parsedTargets.contains(effective) { return true }
+        let name: String = groupStyleName(effective)
+        for pattern in values
+        {
+          if wildcardMatch(name, pattern: pattern) { return true }
+        }
+        return false
+      }
     }
 
     // Regex match on string properties: `name =~ "C.*"`, `resname =~ "AL.*"`
@@ -3461,6 +3705,16 @@ private let pyGetAtomAttr: PyCFunction = { _, args in
       item = pyBool(atom.ligandAtom)
     case "solvent":
       item = pyBool(atom.solvent)
+    case "style":
+      item = pyString(groupStyleName(leaf.effectiveStyleOverride.style))
+    case "style_override":
+      item = pyString(groupStyleName(leaf.styleOverride))
+    case "style_scale":
+      item = pyDouble(leaf.effectiveStyleOverride.scale)
+    case "group":
+      item = pyString(ancestorGroupNames(of: leaf).last ?? "")
+    case "group_path":
+      item = pyString(ancestorGroupNames(of: leaf).joined(separator: "/"))
     default:
       __Py_DecRef(list)
       return pySetError(PyExc_AttributeError, "Unknown atom attribute '\(attr)'")
@@ -3697,6 +3951,30 @@ private let pySetAtomAttr: PyCFunction = { _, args in
           dirtyFlags.insert(.visibility)
           dirtyFlags.insert(.appearance)
         }
+      case "style":
+        if pyIsNone(currentVal)
+        {
+          leaf.styleOverride = .inherit
+        }
+        else if let s: String = extractString(currentVal), let parsed: SKAtomGroupStyleOverride = parseGroupStyle(s)
+        {
+          leaf.styleOverride = parsed
+        }
+        else
+        {
+          return pySetError(PyExc_ValueError, "style must be 'inherit', 'ball_and_stick', 'licorice', 'space_filling' ('vdw'), 'wireframe', 'balls_only', 'forcefield', or None")
+        }
+        ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+        dirtyFlags.insert(.appearance)
+        dirtyFlags.insert(.visibility)
+      case "style_scale":
+        guard let v: Double = extractDouble(currentVal), v > 0.0 else
+        {
+          return pySetError(PyExc_ValueError, "style_scale must be a positive number")
+        }
+        leaf.styleScaleFactor = v
+        ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+        dirtyFlags.insert(.appearance)
       case "selected":
         guard let b: Bool = extractBool(currentVal) else { return pySetError(PyExc_TypeError, "selected must be a bool") }
         if b
@@ -4970,6 +5248,408 @@ private let pyCameraReset: PyCFunction = { _, args in
   return pyNone()
 }
 
+// MARK: - Atom Tree Group & Camera Focus C-API
+
+private let pyListGroups: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 1,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)) else
+  {
+    return pySetError(PyExc_TypeError, "list_groups(structure_index, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 2 ? extractInt(PyTuple_GetItem(args, 1)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  
+  let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+  var leafIndexByNode: [ObjectIdentifier: Int] = [:]
+  leafIndexByNode.reserveCapacity(leaves.count)
+  for (i, leaf) in leaves.enumerated()
+  {
+    leafIndexByNode[ObjectIdentifier(leaf)] = i
+  }
+  
+  let groups = allGroupNodes(in: structure)
+  guard let list: PyObjPtr = PyList_New(groups.count) else { return nil }
+  for (idx, entry) in groups.enumerated()
+  {
+    let group: SKAtomTreeNode = entry.node
+    let summary: SKAtomGroupSummary = group.computeGroupSummary()
+    guard let dict: PyObjPtr = __PyDict_New() else { __Py_DecRef(list); return nil }
+    pyDictSet(dict, "index", pyInt(idx))
+    pyDictSet(dict, "name", pyString(group.representedObject.displayName))
+    pyDictSet(dict, "path", pyString(entry.path))
+    pyDictSet(dict, "depth", pyInt(entry.depth))
+    pyDictSet(dict, "kind", pyString(groupKindName(group.groupKind)))
+    pyDictSet(dict, "style", pyString(groupStyleName(group.effectiveStyleOverride.style)))
+    pyDictSet(dict, "style_override", pyString(groupStyleName(group.styleOverride)))
+    pyDictSet(dict, "style_scale", pyDouble(group.styleScaleFactor))
+    pyDictSet(dict, "visible", pyBool(group.representedObject.isVisible))
+    pyDictSet(dict, "atom_count", pyInt(summary.asymmetricAtomCount))
+    pyDictSet(dict, "copy_count", pyInt(summary.totalCopyCount))
+    pyDictSet(dict, "formula", pyString(summary.hillFormulaPlain))
+    pyDictSet(dict, "mass", pyDouble(summary.molecularWeight))
+    pyDictSet(dict, "charge", pyDouble(summary.netCharge))
+    
+    let groupLeaves: [SKAtomTreeNode] = group.flattenedLeafNodes()
+    if let indicesList: PyObjPtr = PyList_New(groupLeaves.count)
+    {
+      for (k, leaf) in groupLeaves.enumerated()
+      {
+        let atomIdx: Int = leafIndexByNode[ObjectIdentifier(leaf)] ?? -1
+        if let pyIdx: PyObjPtr = pyInt(atomIdx)
+        {
+          __PyList_SetItem(indicesList, k, pyIdx)
+        }
+      }
+      pyDictSet(dict, "atom_indices", indicesList)
+    }
+    __PyList_SetItem(list, idx, dict)
+  }
+  return list
+}
+
+private let pySetGroupProp: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 4,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)),
+        let groupKey: PyObjPtr = PyTuple_GetItem(args, 1),
+        let prop: String = extractString(PyTuple_GetItem(args, 2)),
+        let valueObj: PyObjPtr = PyTuple_GetItem(args, 3) else
+  {
+    return pySetError(PyExc_TypeError, "set_group_prop(structure_index, group_key, prop, value, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 5 ? extractInt(PyTuple_GetItem(args, 4)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard let group: SKAtomTreeNode = resolveGroupNode(in: structure, key: groupKey) else
+  {
+    return pySetError(PyExc_KeyError, "Group not found")
+  }
+  
+  let activeColorSet: SKColorSet? = (ctx.windowController?.document as? iRASPADocument)?.colorSets[structure.atomColorSchemeIdentifier]
+  
+  switch prop.lowercased()
+  {
+  case "name":
+    guard let newName: String = extractString(valueObj) else
+    {
+      return pySetError(PyExc_TypeError, "name must be a string")
+    }
+    group.displayName = newName
+    group.representedObject.displayName = newName
+    ctx.markDirty(.appearance, structure: structure)
+  case "style":
+    let newStyle: SKAtomGroupStyleOverride
+    if pyIsNone(valueObj)
+    {
+      newStyle = .inherit
+    }
+    else if let s: String = extractString(valueObj), let parsed: SKAtomGroupStyleOverride = parseGroupStyle(s)
+    {
+      newStyle = parsed
+    }
+    else
+    {
+      return pySetError(PyExc_ValueError, "style must be 'inherit', 'ball_and_stick', 'licorice', 'space_filling' ('vdw'), 'wireframe', 'balls_only', 'forcefield', or None")
+    }
+    group.styleOverride = newStyle
+    if newStyle != .inherit
+    {
+      let leaves: [SKAtomTreeNode] = group.flattenedLeafNodes()
+      let allHidden: Bool = !leaves.isEmpty && leaves.allSatisfy { !$0.representedObject.isVisible }
+      if allHidden || !group.representedObject.isVisible
+      {
+        for node in group.flattenedNodes()
+        {
+          node.representedObject.isVisible = true
+        }
+        structure.atomTreeController.tag()
+      }
+    }
+    ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+    ctx.markDirty([.appearance, .visibility], structure: structure)
+  case "style_scale":
+    guard let scale: Double = extractDouble(valueObj), scale > 0.0 else
+    {
+      return pySetError(PyExc_ValueError, "style_scale must be a positive number")
+    }
+    group.styleScaleFactor = scale
+    ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+    ctx.markDirty(.appearance, structure: structure)
+  case "visible":
+    guard let visible: Bool = extractBool(valueObj) else
+    {
+      return pySetError(PyExc_TypeError, "visible must be a bool")
+    }
+    for node in group.flattenedNodes()
+    {
+      node.representedObject.isVisible = visible
+    }
+    structure.atomTreeController.tag()
+    ctx.markDirty(.visibility, structure: structure)
+  case "color":
+    let leaves: [SKAtomTreeNode] = group.flattenedLeafNodes()
+    if pyIsNone(valueObj)
+    {
+      for leaf in leaves
+      {
+        let atom: SKAsymmetricAtom = leaf.representedObject
+        atom.colorOverride = nil
+        let sym: String = elementSymbol(for: atom.elementIdentifier)
+        if let schemeColor: NSColor = activeColorSet?[sym]
+        {
+          atom.color = schemeColor
+        }
+      }
+    }
+    else if let c: NSColor = extractColor(valueObj)
+    {
+      for leaf in leaves
+      {
+        leaf.representedObject.color = c
+        leaf.representedObject.colorOverride = c
+      }
+    }
+    else
+    {
+      return pySetError(PyExc_ValueError, "color must be a color name, '#RRGGBB', (r, g, b[, a]), or None")
+    }
+    ctx.markDirty(.appearance, structure: structure)
+  case "ribbon_color":
+    let nodes: [SKAtomTreeNode] = group.flattenedNodes().filter { $0.groupKind == .residue }
+    let targets: [SKAtomTreeNode] = nodes.isEmpty ? [group] : nodes
+    if pyIsNone(valueObj)
+    {
+      for n in targets { n.representedObject.colorOverride = nil }
+    }
+    else if let c: NSColor = extractColor(valueObj)
+    {
+      for n in targets
+      {
+        n.representedObject.colorOverride = c
+        n.representedObject.color = c
+      }
+    }
+    else
+    {
+      return pySetError(PyExc_ValueError, "ribbon_color must be a color name, '#RRGGBB', (r, g, b[, a]), or None")
+    }
+    ctx.markDirty(.appearance, structure: structure, rebuildRibbon: true)
+  case "ribbon_visible":
+    guard let visible: Bool = extractBool(valueObj) else
+    {
+      return pySetError(PyExc_TypeError, "ribbon_visible must be a bool")
+    }
+    let nodes: [SKAtomTreeNode] = group.flattenedNodes().filter { $0.groupKind == .residue }
+    let targets: [SKAtomTreeNode] = nodes.isEmpty ? [group] : nodes
+    for n in targets { n.representedObject.isRibbonVisible = visible }
+    ctx.markDirty([.appearance, .visibility], structure: structure, rebuildRibbon: true)
+  case "solo":
+    var keep: Set<ObjectIdentifier> = []
+    for n in group.flattenedNodes() { keep.insert(ObjectIdentifier(n.representedObject)) }
+    var anc: SKAtomTreeNode? = group.parentNode
+    while let cur: SKAtomTreeNode = anc
+    {
+      keep.insert(ObjectIdentifier(cur.representedObject))
+      anc = cur.parentNode
+    }
+    for n in structure.atomTreeController.flattenedNodes()
+    {
+      n.representedObject.isVisible = keep.contains(ObjectIdentifier(n.representedObject))
+    }
+    structure.atomTreeController.tag()
+    ctx.markDirty(.visibility, structure: structure)
+  default:
+    return pySetError(PyExc_AttributeError, "Unknown group property '\(prop)'")
+  }
+  
+  ctx.flushIfNotBatched()
+  return pyNone()
+}
+
+private let pyCreateGroup: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 3,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)),
+        let groupName: String = extractString(PyTuple_GetItem(args, 1)),
+        let atomIndices: [Int] = extractIntArray(PyTuple_GetItem(args, 2)) else
+  {
+    return pySetError(PyExc_TypeError, "create_group(structure_index, name, atom_indices, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 4 ? extractInt(PyTuple_GetItem(args, 3)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard !atomIndices.isEmpty else
+  {
+    return pySetError(PyExc_ValueError, "Cannot create group from empty selection")
+  }
+  
+  let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+  var selectedLeaves: [SKAtomTreeNode] = []
+  var seen: Set<ObjectIdentifier> = []
+  for idx in atomIndices
+  {
+    guard idx >= 0 && idx < leaves.count else
+    {
+      return pySetError(PyExc_IndexError, "Atom index \(idx) out of range (0..<\(leaves.count))")
+    }
+    let leaf: SKAtomTreeNode = leaves[idx]
+    if seen.insert(ObjectIdentifier(leaf)).inserted
+    {
+      selectedLeaves.append(leaf)
+    }
+  }
+  
+  let symbol: String = PredefinedElements.sharedInstance.elementSet[6].chemicalSymbol
+  let document: iRASPADocument? = ctx.windowController?.document as? iRASPADocument
+  let color: NSColor = document?.colorSets[structure.atomColorSchemeIdentifier]?[symbol] ?? NSColor.black
+  let drawRadius: Double = structure.drawRadius(elementId: 6)
+  let bondCriteria: Double = document?.forceFieldSets[structure.atomForceFieldIdentifier]?[symbol]?.userDefinedRadius ?? 1.0
+  let containerAtom: SKAsymmetricAtom = SKAsymmetricAtom(displayName: groupName,
+                                                         elementId: 6,
+                                                         uniqueForceFieldName: symbol,
+                                                         position: SIMD3<Double>(0, 0, 0),
+                                                         charge: 0.0,
+                                                         color: color,
+                                                         drawRadius: drawRadius,
+                                                         bondDistanceCriteria: bondCriteria,
+                                                         occupancy: 1.0)
+  containerAtom.displayName = groupName
+  containerAtom.symmetryType = .container
+  containerAtom.isVisible = selectedLeaves.contains { $0.representedObject.isVisible }
+  structure.expandSymmetry(asymmetricAtom: containerAtom)
+  
+  let newGroup: SKAtomTreeNode = SKAtomTreeNode(name: groupName, representedObject: containerAtom, isGroup: true, groupKind: .custom)
+  newGroup.matchesFilter = true
+  
+  let firstLeaf: SKAtomTreeNode = selectedLeaves[0]
+  let insertionParent: SKAtomTreeNode? = structure.atomTreeController.parentItem(firstLeaf)
+  let siblings: [SKAtomTreeNode] = insertionParent?.childNodes ?? structure.atomTreeController.rootNodes
+  let insertionIndex: Int = siblings.firstIndex(where: { $0 === firstLeaf }) ?? siblings.count
+  
+  for leaf in selectedLeaves
+  {
+    structure.atomTreeController.removeNode(leaf)
+  }
+  let updatedSiblingCount: Int = insertionParent?.childNodes.count ?? structure.atomTreeController.rootNodes.count
+  structure.atomTreeController.insertNode(newGroup, inItem: insertionParent, atIndex: min(insertionIndex, updatedSiblingCount))
+  for (offset, leaf) in selectedLeaves.enumerated()
+  {
+    structure.atomTreeController.insertNode(leaf, inItem: newGroup, atIndex: offset)
+  }
+  structure.atomTreeController.tag()
+  structure.atomTreeController.updateFilteredNodes()
+  
+  ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+  ctx.markDirty([.appearance, .visibility], structure: structure)
+  ctx.flushIfNotBatched()
+  
+  let pathParts: [String] = ancestorGroupNames(of: newGroup) + [groupName]
+  return pyString(pathParts.joined(separator: "/"))
+}
+
+private let pyUngroup: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 2,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)),
+        let groupKey: PyObjPtr = PyTuple_GetItem(args, 1) else
+  {
+    return pySetError(PyExc_TypeError, "ungroup(structure_index, group_key, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 3 ? extractInt(PyTuple_GetItem(args, 2)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard let group: SKAtomTreeNode = resolveGroupNode(in: structure, key: groupKey) else
+  {
+    return pySetError(PyExc_KeyError, "Group not found")
+  }
+  
+  let parentItem: SKAtomTreeNode? = structure.atomTreeController.parentItem(group)
+  let siblings: [SKAtomTreeNode] = parentItem?.childNodes ?? structure.atomTreeController.rootNodes
+  let insertIndex: Int = siblings.firstIndex(where: { $0 === group }) ?? siblings.count
+  let children: [SKAtomTreeNode] = group.childNodes
+  
+  if group.styleOverride != .inherit
+  {
+    for child in children where child.styleOverride == .inherit
+    {
+      child.styleOverride = group.styleOverride
+      child.styleScaleFactor = group.styleScaleFactor
+    }
+  }
+  
+  structure.atomTreeController.removeNode(group)
+  group.childNodes = []
+  for (offset, child) in children.enumerated()
+  {
+    child.parentNode = nil
+    structure.atomTreeController.insertNode(child, inItem: parentItem, atIndex: insertIndex + offset)
+  }
+  structure.atomTreeController.tag()
+  structure.atomTreeController.updateFilteredNodes()
+  
+  ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+  ctx.markDirty([.appearance, .visibility], structure: structure)
+  ctx.flushIfNotBatched()
+  return pyNone()
+}
+
+private let pyCameraFocus: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext(),
+        let camera: RKCamera = ctx.activeProject?.renderCamera else
+  {
+    return pySetError(PyExc_RuntimeError, "No active camera in the current project")
+  }
+  guard let args = args, PyTuple_Size(args) >= 2,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)),
+        let atomIndices: [Int] = extractIntArray(PyTuple_GetItem(args, 1)) else
+  {
+    return pySetError(PyExc_TypeError, "camera_focus(structure_index, atom_indices, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 3 ? extractInt(PyTuple_GetItem(args, 2)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  
+  let leaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+  var atoms: [SKAsymmetricAtom] = []
+  atoms.reserveCapacity(atomIndices.count)
+  for idx in atomIndices where idx >= 0 && idx < leaves.count
+  {
+    atoms.append(leaves[idx].representedObject)
+  }
+  guard let box: SKBoundingBox = worldBoundingBox(for: atoms, in: structure) else
+  {
+    return pySetError(PyExc_ValueError, "No atoms to focus on")
+  }
+  camera.focus(on: box)
+  ctx.markDirty(.camera)
+  ctx.flushIfNotBatched()
+  return pyNone()
+}
+
 // MARK: - Module Registration
 
 private let nativeModuleName: UnsafeMutablePointer<Int8>! = strdup("_iraspa_native")
@@ -5025,6 +5705,11 @@ private var nativeModuleMethods: [PyMethodDef] = [
   PyMethodDef(ml_name: strdup("camera_rotate"),        ml_meth: pyCameraRotate,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("camera_zoom"),          ml_meth: pyCameraZoom,          ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("camera_reset"),         ml_meth: pyCameraReset,         ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("camera_focus"),         ml_meth: pyCameraFocus,         ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("list_groups"),          ml_meth: pyListGroups,          ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("set_group_prop"),       ml_meth: pySetGroupProp,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("create_group"),         ml_meth: pyCreateGroup,         ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("ungroup"),              ml_meth: pyUngroup,             ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef()
 ]
 

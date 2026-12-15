@@ -1,5 +1,6 @@
 """VMD-like live Python scripting interface for iRASPA."""
 
+import fnmatch
 import math
 import sys
 import _iraspa_native as _native
@@ -419,6 +420,30 @@ class Atom:
   def solvent(self):
     return self._get("solvent")
 
+  @property
+  def style(self):
+    return self._get("style")
+
+  @style.setter
+  def style(self, value):
+    self._set("style", value)
+
+  @property
+  def style_scale(self):
+    return self._get("style_scale")
+
+  @style_scale.setter
+  def style_scale(self, value):
+    self._set("style_scale", float(value))
+
+  @property
+  def group(self):
+    return self._get("group")
+
+  @property
+  def group_path(self):
+    return self._get("group_path")
+
   def moveby(self, vec):
     v = Vec3(vec)
     _native.move_atoms_by(self._structure_index, [self.index], v.x, v.y, v.z, self.frame)
@@ -683,6 +708,30 @@ class AtomSel:
     """Set ribbon color for all residues in this selection (name, '#RRGGBB', (r,g,b), or None to reset)."""
     return self.set("ribbon_color", value)
 
+  def style(self, mode, scale=None):
+    """Set per-atom visual style override ('inherit', 'ball_and_stick', 'licorice', 'vdw', 'wireframe', 'balls_only', 'forcefield')."""
+    self.set("style", mode)
+    if scale is not None:
+      self.set("style_scale", float(scale))
+    return self
+
+  def group(self, name):
+    """Wrap the atoms in this selection into a new Atom Tree group and return the AtomGroup handle."""
+    path = _native.create_group(self._structure_index, str(name), self.indices, self._read_frame())
+    return AtomGroup(self._structure_index, path, frame=self._read_frame())
+
+  def solo(self):
+    """Isolate this selection by making its atoms visible and hiding all other atoms in the structure."""
+    with batch():
+      Structure(self._structure_index).select("all", frame=self.frame).hide()
+      self.show()
+    return self
+
+  def focus(self):
+    """Focus the 3D camera on this selection while keeping current viewing orientation."""
+    _native.camera_focus(self._structure_index, self.indices, self._read_frame())
+    return self
+
   def subselect(self, query):
     """Intersect this selection with another VMD-style query on the same structure and frame."""
     other = Structure(self._structure_index).select(query, frame=self.frame)
@@ -698,6 +747,188 @@ class AtomSel:
     if self.query:
       return "<AtomSel '%s': %d atoms%s>" % (self.query, len(self.indices), frame_note)
     return "<AtomSel: %d atoms%s>" % (len(self.indices), frame_note)
+
+
+class AtomGroup:
+  """Live handle to a hierarchical Atom Tree group (folder, chain, residue, building block, etc.)."""
+
+  def __init__(self, structure_index, key, frame=-1):
+    self._structure_index = int(structure_index)
+    self._key = key
+    self.frame = int(frame)
+
+  def _info(self):
+    groups = _native.list_groups(self._structure_index, self.frame)
+    if isinstance(self._key, int):
+      idx = self._key if self._key >= 0 else len(groups) + self._key
+      if 0 <= idx < len(groups):
+        return groups[idx]
+      raise KeyError("Group index %r out of range" % (self._key,))
+    key_str = str(self._key)
+    for g in groups:
+      if g["path"] == key_str:
+        return g
+    for g in groups:
+      if g["name"] == key_str:
+        return g
+    key_lower = key_str.lower()
+    for g in groups:
+      if g["path"].lower() == key_lower or g["name"].lower() == key_lower:
+        return g
+    raise KeyError("Group %r not found" % (self._key,))
+
+  @property
+  def name(self):
+    return self._info()["name"]
+
+  @name.setter
+  def name(self, value):
+    info = self._info()
+    old_path = info["path"]
+    new_name = str(value)
+    _native.set_group_prop(self._structure_index, old_path, "name", new_name, self.frame)
+    if isinstance(self._key, str):
+      parts = old_path.split("/")
+      parts[-1] = new_name
+      self._key = "/".join(parts)
+
+  @property
+  def path(self):
+    return self._info()["path"]
+
+  @property
+  def depth(self):
+    return self._info()["depth"]
+
+  @property
+  def kind(self):
+    return self._info()["kind"]
+
+  @property
+  def indices(self):
+    return list(self._info()["atom_indices"])
+
+  @property
+  def atoms(self):
+    info = self._info()
+    return AtomSel(self._structure_index, info["atom_indices"], query="group '%s'" % info["path"], frame=self.frame)
+
+  @property
+  def atom_count(self):
+    return self._info()["atom_count"]
+
+  @property
+  def copy_count(self):
+    return self._info()["copy_count"]
+
+  @property
+  def formula(self):
+    return self._info()["formula"]
+
+  @property
+  def mass(self):
+    return self._info()["mass"]
+
+  @property
+  def charge(self):
+    return self._info()["charge"]
+
+  @property
+  def visible(self):
+    return self._info()["visible"]
+
+  @visible.setter
+  def visible(self, value):
+    _native.set_group_prop(self._structure_index, self.path, "visible", bool(value), self.frame)
+
+  @property
+  def style_override(self):
+    return self._info()["style_override"]
+
+  @property
+  def style_scale(self):
+    return self._info()["style_scale"]
+
+  @style_scale.setter
+  def style_scale(self, value):
+    _native.set_group_prop(self._structure_index, self.path, "style_scale", float(value), self.frame)
+
+  def style(self, mode=None, scale=None):
+    """Get or set this group's visual style override ('inherit', 'ball_and_stick', 'licorice', 'vdw', 'wireframe', 'balls_only', 'forcefield')."""
+    if mode is None and scale is None:
+      return self._info()["style"]
+    p = self.path
+    if mode is not None:
+      _native.set_group_prop(self._structure_index, p, "style", mode, self.frame)
+    if scale is not None:
+      _native.set_group_prop(self._structure_index, p, "style_scale", float(scale), self.frame)
+    return self
+
+  def color(self, value):
+    """Set color of all atoms in this group (name, '#RRGGBB', (r,g,b), or None to reset)."""
+    _native.set_group_prop(self._structure_index, self.path, "color", value, self.frame)
+    return self
+
+  def ribbon_color(self, value):
+    """Set ribbon color for residues in this group (name, '#RRGGBB', (r,g,b), or None to reset)."""
+    _native.set_group_prop(self._structure_index, self.path, "ribbon_color", value, self.frame)
+    return self
+
+  def show(self):
+    """Show this group and all its descendant atoms."""
+    _native.set_group_prop(self._structure_index, self.path, "visible", True, self.frame)
+    return self
+
+  def hide(self):
+    """Hide this group and all its descendant atoms."""
+    _native.set_group_prop(self._structure_index, self.path, "visible", False, self.frame)
+    return self
+
+  def show_ribbon(self):
+    """Show the ribbon for residues in this group."""
+    _native.set_group_prop(self._structure_index, self.path, "ribbon_visible", True, self.frame)
+    return self
+
+  def hide_ribbon(self):
+    """Hide the ribbon for residues in this group."""
+    _native.set_group_prop(self._structure_index, self.path, "ribbon_visible", False, self.frame)
+    return self
+
+  def solo(self):
+    """Show only this group and hide all other atoms in the structure."""
+    _native.set_group_prop(self._structure_index, self.path, "solo", True, self.frame)
+    return self
+
+  def select(self, mode="replace"):
+    """Select all atoms in this group in the active UI selection."""
+    return self.atoms.select(mode=mode)
+
+  def focus(self):
+    """Focus the 3D camera on this group while keeping current viewing orientation."""
+    _native.camera_focus(self._structure_index, self.indices, self.frame)
+    return self
+
+  def rename(self, new_name):
+    """Rename this group in the Atom Tree."""
+    self.name = new_name
+    return self
+
+  def ungroup(self):
+    """Splice this group's children into its parent and remove the group container."""
+    _native.ungroup(self._structure_index, self.path, self.frame)
+
+  def __len__(self):
+    return self.atom_count
+
+  def __repr__(self):
+    info = self._info()
+    parts = []
+    if info["formula"]:
+      parts.append(info["formula"])
+    parts.append("%d atoms" % info["atom_count"])
+    if info["style_override"] != "inherit":
+      parts.append("style=%s" % info["style_override"])
+    return "<AtomGroup '%s' (%s)>" % (info["path"], ", ".join(parts))
 
 
 class _AllFramesStructureProxy:
@@ -982,6 +1213,31 @@ class Structure:
   def selected(self):
     return self.select("selected")
 
+  def groups(self, pattern=None, frame=-1):
+    """Return AtomGroup handles for all groups in this structure's Atom Tree (optionally filtered by glob/substring)."""
+    raw = _native.list_groups(self.index, int(frame))
+    result = []
+    pat = None if pattern is None else str(pattern).lower()
+    has_glob = pat is not None and any(ch in pat for ch in "*?[")
+    for g in raw:
+      if pat is not None:
+        name_l = g["name"].lower()
+        path_l = g["path"].lower()
+        if has_glob:
+          if not (fnmatch.fnmatchcase(name_l, pat) or fnmatch.fnmatchcase(path_l, pat)):
+            continue
+        else:
+          if pat not in name_l and pat not in path_l:
+            continue
+      result.append(AtomGroup(self.index, g["path"], frame=int(frame)))
+    return result
+
+  def group(self, key, frame=-1):
+    """Return a single AtomGroup by name, path ('Chain A/HETATM'), or index."""
+    g = AtomGroup(self.index, key, frame=int(frame))
+    g._info()
+    return g
+
   def clear_selection(self):
     _native.set_selection(self.index, [], "clear")
 
@@ -1117,6 +1373,14 @@ class Camera:
     """Reset camera to fit the scene. Optional direction: '+x', '-x', '+y', '-y', '+z', '-z'."""
     _native.camera_reset(str(direction))
 
+  def focus(self, target):
+    """Focus the 3D camera on an AtomSel or AtomGroup while preserving viewing orientation."""
+    if isinstance(target, AtomGroup):
+      return target.focus()
+    if isinstance(target, AtomSel):
+      return target.focus()
+    raise TypeError("camera.focus() expects an AtomSel or AtomGroup")
+
   def __repr__(self):
     info = self._info()
     return "<Camera %s dist=%.2f center=%s>" % (
@@ -1205,6 +1469,22 @@ def select(query="all", struct=None, frame=-1, all_frames=False):
 
 
 atomselect = select
+
+
+def groups(pattern=None, struct=None, frame=-1):
+  """List Atom Tree groups on the active structure (optionally filtered by name/path glob or substring)."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.groups(pattern=pattern, frame=frame)
+
+
+def group(key, struct=None, frame=-1):
+  """Look up an Atom Tree group by name, path ('Chain A/HETATM'), or index on the active structure."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.group(key, frame=frame)
 
 
 def choose_folder(prompt="Choose"):

@@ -159,6 +159,8 @@ __main__.iraspa = iraspa
 __main__.vmd = vmd
 __main__.select = iraspa.select
 __main__.atomselect = iraspa.atomselect
+__main__.groups = iraspa.groups
+__main__.group = iraspa.group
 __main__.camera = iraspa.camera
 __main__.movie = iraspa.movie
 catch_out.init_console(__main__.__dict__)
