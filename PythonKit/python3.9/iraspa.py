@@ -376,12 +376,28 @@ class Atom:
     self._set("color", value)
 
   @property
+  def ribbon_color(self):
+    return self._get("ribbon_color")
+
+  @ribbon_color.setter
+  def ribbon_color(self, value):
+    self._set("ribbon_color", value)
+
+  @property
   def visible(self):
     return self._get("visible")
 
   @visible.setter
   def visible(self, value):
     self._set("visible", bool(value))
+
+  @property
+  def ribbon_visible(self):
+    return self._get("ribbon_visible")
+
+  @ribbon_visible.setter
+  def ribbon_visible(self, value):
+    self._set("ribbon_visible", bool(value))
 
   @property
   def selected(self):
@@ -654,6 +670,18 @@ class AtomSel:
   def color(self, value):
     """Set color of all atoms in this selection (name, '#RRGGBB', (r,g,b), or None to reset)."""
     return self.set("color", value)
+
+  def show_ribbon(self):
+    """Make the ribbon visible for all residues in this selection."""
+    return self.set("ribbon_visible", True)
+
+  def hide_ribbon(self):
+    """Hide the ribbon for all residues in this selection."""
+    return self.set("ribbon_visible", False)
+
+  def ribbon_color(self, value):
+    """Set ribbon color for all residues in this selection (name, '#RRGGBB', (r,g,b), or None to reset)."""
+    return self.set("ribbon_color", value)
 
   def subselect(self, query):
     """Intersect this selection with another VMD-style query on the same structure and frame."""
@@ -1338,6 +1366,7 @@ VMD Selection Language:
 
 Analysis & Live Editing:
   sel.get(attr) / sel.set(attr, val) / sel.color("orange") / sel.show()/hide()
+  sel.ribbon_color("orange") / sel.show_ribbon() / sel.hide_ribbon()
   sel.moveby(v) / sel.move(mat4) / sel.rotate(deg, axis=(0,1,0))
   sel.center() / sel.com() / sel.minmax() / sel.contacts(4.0)
   sel.rmsd(other) / sel.rmsf() / sel.hbonds() / sel.sasa()
@@ -1346,7 +1375,7 @@ Analysis & Live Editing:
   iraspa.render("out.png", width=1200, height=800, raytrace=False)
   with iraspa.batch(): ...             Coalesce edits into one GPU upload
   with iraspa.all_frames(): ...        Apply style/color/visibility to all frames
-  select("helix", frame="all").color("orange") / s.all_frames.style = "fancy"
+  select("helix", frame="all").ribbon_color("orange") / s.all_frames.style = "fancy"
   iraspa.update()                      Pump live Metal redraw inside a loop
 """
   )

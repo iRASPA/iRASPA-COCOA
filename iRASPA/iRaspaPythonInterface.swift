@@ -414,6 +414,10 @@ final class PythonBridgeContext
         renderTab?.invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: ribbonStructures)
       }
       renderTab?.reloadData()
+      if flags.contains(.visibility)
+      {
+        renderTab?.reloadVisibility()
+      }
       renderTab?.reloadSequenceStrip()
       detailTab?.reloadData()
     }
@@ -3428,8 +3432,27 @@ private let pyGetAtomAttr: PyCFunction = { _, args in
       item = pyDouble(dihedralsCache?.psi[atomIdx] ?? 0.0)
     case "color":
       item = nsColorToTuple(atom.color)
+    case "ribbon_color":
+      if let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: leaf),
+         let overrideColor: NSColor = residueNode.representedObject.colorOverride
+      {
+        item = nsColorToTuple(overrideColor)
+      }
+      else
+      {
+        item = pyNone()
+      }
     case "visible":
       item = pyBool(atom.isVisible && atom.isVisibleEnabled)
+    case "ribbon_visible":
+      if let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: leaf)
+      {
+        item = pyBool(residueNode.representedObject.isRibbonVisible)
+      }
+      else
+      {
+        item = pyBool(false)
+      }
     case "selected":
       item = pyBool(selectedSet?.contains(ObjectIdentifier(leaf)) ?? false)
     case "backbone":
@@ -3450,6 +3473,20 @@ private let pyGetAtomAttr: PyCFunction = { _, args in
     __PyList_SetItem(list, outIdx, resolved)
   }
   return list
+}
+
+private func enclosingResidueGroupNode(for leaf: SKAtomTreeNode) -> SKAtomTreeNode?
+{
+  var cur: SKAtomTreeNode? = leaf.parentNode
+  while let node: SKAtomTreeNode = cur
+  {
+    if node.groupKind == .residue
+    {
+      return node
+    }
+    cur = node.parentNode
+  }
+  return nil
 }
 
 private let pySetAtomAttr: PyCFunction = { _, args in
@@ -3501,6 +3538,7 @@ private let pySetAtomAttr: PyCFunction = { _, args in
     let activeColorSet: SKColorSet? = colorSets[structure.atomColorSchemeIdentifier]
     var dirtyFlags: PythonDirtyFlags = []
     var selectionChanged: Bool = false
+    var needsRibbonRebuild: Bool = false
 
     for (seqIdx, atomIdx) in frameIndices.enumerated()
     {
@@ -3622,10 +3660,43 @@ private let pySetAtomAttr: PyCFunction = { _, args in
           return pySetError(PyExc_ValueError, "color must be a color name, '#RRGGBB', (r, g, b[, a]), or None")
         }
         dirtyFlags.insert(.appearance)
+      case "ribbon_color":
+        if pyIsNone(currentVal)
+        {
+          if let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: leaf)
+          {
+            residueNode.representedObject.colorOverride = nil
+            needsRibbonRebuild = true
+            dirtyFlags.insert(.appearance)
+          }
+        }
+        else if let c: NSColor = extractColor(currentVal)
+        {
+          if let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: leaf)
+          {
+            residueNode.representedObject.colorOverride = c
+            residueNode.representedObject.color = c
+            needsRibbonRebuild = true
+            dirtyFlags.insert(.appearance)
+          }
+        }
+        else
+        {
+          return pySetError(PyExc_ValueError, "ribbon_color must be a color name, '#RRGGBB', (r, g, b[, a]), or None")
+        }
       case "visible":
         guard let b: Bool = extractBool(currentVal) else { return pySetError(PyExc_TypeError, "visible must be a bool") }
         atom.isVisible = b
         dirtyFlags.insert(.visibility)
+      case "ribbon_visible":
+        guard let b: Bool = extractBool(currentVal) else { return pySetError(PyExc_TypeError, "ribbon_visible must be a bool") }
+        if let residueNode: SKAtomTreeNode = enclosingResidueGroupNode(for: leaf)
+        {
+          residueNode.representedObject.isRibbonVisible = b
+          needsRibbonRebuild = true
+          dirtyFlags.insert(.visibility)
+          dirtyFlags.insert(.appearance)
+        }
       case "selected":
         guard let b: Bool = extractBool(currentVal) else { return pySetError(PyExc_TypeError, "selected must be a bool") }
         if b
@@ -3649,7 +3720,7 @@ private let pySetAtomAttr: PyCFunction = { _, args in
     }
     if !dirtyFlags.isEmpty
     {
-      ctx.markDirty(dirtyFlags, structure: structure, isCurrentFrame: target.isCurrentFrame)
+      ctx.markDirty(dirtyFlags, structure: structure, rebuildRibbon: needsRibbonRebuild, isCurrentFrame: target.isCurrentFrame)
     }
   }
 
