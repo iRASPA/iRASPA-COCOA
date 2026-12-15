@@ -1161,8 +1161,8 @@ public struct PolymerRibbonMeshBuilder
           appendExtrudedBackbone(vertices: &mesh.vertices,
                                  indices: &mesh.indices,
                                  stations: sliceStations,
-                                 capStart: isFirstMonomer && !chain.isClosedLoop,
-                                 capEnd: isLastMonomer && !chain.isClosedLoop,
+                                 capStart: isFirstMonomer && !chain.isClosedLoop && chain.repeatTranslation == nil,
+                                 capEnd: isLastMonomer && !chain.isClosedLoop && chain.repeatTranslation == nil,
                                  ringResolution: effectiveRingRes,
                                  halfWidth: tubeHalfWidth,
                                  halfThickness: tubeHalfThickness,
@@ -1367,7 +1367,15 @@ public struct PolymerRibbonMeshBuilder
     var controlPoints: [SIMD3<Double>] = []
     let segmentCount: Int
 
-    if chain.isClosedLoop && n >= 4
+    if let translation = chain.repeatTranslation
+    {
+      controlPoints.append(rawPoints[n - 1] - translation)
+      controlPoints.append(contentsOf: rawPoints)
+      controlPoints.append(rawPoints[0] + translation)
+      controlPoints.append(rawPoints[1] + translation)
+      segmentCount = n
+    }
+    else if chain.isClosedLoop && n >= 4
     {
       controlPoints.reserveCapacity(n + 3)
       controlPoints.append(rawPoints[n - 1])
@@ -1535,6 +1543,19 @@ public struct PolymerRibbonMeshBuilder
         let ti: SIMD3<Double> = tangents[i]
         let proj: SIMD3<Double> = acc - ti * dot(acc, ti)
         if length_squared(proj) > 1.0e-8 { normals[i] = normalize(proj) }
+      }
+    }
+
+    if chain.repeatTranslation != nil
+    {
+      // Distribute residual frame twist so adjacent replicas share the same
+      // cross-section at their junction, including for flat ribbons.
+      let end = normals[sampleCount - 1]
+      let angle = atan2(dot(t0, cross(end, normals[0])), dot(end, normals[0]))
+      for i in 1..<sampleCount
+      {
+        let rotation = simd_quatd(angle: angle * arcLengths[i] / totalArcLength, axis: tangents[i])
+        normals[i] = rotation.act(normals[i])
       }
     }
 

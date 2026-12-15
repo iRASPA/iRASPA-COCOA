@@ -1039,7 +1039,9 @@ public final class PolymerRibbonComponent: RibbonAppearanceBacked
     self.backbone = PolymerBackbone.build(from: atoms,
                                           cell: cell,
                                           isPeriodic: isPeriodic,
-                                          isFractional: isFractional)
+                                          isFractional: isFractional,
+                                          bonds: atoms.first?.segmentIdentifier == PolymerBackbone.vinylSegment && owner?.atomTreeController === controller
+                                            ? owner?.bondSetController.bonds : nil)
   }
   
   public func rebuildBackbone(from structure: Structure)

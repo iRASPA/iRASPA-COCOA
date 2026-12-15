@@ -555,6 +555,9 @@ public struct PolymerBackboneChain
   public var monomers: [PolymerMonomer]
   public var tacticity: PolymerTacticitySummary
   public var isClosedLoop: Bool
+  /// Displacement to the next copy of the first node for a chain crossing
+  /// the cell boundary. A translational repeat is distinct from a ring.
+  public var repeatTranslation: SIMD3<Double>?
 
   public init(chainIndex: Int,
               chainIdentifier: Character,
@@ -576,6 +579,10 @@ public struct PolymerBackboneChain
 
 public struct PolymerBackbone
 {
+  /// Stored in the four-character segment field alongside backbone flags,
+  /// serial numbers and residue IDs for chains with an explicit vinyl repeat.
+  public static let vinylSegment = "iRVP"
+
   public var chains: [PolymerBackboneChain] = []
   public var chainAtomIDs: Set<ObjectIdentifier> = []
 
@@ -624,7 +631,8 @@ public struct PolymerBackbone
   public static func build(from atoms: [SKAsymmetricAtom],
                            cell: SKCell? = nil,
                            isPeriodic: Bool = false,
-                           isFractional: Bool = false) -> PolymerBackbone
+                           isFractional: Bool = false,
+                           bonds: [SKBondNode]? = nil) -> PolymerBackbone
   {
     let elements: [SKElement] = PredefinedElements.sharedInstance.elementSet
     let heavyAtoms: [SKAsymmetricAtom] = atoms.filter { $0.elementIdentifier > 1 }
@@ -680,7 +688,24 @@ public struct PolymerBackbone
     let bondTolerance: Double = 0.45
     let maxBondLength: Double = 2.6
 
-    if usePeriodicCell, let c: SKCell = activeCell
+    // Builder chains carry an exact graph. Close contacts in a coil must not
+    // introduce shortcuts, and a short periodic repeat is not a molecular ring.
+    let explicit = bonds?.isEmpty == false && atoms.allSatisfy { $0.segmentIdentifier == vinylSegment }
+    var hydrogenParents: [ObjectIdentifier: Int] = [:]
+    if explicit, let bonds
+    {
+      let indices = Dictionary(uniqueKeysWithValues: heavyAtoms.enumerated().map { (ObjectIdentifier($1), $0) })
+      for bond in bonds
+      {
+        guard let a = bond.atom1.asymmetricParentAtom, let b = bond.atom2.asymmetricParentAtom else { continue }
+        if a.elementIdentifier == 1 { hydrogenParents[ObjectIdentifier(a)] = indices[ObjectIdentifier(b)]; continue }
+        if b.elementIdentifier == 1 { hydrogenParents[ObjectIdentifier(b)] = indices[ObjectIdentifier(a)]; continue }
+        guard let i = indices[ObjectIdentifier(a)], let j = indices[ObjectIdentifier(b)], i != j else { continue }
+        adjacency[i].append(j)
+        adjacency[j].append(i)
+      }
+    }
+    else if usePeriodicCell, let c: SKCell = activeCell
     {
       let aLen: Double = max(c.a, 1.0)
       let bLen: Double = max(c.b, 1.0)
@@ -851,7 +876,7 @@ public struct PolymerBackbone
       var seenRingKeys: Set<[Int]> = []
       var rings: [[Int]] = []
 
-      for u in component
+      for u in component where !explicit || !heavyAtoms[u].backBoneAtom
       {
         for v in adjacency[u] where v > u && compSet.contains(v)
         {
@@ -1046,7 +1071,14 @@ public struct PolymerBackbone
       var rawPath: [Int] = []
       var isClosedLoop: Bool = false
 
-      if isPureCycle
+      let marked = explicit ? component.filter { heavyAtoms[$0].backBoneAtom }.sorted {
+        heavyAtoms[$0].serialNumber < heavyAtoms[$1].serialNumber
+      } : []
+      if marked.count >= 4 && zip(marked, marked.dropFirst()).allSatisfy({ adjacency[$0].contains($1) })
+      {
+        rawPath = marked
+      }
+      else if isPureCycle
       {
         let startVertex: Int = coreVertices.min(by: { heavyAtoms[$0].tag < heavyAtoms[$1].tag }) ?? coreVertices[0]
         var seen: Set<Int> = [startVertex]
@@ -1265,6 +1297,10 @@ public struct PolymerBackbone
       var nodes: [PolymerBackboneNode] = []
       nodes.reserveCapacity(rawPath.count)
       let pathCount: Int = rawPath.count
+      // Across a translational seam the terminal sites are neighbors for
+      // stereochemistry, but the ribbon must not close back through the cell.
+      let periodicRepeat = explicit && usePeriodicCell && adjacency[rawPath[0]].contains(rawPath[pathCount - 1])
+      let cyclicNeighbors = isClosedLoop || periodicRepeat
 
       for (k, v) in rawPath.enumerated()
       {
@@ -1280,8 +1316,8 @@ public struct PolymerBackbone
         var planeNormal: SIMD3<Double>? = nil
         var sideTipPos: SIMD3<Double>? = nil
 
-        let prevIdx: Int? = (k > 0) ? (k - 1) : (isClosedLoop ? (pathCount - 1) : nil)
-        let nextIdx: Int? = (k + 1 < pathCount) ? (k + 1) : (isClosedLoop ? 0 : nil)
+        let prevIdx: Int? = (k > 0) ? (k - 1) : (cyclicNeighbors ? (pathCount - 1) : nil)
+        let nextIdx: Int? = (k + 1 < pathCount) ? (k + 1) : (cyclicNeighbors ? 0 : nil)
         let offBackboneNeighbors: [Int] = adjacency[v].filter { pathIndexByVertex[$0] == nil }
 
         if let pIdx: Int = prevIdx, let nIdx: Int = nextIdx, !offBackboneNeighbors.isEmpty
@@ -1307,7 +1343,7 @@ public struct PolymerBackbone
             // Reject achiral terminal gem-identical groups (e.g. isopropyl -CH(CH3)2 at polypropylene chain ends)
             // where the side group has the exact same branch signature as either backbone end branch.
             let prioSig = sideBranchPriority(from: prioNb, blocking: v)
-            let isAchiralTerminalGem: Bool = !isClosedLoop &&
+            let isAchiralTerminalGem: Bool = !cyclicNeighbors &&
               ((k == 1 && sideBranchPriority(from: rawPath[pIdx], blocking: v) == prioSig) ||
                (k == pathCount - 2 && sideBranchPriority(from: rawPath[nIdx], blocking: v) == prioSig))
 
@@ -1371,14 +1407,19 @@ public struct PolymerBackbone
             nodes[idx].diadKind = diad
           }
         }
-        // Extend first/last diad coloring softly to immediate terminal bonds for visual continuity.
-        if let firstStereo: Int = stereoNodeIndices.first, firstStereo > 0
+        let firstStereo = stereoNodeIndices[0]
+        let lastStereo = stereoNodeIndices[stereoNodeIndices.count - 1]
+        if periodicRepeat
+        {
+          let seam: PolymerDiadKind = nodes[firstStereo].stereocenter == nodes[lastStereo].stereocenter ? .meso : .racemo
+          if seam == .meso { mesoCount += 1 } else { racemoCount += 1 }
+          for idx in 0..<firstStereo { nodes[idx].diadKind = seam }
+          for idx in lastStereo..<nodes.count { nodes[idx].diadKind = seam }
+        }
+        else
         {
           let leadDiad: PolymerDiadKind = nodes[firstStereo].diadKind
           for idx in 0..<firstStereo { nodes[idx].diadKind = leadDiad }
-        }
-        if let lastStereo: Int = stereoNodeIndices.last, lastStereo > 0
-        {
           let trailDiad: PolymerDiadKind = nodes[lastStereo - 1].diadKind
           for idx in lastStereo..<nodes.count { nodes[idx].diadKind = trailDiad }
         }
@@ -1436,7 +1477,16 @@ public struct PolymerBackbone
       if !hydrogenAtoms.isEmpty
       {
         let maxHBondDistSq: Double = 1.35 * 1.35
-        if usePeriodicCell, let c: SKCell = activeCell
+        if explicit
+        {
+          for atom in hydrogenAtoms
+          {
+            guard let parent = hydrogenParents[ObjectIdentifier(atom)], let i = ownerNodeByHeavyVertex[parent] else { continue }
+            atomsByNode[i].append(atom)
+            chainAtomIDs.insert(ObjectIdentifier(atom))
+          }
+        }
+        else if usePeriodicCell, let c: SKCell = activeCell
         {
           for hAtom in hydrogenAtoms
           {
@@ -1531,6 +1581,12 @@ public struct PolymerBackbone
                                          monomers: monomers,
                                          tacticity: chainTacticity,
                                          isClosedLoop: isClosedLoop))
+      if periodicRepeat
+      {
+        let last = pathCount - 1
+        let step = minimumImageDelta(from: rawPath[last], to: rawPath[0])
+        chains[chains.count - 1].repeatTranslation = unwrappedPositions[last] + step - unwrappedPositions[0]
+      }
     }
 
     return PolymerBackbone(chains: chains, chainAtomIDs: chainAtomIDs)

@@ -1248,6 +1248,7 @@
                         <tabViewItem label="MOF Builder" id="bld-Vc-mof"/>
                         <tabViewItem label="Crystal Builder" id="bld-Vc-cry"/>
                         <tabViewItem label="Zeolite Builder" id="bld-Vc-zeo"/>
+                        <tabViewItem label="Polymer Builder" id="bld-Vc-pol"/>
                     </tabViewItems>
                     <tabView key="tabView" type="noTabsNoBorder" id="bld-Vc-v01">
                         <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
@@ -1265,6 +1266,7 @@
                         <segue destination="bld-Mf-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t02"/>
                         <segue destination="bld-Cr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t03"/>
                         <segue destination="bld-Ze-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t04"/>
+                        <segue destination="bld-Po-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t05"/>
                     </connections>
                 </tabViewController>
                 <customObject id="bld-Vc-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
@@ -1302,6 +1304,14 @@
                 <customObject id="bld-Ze-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="4600" y="1100"/>
+        </scene>
+        <!--Polymer Builder-->
+        <scene sceneID="bld-Po-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="PolymerBuilder" id="bld-Po-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Po-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="1460"/>
         </scene>
         <!--Structure Detail View Controller-->
         <scene sceneID="sUx-Mc-f58">

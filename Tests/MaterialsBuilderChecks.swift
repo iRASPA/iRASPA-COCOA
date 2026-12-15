@@ -3,6 +3,7 @@
 //   "$D/iRASPA.app/Contents/MacOS/iRASPA.debug.dylib" -Xlinker -rpath -Xlinker "$D" \
 //   -Xlinker -rpath -Xlinker "$D/iRASPA.app/Contents/MacOS" -o /tmp/BuilderChecks && /tmp/BuilderChecks
 import Cocoa
+import BinaryCodable
 import simd
 import iRASPAKit
 import SymmetryKit
@@ -47,6 +48,109 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func checkPolymerArchive(_ structure: Structure) throws
+  {
+    let encoder = BinaryEncoder()
+    encoder.encode(iRASPAObject(structure: structure))
+    let copy = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+    for sample in [structure, copy]
+    {
+      let ribbon = sample.polymerRibbon!
+      precondition(ribbon.backbone.chains.count == 1 && ribbon.backbone.nodeCount == 24)
+      precondition(ribbon.backbone.tacticity.classification == .syndiotactic)
+      precondition(ribbon.backbone.tacticity.racemoCount == 6)
+      let units = ribbon.backbone.chains[0].monomers
+      precondition(units.map(\.shortCode).joined() == "PEPEPEPEPEPE")
+      precondition(!ribbon.ribbonMesh.vertices.isEmpty && !ribbon.ribbonMesh.indices.isEmpty)
+      let translation = ribbon.backbone.chains[0].repeatTranslation!
+      precondition(length(translation - sample.cell.unitCell[0]) < 1e-8)
+      let vertices = ribbon.ribbonMesh.vertices
+      let offset = SIMD4<Float>(Float(translation.x), Float(translation.y), Float(translation.z), 0)
+      let width = ribbon.ribbonCrossSectionRingResolution + 1
+      for (a, b) in zip(vertices.prefix(width), vertices.suffix(width))
+      {
+        precondition(length(a.position + offset - b.position) < 1e-4)
+        precondition(length(a.normal - b.normal) < 1e-4)
+      }
+      precondition(sample.atomTreeController.flattenedLeafNodes().count == 90)
+      precondition(sample.bondSetController.bonds.count == 90)
+      let seam = sample.bondSetController.externalBonds.filter { $0.atom1.asymmetricParentAtom.backBoneAtom && $0.atom2.asymmetricParentAtom.backBoneAtom }
+      precondition(seam.count == 1)
+      let d = seam[0].atom1.position - seam[0].atom2.position
+      precondition(abs(length(sample.cell.unitCell * (d - round(d))) - 1.54) < 1e-8)
+    }
+  }
+
+  @MainActor static func checkPolymerGeometry(_ document: iRASPADocument) throws
+  {
+    for monomer in PolymerRecipe.Monomer.allCases
+    {
+      for shape in PolymerRecipe.Shape.allCases
+      {
+        let recipe = PolymerRecipe(first: monomer, shape: shape)
+        let model = try recipe.geometry()
+        let structure = try model.structure(name: recipe.name, document: document)
+        let ribbon = structure.polymerRibbon!
+        precondition(ribbon.backbone.chains[0].monomers.count == 12)
+        precondition(ribbon.backbone.chains[0].monomers.allSatisfy {
+          $0.name.caseInsensitiveCompare(monomer.rawValue) == .orderedSame
+        })
+        precondition(ribbon.backbone.ringCount == (monomer == .styrene ? 12 : 0))
+        precondition(ribbon.backbone.tacticity.classification == (monomer.substituted ? .isotactic : .achiral))
+        var valence = Array(repeating: 0.0, count: model.atoms.count)
+        for bond in model.bonds
+        {
+          let order: Double
+          switch bond.type
+          {
+          case .single: order = 1
+          case .partial_double: order = 1.5
+          case .double: order = 2
+          case .triple: order = 3
+          @unknown default: fatalError()
+          }
+          valence[bond.a] += order
+          valence[bond.b] += order
+        }
+        let expected = [1:1.0, 6:4, 7:3, 8:2, 9:1, 17:1]
+        for (i, atom) in model.atoms.enumerated() { precondition(valence[i] == expected[atom.element]) }
+        let carbon = model.atoms.filter(\.backbone).map(\.position)
+        for i in 1..<(carbon.count - 1)
+        {
+          let a = carbon[i-1] - carbon[i], b = carbon[i+1] - carbon[i]
+          precondition(abs(length(a) - recipe.length) < 1e-8 && abs(length(b) - recipe.length) < 1e-8)
+          precondition(abs(dot(normalize(a), normalize(b)) - cos(recipe.angle * .pi / 180)) < 1e-8)
+        }
+      }
+    }
+    var recipe = PolymerRecipe(sequence: .block, count: 10, secondCount: 4)
+    let blocks = try recipe.units()
+    precondition(blocks == Array(repeating: .propylene, count: 6) + Array(repeating: .ethylene, count: 4))
+    recipe.sequence = .random
+    recipe.tacticity = .atactic
+    recipe.shape = .coil
+    let a = try recipe.geometry(), b = try recipe.geometry()
+    let random = try recipe.units()
+    precondition(a.previewPositions == b.previewPositions && random.filter { $0 == .ethylene }.count == 4)
+    recipe.seed += 1
+    let other = try recipe.geometry()
+    precondition(other.previewPositions != a.previewPositions)
+    recipe.periodic = true
+    precondition((try? recipe.geometry()) == nil)
+    recipe.shape = .helix
+    precondition((try? recipe.geometry()) == nil)
+    recipe.shape = .extended
+    recipe.count = 0
+    precondition((try? recipe.geometry()) == nil)
+    recipe = PolymerRecipe(first: .styrene, sequence: .alternating, count: 5, periodic: true)
+    precondition((try? recipe.geometry()) == nil)
+    recipe = PolymerRecipe(first: .propylene, count: 5, tacticity: .syndiotactic, periodic: true)
+    precondition((try? recipe.geometry()) == nil)
+    recipe = PolymerRecipe(first: .propylene, count: 32, tacticity: .atactic)
+    let atactic = try recipe.geometry().structure(name: recipe.name, document: document)
+    precondition(atactic.polymerRibbon!.backbone.tacticity.classification == .atactic)
+  }
+
   @MainActor static func main() throws
   {
     _ = NSApplication.shared
@@ -126,11 +230,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 4 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 5 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -635,6 +739,77 @@ struct MaterialsBuilderChecks
     frame.object = structure
     builderTabs.modelChanged()
     selectBuilder("MOF Builder")
+    selectBuilder("Polymer Builder")
+    let polymerPage = builderTabs.activeBuilder as! PolymerBuilderViewController
+    let controlsP = polymerPage.view.allSubViewsOf(type: NSButton.self)
+    let addPolymer = controlsP.first { $0.title == "New Polymer" }!
+    let periodicP = controlsP.first { $0.title == "Periodic chain" }!
+    let menusP = polymerPage.view.allSubViewsOf(type: NSPopUpButton.self)
+    func choosePolymerOption(_ title: String)
+    {
+      let popup = menusP.first { $0.itemTitles.contains(title) }!
+      popup.selectItem(withTitle: title)
+      popup.sendAction(popup.action, to: popup.target)
+    }
+    func newPolymer() -> Structure
+    {
+      precondition(addPolymer.isEnabled)
+      addPolymer.sendAction(addPolymer.action, to: addPolymer.target)
+      builderTabs.modelChanged()
+      let polymer = builderTabs.activeStructure!
+      precondition(builderTabs.activeBuilder === polymerPage && polymerPage.prefers(polymer))
+      precondition(polymer.chemicalMaterialType == .polymer && !RenderTabViewController.builderCanEdit(polymer))
+      precondition(polymer.atomTreeController.rootNodes.first?.groupKind == .polymerChain)
+      precondition(SequenceStripModel.residues(of: polymer.atomTreeController, structure: polymer).count == 12)
+      return polymer
+    }
+    for height in [510, 750, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      testWindow.layoutIfNeeded()
+      for control in polymerPage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let rect = control.convert(control.bounds, to: polymerPage.view)
+        precondition(polymerPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped polymer control \(control)")
+      }
+    }
+    let unitsField = polymerPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "Repeat units" }!
+    func setCount(_ n: Int)
+    {
+      unitsField.stringValue = String(n)
+      polymerPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: unitsField))
+    }
+    setCount(256)
+    setCount(48)
+    let deadline = Date().addingTimeInterval(5)
+    while !addPolymer.isEnabled && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(addPolymer.isEnabled && polymerPage.view.allSubViewsOf(type: NSTextField.self).contains { $0.stringValue.contains("48 units") })
+    setCount(12)
+    let pp = newPolymer()
+    precondition(pp.periodicDomain == nil && pp.atomTreeController.flattenedLeafNodes().count == 110)
+    precondition(pp.polymerRibbon!.backbone.tacticity.classification == .isotactic)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === structure)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === pp && pp.bondSetController.bonds.count == 109)
+    undo.undo()
+    builderTabs.modelChanged()
+    periodicP.state = .on
+    periodicP.sendAction(periodicP.action, to: periodicP.target)
+    choosePolymerOption("Random coil")
+    precondition(!addPolymer.isEnabled)
+    choosePolymerOption("Helical")
+    choosePolymerOption("Syndiotactic")
+    choosePolymerOption("Alternating")
+    let periodicPP = newPolymer()
+    precondition(periodicPP.spaceGroupHallNumber == 1 && periodicPP.bondSetController.externalBonds.count > 0)
+    try checkPolymerArchive(periodicPP)
+    undo.undo()
+    builderTabs.modelChanged()
+    selectBuilder("MOF Builder")
+    try checkPolymerGeometry(document)
     withExtendedLifetime((master,icons)) {}
     renderer.proxyProject = nil
     precondition(renderer.builder == nil && !item.isCollapsed && sidebarTabs.selectedTabViewItemIndex == 0)
@@ -681,7 +856,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, four-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, ribbon persistence, five-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

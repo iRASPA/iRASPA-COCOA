@@ -62,16 +62,22 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   func createStructure(molecule: Bool = false, template: BuilderTopology? = nil,
                        configure: (Structure) -> Void = { _ in }) -> Bool
   {
+    let name = template?.name ?? (molecule ? "Molecule" : "Crystal")
+    let structure = molecule ? Structure.molecule(name: name) : Structure.crystal(name: name)
+    configure(structure)
+    if let template { structure.cell = SKCell(unitCell: template.cell) }
+    return insertStructure(structure, template: template)
+  }
+
+  func insertStructure(_ structure: Structure, template: BuilderTopology? = nil) -> Bool
+  {
     guard let renderer, renderer.canOpenBuilder,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
           let master = renderer.windowController?.masterTabViewController?.masterViewController as? NSViewController,
           let tabs = master.children.first as? NSTabViewController,
           let list = tabs.tabViewItems.compactMap({ $0.viewController as? MovieListViewController }).first,
           list.proxyProject === renderer.proxyProject else { return false }
-    let name = template?.name ?? (molecule ? "Molecule" : "Crystal")
-    let structure = molecule ? Structure.molecule(name: name) : Structure.crystal(name: name)
-    configure(structure)
-    if let template { structure.cell = SKCell(unitCell: template.cell) }
+    let name = structure.displayName
     structure.reComputeBoundingBox()
     let existing = project.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible }
     if !existing.isEmpty
