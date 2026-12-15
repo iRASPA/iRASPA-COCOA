@@ -244,6 +244,7 @@ final class ChainPreviewView: NSView
     var depthCue = false
     var cell: double3x3?
     var colors: [NSColor] = []
+    var faces: [[SIMD3<Double>]] = []
   }
 
   var chain: Model? { didSet { needsDisplay = true } }
@@ -272,6 +273,8 @@ final class ChainPreviewView: NSView
         positions.append(rotation.act(cell * corner))
       }
     }
+    let firstFace = positions.count
+    for face in chain.faces { positions.append(contentsOf: face.map { rotation.act($0) }) }
     var lo = positions[0], hi = lo
     for p in positions { lo = simd_min(lo, p); hi = simd_max(hi, p) }
     let scale = min((bounds.width - 26) / max(hi.x - lo.x, 1), (bounds.height - 26) / max(hi.y - lo.y, 1))
@@ -294,6 +297,20 @@ final class ChainPreviewView: NSView
       }
       NSColor.tertiaryLabelColor.setStroke()
       box.stroke()
+    }
+    if !chain.faces.isEmpty
+    {
+      let outline = NSBezierPath()
+      var first = firstFace
+      for face in chain.faces where !face.isEmpty
+      {
+        outline.move(to: point(first))
+        for i in 1..<face.count { outline.line(to: point(first + i)) }
+        outline.close()
+        first += face.count
+      }
+      NSColor.secondaryLabelColor.setStroke()
+      outline.stroke()
     }
     let radius = chain.colors.isEmpty ? min(5.5, max(1.0, scale * 0.18)) : min(10, max(1.5, scale * 0.62))
     for (index, strand) in chain.strands.enumerated() where strand.count > 1

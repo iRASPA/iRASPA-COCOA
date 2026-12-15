@@ -48,6 +48,139 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func particleFixture() -> Structure
+  {
+    let source = Structure.crystal(name: "Simple cubic")
+    source.cell = SKCell(unitCell: double3x3(diagonal: SIMD3(2,2,2)))
+    let atom = SKAsymmetricAtom(displayName: "Cu", elementId: 29, uniqueForceFieldName: "Cu",
+      position: .zero, charge: 0.25, color: .systemOrange, drawRadius: 1, bondDistanceCriteria: 1.3, occupancy: 0.8)
+    atom.fractional = true
+    source.atomTreeController.rootNodes = [SKAtomTreeNode(representedObject: atom)]
+    source.expandSymmetry()
+    source.atomTreeController.tag()
+    return source
+  }
+
+  @MainActor static func checkNanoparticles(_ document: iRASPADocument) throws
+  {
+    let crystal = particleFixture()
+    let source = try CrystalCutSource(crystal)
+    var recipe = NanoparticleRecipe(center: .zero, dimensions: SIMD3(repeating: 4), cutoff: 2.0)
+    let sphere = try recipe.geometry(in: source)
+    precondition(sphere.atoms.count == 7 && sphere.surfaceCount == 6 && sphere.histogram == [1:6, 6:1])
+    recipe.minimumCoordination = 2
+    precondition((try? recipe.geometry(in: source)) == nil) // the center loses every neighbor
+    recipe.dimensions.x = 8
+    let pruned = try recipe.geometry(in: source)
+    precondition(pruned.removed == 6 && pruned.atoms.count == 27 && pruned.surfaceCount == 26)
+    recipe.minimumCoordination = 0
+    recipe.dimensions.x = 4
+    recipe.shape = .cylinder
+    let cylinder = try recipe.geometry(in: source)
+    precondition(cylinder.atoms.count == 15)
+    recipe.shape = .ellipsoid
+    recipe.dimensions.y = 8
+    let ellipsoid = try recipe.geometry(in: source)
+    precondition(ellipsoid.atoms.count == 9 && ellipsoid.atoms.contains { $0.position.y == 4 })
+    recipe.shape = .cube
+    let cube = try recipe.geometry(in: source)
+    precondition(cube.atoms.count == 27 && cube.histogram == [3:8, 4:12, 5:6, 6:1])
+    precondition(cube.atoms.allSatisfy { $0.bulkCoordination == 6 })
+    precondition(cube.atoms.filter { $0.environment == .surface }.count == 26)
+    var shortCutoff = recipe
+    shortCutoff.cutoff = 1.99
+    let isolated = try shortCutoff.geometry(in: source)
+    precondition(isolated.atoms.allSatisfy { $0.environment == .unclassified })
+    let isolatedParticle = try isolated.structure(from: crystal, document: document)
+    precondition(isolatedParticle.atomTreeController.rootNodes.first?.displayName == "Unclassified · CN 0")
+    recipe.center = SIMD3(repeating: 0.5)
+    let shifted = try recipe.geometry(in: source)
+    precondition(shifted.atoms.count == 8 && shifted.surfaceCount == 8)
+    recipe.center = .zero
+    recipe.shape = .faceted
+    let faces = "1 0 0 2\n0 1 0 2\n0 0 1 2"
+    recipe.facets = faces
+    let direct = try recipe.geometry(in: source)
+    precondition(direct.faces.count == 6 && direct.atoms.map(\.position) == cube.atoms.map(\.position))
+    recipe.oppositeFaces = false
+    precondition((try? recipe.geometry(in: source)) == nil)
+    recipe.facets = faces + "\n-1 0 0 4\n0 -1 0 2\n0 0 -1 2"
+    let asymmetric = try recipe.geometry(in: source)
+    precondition(asymmetric.atoms.count == 36 && asymmetric.atoms.contains { $0.position.x == -4 })
+    recipe.oppositeFaces = true
+    recipe.shape = .wulff
+    recipe.dimensions.x = 2
+    recipe.facets = "1 0 0 1\n0 1 0 1\n0 0 1 2"
+    let wulff = try recipe.geometry(in: source)
+    precondition(wulff.atoms.count == 45 && wulff.atoms.contains { $0.position.z == -4 })
+    recipe.facets = "1 0 0 5\n0 1 0 5\n0 0 1 10"
+    let scaled = try recipe.geometry(in: source)
+    precondition(scaled.atoms.map(\.position) == wulff.atoms.map(\.position))
+    for bad in ["", "0 0 0 1", "1 0 0 nan", "1 1 1 -1", "1 0 0", "1 1 0 4\n0 0 1 4", faces + "\n2 0 0 3"]
+    {
+      recipe.facets = bad
+      precondition((try? recipe.geometry(in: source)) == nil)
+    }
+    let cubic = particleFixture()
+    cubic.spaceGroupHallNumber = 517  // Pm-3m
+    let highSymmetry = try CrystalCutSource(cubic)
+    recipe.facets = "1 0 0 1"
+    let expanded = try recipe.geometry(in: highSymmetry)
+    precondition(expanded.faces.count == 6 && expanded.atoms.count == 27)
+    recipe.facets = "1 1 1 1"
+    let octahedron = try recipe.geometry(in: highSymmetry)
+    precondition(octahedron.faces.count == 8 && octahedron.atoms.count == 7)
+    recipe.useSymmetry = false
+    precondition((try? recipe.geometry(in: highSymmetry)) == nil)
+
+    let skew = particleFixture()
+    skew.cell = SKCell(unitCell: double3x3(columns: (SIMD3(3,0,0), SIMD3(1,4,0), SIMD3(0.5,1.2,5))))
+    let tilted = try CrystalCutSource(skew)
+    recipe.shape = .faceted
+    recipe.facets = faces
+    let planes = try recipe.planes(in: tilted)
+    precondition(abs(simd_dot(planes[0].normal, tilted.cell[1])) < 1e-8)
+    precondition(abs(simd_dot(planes[0].normal, tilted.cell[2])) < 1e-8)
+    recipe.shape = .sphere
+    recipe.dimensions.x = 14
+    let skewed = try recipe.geometry(in: tilted)
+    var brute = 0
+    for i in -5...5 { for j in -5...5 { for k in -5...5
+    {
+      if simd_length(tilted.cell * SIMD3(Double(i),Double(j),Double(k))) <= 7 { brute += 1 }
+    }}}
+    precondition(skewed.atoms.count == brute)
+    recipe.shape = .cube
+    recipe.dimensions.x = 4
+    recipe.periodic = true
+    recipe.gap = 8
+    let boxed = try recipe.geometry(in: source)
+    precondition(boxed.cell!.unitCell[0].x == 12 && boxed.surfaceCount == 26)
+    for result in [cube, boxed]
+    {
+      let particle = try result.structure(from: crystal, document: document)
+      let encoder = BinaryEncoder()
+      encoder.encode(iRASPAObject(structure: particle))
+      let restored = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+      for sample in [particle,restored]
+      {
+        let tree = sample.atomTreeController
+        precondition(sample.isFractional == (result.cell != nil))
+        precondition(tree.rootNodes.count == 4 && tree.rootNodes.first?.displayName == "Surface · CN 3")
+        precondition(tree.rootNodes.last?.displayName == "Interior · CN 6")
+        precondition(tree.flattenedLeafNodes().count == 27 && sample.bondSetController.externalBonds.isEmpty)
+        precondition(tree.flattenedLeafNodes().allSatisfy {
+          $0.representedObject.charge == 0.25 && $0.representedObject.occupancy == 0.8
+        })
+      }
+    }
+    crystal.atomTreeController.rootNodes[0].representedObject.charge = 1
+    precondition((try? cube.structure(from: crystal, document: document)) == nil)
+    for bad in [NanoparticleRecipe(center: SIMD3(-1,0,0)), NanoparticleRecipe(cutoff: .nan),
+                NanoparticleRecipe(periodic: true, gap: 0), NanoparticleRecipe(dimensions: SIMD3(repeating: 500))]
+    { precondition((try? bad.geometry(in: source)) == nil) }
+  }
+
   @MainActor static func slabFixture() -> Structure
   {
     let source = Structure.crystal(name: "Binary crystal")
@@ -69,9 +202,9 @@ struct MaterialsBuilderChecks
   @MainActor static func checkSlabGeometry(_ document: iRASPADocument) throws
   {
     let crystal = slabFixture()
-    let source = try SlabSource(crystal)
-    precondition((try? SlabSource(Structure.molecule())) == nil)
-    precondition((try? SlabSource(Structure.crystal())) == nil)
+    let source = try CrystalCutSource(crystal)
+    precondition((try? CrystalCutSource(Structure.molecule())) == nil)
+    precondition((try? CrystalCutSource(Structure.crystal())) == nil)
     precondition((try? SlabCut(source: source, indices: .zero)) == nil)
     let cut = try SlabCut(source: source, indices: SIMD3(0,0,2))
     precondition(cut.indices == SIMD3(0,0,1) && cut.spacing == 4 && cut.layers.count == 2)
@@ -119,7 +252,7 @@ struct MaterialsBuilderChecks
     let polar = slabFixture()
     polar.atomTreeController.rootNodes[1].representedObject.position.z = 0.25
     polar.expandSymmetry()
-    let polarCut = try SlabCut(source: SlabSource(polar), indices: SIMD3(0,0,1))
+    let polarCut = try SlabCut(source: CrystalCutSource(polar), indices: SIMD3(0,0,1))
     precondition((try? polarCut.geometry(SlabRecipe(size: .layers(4), symmetric: true))) == nil)
     let polarStack = try polarCut.geometry(SlabRecipe(size: .layers(4)))
     precondition(polarStack.thickness == 5)
@@ -128,7 +261,7 @@ struct MaterialsBuilderChecks
     let centered = slabFixture()
     centered.atomTreeController.rootNodes = [centered.atomTreeController.rootNodes[0]]
     centered.spaceGroupHallNumber = 523
-    let fcc = try SlabSource(centered)
+    let fcc = try CrystalCutSource(centered)
     precondition(fcc.sites.count == 4)
     let fcc111 = try SlabCut(source: fcc, indices: SIMD3(1,1,1))
     precondition(fcc111.layers.count == 1 && abs(fcc111.spacing - 4 / sqrt(3.0)) < 1e-8)
@@ -137,7 +270,7 @@ struct MaterialsBuilderChecks
 
     let skew = double3x3(columns: (SIMD3(4,0,0), SIMD3(1.2,5,0), SIMD3(-0.7,1.3,6)))
     crystal.cell = SKCell(unitCell: skew)
-    let skewSource = try SlabSource(crystal)
+    let skewSource = try CrystalCutSource(crystal)
     for hkl in [SIMD3(1,0,0), SIMD3(0,-1,0), SIMD3(0,0,-1), SIMD3(-1,1,1),
                 SIMD3(2,-3,4), SIMD3(-6,4,-3), SIMD3(0,3,-2)]
     {
@@ -169,7 +302,7 @@ struct MaterialsBuilderChecks
       return SKAtomTreeNode(representedObject: atom)
     }
     molecular.expandSymmetry()
-    let cartesian = try SlabSource(molecular)
+    let cartesian = try CrystalCutSource(molecular)
     precondition(simd_distance(cartesian.sites[1].fractional, skewSource.sites[1].fractional) < 1e-8)
   }
 
@@ -665,11 +798,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 9 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 10 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder", "Surface and Slab Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder", "Nucleic Acid Builder", "Carbon Nanostructure Builder", "Surface and Slab Builder", "Nanoparticle Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -1550,6 +1683,80 @@ struct MaterialsBuilderChecks
     builderTabs.modelChanged()
     precondition(builderTabs.activeStructure?.periodicDomain == nil && builderTabs.activeStructure !== substrate)
     undo.undo()
+    try checkNanoparticles(document)
+    let particleSource = particleFixture()
+    frame.object = particleSource
+    builderTabs.modelChanged()
+    selectBuilder("Nanoparticle Builder")
+    let particlePage = builderTabs.activeBuilder as! NanoparticleBuilderViewController
+    let particleButtons = particlePage.view.allSubViewsOf(type: NSButton.self)
+    let makeParticle = particleButtons.first { $0.title == "New Particle" }!
+    let particlePreview = particlePage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    func waitForParticle()
+    {
+      let end = Date().addingTimeInterval(4)
+      while !makeParticle.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+      precondition(makeParticle.isEnabled && particlePreview.chain != nil)
+    }
+    func particleOption(_ title: String)
+    {
+      let menu = particlePage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains(title) }!
+      menu.selectItem(withTitle: title)
+      menu.sendAction(menu.action, to: menu.target)
+    }
+    for kind in NanoparticleRecipe.Shape.allCases
+    {
+      particleOption(kind.rawValue)
+      waitForParticle()
+      for height in [510, 750, 600]
+      {
+        testWindow.setContentSize(NSSize(width: 1211, height: height))
+        testWindow.layoutIfNeeded()
+        for control in particlePage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+        {
+          let rect = control.convert(control.bounds, to: particlePage.view)
+          precondition(particlePage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped particle control \(control)")
+        }
+        precondition(particlePreview.bounds.height > 32)
+      }
+    }
+    let facetText = particlePage.view.allSubViewsOf(type: NSTextView.self).first!
+    func facetRows(_ input: String)
+    {
+      facetText.string = input
+      particlePage.textDidChange(Notification(name: NSText.didChangeNotification, object: facetText))
+    }
+    facetRows("1 0 0 0")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    precondition(!makeParticle.isEnabled && particlePreview.chain == nil)
+    facetRows("1 0 0 1\n0 1 0 1\n0 0 1 1")
+    let box = particleButtons.first { $0.title == "Periodic box" }!
+    box.state = .on
+    box.sendAction(box.action, to: box.target)
+    waitForParticle()
+    particleOption("Coordination")
+    precondition(particlePreview.chain?.faces.count == 6 && particlePreview.chain?.cell != nil)
+    makeParticle.sendAction(makeParticle.action, to: makeParticle.target)
+    builderTabs.modelChanged()
+    let newParticle = builderTabs.activeStructure!
+    precondition(newParticle !== particleSource && newParticle.spaceGroupHallNumber == 1)
+    precondition(newParticle.bondSetController.externalBonds.isEmpty && particleSource.atomTreeController.rootNodes.count == 1)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === particleSource)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === newParticle)
+    undo.undo()
+    builderTabs.modelChanged()
+    particleOption("Sphere")
+    box.state = .off
+    box.sendAction(box.action, to: box.target)
+    waitForParticle()
+    makeParticle.sendAction(makeParticle.action, to: makeParticle.target)
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure?.materialType == .molecule)
+    undo.undo()
     frame.object = structure
     builderTabs.modelChanged()
     selectBuilder("MOF Builder")
@@ -1600,7 +1807,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nine-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, ten-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

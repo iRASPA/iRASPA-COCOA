@@ -3,14 +3,8 @@ import simd
 import iRASPAKit
 import SymmetryKit
 
-final class SlabBuilderViewController: NSViewController, StructureBuilder, NSTextFieldDelegate
+final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFieldDelegate
 {
-  private weak var tabs: MaterialsBuilderTabViewController?
-  private weak var selectedSource: Structure?
-  private weak var previousSelection: Structure?
-  private weak var lastInsertion: Structure?
-  private let picker = NSPopUpButton()
-  private let source = NSPopUpButton()
   private let h = field("h", "0")
   private let k = field("k", "0")
   private let l = field("l", "1")
@@ -33,56 +27,17 @@ final class SlabBuilderViewController: NSViewController, StructureBuilder, NSTex
   private var cut: SlabCut?
   private var geometry: SlabGeometry?
   private var pending: Task<Void, Never>?
-  let preview = BuilderPreview(frame: .zero)
-  let isPlacing = false
 
-  func supports(_ structure: Structure) -> Bool
-  {
-    structure.periodicDomain != nil && RenderTabViewController.builderCanEdit(structure)
-  }
-
-  func prefers(_ structure: Structure) -> Bool { false }
-  func place(at point: NSPoint) {}
-  func invalidatePlacement() {}
-  func drag(_ sender: NSDraggingInfo, drop: Bool) -> Bool { false }
-  func handleKey(_ event: NSEvent) -> Bool
-  {
-    guard event.keyCode == 53 else { return false }
-    done()
-    return true
-  }
-  func activate(in tabs: MaterialsBuilderTabViewController)
-  {
-    self.tabs = tabs
-    _ = view
-  }
-  func deactivate()
+  override func deactivate()
   {
     invalidate()
-    tabs = nil
-    previousSelection = nil
-    selectedSource = nil
-    source.removeAllItems()
     cut = nil
+    super.deactivate()
   }
-
-  private static func field(_ name: String, _ text: String) -> NSTextField
-  {
-    let field = NSTextField(string: text)
-    field.placeholderString = name
-    field.setAccessibilityLabel(name)
-    field.widthAnchor.constraint(equalToConstant: 55).isActive = true
-    return field
-  }
-
-  private func row(_ views: NSView...) -> NSStackView { NSStackView(views: views) }
-  private func label(_ text: String) -> NSTextField { NSTextField(labelWithString: text) }
 
   override func viewDidLoad()
   {
     super.viewDidLoad()
-    picker.setAccessibilityLabel("Builder")
-    source.setAccessibilityLabel("Source crystal")
     termination.setAccessibilityLabel("Bottom termination")
     size.setAccessibilityLabel("Slab size")
     size.addItems(withTitles: ["Atomic layers", "Minimum thickness"])
@@ -93,8 +48,6 @@ final class SlabBuilderViewController: NSViewController, StructureBuilder, NSTex
       control.target = self
       control.action = #selector(changed)
     }
-    source.target = self
-    source.action = #selector(selectSource)
     termination.toolTip = "First occupied plane, by layer number, elements and height in one bulk repeat."
     symmetric.toolTip = "Use the shortest stack at least this thick with mirror or inversion symmetry."
     vacuum.toolTip = "Total gap between the top plane and the next periodic image."
@@ -139,36 +92,11 @@ final class SlabBuilderViewController: NSViewController, StructureBuilder, NSTex
     ])
   }
 
-  func refresh()
+  override func updateSource(reset: Bool)
   {
-    guard let tabs else { return }
-    tabs.configure(picker)
-    let project = tabs.renderer?.proxyProject?.representedObject.loadedProjectStructureNode
-    let candidates = project?.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible && supports($0) } ?? []
-    let active = tabs.activeStructure
-    let old = selectedSource
-    if active !== previousSelection && active !== lastInsertion { selectedSource = active }
-    previousSelection = active
-    if !candidates.contains(where: { $0 === selectedSource }) { selectedSource = candidates.first }
-    source.removeAllItems()
-    for (i, structure) in candidates.enumerated()
-    {
-      source.addItem(withTitle: "\(i + 1)  \(structure.displayName)")
-      source.lastItem?.representedObject = structure
-      if structure === selectedSource { source.selectItem(at: i) }
-    }
-    if old !== selectedSource { cut = nil }
+    if reset { cut = nil }
     updateCut()
   }
-
-  @objc private func selectSource()
-  {
-    selectedSource = source.selectedItem?.representedObject as? Structure
-    cut = nil
-    updateCut()
-  }
-
-  @objc private func done() { tabs?.renderer?.closeBuilder() }
 
   func controlTextDidChange(_ notification: Notification)
   {
@@ -199,7 +127,7 @@ final class SlabBuilderViewController: NSViewController, StructureBuilder, NSTex
       guard let selectedSource else { throw SlabRecipe.Invalid("Select a periodic crystal.") }
       guard let h = Int(h.stringValue), let k = Int(k.stringValue), let l = Int(l.stringValue) else
       { throw SlabRecipe.Invalid("Enter three integer Miller indices.") }
-      let snapshot = try SlabSource(selectedSource)
+      let snapshot = try CrystalCutSource(selectedSource)
       let next = try SlabCut(source: snapshot, indices: SIMD3(h,k,l))
       if cut?.source != snapshot || cut?.indices != next.indices
       {

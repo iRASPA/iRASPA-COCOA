@@ -1,17 +1,11 @@
 import Cocoa
 import simd
-import struct MathKit.Bool3
 import iRASPAKit
 import SymmetryKit
 
 struct SlabRecipe
 {
-  struct Invalid: LocalizedError
-  {
-    let message: String
-    init(_ message: String) { self.message = message }
-    var errorDescription: String? { message }
-  }
+  typealias Invalid = CrystalCutSource.Invalid
 
   enum Size
   {
@@ -25,77 +19,6 @@ struct SlabRecipe
   var periodic = true
   var symmetric = false
   var frozen = 0
-}
-
-/// A value snapshot of one physical unit cell. Display replicas must not
-/// multiply the slab, and the original atom tree must stay untouched.
-struct SlabSource: Equatable
-{
-  struct Site: Equatable
-  {
-    let parent: Int
-    let element: Int
-    let occupancy: Double
-    let charge: Double
-    let fractional: SIMD3<Double>
-  }
-  let cell: double3x3
-  let sites: [Site]
-
-  init(_ structure: Structure) throws
-  {
-    guard let domain = structure.periodicDomain else { throw SlabRecipe.Invalid("Select a periodic crystal.") }
-    let lattice = structure.cell
-    cell = lattice.unitCell
-    guard cell.determinant.isFinite, cell.determinant > 1e-8, lattice.perpendicularWidths.min() >= 0.1,
-          (0..<3).allSatisfy({ simd_length(lattice.unitCell[$0]) <= 10000 }) else
-    { throw SlabRecipe.Invalid("Select a crystal with a valid right-handed cell.") }
-    let atoms = structure.atomTreeController.flattenedLeafNodes().map(\.representedObject)
-    var expanded: [Site] = []
-    for (index, atom) in atoms.enumerated()
-    {
-      let fractional = domain.isFractional ? atom.position : lattice.inverseUnitCell * atom.position
-      let images: [SIMD3<Double>]
-      if atom.copies.isEmpty
-      {
-        images = domain.spaceGroup.listOfSymmetricPositions(fractional)
-      }
-      else
-      {
-        images = atom.copies.filter { $0.type == .copy }.map {
-          domain.isFractional ? $0.position : lattice.inverseUnitCell * $0.position
-        }
-      }
-      // Special positions may have coincident images before a bond search.
-      // Keep distinct parents so disordered occupancies are preserved.
-      var seen = Set<SIMD3<Int>>()
-      for image in images
-      {
-        guard simd_length(image).isFinite else { throw SlabRecipe.Invalid("A source position is invalid.") }
-        let shift = lattice.contentShift
-        let one = SIMD3<Double>(repeating: 1)
-        let position: SIMD3<Double>
-        if domain.isFractional
-        {
-          position = fract(SIMD3<Double>.flip(v: fract(image), flip: lattice.contentFlip, boundary: one) + shift)
-        }
-        else
-        {
-          let shifted = fract(image + lattice.inverseUnitCell * shift)
-          position = fract(SIMD3<Double>.flip(v: shifted, flip: lattice.contentFlip, boundary: one))
-        }
-        guard simd_length(position).isFinite else { throw SlabRecipe.Invalid("The cell shift is invalid.") }
-        let key = SIMD3<Int>(round(position * 1e7)) % 10_000_000
-        if seen.insert(key).inserted
-        {
-          expanded.append(Site(parent: index, element: atom.elementIdentifier, occupancy: atom.occupancy,
-                               charge: atom.charge, fractional: position))
-        }
-      }
-    }
-    guard !expanded.isEmpty else { throw SlabRecipe.Invalid("Select a crystal containing atoms.") }
-    sites = expanded
-  }
 }
 
 /// The first two vectors span the complete integer kernel of (h k l).
@@ -116,7 +39,7 @@ struct SlabCut
     let height: Double
     var sites: [Site]
   }
-  let source: SlabSource
+  let source: CrystalCutSource
   let indices: SIMD3<Int>
   let basis: double3x3
   let normal: Point
@@ -139,7 +62,7 @@ struct SlabCut
     return UV(q.x > 1 - 1e-9 ? 0 : q.x, q.y > 1 - 1e-9 ? 0 : q.y)
   }
 
-  init(source: SlabSource, indices input: SIMD3<Int>) throws
+  init(source: CrystalCutSource, indices input: SIMD3<Int>) throws
   {
     guard input != .zero, input.min() >= -99, input.max() <= 99 else
     { throw Invalid("Use integers from −99 to 99. At least one Miller index must be nonzero.") }
@@ -387,7 +310,7 @@ struct SlabGeometry
     let position: SIMD3<Double>    // Cartesian, relative to the center of the slab
     let layer: Int
   }
-  let source: SlabSource
+  let source: CrystalCutSource
   let name: String
   let cell: SKCell?
   let atoms: [Atom]
@@ -405,57 +328,10 @@ struct SlabGeometry
 
   @MainActor func structure(from original: Structure, document: iRASPADocument) throws -> Structure
   {
-    guard try SlabSource(original) == source else
-    { throw SlabRecipe.Invalid("The source changed. Review the updated preview.") }
-    let parents = original.atomTreeController.flattenedLeafNodes().map(\.representedObject)
-    let structure = cell == nil ? Structure.molecule(name: name) : Structure.crystal(name: name)
-    if let cell { structure.cell = cell }
-    structure.structureMaterialType = original.structureMaterialType
-    structure.atomForceFieldIdentifier = original.atomForceFieldIdentifier
-    structure.atomColorSchemeIdentifier = original.atomColorSchemeIdentifier
-    let groups = (0..<layerCount).map { i -> SKAtomTreeNode in
-      let label = "Layer \(i + 1)" + (i < frozen ? " · fixed" : "")
-      let container = SKAsymmetricAtom(displayName: label, elementId: 6, uniqueForceFieldName: "C",
-                                       position: .zero, charge: 0, color: .black, drawRadius: 0,
-                                       bondDistanceCriteria: 0, occupancy: 1)
-      container.symmetryType = .container
-      return SKAtomTreeNode(representedObject: container, groupKind: .custom)
-    }
-    for (i,site) in atoms.enumerated()
-    {
-      let atom = SKAsymmetricAtom(atom: parents[source.sites[site.source].parent])
-      atom.fractional = cell != nil
-      if let cell
-      {
-        let fractional = cell.inverseUnitCell * site.position + SIMD3<Double>(repeating: 0.5)
-        // Round off a tiny negative residual at a cell edge without
-        // shifting all the other sites or the vacuum midpoint.
-        atom.position = SIMD3(abs(fractional.x) < 1e-10 ? 0 : fractional.x,
-                              abs(fractional.y) < 1e-10 ? 0 : fractional.y, fractional.z)
-      }
-      else { atom.position = site.position }
-      atom.serialNumber = i + 1
-      let fixed = site.layer < frozen
-      atom.isFixed = Bool3(fixed, fixed, fixed)
-      SKAtomTreeNode(representedObject: atom).append(inParent: groups[site.layer])
-    }
-    let tree = structure.atomTreeController
-    tree.rootNodes = groups
-    structure.expandSymmetry()
-    tree.tag()
-    tree.updateFilteredNodes()
-    structure.setRepresentationStyle(style: .licorice, colorSets: document.colorSets)
-    structure.setRepresentationForceField(forceField: original.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
-    structure.reComputeBoundingBox()
-    // Never connect the two free faces across the vacuum, even for species
-    // with unusually large bond-distance criteria.
-    let bonds = structure.computeBonds()
-    structure.bondSetController.bonds = bonds.filter {
-      cell == nil || abs($0.atom1.position.z - $0.atom2.position.z) <= 0.5
-    }
-    structure.bondSetController.tag()
-    tree.tag()
-    if cell != nil { structure.recomputeDensityProperties() }
-    return structure
+    let labels = (0..<layerCount).map { "Layer \($0 + 1)" + ($0 < frozen ? " · fixed" : "") }
+    let sites = atoms.map { CrystalCutSource.Placement(source: $0.source, position: $0.position,
+                                                       group: $0.layer, fixed: $0.layer < frozen) }
+    return try source.structure(from: original, document: document, name: name, cell: cell,
+                                labels: labels, atoms: sites, periodicInPlane: true)
   }
 }
