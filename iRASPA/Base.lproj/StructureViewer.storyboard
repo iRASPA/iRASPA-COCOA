@@ -1249,6 +1249,7 @@
                         <tabViewItem label="Crystal Builder" id="bld-Vc-cry"/>
                         <tabViewItem label="Zeolite Builder" id="bld-Vc-zeo"/>
                         <tabViewItem label="Polymer Builder" id="bld-Vc-pol"/>
+                        <tabViewItem label="Protein Builder" id="bld-Vc-prb"/>
                     </tabViewItems>
                     <tabView key="tabView" type="noTabsNoBorder" id="bld-Vc-v01">
                         <rect key="frame" x="0.0" y="0.0" width="530" height="750"/>
@@ -1267,6 +1268,7 @@
                         <segue destination="bld-Cr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t03"/>
                         <segue destination="bld-Ze-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t04"/>
                         <segue destination="bld-Po-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t05"/>
+                        <segue destination="bld-Pr-ref" kind="relationship" relationship="tabItems" id="bld-Vc-t06"/>
                     </connections>
                 </tabViewController>
                 <customObject id="bld-Vc-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
@@ -1312,6 +1314,14 @@
                 <customObject id="bld-Po-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="4600" y="1460"/>
+        </scene>
+        <!--Protein Builder-->
+        <scene sceneID="bld-Pr-scn">
+            <objects>
+                <controllerPlaceholder storyboardName="ProteinBuilder" id="bld-Pr-ref" sceneMemberID="viewController"/>
+                <customObject id="bld-Pr-rsp" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="4600" y="1820"/>
         </scene>
         <!--Structure Detail View Controller-->
         <scene sceneID="sUx-Mc-f58">

@@ -1,5 +1,4 @@
 import Cocoa
-import simd
 import iRASPAKit
 import SymmetryKit
 
@@ -21,7 +20,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   private let clearance = field("Transverse gap", "8")
   private let composition = NSStackView()
   private lazy var shuffle = NSButton(title: "Reseed", target: self, action: #selector(reseed))
-  private let model = PolymerPreviewView()
+  private let model = ChainPreviewView()
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private lazy var create = NSButton(title: "New Polymer", target: self, action: #selector(build))
@@ -200,7 +199,10 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       showError(error.localizedDescription)
     case .success(let geometry):
       chain = geometry
-      model.chain = geometry
+      // Keep side groups intact at the cell boundary and omit the periodic seam.
+      model.chain = ChainPreviewView.Model(positions: geometry.previewPositions,
+        atoms: geometry.atoms.map { ($0.element, $0.backbone) },
+        bonds: geometry.bonds.filter { geometry.cell == nil || $0.b != 0 }.map { ($0.a, $0.b) })
       create.isEnabled = true
       chainName = recipe.name
       summary.stringValue = "\(recipe.name)   ·   \(geometry.atoms.count) atoms"
@@ -225,65 +227,6 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     {
       status.stringValue = error.localizedDescription
       status.textColor = .systemRed
-    }
-  }
-}
-
-/// Orthographic heavy-atom preview. Draw the unwrapped chain so the repeat
-/// boundary never cuts a side group in half.
-private final class PolymerPreviewView: NSView
-{
-  var chain: PolymerGeometry? { didSet { needsDisplay = true } }
-  private var rotation = simd_quatd(angle: 0.3, axis: SIMD3<Double>(1, 0, 0))
-
-  override func mouseDragged(with event: NSEvent)
-  {
-    let pitch = simd_quatd(angle: Double(event.deltaY) * 0.015, axis: SIMD3<Double>(1,0,0))
-    let yaw = simd_quatd(angle: Double(event.deltaX) * 0.015, axis: SIMD3<Double>(0,1,0))
-    rotation = simd_normalize(pitch * yaw * rotation)
-    needsDisplay = true
-  }
-
-  override func draw(_ dirtyRect: NSRect)
-  {
-    guard let chain, bounds.height > 32 else { return }
-    NSColor.controlBackgroundColor.setFill()
-    NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
-    let positions = chain.previewPositions.map { rotation.act($0) }
-    var lo = positions[0], hi = lo
-    for p in positions { lo = simd_min(lo, p); hi = simd_max(hi, p) }
-    let scale = min((bounds.width - 26) / max(hi.x - lo.x, 1), (bounds.height - 26) / max(hi.y - lo.y, 1))
-    let middle = (lo + hi) / 2
-    func point(_ i: Int) -> NSPoint
-    {
-      let p = (positions[i] - middle) * scale
-      return NSPoint(x: bounds.midX + p.x, y: bounds.midY + p.y)
-    }
-    let radius = min(5.5, max(1.0, scale * 0.18))
-    let segments = NSBezierPath()
-    segments.lineWidth = max(1, radius * 0.65)
-    for bond in chain.bonds where chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1
-    {
-      if chain.cell != nil && bond.b == 0 { continue }
-      segments.move(to: point(bond.a))
-      segments.line(to: point(bond.b))
-    }
-    NSColor.secondaryLabelColor.setStroke()
-    segments.stroke()
-    for i in chain.atoms.indices.sorted(by: { positions[$0].z < positions[$1].z }) where chain.atoms[i].element != 1
-    {
-      let atom = chain.atoms[i]
-      let color: NSColor
-      switch atom.element
-      {
-      case 7: color = .systemBlue
-      case 8: color = .systemRed
-      case 9, 17: color = .systemGreen
-      default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
-      }
-      color.setFill()
-      let p = point(i)
-      NSBezierPath(ovalIn: NSRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)).fill()
     }
   }
 }

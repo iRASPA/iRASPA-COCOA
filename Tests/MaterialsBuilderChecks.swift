@@ -48,6 +48,99 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func checkProteinGeometry(_ document: iRASPADocument) throws
+  {
+    let fasta = try ProteinRecipe.parse(">Example\r\nag\nP", format: .letters)
+    let triplets = try ProteinRecipe.parse("Ala-Gly, PRO", format: .triplets)
+    precondition(fasta == ["ALA", "GLY", "PRO"] && fasta == triplets)
+    for input in ["", "AA?", ">A\nAA\n>B\nA", "A1", String(repeating: "A", count: ProteinRecipe.limit + 1)]
+    {
+      precondition((try? ProteinRecipe.parse(input, format: .letters)) == nil)
+    }
+    precondition((try? ProteinRecipe.parse("AA", format: .triplets)) == nil)
+    precondition(ProteinRecipe.codes.count == 20)
+    let standard = try ProteinRecipe(residues: ProteinRecipe.codes).geometry().structure(document: document)
+    let residues = standard.proteinRibbon!.backbone.chains[0].residues
+    precondition(residues.map(\.residueName) == ProteinRecipe.codes)
+    precondition(residues.allSatisfy {
+      $0.nitrogen?.displayName == "N" && $0.alphaCarbon?.displayName == "CA" &&
+      $0.carbonylCarbon?.displayName == "C" && $0.carbonylOxygen?.displayName == "O"
+    })
+    for code in ProteinRecipe.codes
+    {
+      for rotamer in ProteinRecipe.Rotamer.allCases
+      {
+        let single = ProteinRecipe(residues: [code], rotamers: [0: rotamer])
+        let geometry = try single.geometry()
+        let atoms = geometry.atoms
+        let cycles = ["HIS","PHE","PRO","TYR"].contains(code) ? 1 : (code == "TRP" ? 2 : 0)
+        precondition(geometry.bonds.count == atoms.count - 1 + cycles, code)
+        precondition(atoms.allSatisfy { $0.element > 0 && simd_length($0.position).isFinite })
+        for (i, j, _) in geometry.bonds
+        {
+          let length = simd_distance(atoms[i].position, atoms[j].position)
+          let hydrogen = atoms[i].element == 1 || atoms[j].element == 1
+          precondition((hydrogen ? 0.9...1.1 : 1.15...1.9).contains(length), "\(code) \(atoms[i].name)–\(atoms[j].name) \(length)")
+          if code == "PRO" && Set([atoms[i].name, atoms[j].name]) == ["CD", "N"]
+          { precondition(abs(length - 1.47) < 0.05, "Proline ring \(length)") }
+        }
+      }
+    }
+
+    var recipe = ProteinRecipe(residues: Array(repeating: "ALA", count: 12))
+    let helix = try recipe.geometry()
+    precondition(helix.clashes.isEmpty)
+    let alpha = helix.atoms.filter { $0.name == "CA" }
+    precondition(abs(simd_distance(alpha[0].position, alpha[4].position) - 6.2) < 0.4)
+    for shape in ProteinRecipe.Shape.allCases
+    {
+      recipe.shape = shape
+      let g = try recipe.geometry()
+      let repeatGeometry = try recipe.geometry()
+      precondition(g.atoms.map(\.position) == repeatGeometry.atoms.map(\.position))
+      for (a, b, _) in g.bonds where g.atoms[a].number != g.atoms[b].number
+      {
+        precondition(abs(simd_distance(g.atoms[a].position, g.atoms[b].position) - 1.329) < 1e-8)
+      }
+    }
+    recipe.overrides = [1: .init(phi: -80, psi: 70, omega: 165)]
+    let custom = try recipe.geometry()
+    func torsion(_ i: Int, _ a: String, _ b: String, _ c: String, _ d: String) -> Double
+    {
+      let named = custom.atoms.filter { ["N", "CA", "C"].contains($0.name) }
+      let four = Array(named[i...i+3])
+      precondition(four.map(\.name) == [a,b,c,d])
+      let p = four.map(\.position)
+      let axis = simd_normalize(p[2] - p[1])
+      let u = simd_cross(p[1] - p[0], axis), v = simd_cross(axis, p[3] - p[2])
+      return atan2(simd_dot(simd_cross(u, v), axis), simd_dot(u, v)) * 180 / .pi
+    }
+    precondition(abs(torsion(2, "C","N","CA","C") + 80) < 1e-6)
+    precondition(abs(torsion(3, "N","CA","C","N") - 70) < 1e-6)
+    precondition(abs(torsion(4, "CA","C","N","CA") - 165) < 1e-6)
+    recipe.overrides[1]?.omega = .nan
+    precondition((try? recipe.geometry()) == nil)
+    for i in recipe.residues.indices { recipe.overrides[i] = .init(phi: 0, psi: 0, omega: 0) }
+    let folded = try recipe.geometry()
+    precondition(!folded.clashes.isEmpty)
+
+    for amino in ProteinRecipe.AminoEnd.allCases
+    {
+      for carboxyl in ProteinRecipe.CarboxylEnd.allCases
+      {
+        let end = ProteinRecipe(residues: ["PRO"], aminoEnd: amino, carboxylEnd: carboxyl)
+        let g = try end.geometry()
+        let expected = (amino == .charged ? 1 : 0) - (carboxyl == .charged ? 1 : 0)
+        precondition(g.atoms.map(\.charge).reduce(0,+) == Double(expected))
+        precondition(g.atoms.contains { $0.residue == "ACE" } == (amino == .acetyl))
+        precondition(g.atoms.contains { $0.residue == "NH2" } == (carboxyl == .amide))
+        let structure = try g.structure(document: document)
+        precondition(structure.atomTreeController.flattenedLeafNodes().count == g.atoms.count)
+        precondition(SequenceStripModel.residues(of: structure.atomTreeController, structure: structure).count == 1)
+      }
+    }
+  }
+
   @MainActor static func checkPolymerArchive(_ structure: Structure) throws
   {
     let encoder = BinaryEncoder()
@@ -230,11 +323,11 @@ struct MaterialsBuilderChecks
     split.view.layoutSubtreeIfNeeded()
     let builderTabs = sidebarTabs.builder!
     precondition(builderTabs.tabStyle == .unspecified && builderTabs.tabView.tabViewType == .noTabsNoBorder)
-    precondition(builderTabs.tabViewItems.count == 5 && builderTabs.selectedTabViewItemIndex == 2)
+    precondition(builderTabs.tabViewItems.count == 6 && builderTabs.selectedTabViewItemIndex == 2)
     func selectBuilder(_ name: String)
     {
       let picker = builderTabs.activeBuilder!.view.allSubViewsOf(type: NSPopUpButton.self).first {
-        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder"]
+        $0.itemTitles == ["Molecular Builder", "MOF Builder", "Crystal Builder", "Zeolite Builder", "Polymer Builder", "Protein Builder"]
       }!
       picker.selectItem(withTitle: name)
       picker.sendAction(picker.action, to: picker.target)
@@ -808,6 +901,88 @@ struct MaterialsBuilderChecks
     try checkPolymerArchive(periodicPP)
     undo.undo()
     builderTabs.modelChanged()
+    try checkProteinGeometry(document)
+    selectBuilder("Protein Builder")
+    let proteinPage = builderTabs.activeBuilder as! ProteinBuilderViewController
+    let proteinButtons = proteinPage.view.allSubViewsOf(type: NSButton.self)
+    let addProtein = proteinButtons.first { $0.title == "New Protein" }!
+    let text = proteinPage.view.allSubViewsOf(type: NSTextView.self).first!
+    func enterSequence(_ value: String)
+    {
+      text.string = value
+      proteinPage.textDidChange(Notification(name: NSText.didChangeNotification, object: text))
+    }
+    func proteinOption(_ title: String)
+    {
+      let popup = proteinPage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains(title) }!
+      precondition(popup.isEnabled, title)
+      popup.selectItem(withTitle: title)
+      popup.sendAction(popup.action, to: popup.target)
+    }
+    enterSequence("A?")
+    precondition(!addProtein.isEnabled)
+    enterSequence(String(repeating: "A", count: 128))
+    enterSequence(">Example\nAAAAAA\nAAAAAA")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    let preview = proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    precondition(preview.chain?.atoms.count == 64)
+    proteinOption("2")
+    proteinOption("SER")
+    proteinOption("180°")
+    precondition(text.string == ">Example\nASAAAA\nAAAAAA")
+    proteinOption("Three-letter")
+    precondition(text.string.hasPrefix("ALA SER ALA"))
+    proteinOption("VAL")
+    precondition(text.string.hasPrefix("ALA VAL ALA"))
+    proteinOption("SER")
+    proteinOption("One-letter / FASTA")
+    precondition(text.string == ">Example\nASAAAAAAAAAA")
+    let angleField = proteinPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "ψ" }!
+    angleField.stringValue = "181"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
+    precondition(!addProtein.isEnabled && preview.chain == nil)
+    let resetAngle = proteinButtons.first { $0.title == "Reset" }!
+    resetAngle.sendAction(resetAngle.action, to: resetAngle.target)
+    precondition(addProtein.isEnabled && angleField.doubleValue == -47)
+    proteinOption("Acetyl (ACE)")
+    proteinOption("Amide (NH₂)")
+    for height in [510, 750, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      testWindow.layoutIfNeeded()
+      for control in proteinPage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let rect = control.convert(control.bounds, to: proteinPage.view)
+        precondition(proteinPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped protein control \(control)")
+      }
+      precondition(proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!.bounds.height > 32)
+    }
+    precondition(addProtein.isEnabled)
+    addProtein.sendAction(addProtein.action, to: addProtein.target)
+    builderTabs.modelChanged()
+    let protein = builderTabs.activeStructure!
+    precondition(builderTabs.activeBuilder === proteinPage && proteinPage.prefers(protein))
+    precondition(protein.chemicalMaterialType == .protein && !RenderTabViewController.builderCanEdit(protein))
+    let encoder = BinaryEncoder()
+    encoder.encode(iRASPAObject(structure: protein))
+    let decodedProtein = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+    for sample in [protein, decodedProtein]
+    {
+      let ribbon = sample.proteinRibbon!
+      precondition(ribbon.backbone.chains[0].residues.map(\.residueName)[1] == "SER")
+      precondition(!ribbon.ribbonMesh.vertices.isEmpty && !ribbon.ribbonMesh.indices.isEmpty)
+      let strip = SequenceStripModel.residues(of: sample.atomTreeController, structure: sample)
+      precondition(strip.map(\.letter).joined() == "ASAAAAAAAAAA")
+      precondition(sample.bondSetController.bonds.count == sample.atomTreeController.flattenedLeafNodes().count - 1)
+    }
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === structure)
+    undo.redo()
+    builderTabs.modelChanged()
+    precondition(builderTabs.activeStructure === protein)
+    undo.undo()
+    builderTabs.modelChanged()
     selectBuilder("MOF Builder")
     try checkPolymerGeometry(document)
     withExtendedLifetime((master,icons)) {}
@@ -856,7 +1031,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, ribbon persistence, five-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, six-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

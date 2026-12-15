@@ -1,4 +1,5 @@
 import Cocoa
+import simd
 import iRASPAKit
 import SymmetryKit
 
@@ -225,5 +226,80 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
     activeBuilder?.preview.renderer = nil
     activeBuilder?.deactivate()
     activeBuilder = nil
+  }
+}
+
+/// Orthographic heavy-atom preview shared by the chain builders.
+final class ChainPreviewView: NSView
+{
+  struct Model
+  {
+    let positions: [SIMD3<Double>]
+    let atoms: [(element: Int, backbone: Bool)]
+    let bonds: [(a: Int, b: Int)]
+    var highlighted: Set<Int> = []
+    var clashes: Set<Int> = []
+  }
+
+  var chain: Model? { didSet { needsDisplay = true } }
+  private var rotation = simd_quatd(angle: 0.3, axis: SIMD3<Double>(1, 0, 0))
+
+  override func mouseDragged(with event: NSEvent)
+  {
+    let pitch = simd_quatd(angle: Double(event.deltaY) * 0.015, axis: SIMD3<Double>(1,0,0))
+    let yaw = simd_quatd(angle: Double(event.deltaX) * 0.015, axis: SIMD3<Double>(0,1,0))
+    rotation = simd_normalize(pitch * yaw * rotation)
+    needsDisplay = true
+  }
+
+  override func draw(_ dirtyRect: NSRect)
+  {
+    guard let chain, bounds.height > 32 else { return }
+    NSColor.controlBackgroundColor.setFill()
+    NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+    let positions = chain.positions.map { rotation.act($0) }
+    var lo = positions[0], hi = lo
+    for p in positions { lo = simd_min(lo, p); hi = simd_max(hi, p) }
+    let scale = min((bounds.width - 26) / max(hi.x - lo.x, 1), (bounds.height - 26) / max(hi.y - lo.y, 1))
+    let middle = (lo + hi) / 2
+    func point(_ i: Int) -> NSPoint
+    {
+      let p = (positions[i] - middle) * scale
+      return NSPoint(x: bounds.midX + p.x, y: bounds.midY + p.y)
+    }
+    let radius = min(5.5, max(1.0, scale * 0.18))
+    let segments = NSBezierPath()
+    segments.lineWidth = max(1, radius * 0.65)
+    for bond in chain.bonds where chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1
+    {
+      segments.move(to: point(bond.a))
+      segments.line(to: point(bond.b))
+    }
+    NSColor.secondaryLabelColor.setStroke()
+    segments.stroke()
+    for i in chain.atoms.indices.sorted(by: { positions[$0].z < positions[$1].z }) where chain.atoms[i].element != 1
+    {
+      let atom = chain.atoms[i]
+      let color: NSColor
+      switch atom.element
+      {
+      case 7: color = .systemBlue
+      case 8: color = .systemRed
+      case 9, 17: color = .systemGreen
+      case 16: color = .systemYellow
+      default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
+      }
+      color.setFill()
+      let p = point(i)
+      let circle = NSRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+      NSBezierPath(ovalIn: circle).fill()
+      if chain.clashes.contains(i) || chain.highlighted.contains(i)
+      {
+        (chain.clashes.contains(i) ? NSColor.systemOrange : NSColor.labelColor).setStroke()
+        let outline = NSBezierPath(ovalIn: circle.insetBy(dx: -2, dy: -2))
+        outline.lineWidth = 1.5
+        outline.stroke()
+      }
+    }
   }
 }
