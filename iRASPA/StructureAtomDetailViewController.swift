@@ -2025,6 +2025,19 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     }
     
     submenu.addItem(NSMenuItem.separator())
+    let presetGuestsItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Preset: Highlight Guests (VDW · Wireframe Host)", comment: ""),
+                                                  action: #selector(applyBuildingBlockStyleHighlightGuests(_:)),
+                                                  keyEquivalent: "")
+    presetGuestsItem.target = self
+    submenu.addItem(presetGuestsItem)
+    
+    let presetNodesItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Preset: Highlight Nodes / Units (B&S · Licorice · VDW Guests)", comment: ""),
+                                                 action: #selector(applyBuildingBlockStyleHighlightNodes(_:)),
+                                                 keyEquivalent: "")
+    presetNodesItem.target = self
+    submenu.addItem(presetNodesItem)
+    
+    submenu.addItem(NSMenuItem.separator())
     let clearAllItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Clear All Style Overrides", comment: ""),
                                               action: #selector(clearAllGroupStyleOverrides(_:)),
                                               keyEquivalent: "")
@@ -2445,6 +2458,38 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
                                                keyEquivalent: "")
     bySolventItem.target = self
     submenu.addItem(bySolventItem)
+    
+    submenu.addItem(NSMenuItem.separator())
+    
+    let bbAutoItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Building Blocks (Auto)", comment: ""),
+                                            action: #selector(autoGroupByBuildingBlocksAuto(_:)),
+                                            keyEquivalent: "")
+    bbAutoItem.target = self
+    submenu.addItem(bbAutoItem)
+    
+    let bbSBUItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Zeolite SBUs", comment: ""),
+                                           action: #selector(autoGroupByZeoliteSBUs(_:)),
+                                           keyEquivalent: "")
+    bbSBUItem.target = self
+    submenu.addItem(bbSBUItem)
+    
+    let bbCBUItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by Zeolite CBUs", comment: ""),
+                                           action: #selector(autoGroupByZeoliteCBUs(_:)),
+                                           keyEquivalent: "")
+    bbCBUItem.target = self
+    submenu.addItem(bbCBUItem)
+    
+    let bbMOFItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by MOF Metal Nodes & Linkers", comment: ""),
+                                           action: #selector(autoGroupByMOFNodesAndLinkers(_:)),
+                                           keyEquivalent: "")
+    bbMOFItem.target = self
+    submenu.addItem(bbMOFItem)
+    
+    let bbCOFItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Auto-Group by COF Nodes & Linkers", comment: ""),
+                                           action: #selector(autoGroupByCOFNodesAndLinkers(_:)),
+                                           keyEquivalent: "")
+    bbCOFItem.target = self
+    submenu.addItem(bbCOFItem)
     
     let groupParentItem: NSMenuItem = NSMenuItem(title: NSLocalizedString("Group", comment: ""), action: nil, keyEquivalent: "")
     groupParentItem.submenu = submenu
@@ -2933,6 +2978,180 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
     }
     
     self.applyAutoGroups(buckets, in: structure, actionName: NSLocalizedString("Auto-Group by Solvent / Framework", comment: ""))
+  }
+  
+  private func runBuildingBlockAutoGroup(schemes: [SKBuildingBlockAssigner.Scheme]?, actionName: String)
+  {
+    guard let proxyProject: ProjectTreeNode = self.proxyProject, proxyProject.isEnabled,
+          let object: Object = (self.representedObject as? iRASPAObject)?.object,
+          object is AtomEditor,
+          let structure: Structure = object as? Structure,
+          let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else { return }
+    
+    let oldLeaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+    guard !oldLeaves.isEmpty else { return }
+    
+    var styleByAtom: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = [:]
+    for leaf in oldLeaves where leaf.styleOverride != .inherit || leaf.styleScaleFactor != 1.0
+    {
+      styleByAtom[ObjectIdentifier(leaf.representedObject)] = (leaf.styleOverride, leaf.styleScaleFactor)
+    }
+    
+    let asymmetricAtoms: [SKAsymmetricAtom] = oldLeaves.map { $0.representedObject }
+    let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+    
+    let builtRoots: [SKAtomTreeNode]?
+    if let explicitSchemes: [SKBuildingBlockAssigner.Scheme] = schemes
+    {
+      builtRoots = SKBuildingBlockAssigner.build(from: asymmetricAtoms,
+                                                 bonds: bonds,
+                                                 schemes: explicitSchemes,
+                                                 materialType: structure.chemicalMaterialType,
+                                                 coordinates: coordinates)
+    }
+    else
+    {
+      builtRoots = SKBuildingBlockAssigner.build(from: asymmetricAtoms,
+                                                 bonds: bonds,
+                                                 materialType: structure.chemicalMaterialType,
+                                                 coordinates: coordinates)
+    }
+    
+    guard let newRoots: [SKAtomTreeNode] = builtRoots, !newRoots.isEmpty else
+    {
+      NSSound.beep()
+      return
+    }
+    
+    var entries: [(node: SKAtomTreeNode, children: [SKAtomTreeNode], styleOverride: SKAtomGroupStyleOverride, styleScaleFactor: Double)] = []
+    func collect(_ nodes: [SKAtomTreeNode])
+    {
+      for node in nodes
+      {
+        let resolvedStyle: SKAtomGroupStyleOverride
+        let resolvedScale: Double
+        if !node.isGroup, let prev = styleByAtom[ObjectIdentifier(node.representedObject)]
+        {
+          resolvedStyle = prev.style
+          resolvedScale = prev.scale
+        }
+        else
+        {
+          resolvedStyle = node.styleOverride
+          resolvedScale = node.styleScaleFactor
+        }
+        entries.append((node: node, children: node.childNodes, styleOverride: resolvedStyle, styleScaleFactor: resolvedScale))
+        if !node.childNodes.isEmpty
+        {
+          collect(node.childNodes)
+        }
+      }
+    }
+    collect(newRoots)
+    
+    let snapshot: AtomTreeHierarchySnapshot = AtomTreeHierarchySnapshot(rootNodes: newRoots,
+                                                                        childEntries: entries,
+                                                                        selectedNodes: [],
+                                                                        selectedNode: nil)
+    self.applyHierarchySnapshot(snapshot, in: structure, actionName: actionName)
+    SKBuildingBlockAssigner.reorderBonds(of: structure.bondSetController)
+    structure.invalidatePolyhedraCache()
+    NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: structure)
+  }
+  
+  @objc func autoGroupByBuildingBlocksAuto(_ sender: NSMenuItem)
+  {
+    self.runBuildingBlockAutoGroup(schemes: nil, actionName: NSLocalizedString("Auto-Group by Building Blocks", comment: ""))
+  }
+  
+  @objc func autoGroupByZeoliteSBUs(_ sender: NSMenuItem)
+  {
+    self.runBuildingBlockAutoGroup(schemes: [.secondaryBuildingUnits], actionName: NSLocalizedString("Auto-Group by Zeolite SBUs", comment: ""))
+  }
+  
+  @objc func autoGroupByZeoliteCBUs(_ sender: NSMenuItem)
+  {
+    self.runBuildingBlockAutoGroup(schemes: [.compositeBuildingUnits], actionName: NSLocalizedString("Auto-Group by Zeolite CBUs", comment: ""))
+  }
+  
+  @objc func autoGroupByMOFNodesAndLinkers(_ sender: NSMenuItem)
+  {
+    self.runBuildingBlockAutoGroup(schemes: [.metalOrganic], actionName: NSLocalizedString("Auto-Group by MOF Metal Nodes & Linkers", comment: ""))
+  }
+  
+  @objc func autoGroupByCOFNodesAndLinkers(_ sender: NSMenuItem)
+  {
+    self.runBuildingBlockAutoGroup(schemes: [.covalentOrganic], actionName: NSLocalizedString("Auto-Group by COF Nodes & Linkers", comment: ""))
+  }
+  
+  private func buildingBlockRole(for groupNode: SKAtomTreeNode) -> String
+  {
+    let name: String = groupNode.representedObject.displayName.lowercased()
+    if name.hasPrefix("guest") || name.hasPrefix("solvent") || name.hasPrefix("hetatm") || name.hasPrefix("water") { return "guest" }
+    if name.hasPrefix("metal") || name.hasPrefix("sbu") || name.hasPrefix("cbu") || name.hasPrefix("node") || name.hasPrefix("b-site") { return "node" }
+    if name.hasPrefix("bridging") || name.hasPrefix("linking") { return "bridge" }
+    if name.hasPrefix("linker") || name.hasPrefix("coordinated") || name.hasPrefix("organic") { return "linker" }
+    return "host"
+  }
+  
+  @objc func applyBuildingBlockStyleHighlightGuests(_ sender: NSMenuItem)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let rootGroups: [SKAtomTreeNode] = structure.atomTreeController.rootNodes.filter { $0.isGroup }
+    guard !rootGroups.isEmpty else { return }
+    
+    var styleChanges: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)] = []
+    for group in rootGroups
+    {
+      let role: String = self.buildingBlockRole(for: group)
+      let targetStyle: SKAtomGroupStyleOverride = (role == "guest") ? .spaceFilling : .wireframe
+      if group.styleOverride != targetStyle
+      {
+        styleChanges.append((node: group, style: targetStyle, scale: group.styleScaleFactor))
+      }
+      // Clear nested subgroup overrides so the top-level role preset applies uniformly.
+      for desc in group.descendantNodes() where desc.styleOverride != .inherit
+      {
+        styleChanges.append((node: desc, style: .inherit, scale: 1.0))
+      }
+    }
+    self.applyGroupStyleChanges(styleChanges,
+                                visibilityChanges: [],
+                                in: structure,
+                                actionName: NSLocalizedString("Apply Highlight Guests Preset", comment: ""))
+  }
+  
+  @objc func applyBuildingBlockStyleHighlightNodes(_ sender: NSMenuItem)
+  {
+    guard let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure else { return }
+    let rootGroups: [SKAtomTreeNode] = structure.atomTreeController.rootNodes.filter { $0.isGroup }
+    guard !rootGroups.isEmpty else { return }
+    
+    var styleChanges: [(node: SKAtomTreeNode, style: SKAtomGroupStyleOverride, scale: Double)] = []
+    for group in rootGroups
+    {
+      let role: String = self.buildingBlockRole(for: group)
+      let targetStyle: SKAtomGroupStyleOverride
+      switch role
+      {
+      case "guest":  targetStyle = .spaceFilling
+      case "node":   targetStyle = .ballAndStick
+      case "bridge": targetStyle = .wireframe
+      default:       targetStyle = .licorice
+      }
+      if group.styleOverride != targetStyle
+      {
+        styleChanges.append((node: group, style: targetStyle, scale: group.styleScaleFactor))
+      }
+      for desc in group.descendantNodes() where desc.styleOverride != .inherit
+      {
+        styleChanges.append((node: desc, style: .inherit, scale: 1.0))
+      }
+    }
+    self.applyGroupStyleChanges(styleChanges,
+                                visibilityChanges: [],
+                                in: structure,
+                                actionName: NSLocalizedString("Apply Highlight Nodes / Units Preset", comment: ""))
   }
   
   @objc func duplicateSelectedNodes(_ sender: Any?)
@@ -3891,6 +4110,28 @@ case NSUserInterfaceItemIdentifier(rawValue: "atomElementColumn"):
         return structure.hasGroupStyleOverrides
       }
       return false
+    }
+    
+    if (menuItem.action == #selector(applyBuildingBlockStyleHighlightGuests(_:)) ||
+        menuItem.action == #selector(applyBuildingBlockStyleHighlightNodes(_:)))
+    {
+      if let structure: Structure = (self.representedObject as? iRASPAObject)?.object as? Structure
+      {
+        return structure.atomTreeController.rootNodes.contains(where: { $0.isGroup })
+      }
+      return false
+    }
+    
+    if (menuItem.action == #selector(autoGroupByBuildingBlocksAuto(_:)) ||
+        menuItem.action == #selector(autoGroupByZeoliteSBUs(_:)) ||
+        menuItem.action == #selector(autoGroupByZeoliteCBUs(_:)) ||
+        menuItem.action == #selector(autoGroupByMOFNodesAndLinkers(_:)) ||
+        menuItem.action == #selector(autoGroupByCOFNodesAndLinkers(_:)))
+    {
+      guard let object: Object = (self.representedObject as? iRASPAObject)?.object,
+            object is AtomEditor,
+            let structure: Structure = object as? Structure else { return false }
+      return !structure.atomTreeController.flattenedLeafNodes().isEmpty
     }
     
     if (menuItem.action == #selector(groupSelectedNodes(_:)) ||

@@ -161,6 +161,10 @@ __main__.select = iraspa.select
 __main__.atomselect = iraspa.atomselect
 __main__.groups = iraspa.groups
 __main__.group = iraspa.group
+__main__.cbus = iraspa.cbus
+__main__.tiles = iraspa.tiles
+__main__.polyhedra = iraspa.polyhedra
+__main__.assign_building_blocks = iraspa.assign_building_blocks
 __main__.camera = iraspa.camera
 __main__.movie = iraspa.movie
 catch_out.init_console(__main__.__dict__)

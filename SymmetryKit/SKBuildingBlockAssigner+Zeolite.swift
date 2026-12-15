@@ -294,4 +294,92 @@ extension SKBuildingBlockAssigner
 
     return finishZeoliteBlocks(graph, net: net, componentAtoms: &componentAtoms, labels: &labels, component: &component, coordinatedOrder: bridgeOrder + 1, guestOrder: bridgeOrder + 2)
   }
+
+  /// An official IZA Composite Building Unit detected in a zeolite structure, mapped back to asymmetric atom indices.
+  public struct DetectedCBU
+  {
+    public let symbol: String
+    public let faceSymbol: String
+    public let unitDescription: String
+    public let size: Int
+    public let occurrenceCount: Int
+    public let asymmetricAtomIndices: [Int]
+    public let occurrenceAsymmetricAtomIndices: [[Int]]
+  }
+
+  /// Detects all official IZA Composite Building Units (cages, double rings, chains) present in a zeolite T-O net,
+  /// mapping each unit's T-atoms and internal bridging oxygens back to `asymmetricAtoms` indices.
+  public static func detectZeoliteCBUs(from asymmetricAtoms: [SKAsymmetricAtom], bonds: [SKBondNode], coordinates: Coordinates = .fractional) -> [DetectedCBU]
+  {
+    guard let built = buildGraph(from: asymmetricAtoms, bonds: bonds, coordinates: coordinates),
+          let net: ZeoliteNet = extractZeoliteNet(built.graph) else
+    {
+      return []
+    }
+    let detected: [SKCompositeBuildingUnitAssigner.DetectedUnit] = SKCompositeBuildingUnitAssigner.detect(numberOfVertices: net.atomOfVertex.count, links: net.links)
+    guard !detected.isEmpty else { return [] }
+
+    let atoms: [SKAtomCopy] = built.atoms
+    let indexOfAsymmetricAtom: [ObjectIdentifier: Int] = built.indexOfAsymmetricAtom
+
+    // Precompute link lookup (vertex1, vertex2) -> oxygen copy indices so internal oxygens are included with each CBU.
+    var oxygensByVertexPair: [UInt64: [Int]] = [:]
+    for (linkIdx, link) in net.links.enumerated()
+    {
+      let lo: UInt64 = UInt64(min(link.vertex1, link.vertex2))
+      let hi: UInt64 = UInt64(max(link.vertex1, link.vertex2))
+      let key: UInt64 = (lo << 32) | hi
+      oxygensByVertexPair[key, default: []].append(net.oxygenOfLink[linkIdx])
+    }
+
+    return detected.map { unit in
+      var allAsymSet: Set<Int> = []
+      var perOccurrence: [[Int]] = []
+      perOccurrence.reserveCapacity(unit.occurrences.count)
+
+      for occ in unit.occurrences
+      {
+        var occAsymSet: Set<Int> = []
+        for v in occ
+        {
+          let copyIdx: Int = net.atomOfVertex[v]
+          if let asymIdx: Int = indexOfAsymmetricAtom[ObjectIdentifier(atoms[copyIdx].asymmetricParentAtom)]
+          {
+            occAsymSet.insert(asymIdx)
+          }
+        }
+        // Include bridging oxygens whose both T-atoms lie in this CBU occurrence.
+        for i in 0..<occ.count
+        {
+          let v1: Int = occ[i]
+          for j in (i + 1)..<occ.count
+          {
+            let v2: Int = occ[j]
+            let key: UInt64 = (UInt64(min(v1, v2)) << 32) | UInt64(max(v1, v2))
+            if let oxyCopies: [Int] = oxygensByVertexPair[key]
+            {
+              for oxyCopy in oxyCopies
+              {
+                if let asymIdx: Int = indexOfAsymmetricAtom[ObjectIdentifier(atoms[oxyCopy].asymmetricParentAtom)]
+                {
+                  occAsymSet.insert(asymIdx)
+                }
+              }
+            }
+          }
+        }
+        let sortedOcc: [Int] = occAsymSet.sorted()
+        perOccurrence.append(sortedOcc)
+        allAsymSet.formUnion(occAsymSet)
+      }
+
+      return DetectedCBU(symbol: unit.symbol,
+                         faceSymbol: unit.faceSymbol,
+                         unitDescription: unit.unitDescription,
+                         size: unit.size,
+                         occurrenceCount: unit.occurrences.count,
+                         asymmetricAtomIndices: allAsymSet.sorted(),
+                         occurrenceAsymmetricAtomIndices: perOccurrence)
+    }
+  }
 }

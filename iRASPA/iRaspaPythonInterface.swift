@@ -3359,6 +3359,11 @@ private let pyGetStructureInfo: PyCFunction = { _, args in
   pyDictSet(dict, "draw_bonds", pyBool(structure.drawBonds))
   pyDictSet(dict, "draw_ribbon", pyBool(structure.ribbonAppearanceEditor?.drawRibbon ?? false))
   pyDictSet(dict, "has_ribbon", pyBool(structure.ribbonAppearanceEditor != nil))
+  pyDictSet(dict, "draw_polyhedra", pyBool(structure.drawPolyhedra))
+  pyDictSet(dict, "polyhedra_opacity", pyDouble(structure.polyhedraOpacity))
+  pyDictSet(dict, "polyhedra_clip", pyBool(structure.polyhedraClipToUnitCell))
+  pyDictSet(dict, "polyhedra_edge_strength", pyDouble(structure.polyhedraEdgeStrength))
+  pyDictSet(dict, "material_type", pyString("\(structure.chemicalMaterialType)"))
   pyDictSet(dict, "draw_unit_cell", pyBool(structure.drawUnitCell))
   pyDictSet(dict, "atom_scale", pyDouble(structure.atomScaleFactor))
   pyDictSet(dict, "bond_scale", pyDouble(structure.bondScaleFactor))
@@ -3416,6 +3421,30 @@ private let pySetStructureProp: PyCFunction = { _, args in
     case "draw_unit_cell":
       guard let b: Bool = extractBool(valObj) else { return pySetError(PyExc_TypeError, "draw_unit_cell must be a bool") }
       structure.drawUnitCell = b
+      ctx.markDirty(.appearance, structure: structure, isCurrentFrame: isCurrent)
+    case "draw_polyhedra":
+      guard let b: Bool = extractBool(valObj) else { return pySetError(PyExc_TypeError, "draw_polyhedra must be a bool") }
+      structure.drawPolyhedra = b
+      if b && (structure.polyhedraDrawRanges.isEmpty || !structure.polyhedraMatchesCurrentCellTransform)
+      {
+        ensurePolyhedraMeshBuilt(for: structure)
+      }
+      ctx.renderTabController?.reloadPolyhedraData()
+      ctx.markDirty(.appearance, structure: structure, isCurrentFrame: isCurrent)
+    case "polyhedra_opacity":
+      guard let v: Double = extractDouble(valObj) else { return pySetError(PyExc_TypeError, "polyhedra_opacity must be a number") }
+      structure.polyhedraOpacity = max(0.0, min(1.0, v))
+      ctx.renderTabController?.reloadPolyhedraData()
+      ctx.markDirty(.appearance, structure: structure, isCurrentFrame: isCurrent)
+    case "polyhedra_clip":
+      guard let b: Bool = extractBool(valObj) else { return pySetError(PyExc_TypeError, "polyhedra_clip must be a bool") }
+      structure.polyhedraClipToUnitCell = b
+      ctx.renderTabController?.reloadPolyhedraData()
+      ctx.markDirty(.appearance, structure: structure, isCurrentFrame: isCurrent)
+    case "polyhedra_edge_strength":
+      guard let v: Double = extractDouble(valObj) else { return pySetError(PyExc_TypeError, "polyhedra_edge_strength must be a number") }
+      structure.polyhedraEdgeStrength = max(0.0, min(1.0, v))
+      ctx.renderTabController?.reloadPolyhedraData()
       ctx.markDirty(.appearance, structure: structure, isCurrentFrame: isCurrent)
     case "atom_scale":
       guard let v: Double = extractDouble(valObj) else { return pySetError(PyExc_TypeError, "atom_scale must be a number") }
@@ -5650,6 +5679,493 @@ private let pyCameraFocus: PyCFunction = { _, args in
   return pyNone()
 }
 
+// MARK: - Building Blocks, Zeolite CBUs, Natural Tiles & Coordination Polyhedra C-API
+
+@discardableResult
+private func ensurePolyhedraMeshBuilt(for structure: Structure, preferredMode: String = "auto") -> Bool
+{
+  guard let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else { return false }
+  if case .nonPeriodic = coordinates { return false }
+  
+  let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map { $0.representedObject }
+  guard !asymmetricAtoms.isEmpty else { return false }
+  let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+  
+  let lowerMode: String = preferredMode.lowercased()
+  let wantsZeoliteTiles: Bool = (lowerMode == "zeolite") ||
+    (lowerMode == "auto" && SKBuildingBlockAssigner.schemes(for: structure.chemicalMaterialType).contains(.secondaryBuildingUnits))
+  let wantsZIFTiles: Bool = (lowerMode == "zif") || (lowerMode == "auto" && structure.chemicalMaterialType == .zif)
+  let wantsPerovskite: Bool = (lowerMode == "perovskite") || (lowerMode == "auto" && structure.chemicalMaterialType == .perovskite)
+  
+  if wantsZeoliteTiles || wantsZIFTiles
+  {
+    let net: SKNaturalTilingAssigner.ExtractedNet? = wantsZeoliteTiles
+      ? SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+      : SKNaturalTilingAssigner.extractZIFNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+    if let net: SKNaturalTilingAssigner.ExtractedNet = net,
+       let mapped: SKNaturalTilingAssigner.MappedTiling = SKNaturalTilingAssigner.compute(extractedNet: net)
+    {
+      structure.setNaturalTilingPolyhedra(mapped,
+                                          colors: structure.polyhedraSavedColors,
+                                          visibleTypeIndices: structure.polyhedraSavedVisibleIndices)
+      return !structure.polyhedraDrawRanges.isEmpty
+    }
+  }
+  
+  let mappedCoord: SKCoordinationPolyhedraAssigner.MappedPolyhedra? = wantsPerovskite
+    ? SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+    : SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+  if let mappedCoord: SKCoordinationPolyhedraAssigner.MappedPolyhedra = mappedCoord
+  {
+    structure.setCoordinationPolyhedra(mappedCoord,
+                                       colors: structure.polyhedraSavedColors,
+                                       visibleTypeIndices: structure.polyhedraSavedVisibleIndices)
+    return !structure.polyhedraDrawRanges.isEmpty
+  }
+  return false
+}
+
+private let pyAssignBuildingBlocks: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 1,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)) else
+  {
+    return pySetError(PyExc_TypeError, "assign_building_blocks(structure_index, scheme='auto', frame=-1) expected")
+  }
+  let schemeRaw: String = (PyTuple_Size(args) >= 2 ? extractString(PyTuple_GetItem(args, 1)) : nil) ?? "auto"
+  let frame: Int = (PyTuple_Size(args) >= 3 ? extractInt(PyTuple_GetItem(args, 2)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else
+  {
+    return pyBool(false)
+  }
+  
+  let explicitSchemes: [SKBuildingBlockAssigner.Scheme]?
+  switch schemeRaw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "-", with: "_").replacingOccurrences(of: " ", with: "_")
+  {
+  case "", "auto", "default":
+    explicitSchemes = nil
+  case "sbu", "sbus", "secondary_building_units":
+    explicitSchemes = [.secondaryBuildingUnits]
+  case "cbu", "cbus", "composite_building_units":
+    explicitSchemes = [.compositeBuildingUnits]
+  case "mof", "metal_organic", "nodes_and_linkers":
+    explicitSchemes = [.metalOrganic]
+  case "cof", "covalent_organic":
+    explicitSchemes = [.covalentOrganic]
+  case "perovskite":
+    explicitSchemes = [.perovskite]
+  case "pieces", "molecules":
+    explicitSchemes = [.pieces]
+  default:
+    return pySetError(PyExc_ValueError, "Unknown scheme '\(schemeRaw)'. Expected 'auto', 'sbu', 'cbu', 'mof', 'cof', 'perovskite', or 'pieces'.")
+  }
+  
+  let oldLeaves: [SKAtomTreeNode] = structure.atomTreeController.flattenedLeafNodes()
+  guard !oldLeaves.isEmpty else { return pyBool(false) }
+  var styleByAtom: [ObjectIdentifier: (style: SKAtomGroupStyleOverride, scale: Double)] = [:]
+  for leaf in oldLeaves where leaf.styleOverride != .inherit || leaf.styleScaleFactor != 1.0
+  {
+    styleByAtom[ObjectIdentifier(leaf.representedObject)] = (leaf.styleOverride, leaf.styleScaleFactor)
+  }
+  
+  let asymmetricAtoms: [SKAsymmetricAtom] = oldLeaves.map { $0.representedObject }
+  let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+  
+  let builtRoots: [SKAtomTreeNode]?
+  if let explicitSchemes: [SKBuildingBlockAssigner.Scheme] = explicitSchemes
+  {
+    builtRoots = SKBuildingBlockAssigner.build(from: asymmetricAtoms, bonds: bonds, schemes: explicitSchemes, materialType: structure.chemicalMaterialType, coordinates: coordinates)
+  }
+  else
+  {
+    builtRoots = SKBuildingBlockAssigner.build(from: asymmetricAtoms, bonds: bonds, materialType: structure.chemicalMaterialType, coordinates: coordinates)
+  }
+  guard let newRoots: [SKAtomTreeNode] = builtRoots, !newRoots.isEmpty else
+  {
+    return pyBool(false)
+  }
+  
+  func restoreLeafStyles(_ nodes: [SKAtomTreeNode])
+  {
+    for node in nodes
+    {
+      if !node.isGroup, let saved = styleByAtom[ObjectIdentifier(node.representedObject)]
+      {
+        node.styleOverride = saved.style
+        node.styleScaleFactor = saved.scale
+      }
+      if !node.childNodes.isEmpty
+      {
+        restoreLeafStyles(node.childNodes)
+      }
+    }
+  }
+  restoreLeafStyles(newRoots)
+  
+  structure.atomTreeController.rootNodes = newRoots
+  structure.atomTreeController.selectedTreeNodes = []
+  structure.atomTreeController.tag()
+  structure.atomTreeController.updateFilteredNodes()
+  SKBuildingBlockAssigner.reorderBonds(of: structure.bondSetController)
+  structure.invalidatePolyhedraCache()
+  
+  ctx.dirtyNonCurrentAOStructures[ObjectIdentifier(structure)] = structure
+  ctx.markDirty([.appearance, .visibility], structure: structure)
+  ctx.flushIfNotBatched()
+  return pyBool(true)
+}
+
+private let pyDetectCBUs: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 1,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)) else
+  {
+    return pySetError(PyExc_TypeError, "detect_cbus(structure_index, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 2 ? extractInt(PyTuple_GetItem(args, 1)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else
+  {
+    return PyList_New(0)
+  }
+  
+  let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map { $0.representedObject }
+  let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+  let detected: [SKBuildingBlockAssigner.DetectedCBU] = SKBuildingBlockAssigner.detectZeoliteCBUs(from: asymmetricAtoms, bonds: bonds, coordinates: coordinates)
+  
+  guard let list: PyObjPtr = PyList_New(detected.count) else { return nil }
+  for (i, cbu) in detected.enumerated()
+  {
+    guard let dict: PyObjPtr = __PyDict_New() else { __Py_DecRef(list); return nil }
+    pyDictSet(dict, "symbol", pyString(cbu.symbol))
+    pyDictSet(dict, "face_symbol", pyString(cbu.faceSymbol))
+    pyDictSet(dict, "description", pyString(cbu.unitDescription))
+    pyDictSet(dict, "size", pyInt(cbu.size))
+    pyDictSet(dict, "count", pyInt(cbu.occurrenceCount))
+    
+    if let atomIdxList: PyObjPtr = PyList_New(cbu.asymmetricAtomIndices.count)
+    {
+      for (k, idx) in cbu.asymmetricAtomIndices.enumerated()
+      {
+        if let v: PyObjPtr = pyInt(idx) { __PyList_SetItem(atomIdxList, k, v) }
+      }
+      pyDictSet(dict, "atom_indices", atomIdxList)
+    }
+    if let occList: PyObjPtr = PyList_New(cbu.occurrenceAsymmetricAtomIndices.count)
+    {
+      for (k, occ) in cbu.occurrenceAsymmetricAtomIndices.enumerated()
+      {
+        if let sub: PyObjPtr = PyList_New(occ.count)
+        {
+          for (m, idx) in occ.enumerated()
+          {
+            if let v: PyObjPtr = pyInt(idx) { __PyList_SetItem(sub, m, v) }
+          }
+          __PyList_SetItem(occList, k, sub)
+        }
+      }
+      pyDictSet(dict, "occurrences", occList)
+    }
+    __PyList_SetItem(list, i, dict)
+  }
+  return list
+}
+
+private let pyGetTiles: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 1,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)) else
+  {
+    return pySetError(PyExc_TypeError, "get_tiles(structure_index, mode='auto', frame=-1) expected")
+  }
+  let mode: String = (PyTuple_Size(args) >= 2 ? extractString(PyTuple_GetItem(args, 1)) : nil) ?? "auto"
+  let frame: Int = (PyTuple_Size(args) >= 3 ? extractInt(PyTuple_GetItem(args, 2)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else
+  {
+    return pyNone()
+  }
+  if case .nonPeriodic = coordinates { return pyNone() }
+  
+  let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map { $0.representedObject }
+  guard !asymmetricAtoms.isEmpty else { return pyNone() }
+  let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+  
+  let lower: String = mode.lowercased()
+  let extractedNet: SKNaturalTilingAssigner.ExtractedNet?
+  if lower == "zif"
+  {
+    extractedNet = SKNaturalTilingAssigner.extractZIFNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+  }
+  else if lower == "zeolite"
+  {
+    extractedNet = SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+  }
+  else
+  {
+    if structure.chemicalMaterialType == .zif
+    {
+      extractedNet = SKNaturalTilingAssigner.extractZIFNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+        ?? SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+    }
+    else
+    {
+      extractedNet = SKNaturalTilingAssigner.extractNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+        ?? SKNaturalTilingAssigner.extractZIFNet(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+    }
+  }
+  
+  guard let net: SKNaturalTilingAssigner.ExtractedNet = extractedNet,
+        let mapped: SKNaturalTilingAssigner.MappedTiling = SKNaturalTilingAssigner.compute(extractedNet: net) else
+  {
+    return pyNone()
+  }
+  
+  let tiling: SKNaturalTilingAssigner.NaturalTiling = mapped.tiling
+  if structure.polyhedraDrawRanges.count != tiling.tileTypes.count || !structure.polyhedraMatchesCurrentCellTransform
+  {
+    structure.setNaturalTilingPolyhedra(mapped,
+                                        colors: structure.polyhedraSavedColors,
+                                        visibleTypeIndices: structure.polyhedraSavedVisibleIndices)
+    ctx.renderTabController?.reloadPolyhedraData()
+  }
+  
+  guard let dict: PyObjPtr = __PyDict_New() else { return nil }
+  pyDictSet(dict, "signature", pyString(tiling.signature))
+  pyDictSet(dict, "is_space_filling", pyBool(tiling.isSpaceFilling))
+  pyDictSet(dict, "transitivity", pyTuple4(Double(tiling.transitivity.x), Double(tiling.transitivity.y), Double(tiling.transitivity.z), Double(tiling.transitivity.w)))
+  
+  if let typeList: PyObjPtr = PyList_New(tiling.tileTypes.count)
+  {
+    for (typeIdx, tileType) in tiling.tileTypes.enumerated()
+    {
+      guard let td: PyObjPtr = __PyDict_New() else { __Py_DecRef(typeList); __Py_DecRef(dict); return nil }
+      pyDictSet(td, "index", pyInt(typeIdx))
+      pyDictSet(td, "code", pyString(tileType.knownCode ?? ""))
+      pyDictSet(td, "face_symbol", pyString(tileType.faceSymbol))
+      pyDictSet(td, "vertices", pyInt(tileType.vertexCount))
+      pyDictSet(td, "edges", pyInt(tileType.edgeCount))
+      pyDictSet(td, "faces", pyInt(tileType.faceCount))
+      pyDictSet(td, "count", pyInt(tileType.countPerUnitCell))
+      pyDictSet(td, "volume", pyDouble(tileType.averageVolume))
+      
+      let rangeVisible: Bool = typeIdx < structure.polyhedraDrawRanges.count
+        ? (structure.drawPolyhedra && structure.polyhedraDrawRanges[typeIdx].isVisible)
+        : false
+      pyDictSet(td, "visible", pyBool(rangeVisible))
+      
+      let color: NSColor
+      if typeIdx < structure.polyhedraDrawRanges.count
+      {
+        let c: SIMD4<Float> = structure.polyhedraDrawRanges[typeIdx].color
+        color = NSColor(calibratedRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: CGFloat(c.w))
+      }
+      else
+      {
+        color = Structure.defaultTilePolyhedronColor(at: typeIdx)
+      }
+      pyDictSet(td, "color", nsColorToTuple(color))
+      
+      let atomIndices: [Int] = typeIdx < mapped.tileTypeAsymmetricAtomIndices.count ? mapped.tileTypeAsymmetricAtomIndices[typeIdx] : []
+      if let idxList: PyObjPtr = PyList_New(atomIndices.count)
+      {
+        for (k, aIdx) in atomIndices.enumerated()
+        {
+          if let v: PyObjPtr = pyInt(aIdx) { __PyList_SetItem(idxList, k, v) }
+        }
+        pyDictSet(td, "atom_indices", idxList)
+      }
+      __PyList_SetItem(typeList, typeIdx, td)
+    }
+    pyDictSet(dict, "tile_types", typeList)
+  }
+  return dict
+}
+
+private let pyGetPolyhedra: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 1,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)) else
+  {
+    return pySetError(PyExc_TypeError, "get_polyhedra(structure_index, mode='auto', frame=-1) expected")
+  }
+  let mode: String = (PyTuple_Size(args) >= 2 ? extractString(PyTuple_GetItem(args, 1)) : nil) ?? "auto"
+  let frame: Int = (PyTuple_Size(args) >= 3 ? extractInt(PyTuple_GetItem(args, 2)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  guard let coordinates: SKBuildingBlockAssigner.Coordinates = structure.buildingBlockCoordinates else
+  {
+    return PyList_New(0)
+  }
+  if case .nonPeriodic = coordinates { return PyList_New(0) }
+  
+  let asymmetricAtoms: [SKAsymmetricAtom] = structure.atomTreeController.flattenedLeafNodes().map { $0.representedObject }
+  guard !asymmetricAtoms.isEmpty else { return PyList_New(0) }
+  let bonds: [SKBondNode] = structure.bondSetController.bonds.isEmpty ? structure.computeBonds() : structure.bondSetController.bonds
+  
+  let lower: String = mode.lowercased()
+  let mapped: SKCoordinationPolyhedraAssigner.MappedPolyhedra?
+  if lower == "perovskite" || (lower == "auto" && structure.chemicalMaterialType == .perovskite)
+  {
+    mapped = SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+      ?? SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+  }
+  else
+  {
+    mapped = SKCoordinationPolyhedraAssigner.computeMetalCoordinationPolyhedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+      ?? SKCoordinationPolyhedraAssigner.computePerovskiteOctahedra(from: asymmetricAtoms, cell: structure.cell, bonds: bonds, coordinates: coordinates)
+  }
+  
+  guard let polyhedra: SKCoordinationPolyhedraAssigner.MappedPolyhedra = mapped else
+  {
+    return PyList_New(0)
+  }
+  
+  if structure.polyhedraDrawRanges.count != polyhedra.polyhedronTypes.count || !structure.polyhedraMatchesCurrentCellTransform
+  {
+    structure.setCoordinationPolyhedra(polyhedra,
+                                       colors: structure.polyhedraSavedColors,
+                                       visibleTypeIndices: structure.polyhedraSavedVisibleIndices)
+    ctx.renderTabController?.reloadPolyhedraData()
+  }
+  
+  guard let list: PyObjPtr = PyList_New(polyhedra.polyhedronTypes.count) else { return nil }
+  for (typeIdx, polyType) in polyhedra.polyhedronTypes.enumerated()
+  {
+    guard let pd: PyObjPtr = __PyDict_New() else { __Py_DecRef(list); return nil }
+    pyDictSet(pd, "index", pyInt(typeIdx))
+    pyDictSet(pd, "label", pyString(polyType.label))
+    pyDictSet(pd, "center_element", pyString(elementSymbol(for: polyType.centerAtomicNumber)))
+    pyDictSet(pd, "coordination_number", pyInt(polyType.coordinationNumber))
+    pyDictSet(pd, "count", pyInt(polyType.countPerUnitCell))
+    pyDictSet(pd, "volume", pyDouble(polyType.averageVolume))
+    pyDictSet(pd, "bond_length", pyDouble(polyType.averageBondLength))
+    
+    let rangeVisible: Bool = typeIdx < structure.polyhedraDrawRanges.count
+      ? (structure.drawPolyhedra && structure.polyhedraDrawRanges[typeIdx].isVisible)
+      : false
+    pyDictSet(pd, "visible", pyBool(rangeVisible))
+    
+    let color: NSColor
+    if typeIdx < structure.polyhedraDrawRanges.count
+    {
+      let c: SIMD4<Float> = structure.polyhedraDrawRanges[typeIdx].color
+      color = NSColor(calibratedRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: CGFloat(c.w))
+    }
+    else
+    {
+      color = Structure.defaultTilePolyhedronColor(at: typeIdx)
+    }
+    pyDictSet(pd, "color", nsColorToTuple(color))
+    
+    if let idxList: PyObjPtr = PyList_New(polyType.asymmetricAtomIndices.count)
+    {
+      for (k, aIdx) in polyType.asymmetricAtomIndices.enumerated()
+      {
+        if let v: PyObjPtr = pyInt(aIdx) { __PyList_SetItem(idxList, k, v) }
+      }
+      pyDictSet(pd, "atom_indices", idxList)
+    }
+    __PyList_SetItem(list, typeIdx, pd)
+  }
+  return list
+}
+
+private let pySetPolyhedronTypeProp: PyCFunction = { _, args in
+  guard let ctx: PythonBridgeContext = PythonBridgeRegistry.shared.currentContext() else
+  {
+    return pySetError(PyExc_RuntimeError, "No active iRASPA window context")
+  }
+  guard let args = args, PyTuple_Size(args) >= 4,
+        let structIdx: Int = extractInt(PyTuple_GetItem(args, 0)),
+        let typeIdx: Int = extractInt(PyTuple_GetItem(args, 1)),
+        let prop: String = extractString(PyTuple_GetItem(args, 2)),
+        let valueObj: PyObjPtr = PyTuple_GetItem(args, 3) else
+  {
+    return pySetError(PyExc_TypeError, "set_polyhedron_type_prop(structure_index, type_index, prop, value, frame=-1) expected")
+  }
+  let frame: Int = (PyTuple_Size(args) >= 5 ? extractInt(PyTuple_GetItem(args, 4)) : nil) ?? -1
+  guard let structure: Structure = ctx.structure(at: structIdx, frame: frame) else
+  {
+    return pySetError(PyExc_IndexError, "Invalid structure index \(structIdx) or frame \(frame)")
+  }
+  
+  if structure.polyhedraDrawRanges.isEmpty || !structure.polyhedraMatchesCurrentCellTransform
+  {
+    ensurePolyhedraMeshBuilt(for: structure)
+  }
+  guard typeIdx >= 0 && typeIdx < structure.polyhedraDrawRanges.count else
+  {
+    return pySetError(PyExc_IndexError, "Polyhedron/tile type index \(typeIdx) out of range (count: \(structure.polyhedraDrawRanges.count))")
+  }
+  
+  switch prop.lowercased()
+  {
+  case "visible":
+    guard let visible: Bool = extractBool(valueObj) else { return pySetError(PyExc_TypeError, "visible must be a bool") }
+    structure.polyhedraDrawRanges[typeIdx].isVisible = visible
+    let anyVisible: Bool = structure.polyhedraDrawRanges.contains { $0.isVisible }
+    structure.drawPolyhedra = anyVisible
+    structure.polyhedraSavedVisibleIndices = Set(structure.polyhedraDrawRanges.indices.filter { structure.polyhedraDrawRanges[$0].isVisible })
+  case "solo":
+    for idx in structure.polyhedraDrawRanges.indices
+    {
+      structure.polyhedraDrawRanges[idx].isVisible = (idx == typeIdx)
+    }
+    structure.drawPolyhedra = true
+    structure.polyhedraSavedVisibleIndices = [typeIdx]
+  case "color":
+    let nsColor: NSColor
+    if pyIsNone(valueObj)
+    {
+      nsColor = Structure.defaultTilePolyhedronColor(at: typeIdx)
+    }
+    else if let c: NSColor = extractColor(valueObj)
+    {
+      nsColor = c
+    }
+    else
+    {
+      return pySetError(PyExc_ValueError, "color must be a color name, '#RRGGBB', (r, g, b[, a]), or None")
+    }
+    structure.polyhedraDrawRanges[typeIdx].color = SIMD4<Float>(color: nsColor)
+    structure.polyhedraSavedColors = structure.polyhedraDrawRanges.map { range in
+      NSColor(calibratedRed: CGFloat(range.color.x), green: CGFloat(range.color.y), blue: CGFloat(range.color.z), alpha: CGFloat(range.color.w))
+    }
+  default:
+    return pySetError(PyExc_AttributeError, "Unknown polyhedron type property '\(prop)'")
+  }
+  
+  ctx.renderTabController?.reloadPolyhedraData()
+  ctx.markDirty(.appearance, structure: structure)
+  ctx.flushIfNotBatched()
+  return pyNone()
+}
+
 // MARK: - Module Registration
 
 private let nativeModuleName: UnsafeMutablePointer<Int8>! = strdup("_iraspa_native")
@@ -5710,6 +6226,11 @@ private var nativeModuleMethods: [PyMethodDef] = [
   PyMethodDef(ml_name: strdup("set_group_prop"),       ml_meth: pySetGroupProp,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("create_group"),         ml_meth: pyCreateGroup,         ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef(ml_name: strdup("ungroup"),              ml_meth: pyUngroup,             ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("assign_building_blocks"), ml_meth: pyAssignBuildingBlocks, ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("detect_cbus"),          ml_meth: pyDetectCBUs,          ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("get_tiles"),            ml_meth: pyGetTiles,            ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("get_polyhedra"),        ml_meth: pyGetPolyhedra,        ml_flags: Int32(METH_VARARGS), ml_doc: nil),
+  PyMethodDef(ml_name: strdup("set_polyhedron_type_prop"), ml_meth: pySetPolyhedronTypeProp, ml_flags: Int32(METH_VARARGS), ml_doc: nil),
   PyMethodDef()
 ]
 

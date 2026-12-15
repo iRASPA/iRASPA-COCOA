@@ -931,6 +931,170 @@ class AtomGroup:
     return "<AtomGroup '%s' (%s)>" % (info["path"], ", ".join(parts))
 
 
+class DetectedCBU:
+  """An official IZA Composite Building Unit detected in a zeolite structure."""
+
+  def __init__(self, structure_index, info, frame=-1):
+    self._structure_index = int(structure_index)
+    self.frame = int(frame)
+    self.symbol = info["symbol"]
+    self.face_symbol = info["face_symbol"]
+    self.description = info["description"]
+    self.size = int(info["size"])
+    self.count = int(info["count"])
+    self._atom_indices = list(info["atom_indices"])
+    self._occurrences = [list(occ) for occ in info["occurrences"]]
+
+  @property
+  def atoms(self):
+    return AtomSel(self._structure_index, self._atom_indices, query="cbu %s" % self.symbol, frame=self.frame)
+
+  @property
+  def occurrences(self):
+    return [AtomSel(self._structure_index, occ, query="cbu %s #%d" % (self.symbol, i + 1), frame=self.frame)
+            for i, occ in enumerate(self._occurrences)]
+
+  def select(self, mode="replace"):
+    return self.atoms.select(mode=mode)
+
+  def focus(self):
+    return self.atoms.focus()
+
+  def __len__(self):
+    return self.count
+
+  def __repr__(self):
+    fs = (" " + self.face_symbol) if self.face_symbol else ""
+    return "<CBU %s%s (%d T-atoms, x%d)>" % (self.symbol, fs, self.size, self.count)
+
+
+class TileType:
+  """Live handle to one natural tile / cage type in a zeolite or ZIF natural tiling."""
+
+  def __init__(self, structure_index, info, signature="", transitivity=None, frame=-1):
+    self._structure_index = int(structure_index)
+    self.frame = int(frame)
+    self.index = int(info["index"])
+    self.code = info["code"]
+    self.face_symbol = info["face_symbol"]
+    self.vertices = int(info["vertices"])
+    self.edges = int(info["edges"])
+    self.faces = int(info["faces"])
+    self.count = int(info["count"])
+    self.volume = float(info["volume"])
+    self.signature = signature
+    self.transitivity = tuple(int(round(v)) for v in transitivity) if transitivity else None
+    self._atom_indices = list(info["atom_indices"])
+    self._visible = bool(info["visible"])
+    self._color = tuple(info["color"])
+
+  @property
+  def visible(self):
+    return self._visible
+
+  @visible.setter
+  def visible(self, value):
+    _native.set_polyhedron_type_prop(self._structure_index, self.index, "visible", bool(value), self.frame)
+    self._visible = bool(value)
+
+  @property
+  def atoms(self):
+    label = self.code if self.code else self.face_symbol
+    return AtomSel(self._structure_index, self._atom_indices, query="tile %s" % label, frame=self.frame)
+
+  def show(self):
+    """Show this tile type's polyhedra in 3D."""
+    self.visible = True
+    return self
+
+  def hide(self):
+    """Hide this tile type's polyhedra in 3D."""
+    self.visible = False
+    return self
+
+  def solo(self):
+    """Show only this tile type's polyhedra and hide all other tile types."""
+    _native.set_polyhedron_type_prop(self._structure_index, self.index, "solo", True, self.frame)
+    self._visible = True
+    return self
+
+  def color(self, value=None):
+    """Set this tile type's polyhedron color (name, '#RRGGBB', (r,g,b), or None to reset)."""
+    _native.set_polyhedron_type_prop(self._structure_index, self.index, "color", value, self.frame)
+    return self
+
+  def select(self, mode="replace"):
+    """Select the framework atoms participating in this tile type."""
+    return self.atoms.select(mode=mode)
+
+  def focus(self):
+    """Focus the 3D camera on the atoms participating in this tile type."""
+    return self.atoms.focus()
+
+  def __repr__(self):
+    code_str = ("%s " % self.code) if self.code else ""
+    return "<TileType[%d] %s%s (x%d, vol=%.1f A^3)>" % (self.index, code_str, self.face_symbol, self.count, self.volume)
+
+
+class PolyhedronType:
+  """Live handle to one coordination polyhedron type (e.g. MOF metal clusters or perovskite BX6 octahedra)."""
+
+  def __init__(self, structure_index, info, frame=-1):
+    self._structure_index = int(structure_index)
+    self.frame = int(frame)
+    self.index = int(info["index"])
+    self.label = info["label"]
+    self.center_element = info["center_element"]
+    self.coordination_number = int(info["coordination_number"])
+    self.count = int(info["count"])
+    self.volume = float(info["volume"])
+    self.bond_length = float(info["bond_length"])
+    self._atom_indices = list(info["atom_indices"])
+    self._visible = bool(info["visible"])
+    self._color = tuple(info["color"])
+
+  @property
+  def visible(self):
+    return self._visible
+
+  @visible.setter
+  def visible(self, value):
+    _native.set_polyhedron_type_prop(self._structure_index, self.index, "visible", bool(value), self.frame)
+    self._visible = bool(value)
+
+  @property
+  def atoms(self):
+    return AtomSel(self._structure_index, self._atom_indices, query="polyhedron %s" % self.label, frame=self.frame)
+
+  def show(self):
+    self.visible = True
+    return self
+
+  def hide(self):
+    self.visible = False
+    return self
+
+  def solo(self):
+    _native.set_polyhedron_type_prop(self._structure_index, self.index, "solo", True, self.frame)
+    self._visible = True
+    return self
+
+  def color(self, value=None):
+    _native.set_polyhedron_type_prop(self._structure_index, self.index, "color", value, self.frame)
+    return self
+
+  def select(self, mode="replace"):
+    return self.atoms.select(mode=mode)
+
+  def focus(self):
+    return self.atoms.focus()
+
+  def __repr__(self):
+    return "<PolyhedronType[%d] %s (CN=%d, x%d, vol=%.2f A^3)>" % (
+      self.index, self.label, self.coordination_number, self.count, self.volume
+    )
+
+
 class _AllFramesStructureProxy:
   """Proxy returned by `structure.all_frames` that broadcasts property writes across all frames."""
 
@@ -1132,6 +1296,50 @@ class Structure:
     return self._info()["has_ribbon"]
 
   @property
+  def material_type(self):
+    return self._info()["material_type"]
+
+  @property
+  def draw_polyhedra(self):
+    return self._info()["draw_polyhedra"]
+
+  @draw_polyhedra.setter
+  def draw_polyhedra(self, value):
+    self._set("draw_polyhedra", bool(value))
+
+  @property
+  def polyhedra_opacity(self):
+    return self._info()["polyhedra_opacity"]
+
+  @polyhedra_opacity.setter
+  def polyhedra_opacity(self, value):
+    self._set("polyhedra_opacity", float(value))
+
+  @property
+  def polyhedra_clip(self):
+    return self._info()["polyhedra_clip"]
+
+  @polyhedra_clip.setter
+  def polyhedra_clip(self, value):
+    self._set("polyhedra_clip", bool(value))
+
+  @property
+  def polyhedra_edge_strength(self):
+    return self._info()["polyhedra_edge_strength"]
+
+  @polyhedra_edge_strength.setter
+  def polyhedra_edge_strength(self, value):
+    self._set("polyhedra_edge_strength", float(value))
+
+  def show_polyhedra(self):
+    self.draw_polyhedra = True
+    return self
+
+  def hide_polyhedra(self):
+    self.draw_polyhedra = False
+    return self
+
+  @property
   def draw_unit_cell(self):
     return self._info()["draw_unit_cell"]
 
@@ -1237,6 +1445,31 @@ class Structure:
     g = AtomGroup(self.index, key, frame=int(frame))
     g._info()
     return g
+
+  def assign_building_blocks(self, scheme="auto", frame=-1):
+    """Organize this structure's Atom Tree into building blocks ('auto', 'sbu', 'cbu', 'mof', 'cof', 'perovskite', 'pieces')."""
+    ok = _native.assign_building_blocks(self.index, str(scheme), int(frame))
+    return self.groups(frame=frame) if ok else []
+
+  def cbus(self, frame=-1):
+    """Detect all official IZA Composite Building Units (cages, double rings, chains) in a zeolite structure."""
+    raw = _native.detect_cbus(self.index, int(frame))
+    return [DetectedCBU(self.index, item, frame=int(frame)) for item in raw]
+
+  def tiles(self, mode="auto", frame=-1):
+    """Compute the natural tiling (zeolite/ZIF cages) and return live TileType handles."""
+    data = _native.get_tiles(self.index, str(mode), int(frame))
+    if data is None:
+      return []
+    sig = data.get("signature", "")
+    trans = data.get("transitivity", None)
+    return [TileType(self.index, item, signature=sig, transitivity=trans, frame=int(frame))
+            for item in data.get("tile_types", [])]
+
+  def polyhedra(self, mode="auto", frame=-1):
+    """Compute metal coordination polyhedra (MOFs / perovskites) and return live PolyhedronType handles."""
+    raw = _native.get_polyhedra(self.index, str(mode), int(frame))
+    return [PolyhedronType(self.index, item, frame=int(frame)) for item in raw]
 
   def clear_selection(self):
     _native.set_selection(self.index, [], "clear")
@@ -1485,6 +1718,38 @@ def group(key, struct=None, frame=-1):
   if target is None:
     raise RuntimeError("No active structure in the current project")
   return target.group(key, frame=frame)
+
+
+def assign_building_blocks(scheme="auto", struct=None, frame=-1):
+  """Auto-group the active structure into building blocks ('auto', 'sbu', 'cbu', 'mof', 'cof', 'perovskite', 'pieces')."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.assign_building_blocks(scheme=scheme, frame=frame)
+
+
+def cbus(struct=None, frame=-1):
+  """Detect all official IZA Composite Building Units (CBUs) in the active zeolite structure."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.cbus(frame=frame)
+
+
+def tiles(mode="auto", struct=None, frame=-1):
+  """Compute natural tiling cages/tiles on the active zeolite or ZIF structure and return live TileType handles."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.tiles(mode=mode, frame=frame)
+
+
+def polyhedra(mode="auto", struct=None, frame=-1):
+  """Compute metal coordination polyhedra on the active MOF or perovskite structure and return live PolyhedronType handles."""
+  target = struct if isinstance(struct, Structure) else _get_active_structure()
+  if target is None:
+    raise RuntimeError("No active structure in the current project")
+  return target.polyhedra(mode=mode, frame=frame)
 
 
 def choose_folder(prompt="Choose"):

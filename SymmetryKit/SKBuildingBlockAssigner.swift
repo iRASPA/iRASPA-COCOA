@@ -280,13 +280,9 @@ public enum SKBuildingBlockAssigner
     bondSetController.tag()
   }
 
-  /// The groups of building blocks, or nil when none of the schemes of the material applies to the structure.
-  /// The atoms keep their order within a group.
-  public static func build(from asymmetricAtoms: [SKAsymmetricAtom], bonds: [SKBondNode], materialType: SKStructure.MaterialType, coordinates: Coordinates = .fractional) -> [SKAtomTreeNode]?
+  /// Builds the periodic bond graph from asymmetric atoms and bonds, or nil when there are no copy atoms.
+  public static func buildGraph(from asymmetricAtoms: [SKAsymmetricAtom], bonds: [SKBondNode], coordinates: Coordinates = .fractional) -> (graph: SKBondGraph, atoms: [SKAtomCopy], indexOfAsymmetricAtom: [ObjectIdentifier: Int])?
   {
-    let schemes: [Scheme] = schemes(for: materialType)
-    guard !schemes.isEmpty else {return nil}
-
     let atoms: [SKAtomCopy] = asymmetricAtoms.flatMap{$0.copies}.filter{$0.type == .copy}
     guard !atoms.isEmpty else {return nil}
 
@@ -330,6 +326,25 @@ public enum SKBuildingBlockAssigner
     let symmetryClass: [Int] = atoms.indices.map{indexOfAsymmetricAtom[ObjectIdentifier(atoms[$0].asymmetricParentAtom)] ?? (asymmetricAtoms.count + $0)}
 
     let graph: SKBondGraph = SKBondGraph(atomicNumbers: atomicNumbers, neighbors: neighbors, symmetryClass: symmetryClass)
+    return (graph: graph, atoms: atoms, indexOfAsymmetricAtom: indexOfAsymmetricAtom)
+  }
+
+  /// The groups of building blocks, or nil when none of the schemes of the material applies to the structure.
+  /// The atoms keep their order within a group.
+  public static func build(from asymmetricAtoms: [SKAsymmetricAtom], bonds: [SKBondNode], materialType: SKStructure.MaterialType, coordinates: Coordinates = .fractional) -> [SKAtomTreeNode]?
+  {
+    let schemes: [Scheme] = schemes(for: materialType)
+    return build(from: asymmetricAtoms, bonds: bonds, schemes: schemes, materialType: materialType, coordinates: coordinates)
+  }
+
+  /// The groups of building blocks using an explicit list of schemes to try in order.
+  public static func build(from asymmetricAtoms: [SKAsymmetricAtom], bonds: [SKBondNode], schemes: [Scheme], materialType: SKStructure.MaterialType = .unspecified, coordinates: Coordinates = .fractional) -> [SKAtomTreeNode]?
+  {
+    guard !schemes.isEmpty else {return nil}
+    guard let built = buildGraph(from: asymmetricAtoms, bonds: bonds, coordinates: coordinates) else {return nil}
+    let graph: SKBondGraph = built.graph
+    let atoms: [SKAtomCopy] = built.atoms
+    let indexOfAsymmetricAtom: [ObjectIdentifier: Int] = built.indexOfAsymmetricAtom
 
     var assigned: SKBuildingBlocks? = nil
     for scheme in schemes
