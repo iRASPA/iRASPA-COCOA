@@ -591,6 +591,39 @@ public class RKCamera: NSObject, BinaryDecodable, BinaryEncodable, NSSecureCodin
     updateCameraForWindowResize(width: windowWidth, height: windowHeight)
   }
   
+  /// Keep a sphere in frame through subsequent rotations, preserving the
+  /// viewing direction and the actual scene bounds used by Reset Camera.
+  public func focus(on center: SIMD3<Double>, radius: Double)
+  {
+    initialized = true
+    panning = .zero
+    trucking = .zero
+    centerOfScene = center
+    centerOfRotation = center
+    boundingBoxAspectRatio = 1
+
+    let box = cameraBoundingBox.adjustForTransformation(modelMatrix)
+    let halfDepth = 0.5 * (box.maximum.z - box.minimum.z)
+    let halfAngle = 0.5 * angleOfView
+    let extent = max(2.5, radius) / max(0.25, min(resetPercentage, 1))
+    if isOrthographic
+    {
+      orthoScale = extent
+      distance.z = halfDepth + extent / tan(halfAngle)
+    }
+    else
+    {
+      // The limiting ray is tangent to the sphere. Keep orthoScale in
+      // sync with the depth convention used by setCameraToPerspective().
+      distance.z = max(halfDepth + 1, extent / sin(halfAngle))
+      orthoScale = (distance.z - halfDepth) * tan(halfAngle)
+    }
+    eye = center + distance
+    viewMatrix = RKCamera.GluLookAt(eye: eye, center: center, up: SIMD3<Double>(0, 1, 0))
+    updateCameraForWindowResize(width: windowWidth, height: windowHeight)
+    updateClippingPlanes()
+  }
+
   public func rotateCameraAroundAxisY(angle theta: Double)
   {
     let trackBallRotation: simd_quatd = simd_quatd(angle: theta, axis: SIMD3<Double>(0.0,1.0,0.0))

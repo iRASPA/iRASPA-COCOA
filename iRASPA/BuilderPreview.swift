@@ -17,6 +17,67 @@ final class BuilderPreview: NSView
   private var netOrigin = SIMD3<Double>.zero
   var hasNet: Bool { !bridges.isEmpty }
 
+  private weak var clashStructure: Structure?
+  private(set) var clashPositions: [SIMD3<Double>] = []
+
+  override func viewDidMoveToWindow()
+  {
+    super.viewDidMoveToWindow()
+    let name = Notification.Name(CameraNotificationStrings.didChangeNotification)
+    NotificationCenter.default.removeObserver(self, name: name, object: nil)
+    if let window
+    {
+      NotificationCenter.default.addObserver(self, selector: #selector(previewCameraDidChange(_:)),
+                                             name: name, object: window.windowController)
+    }
+  }
+
+  @objc private func previewCameraDidChange(_ notification: Notification) { refreshClashMarkers() }
+
+  func refreshClashMarkers()
+  {
+    if !clashPositions.isEmpty { needsDisplay = true }
+  }
+
+  func showClashes(_ chain: ChainPreviewView.Model?, in structure: Structure?)
+  {
+    clashStructure = structure
+    clashPositions = chain.map { model in model.clashes.map { model.positions[$0] } } ?? []
+    needsDisplay = true
+  }
+
+  // Draw screen-space rings so even atoms hidden behind a ribbon can be
+  // located without changing atom visibility, picking, or the document.
+  func projectedClashes() -> [NSPoint]
+  {
+    guard !clashPositions.isEmpty, let structure = clashStructure, structure.isVisible,
+          let viewport = renderer?.currentRenderViewController,
+          let camera = (viewport.interactivePreview ?? viewport.renderCameraSource)?.renderCamera else { return [] }
+    let metal = viewport.view
+    return clashPositions.compactMap { position in
+      let world = structure.absoluteCartesianScenePosition(for: position, replicaPosition: .zero)
+      let p = camera.myGluProject(world, inViewPort: metal.bounds)
+      guard (0...1).contains(p.z), p.x.isFinite, p.y.isFinite else { return nil }
+      return convert(NSPoint(x: p.x, y: p.y), from: metal)
+    }
+  }
+
+  private func drawClashes()
+  {
+    guard !clashPositions.isEmpty else { return }
+    let rings = NSBezierPath()
+    for point in projectedClashes()
+    {
+      rings.appendOval(in: NSRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12))
+    }
+    NSColor.black.withAlphaComponent(0.65).setStroke()
+    rings.lineWidth = 4
+    rings.stroke()
+    NSColor.systemOrange.setStroke()
+    rings.lineWidth = 2.5
+    rings.stroke()
+  }
+
   // Derive the editable net from actual Cu–O connections, not a second copy
   // of the model. Use the closest image so external edges cross the cell.
   func updateNet(_ structure: Structure?)
@@ -178,6 +239,7 @@ final class BuilderPreview: NSView
       NSColor.windowBackgroundColor.setFill()
       bounds.fill()
     }
+    drawClashes()
     _ = handles(draw:true)
     if showNet { return }
     guard let renderer, let plan = placement, let metal = renderer.currentRenderViewController?.view,

@@ -20,7 +20,8 @@ private final class TestRenderer: RenderTabViewController
   override func pickPoint(_ pointInTabView: NSPoint) -> [Int32] { pick }
   override func syncTransformationPanelToSelection(animated: Bool = true) {}
   override func viewDidLoad() {}
-  override func reloadData() {}
+  var onReload: (() -> Void)?
+  override func reloadData() { onReload?() }
 }
 
 private final class TestDrag: NSObject, NSDraggingInfo
@@ -634,6 +635,147 @@ struct MaterialsBuilderChecks
         let site = try g.structure(document: document)
         precondition(site.dnaRibbon!.backbone.nucleotideResidueCount == 1)
       }
+    }
+  }
+
+  @MainActor static func checkPreviewRotation()
+  {
+    // An off-origin chain with a short side branch, seen broadside and end-on.
+    let model = ChainPreviewView.Model(positions: [[2, 3, 5], [22, 3, 5], [12, 3, 5], [12, 5, 5], [12, 1, 5]],
+      atoms: Array(repeating: (6, true), count: 5), bonds: [])
+    let geometry = ChainPreviewView.PreviewGeometry(model)!
+    let bounds = NSRect(x: 0, y: 0, width: 360, height: 226)
+    for step in 0...24
+    {
+      let turn = simd_quatd(angle: Double(step) * .pi / 12, axis: SIMD3<Double>(0, 1, 0))
+      let (points, scale) = geometry.project(turn, in: bounds)
+      precondition(abs(scale - 10) < 1e-10)
+      precondition(simd_length(points[2]) < 1e-10)
+      precondition(abs(points[3].y - points[4].y - 40) < 1e-10)
+      precondition(abs(points[1].x - points[0].x - 200 * cos(Double(step) * .pi / 12)) < 1e-10)
+    }
+  }
+
+  @MainActor static func checkProteinCamera(_ camera: RKCamera, _ protein: Structure, _ project: ProjectStructureNode)
+  {
+    let box = project.renderBoundingBox
+    precondition(camera.boundingBox.minimum == box.minimum && camera.boundingBox.maximum == box.maximum)
+    let atoms = protein.atomTreeController.flattenedLeafNodes().map(\.representedObject)
+    let masses = atoms.map { PredefinedElements.sharedInstance.elementSet[$0.elementIdentifier].mass }
+    let center = zip(atoms, masses).reduce(SIMD3<Double>.zero) { $0 + $1.0.position * $1.1 } / masses.reduce(0, +)
+    let pivot = protein.absoluteCartesianScenePosition(for: center, replicaPosition: .zero)
+    precondition(simd_distance(camera.centerOfRotation, pivot) < 1e-8)
+    precondition(simd_distance(camera.centerOfScene, pivot) < 1e-8)
+    let rotation = camera.worldRotation
+    let viewport = NSRect(x: 0, y: 0, width: camera.windowWidth, height: camera.windowHeight)
+    let positions = atoms.map { protein.absoluteCartesianScenePosition(for: $0.position, replicaPosition: .zero) }
+    for step in 0..<12
+    {
+      camera.worldRotation = simd_quatd(angle: Double(step) * .pi / 6, axis: simd_normalize([1, 2, 3])) * rotation
+      let p = camera.myGluProject(pivot, inViewPort: viewport)
+      precondition(abs(p.x - viewport.midX) < 1e-7 && abs(p.y - viewport.midY) < 1e-7)
+      for position in positions
+      {
+        let q = camera.myGluProject(position, inViewPort: viewport)
+        precondition(viewport.contains(NSPoint(x: q.x, y: q.y)) && (0...1).contains(q.z))
+      }
+    }
+    camera.worldRotation = rotation
+  }
+
+  @MainActor static func checkImportedProtein(_ document: iRASPADocument) throws
+  {
+    // Two chains with overlapping residue numbers, an insertion code, a
+    // non-ideal backbone and no explicit connectivity in the input.
+    let sample = try ProteinRecipe(residues: ["VAL", "LYS", "THR", "PRO", "SER", "GLY"]).geometry()
+      .structure(document: document)
+    // Atom visibility can be controlled globally even when all leaf atoms
+    // are enabled. No edit should create a local style override.
+    for drawAtoms in [false, true]
+    {
+      sample.drawAtoms = drawAtoms
+      sample.drawBonds = drawAtoms
+      let edit = try ProteinEditDraft(sample)
+      try edit.insert("ALA", chain: 0, at: 2, document: document)
+      try edit.mutate(edit.chains[0][2], to: "LYS", document: document)
+      try edit.rotate(.chi1, at: edit.chains[0][2], to: 42)
+      let edited = Structure(copy: sample)
+      edited.atomTreeController = edit.atoms
+      edited.bondSetController = edit.bonds
+      precondition(edited.effectiveDrawAtoms == drawAtoms && edited.effectiveDrawBonds == drawAtoms)
+      let inserted = edit.atoms.flattenedLeafNodes().filter { ProteinEditDraft.Key($0.representedObject) == edit.chains[0][2] }
+      let rendered = edited.renderAtoms
+      precondition(!inserted.isEmpty && inserted.allSatisfy { (rendered[$0.representedObject.tag].position.w > 0) == drawAtoms })
+    }
+    let sites = sample.atomTreeController.flattenedLeafNodes().map(\.representedObject)
+    for atom in sites
+    {
+      let i = atom.residueSequenceNumber - 1
+      atom.chainIdentifier = i < 3 ? "A" : "B"
+      atom.residueSequenceNumber = [17, 17, 18, 17, 18, 19][i]
+      if i == 1 { atom.codeForInsertionOfResidues = "A" }
+      if i == 1 && atom.displayName == "CA" { atom.position.x += 0.125 }
+      sample.expandSymmetry(asymmetricAtom: atom)
+    }
+    sample.bondSetController.arrangedObjects = []
+    let positions = sites.map(\.position)
+    let draft = try ProteinEditDraft(sample)
+    precondition(draft.chains.count == 2 && draft.chains[0].map(\.label) == ["17","17A","18"])
+    let key = draft.chains[0][1]
+    precondition(draft.preview(key).positions == positions)
+    precondition(draft.angle(.phi, at: draft.chains[0][0]) == nil)
+    precondition(draft.angle(.psi, at: draft.chains[0][2]) == nil)
+    precondition(draft.angle(.omega, at: draft.chains[0][2]) == nil)
+    precondition((try? draft.rotate(.chi1, at: draft.chains[1][0], to: 42)) == nil)
+    for angle in [ProteinEditDraft.Angle.phi, .psi, .omega, .chi1, .chi2, .chi3, .chi4]
+    {
+      try draft.rotate(angle, at: key, to: 37)
+      precondition(abs(draft.angle(angle, at: key)! - 37) < 1e-8)
+    }
+    for (i, p) in draft.preview(key).positions.enumerated() where sites[i].chainIdentifier == "B"
+    { precondition(p == positions[i]) }
+    let before = draft.atoms.flattenedLeafNodes().map(\.representedObject).filter { $0.backBoneAtom }
+    let unchanged = before.map(\.position)
+    try draft.mutate(key, to: "TRP", document: document)
+    precondition(before.map(\.position) == unchanged && draft.code(key) == "TRP")
+    precondition(sites.map(\.position) == positions && draft.sourceIsCurrent)
+    sites[0].position.x += 1
+    precondition(!draft.sourceIsCurrent)
+  }
+
+  @MainActor static func checkProteinClashes(_ document: iRASPADocument) throws
+  {
+    // Atoms 0 and 3 straddle a grid boundary. Direct and two-bond neighbors,
+    // hydrogen and mutually exclusive alternate locations must be ignored.
+    let check = ProteinClashCheck(elements: [6, 6, 6, 8, 1], edges: [(0,1), (1,2), (2,3)])
+    let contacts = try check.evaluate([[-0.1,0,0], [1,0,0], [1,1,0], [0,1,0], [0,0,0]])
+    precondition(contacts.pairs == 1 && contacts.atoms == [0,3])
+    let alternate = ProteinClashCheck(elements: [6,6], edges: [], alternates: ["A","B"])
+    let exclusive = try alternate.evaluate([.zero,.zero])
+    precondition(exclusive.atoms.isEmpty)
+
+    // The default TYR side chain overlaps the preceding turn of this helix.
+    var recipe = ProteinRecipe(residues: Array(repeating: "ALA", count: 12))
+    recipe.residues[5] = "TYR"
+    let baseline = try recipe.geometry()
+    let (selected, rotamers) = try recipe.preview(choosingRotamerAt: 5)
+    precondition(!baseline.clashes.isEmpty && selected.clashes.isEmpty && rotamers[5] != nil)
+    for insert in [false, true]
+    {
+      let source = try ProteinRecipe(residues: Array(repeating: "ALA", count: insert ? 11 : 12))
+        .geometry().structure(document: document)
+      let original = source.atomTreeController.flattenedLeafNodes().map { $0.representedObject.position }
+      let draft = try ProteinEditDraft(source)
+      if insert { try draft.insert("TYR", chain: 0, at: 5, document: document) }
+      else { try draft.mutate(draft.chains[0][5], to: "TYR", document: document) }
+      let key = draft.chains[0][5]
+      precondition(draft.contacts.pairs == 0 && draft.preview(key).clashes.isEmpty)
+      let chosen = draft.angle(.chi1, at: key)!
+      try draft.rotate(.chi1, at: key, to: -60)
+      precondition(!draft.preview(key).clashes.isEmpty && abs(draft.angle(.chi1, at: key)! + 60) < 1e-6)
+      try draft.rotate(.chi1, at: key, to: chosen)
+      precondition(draft.contacts.atoms.isEmpty)
+      precondition(source.atomTreeController.flattenedLeafNodes().map { $0.representedObject.position } == original)
     }
   }
 
@@ -1490,7 +1632,10 @@ struct MaterialsBuilderChecks
     try checkPolymerArchive(periodicPP)
     undo.undo()
     builderTabs.modelChanged()
+    checkPreviewRotation()
     try checkProteinGeometry(document)
+    try checkProteinClashes(document)
+    try checkImportedProtein(document)
     selectBuilder("Protein Builder")
     let proteinPage = builderTabs.activeBuilder as! ProteinBuilderViewController
     let proteinButtons = proteinPage.view.allSubViewsOf(type: NSButton.self)
@@ -1508,10 +1653,193 @@ struct MaterialsBuilderChecks
       popup.selectItem(withTitle: title)
       popup.sendAction(popup.action, to: popup.target)
     }
+    renderer.testView.renderDataSource = project
+    renderer.testView.renderCameraSource = project
+    func liveProtein() -> Structure?
+    {
+      renderer.testView.interactivePreview?.renderStructures.first as? Structure
+    }
+    let sequenceView = text as! ProteinSequenceView
+    let tiles = proteinPage.view.allSubViewsOf(type: ProteinResidueButton.self)
+    precondition(tiles.count == 20 && Set(tiles.map(\.code)) == Set(ProteinRecipe.codes))
+    func drop(_ code: String, at offset: Int, over length: Int = 0, cancel: Bool = false, pointer: NSPoint? = nil)
+    {
+      testWindow.layoutIfNeeded()
+      precondition(sequenceView.registeredDraggedTypes.contains(ProteinResidueButton.type), "Missing drop registration for \(code) in \(text.string)")
+      let drag = TestDrag()
+      let tile = tiles.first { $0.code == code }!
+      drag.draggingSource = tile
+      drag.draggingPasteboard.setString(code, forType: ProteinResidueButton.type)
+      let before = text.string
+      let rect = sequenceView.firstRect(forCharacterRange: NSRange(location: offset, length: length), actualRange: nil)
+      let x = length == 0 ? rect.minX + 0.1 : rect.midX
+      drag.draggingLocation = testWindow.convertPoint(fromScreen: pointer ?? NSPoint(x: x, y: rect.midY))
+      precondition(sequenceView.draggingEntered(drag) == .copy)
+      let target = sequenceView.marker
+      let targetRect: NSRect
+      switch target
+      {
+      case let .insert(location, gap):
+        targetRect = gap
+        if let pointer
+        {
+          let point = sequenceView.convert(testWindow.convertPoint(fromScreen: pointer), from: nil)
+          precondition(location == offset && gap.contains(point), "Misplaced wrap marker \(location) \(gap) for \(offset) \(point)")
+        }
+        precondition(length == 0 && gap.width >= 24 && gap.height > 0, "Unexpected gap for \(before) at \(offset)")
+      case let .replace(_, highlight):
+        targetRect = highlight
+        precondition(length > 0 && highlight.width >= rect.width, "Unexpected replacement for \(before) at \(offset)")
+      case nil: preconditionFailure("Missing residue drop target")
+      }
+      // Even a grab at a corner must leave the entire target row clear.
+      for corner in [NSPoint(x: tile.bounds.minX, y: tile.bounds.minY), NSPoint(x: tile.bounds.maxX, y: tile.bounds.maxY)]
+      {
+        let start = tile.convert(corner, to: nil)
+        let item = tile.draggingItem(at: start)
+        let frame = tile.convert(item.draggingFrame, to: nil).offsetBy(
+          dx: drag.draggingLocation.x - start.x, dy: drag.draggingLocation.y - start.y)
+        precondition(frame.maxY < sequenceView.convert(targetRect, to: nil).minY && frame.minX > drag.draggingLocation.x)
+      }
+      sequenceView.displayIfNeeded()
+      precondition(sequenceView.draggingUpdated(drag) == .copy && sequenceView.marker == target && text.string == before)
+      if cancel
+      {
+        sequenceView.draggingExited(drag)
+        precondition(text.string == before)
+      }
+      else
+      {
+        precondition(sequenceView.prepareForDragOperation(drag) && sequenceView.performDragOperation(drag))
+        sequenceView.concludeDragOperation(drag)
+      }
+      precondition(sequenceView.marker == nil)
+      drag.draggingPasteboard.releaseGlobally()
+    }
+    testWindow.layoutIfNeeded()
+    precondition(text.string == Array(repeating: "ALA", count: 12).joined(separator: " "))
+    precondition(tiles.allSatisfy { $0.title == $0.code && $0.bounds.width >= $0.intrinsicContentSize.width })
+    let sequenceScroll = sequenceView.enclosingScrollView!
+    func checkSequenceHeight(scrolling: Bool) -> CGFloat
+    {
+      testWindow.layoutIfNeeded()
+      let height = sequenceScroll.bounds.height
+      let limit = proteinPage.view.bounds.height / 3
+      precondition(height <= limit + 0.5 && (!scrolling || abs(height - limit) <= 0.5))
+      precondition(sequenceScroll.verticalScroller?.isHidden == !scrolling)
+      precondition((sequenceView.bounds.height > sequenceScroll.contentSize.height) == scrolling)
+      return height
+    }
+    let twoRows = checkSequenceHeight(scrolling: false)
+    let tileRects = tiles.map { $0.convert($0.bounds, to: proteinPage.view) }
+    let editorRect = sequenceScroll.convert(sequenceScroll.bounds, to: proteinPage.view)
+    let rows = Dictionary(grouping: tileRects, by: { $0.minY })
+    precondition(rows.count == 2)
+    for row in rows.values
+    {
+      let bounds = row.reduce(NSRect.null) { $0.union($1) }
+      precondition(row.count == 10 && bounds.minX == editorRect.minX && bounds.maxX == editorRect.maxX)
+    }
+    enterSequence("")
+    let oneRow = checkSequenceHeight(scrolling: false)
+    precondition(abs(twoRows - oneRow - ProteinSequenceView.rowHeight) < 1)
+    enterSequence("ALA\n")
+    precondition(checkSequenceHeight(scrolling: false) == twoRows)
+    enterSequence("")
+    drop("VAL", at: 0)
+    drop("GLY", at: 3)
+    precondition(text.string == "VAL GLY")
+    proteinOption("One-letter / FASTA")
+    precondition(text.string == "VG")
+    // Typing a new residue also chooses a side chain, while explicitly
+    // choosing the original angle must restore the clash.
+    enterSequence("AAAAAAAAAAA")
+    enterSequence("AAAAAYAAAAAA")
+    precondition(proteinPage.preview.clashPositions.isEmpty)
+    proteinOption("−60°")
+    precondition(!proteinPage.preview.clashPositions.isEmpty)
+    precondition(proteinPage.preview.projectedClashes().count == proteinPage.preview.clashPositions.count)
+    enterSequence("")
+    precondition(proteinPage.preview.clashPositions.isEmpty)
+    precondition(liveProtein() == nil)
+    drop("GLY", at: 0)
+    precondition(liveProtein()?.proteinRibbon?.backbone.alphaCarbonResidueCount == 1)
+    drop("VAL", at: 0)
+    drop("PRO", at: 2)
+    drop("THR", at: 1)
+    precondition(text.string == "VTGP", text.string)
+    precondition(liveProtein()?.proteinRibbon?.backbone.chains.first?.residues.map(\.residueName) == ["VAL","THR","GLY","PRO"])
+    precondition(renderer.testView.renderDataSource === project && renderer.testView.interactivePreview?.renderCamera !== project.renderCamera)
+    precondition(builderTabs.activeStructure === structure)
+    let selectedResidue = proteinPage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles == ProteinRecipe.codes }!
+    precondition(selectedResidue.titleOfSelectedItem == "THR")
+    text.setSelectedRange(NSRange(location: 2, length: 0))
+    tiles.first { $0.code == "TRP" }!.performClick(nil)
+    precondition(text.string == "VTWGP")
+    drop("SER", at: 2, cancel: true)
+    drop("GLU", at: 1, over: 1, cancel: true)
+    drop("LEU", at: 2, over: 1)
+    precondition(text.string == "VTLGP" && selectedResidue.titleOfSelectedItem == "LEU")
+    precondition(liveProtein()?.proteinRibbon?.backbone.chains[0].residues[2].residueName == "LEU")
+    enterSequence(">Title 🧬\nAS\nCA")
+    drop("TYR", at: 2)
+    precondition(text.string == ">Title 🧬\nYAS\nCA", text.string)
+    drop("TRP", at: (text.string as NSString).range(of: "CA").location, over: 1)
+    precondition(text.string == ">Title 🧬\nYAS\nWA", text.string)
+    proteinOption("Three-letter")
+    enterSequence("ALA-GLY,VAL")
+    drop("MET", at: 4)
+    precondition(text.string == "ALA-MET GLY,VAL", text.string)
+    drop("ASN", at: 3)
+    precondition(text.string == "ALA ASN-MET GLY,VAL", text.string)
+    drop("GLN", at: 8, over: 3)
+    precondition(text.string == "ALA ASN-GLN GLY,VAL" && selectedResidue.titleOfSelectedItem == "GLN")
+    proteinOption("One-letter / FASTA")
+    enterSequence("ASA")
+    proteinOption("2")
+    proteinOption("180°")
+    drop("ALA", at: 0)
+    proteinOption("3")
+    precondition(proteinPage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains("180°") }!.titleOfSelectedItem == "180°")
+    enterSequence("")
     enterSequence("A?")
     precondition(!addProtein.isEnabled)
-    enterSequence(String(repeating: "A", count: 128))
+    // A soft wrap must preserve the sequence. The same insertion offset
+    // can be targeted from either end of the two adjoining rows.
+    let longSequence = String(repeating: "ACDEFGHIKLMNPQRSTVWY", count: 14)
+    let initialPanelSize = proteinPage.view.bounds.size
+    enterSequence(longSequence)
+    let capped = checkSequenceHeight(scrolling: true)
+    precondition(proteinPage.view.bounds.size == initialPanelSize)
+    testWindow.setContentSize(NSSize(width: 1211, height: 750))
+    precondition(checkSequenceHeight(scrolling: true) > capped)
+    testWindow.setContentSize(NSSize(width: 1211, height: 510))
+    testWindow.layoutIfNeeded()
+    precondition(sequenceScroll.bounds.height <= proteinPage.view.bounds.height / 3 + 0.5)
+    precondition(sequenceScroll.verticalScroller?.isHidden == false)
+    precondition(proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!.bounds.height > 32)
+    testWindow.setContentSize(NSSize(width: 1211, height: 600))
+    testWindow.layoutIfNeeded()
+    sequenceView.scrollRangeToVisible(NSRange(location: 0, length: 1))
+    precondition(sequenceView.font?.pointSize == 26 && !sequenceView.isHorizontallyResizable)
+    func letterRect(_ index: Int) -> NSRect
+    {
+      sequenceView.firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: nil)
+    }
+    let top = letterRect(0)
+    guard let wrap = (1..<longSequence.count).first(where: { letterRect($0).midY < top.minY }) else
+    { preconditionFailure("An uninterrupted sequence must wrap.") }
+    let previous = letterRect(wrap - 1), next = letterRect(wrap)
+    precondition(sequenceView.visibleRect.height >= 3 * top.height && text.string == longSequence)
+    drop("PHE", at: wrap, cancel: true, pointer: NSPoint(x: previous.maxX - 0.1, y: previous.midY))
+    drop("LEU", at: wrap, cancel: true, pointer: NSPoint(x: next.minX + 0.1, y: next.midY))
+    drop("VAL", at: wrap, over: 1, cancel: true)
+    drop("GLY", at: wrap, pointer: NSPoint(x: next.minX + 0.1, y: next.midY))
+    precondition(text.string == longSequence.prefix(wrap) + "G" + longSequence.dropFirst(wrap))
+    sequenceView.scrollRangeToVisible(NSRange(location: longSequence.count, length: 1))
+    precondition(sequenceView.visibleRect.minY > 0)
     enterSequence(">Example\nAAAAAA\nAAAAAA")
+    precondition(abs(checkSequenceHeight(scrolling: false) - twoRows - ProteinSequenceView.rowHeight) < 1)
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     let preview = proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
     precondition(preview.chain?.atoms.count == 64)
@@ -1549,6 +1877,7 @@ struct MaterialsBuilderChecks
     precondition(addProtein.isEnabled)
     addProtein.sendAction(addProtein.action, to: addProtein.target)
     builderTabs.modelChanged()
+    precondition(liveProtein() == nil)
     let protein = builderTabs.activeStructure!
     precondition(builderTabs.activeBuilder === proteinPage && proteinPage.prefers(protein))
     precondition(protein.chemicalMaterialType == .protein && !RenderTabViewController.builderCanEdit(protein))
@@ -1564,6 +1893,276 @@ struct MaterialsBuilderChecks
       precondition(strip.map(\.letter).joined() == "ASAAAAAAAAAA")
       precondition(sample.bondSetController.bonds.count == sample.atomTreeController.flattenedLeafNodes().count - 1)
     }
+    // Entering an existing protein must not feed its sequence back through
+    // the ideal-chain generator. Each edit updates the document immediately.
+    let originalProteinTree = protein.atomTreeController
+    // Match the PDB importer. A side-chain edit alone leaves the ribbon in place.
+    for node in originalProteinTree.flattenedLeafNodes() { node.representedObject.isVisible = false }
+    let initialRibbon = protein.proteinRibbon!.ribbonMesh.vertices.map(\.position)
+    func checkAtomsHidden()
+    {
+      precondition(!protein.renderAtoms.contains { $0.position.w > 0 })
+      precondition(!protein.renderInternalBonds.contains { $0.position1.w > 0 })
+    }
+    checkAtomsHidden()
+    let originalPositions = originalProteinTree.flattenedLeafNodes().map { $0.representedObject.position }
+    let initialCodes = "ALA SER" + String(repeating: " ALA", count: 10)
+    precondition(!text.isEditable && text.string == initialCodes)
+    precondition(checkSequenceHeight(scrolling: false) == twoRows)
+    precondition(preview.chain?.positions == originalPositions)
+    precondition(!proteinButtons.contains { $0.title == "Apply" || $0.title == "Revert" })
+    proteinOption("Build New")
+    precondition(text.isEditable && text.string == ">Example\nASAAAAAAAAAA")
+    precondition(liveProtein() != nil && liveProtein() !== protein)
+    proteinOption("Edit Selected")
+    precondition(liveProtein() == nil && text.string == initialCodes)
+    text.setSelectedRange(NSRange(location: 5, length: 0))
+    precondition(text.selectedRange() == NSRange(location: 4, length: 3) && selectedResidue.titleOfSelectedItem == "SER")
+    proteinOption("One-letter / FASTA")
+    precondition(checkSequenceHeight(scrolling: false) == oneRow)
+    precondition(text.string == "ASAAAAAAAAAA" && text.selectedRange() == NSRange(location: 1, length: 1))
+    precondition(protein.atomTreeController === originalProteinTree)
+    proteinOption("2")
+    precondition(abs(angleField.doubleValue + 47) < 0.01)
+    let chiField = proteinPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "χ" }!
+    precondition(abs(chiField.doubleValue + 60) < 0.01, "SER χ₁ = \(chiField.stringValue)")
+    angleField.stringValue = "8"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
+    let firstDigit = protein.atomTreeController
+    precondition(firstDigit !== originalProteinTree && preview.chain?.positions != originalPositions)
+    angleField.stringValue = "85"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
+    precondition(protein.atomTreeController === firstDigit)
+    let lastDigitPositions = preview.chain!.positions
+    precondition(firstDigit.flattenedLeafNodes().map { $0.representedObject.position } == lastDigitPositions)
+    proteinPage.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: angleField))
+    undo.undo()
+    precondition(preview.chain?.positions == originalPositions && protein.atomTreeController === originalProteinTree)
+    undo.redo()
+    precondition(preview.chain?.positions == lastDigitPositions)
+    undo.undo()
+    let originalRender = protein.renderAtoms.map(\.position)
+    var rendered: [SIMD4<Float>] = []
+    renderer.onReload = { rendered = protein.renderAtoms.map(\.position) }
+    chiField.stringValue = "30"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: chiField))
+    let rotatedRender = preview.chain!.positions.map { SIMD4<Float>(SIMD3<Float>($0), -1) }
+    precondition(rendered == rotatedRender && rendered != originalRender)
+    checkAtomsHidden()
+    undo.undo()
+    precondition(rendered == originalRender && protein.atomTreeController === originalProteinTree)
+    undo.redo()
+    precondition(rendered == rotatedRender)
+    checkAtomsHidden()
+    undo.undo()
+    renderer.onReload = nil
+    proteinOption("LYS")
+    precondition(text.string == "AKAAAAAAAAAA")
+    precondition(protein.proteinRibbon!.backbone.chains[0].residues[1].residueName == "LYS")
+    let mutationPositions = preview.chain!.positions
+    chiField.stringValue = "32"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: chiField))
+    let rotatedSideChain = preview.chain!.positions
+    angleField.stringValue = "82"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
+    let editedPositions = preview.chain!.positions
+    precondition(originalProteinTree.flattenedLeafNodes().map { $0.representedObject.position } == originalPositions)
+    checkAtomsHidden()
+    precondition(builderTabs.activeStructure === protein && protein.atomTreeController !== originalProteinTree)
+    precondition(protein.atomTreeController.flattenedLeafNodes().map { $0.representedObject.position } == editedPositions)
+    precondition(protein.proteinRibbon!.backbone.chains[0].residues[1].residueName == "LYS")
+    precondition(protein.proteinRibbon!.ribbonMesh.vertices.map(\.position) != initialRibbon)
+    precondition(editedPositions.count > originalPositions.count)
+    precondition(abs(chiField.doubleValue - 32) < 0.01 && abs(angleField.doubleValue - 82) < 0.01)
+    precondition(protein.bondSetController.bonds.count == editedPositions.count - 1)
+    undo.undo()
+    precondition(preview.chain?.positions == rotatedSideChain)
+    undo.undo()
+    precondition(preview.chain?.positions == mutationPositions)
+    undo.undo()
+    precondition(protein.atomTreeController === originalProteinTree && text.string == "ASAAAAAAAAAA")
+    checkAtomsHidden()
+    precondition(protein.proteinRibbon!.ribbonMesh.vertices.map(\.position) == initialRibbon)
+    for _ in 0..<3 { undo.redo() }
+    precondition(text.string == "AKAAAAAAAAAA" && preview.chain?.positions == editedPositions)
+    checkAtomsHidden()
+    for _ in 0..<3 { undo.undo() }
+    precondition(preview.chain?.positions == originalPositions)
+    // Warnings must survive ribbon-only rendering and follow the current
+    // camera. Undo and redo must clear and restore both sets of markers.
+    func clashWarning() -> Bool
+    {
+      proteinPage.view.allSubViewsOf(type: NSTextField.self).contains {
+        $0.stringValue.contains("clash") && $0.textColor == .systemOrange
+      }
+    }
+    drop("TYR", at: 5, over: 1)
+    precondition(preview.chain!.clashes.isEmpty && proteinPage.preview.clashPositions.isEmpty)
+    chiField.stringValue = "-60"
+    proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: chiField))
+    proteinPage.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: chiField))
+    checkAtomsHidden()
+    let marked = preview.chain!.clashes
+    precondition(!marked.isEmpty && clashWarning())
+    precondition(Set(proteinPage.preview.clashPositions) == Set(marked.map { preview.chain!.positions[$0] }))
+    let markers = proteinPage.preview.projectedClashes()
+    precondition(markers.count == marked.count)
+    let priorView = camera.worldRotation
+    camera.worldRotation = simd_quatd(angle: 0.35, axis: [0, 1, 0]) * priorView
+    precondition(proteinPage.preview.projectedClashes() != markers)
+    camera.worldRotation = priorView
+    undo.undo()
+    precondition(preview.chain!.clashes.isEmpty && !clashWarning() && proteinPage.preview.clashPositions.isEmpty)
+    undo.redo()
+    precondition(preview.chain!.clashes == marked && clashWarning())
+    checkAtomsHidden()
+    undo.undo()
+    undo.undo()
+    precondition(protein.atomTreeController === originalProteinTree && proteinPage.preview.clashPositions.isEmpty)
+    // A center drop on a loaded chain must use the live mutation path.
+    drop("PHE", at: 3, over: 1, cancel: true)
+    precondition(protein.atomTreeController === originalProteinTree)
+    drop("PHE", at: 3, over: 1)
+    precondition(text.string == "ASAFAAAAAAAA" && selectedResidue.titleOfSelectedItem == "PHE")
+    precondition(protein.proteinRibbon!.backbone.chains[0].residues[3].residueName == "PHE")
+    undo.undo()
+    precondition(text.string == "ASAAAAAAAAAA" && protein.atomTreeController === originalProteinTree)
+    undo.redo()
+    precondition(text.string == "ASAFAAAAAAAA")
+    undo.undo()
+    // Synthetic links on either side of the splice stay intact. The two
+    // spanning it must be removed with the insertion, including their copies.
+    let originalProteinBonds = protein.bondSetController
+    let originalBondList = originalProteinBonds.arrangedObjects
+    let sideChains = originalProteinTree.flattenedLeafNodes().map(\.representedObject).filter { $0.displayName == "CB" }
+    func link(_ i: Int, _ j: Int) -> ProteinGeometry.Bond
+    {
+      let a = sideChains.first { $0.residueSequenceNumber == i }!
+      let b = sideChains.first { $0.residueSequenceNumber == j }!
+      var bond = ProteinGeometry.Bond(a, b)
+      bond.copies = [SKBondNode(atom1: a.copies[0], atom2: b.copies[0], boundaryType: .internal)]
+      return bond
+    }
+    func linkedResidues() -> Set<Set<Int>>
+    {
+      Set(protein.bondSetController.bonds.compactMap { bond -> Set<Int>? in
+        let a = bond.atom1.asymmetricParentAtom!, b = bond.atom2.asymmetricParentAtom!
+        guard a.displayName == "CB", b.displayName == "CB" else { return nil }
+        return [a.residueSequenceNumber, b.residueSequenceNumber]
+      })
+    }
+    func linkWarning() -> String?
+    {
+      proteinPage.view.allSubViewsOf(type: NSTextField.self).first {
+        $0.stringValue.contains("cross-link")
+      }?.stringValue
+    }
+    originalProteinBonds.arrangedObjects += [link(1,3), link(2,7), link(4,10), link(9,12)]
+    originalProteinBonds.tag()
+    let allLinks = linkedResidues()
+    precondition(allLinks.count == 4)
+    drop("GLY", at: 5)
+    // The existing crystal and protein share the camera.
+    precondition(simd_distance(camera.centerOfRotation, project.renderBoundingBox.center) < 1e-8)
+    let cutTree = protein.atomTreeController
+    precondition(text.string == "ASAAAGAAAAAAA" && linkedResidues() == [[1,3], [9,12]])
+    let warning = linkWarning() ?? ""
+    precondition(warning.contains("2 cross-links") && warning.contains("SER A2–ALA A7") &&
+                 warning.contains("ALA A4–ALA A10") && warning.contains("⌘Z"), warning)
+    undo.undo()
+    precondition(protein.atomTreeController === originalProteinTree && protein.bondSetController === originalProteinBonds)
+    precondition(linkedResidues() == allLinks && linkWarning() == nil && preview.chain?.positions == originalPositions)
+    undo.redo()
+    precondition(protein.atomTreeController === cutTree && linkedResidues() == [[1,3], [9,12]] && linkWarning() == warning)
+    undo.undo()
+    originalProteinBonds.arrangedObjects = originalBondList
+    originalProteinBonds.tag()
+    // Imported proteins keep the global atom switch on but hide the leaves.
+    // The ribbon must update at either end and in the middle without sticks.
+    func checkRibbonOnly()
+    {
+      checkAtomsHidden()
+      let vertices = protein.proteinRibbon!.renderRibbonVertices
+      precondition(!vertices.isEmpty && vertices.map(\.position) != initialRibbon)
+    }
+    // With only the protein visible, rotate about its world-space mass center.
+    proteinOption("Three-letter")
+    precondition(text.string == initialCodes)
+    testWindow.layoutIfNeeded()
+    sequenceView.scrollRangeToVisible(NSRange(location: 0, length: 3))
+    let firstRow = letterRect(0)
+    guard let nextRow = stride(from: 4, to: text.string.utf16.count, by: 4).first(where: { letterRect($0).midY < firstRow.minY }) else
+    { preconditionFailure("Three-letter codes must wrap.") }
+    precondition(letterRect(nextRow - 4).midY == letterRect(nextRow - 2).midY)
+    drop("VAL", at: nextRow, over: 3, cancel: true)
+    drop("GLY", at: nextRow)
+    precondition((text.string as NSString).substring(with: NSRange(location: nextRow, length: 3)) == "GLY")
+    undo.undo()
+    precondition(text.string == initialCodes)
+    structure.isVisible = false
+    let originalOrientation = protein.orientation
+    protein.orientation = simd_quatd(angle: 0.6, axis: [0, 1, 0])
+    let rotation = simd_quatd(angle: 0.4, axis: [1, 0, 0])
+    camera.worldRotation = rotation
+    camera.updateCameraForWindowResize(width: 720, height: 480)
+    camera.truck(x: 4, y: -3)
+    drop("GLY", at: 0)
+    precondition(camera.isOrthographic && camera.worldRotation.vector == rotation.vector)
+    checkProteinCamera(camera, protein, project)
+    checkRibbonOnly()
+    precondition(linkWarning() == nil)
+    precondition(protein.proteinRibbon!.backbone.chains[0].residues.count == 13)
+    drop("VAL", at: text.string.utf16.count)
+    checkRibbonOnly()
+    camera.setCameraToPerspective()
+    camera.updateCameraForWindowResize(width: 480, height: 720)
+    drop("LYS", at: 8)
+    precondition(!camera.isOrthographic && camera.worldRotation.vector == rotation.vector)
+    checkProteinCamera(camera, protein, project)
+    checkRibbonOnly()
+    drop("THR", at: 8)
+    checkRibbonOnly()
+    precondition(text.string == "GLY ALA THR LYS SER" + String(repeating: " ALA", count: 10) + " VAL", text.string)
+    precondition(protein.atomTreeController !== originalProteinTree)
+    precondition(protein.atomTreeController.flattenedLeafNodes().map { $0.representedObject.position } == preview.chain?.positions)
+    precondition(protein.proteinRibbon!.backbone.chains[0].residues.count == 16)
+    precondition(protein.bondSetController.arrangedObjects.count == protein.atomTreeController.flattenedLeafNodes().count - 1)
+    for bond in protein.bondSetController.arrangedObjects
+    {
+      precondition((0.93...2.0).contains(simd_distance(bond.atom1.position, bond.atom2.position)))
+    }
+    undo.undo()
+    precondition(text.string == "GLY ALA LYS SER" + String(repeating: " ALA", count: 10) + " VAL")
+    checkProteinCamera(camera, protein, project)
+    checkRibbonOnly()
+    undo.redo()
+    checkProteinCamera(camera, protein, project)
+    precondition(text.string == "GLY ALA THR LYS SER" + String(repeating: " ALA", count: 10) + " VAL")
+    checkRibbonOnly()
+    // A drop on a letter followed by a drop in the next gap used to
+    // reveal the replacement and pass its visibility to the new residue.
+    let previousEye = camera.eye
+    drop("LEU", at: 8, over: 3)
+    precondition(camera.eye == previousEye)
+    precondition(text.string == "GLY ALA LEU LYS SER" + String(repeating: " ALA", count: 10) + " VAL")
+    checkRibbonOnly()
+    drop("GLY", at: 12)
+    precondition(text.string == "GLY ALA LEU GLY LYS SER" + String(repeating: " ALA", count: 10) + " VAL")
+    precondition(protein.proteinRibbon!.backbone.chains[0].residues.count == 17)
+    checkRibbonOnly()
+    undo.undo()
+    checkRibbonOnly()
+    undo.redo()
+    checkRibbonOnly()
+    for _ in 0..<6 { undo.undo() }
+    checkProteinCamera(camera, protein, project)
+    protein.orientation = originalOrientation
+    structure.isVisible = true
+    camera.setCameraToOrthographic()
+    camera.updateCameraForWindowResize(width: host.bounds.width, height: host.bounds.height)
+    camera.boundingBox = project.renderBoundingBox
+    camera.resetCameraToDirection()
+    precondition(text.string == initialCodes && protein.atomTreeController === originalProteinTree)
     undo.undo()
     builderTabs.modelChanged()
     precondition(builderTabs.activeStructure === structure)
@@ -1995,7 +2594,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry and termini, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, eleven-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, eleven-way builder switching, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, New, Apply, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

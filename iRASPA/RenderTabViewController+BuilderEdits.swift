@@ -200,17 +200,26 @@ extension RenderTabViewController
     finishBuilderEdit(structure, project: project, document: document)
   }
 
-  func finishBuilderEdit(_ structure: Structure, project: ProjectStructureNode, document: iRASPADocument)
+  func finishBuilderEdit(_ structure: Structure, project: ProjectStructureNode, document: iRASPADocument,
+                         recordChange: Bool = true, reframeProtein: Bool = false)
   {
     structure.reComputeBoundingBox()
     structure.recomputeDensityProperties()
     structure.recomputeSelectionBodyFixedBasis(index: -1)
     structure.invalidatePolyhedraCache()
-    project.renderCamera?.boundingBox = project.renderBoundingBox
+    if let camera = project.renderCamera
+    {
+      camera.boundingBox = project.renderBoundingBox
+      if reframeProtein && structure.isVisible
+      {
+        frameEditedProtein(structure, in: project, camera: camera)
+        cameraDidChange()
+      }
+    }
     invalidateIsosurface(cachedIsosurfaces: [structure])
     invalidateCachedAmbientOcclusionTexture(cachedAmbientOcclusionTextures: [structure])
     project.isEdited = true
-    document.recordProjectChange(undoManager: project.undoManager)
+    if recordChange { document.recordProjectChange(undoManager: project.undoManager) }
     syncTransformationPanelToSelection()
     reloadData()
     redraw()
@@ -243,5 +252,66 @@ extension RenderTabViewController
       }
     }
     return bonds.filter { $0.atom1.type == .copy && $0.atom2.type == .copy }
+  }
+}
+
+extension RenderTabViewController
+{
+  // Exchange complete controllers so undo restores the original atom identities,
+  // explicit connectivity, selection, and residue hierarchy together.
+  func installProteinEdit(_ structure: Structure, atoms: SKAtomTreeController, bonds: SKBondSetController,
+                          project: ProjectStructureNode, document: iRASPADocument, action: String)
+  {
+    let oldAtoms = structure.atomTreeController, oldBonds = structure.bondSetController
+    project.undoManager.registerUndo(withTarget: self) { [weak project, weak document] renderer in
+      guard let project, let document else { return }
+      renderer.installProteinEdit(structure, atoms: oldAtoms, bonds: oldBonds, project: project, document: document, action: action)
+    }
+    project.undoManager.setActionName(action)
+    structure.atomTreeController = atoms
+    structure.bondSetController = bonds
+    atoms.tag()
+    atoms.updateFilteredNodes()
+    bonds.tag()
+    refreshProteinEdit(structure, project: project, document: document, recordChange: true)
+  }
+
+  func refreshProteinEdit(_ structure: Structure, project: ProjectStructureNode, document: iRASPADocument, recordChange: Bool)
+  {
+    // Compare the installed backbone with the rebuilt one. This also handles
+    // undo and redo without resetting the camera on each angle keystroke.
+    let oldCount = structure.proteinRibbon?.backbone.alphaCarbonResidueCount
+    if structure.proteinRibbon?.drawRibbon == true { structure.rebuildBackbone() }
+    else { structure.rebuildBackboneStructure() }
+    if project.measurementTreeNodes.contains(where: { $0.structure === structure })
+    {
+      project.measurementTreeNodes = []
+    }
+    let lengthChanged = oldCount != structure.proteinRibbon?.backbone.alphaCarbonResidueCount
+    finishBuilderEdit(structure, project: project, document: document, recordChange: recordChange,
+                      reframeProtein: lengthChanged)
+    reloadSequenceStrip()
+    builder?.modelChanged()
+  }
+
+  private func frameEditedProtein(_ structure: Structure, in project: ProjectStructureNode, camera: RKCamera)
+  {
+    // Shared scenes and periodic cells rotate as a whole.
+    guard structure.periodicDomain == nil,
+          !project.renderStructures.contains(where: { $0.isVisible && $0 !== structure }) else
+    {
+      camera.focus(on: camera.boundingBox)
+      return
+    }
+
+    // Ribbon-only proteins still need the mass of their hidden atoms.
+    let atoms = structure.atomTreeController.flattenedLeafNodes().flatMap { $0.representedObject.copies }.filter { $0.type == .copy }
+    let center = structure.centerOfMassOfSelection(atoms: atoms)
+    let worldCenter = structure.absoluteCartesianScenePosition(for: center, replicaPosition: .zero)
+    let radius = atoms.reduce(0.0) { result, atom in
+      let padding = (atom.asymmetricParentAtom?.drawRadius ?? 0) * structure.atomScaleFactor
+      return max(result, simd_distance(atom.position, center) + padding)
+    }
+    camera.focus(on: worldCenter, radius: radius)
   }
 }

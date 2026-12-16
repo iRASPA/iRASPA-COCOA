@@ -247,7 +247,16 @@ final class ChainPreviewView: NSView
     var faces: [[SIMD3<Double>]] = []
   }
 
-  var chain: Model? { didSet { needsDisplay = true } }
+  var chain: Model?
+  {
+    didSet
+    {
+      geometry = chain.flatMap(PreviewGeometry.init)
+      needsDisplay = true
+    }
+  }
+
+  private var geometry: PreviewGeometry?
   private var rotation = simd_quatd(angle: 0.3, axis: SIMD3<Double>(1, 0, 0))
 
   override func mouseDragged(with event: NSEvent)
@@ -258,31 +267,58 @@ final class ChainPreviewView: NSView
     needsDisplay = true
   }
 
+  // Fit a sphere once in model space. Fitting the projected outline on each drag
+  // would change both the scale and the pivot as the chain turns end-on.
+  struct PreviewGeometry
+  {
+    let centered: [SIMD3<Double>]
+    let diameter: Double
+    let firstFace: Int
+
+    init?(_ chain: Model)
+    {
+      guard let first = chain.positions.first else { return nil }
+      var points = chain.positions
+      if let cell = chain.cell
+      {
+        for i in 0..<8
+        {
+          let corner = SIMD3<Double>(i & 1 == 0 ? -0.5 : 0.5, i & 2 == 0 ? -0.5 : 0.5, i & 4 == 0 ? -0.5 : 0.5)
+          points.append(cell * corner)
+        }
+      }
+      firstFace = points.count
+      for face in chain.faces { points.append(contentsOf: face) }
+      var lo = first, hi = first
+      for p in points { lo = simd_min(lo, p); hi = simd_max(hi, p) }
+      let center = (lo + hi) / 2
+      var radiusSquared = 0.0
+      for i in points.indices
+      {
+        points[i] -= center
+        radiusSquared = max(radiusSquared, simd_length_squared(points[i]))
+      }
+      centered = points
+      diameter = max(1, 2 * sqrt(radiusSquared))
+    }
+
+    func project(_ rotation: simd_quatd, in bounds: NSRect) -> (positions: [SIMD3<Double>], scale: Double)
+    {
+      let scale = (min(bounds.width, bounds.height) - 26) / diameter
+      return (centered.map { rotation.act($0) * scale }, scale)
+    }
+  }
+
   override func draw(_ dirtyRect: NSRect)
   {
-    guard let chain, !chain.positions.isEmpty, bounds.height > 32 else { return }
+    guard let chain, let geometry, min(bounds.width, bounds.height) > 32 else { return }
     NSColor.controlBackgroundColor.setFill()
     NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
-    var positions = chain.positions.map { rotation.act($0) }
-    let start = positions.count
-    if let cell = chain.cell
-    {
-      for i in 0..<8
-      {
-        let corner = SIMD3<Double>(i & 1 == 0 ? -0.5 : 0.5, i & 2 == 0 ? -0.5 : 0.5, i & 4 == 0 ? -0.5 : 0.5)
-        positions.append(rotation.act(cell * corner))
-      }
-    }
-    let firstFace = positions.count
-    for face in chain.faces { positions.append(contentsOf: face.map { rotation.act($0) }) }
-    var lo = positions[0], hi = lo
-    for p in positions { lo = simd_min(lo, p); hi = simd_max(hi, p) }
-    let scale = min((bounds.width - 26) / max(hi.x - lo.x, 1), (bounds.height - 26) / max(hi.y - lo.y, 1))
-    let middle = (lo + hi) / 2
+    let (positions, scale) = geometry.project(rotation, in: bounds)
+    let start = chain.positions.count
     func point(_ i: Int) -> NSPoint
     {
-      let p = (positions[i] - middle) * scale
-      return NSPoint(x: bounds.midX + p.x, y: bounds.midY + p.y)
+      NSPoint(x: bounds.midX + positions[i].x, y: bounds.midY + positions[i].y)
     }
     if chain.cell != nil
     {
@@ -301,7 +337,7 @@ final class ChainPreviewView: NSView
     if !chain.faces.isEmpty
     {
       let outline = NSBezierPath()
-      var first = firstFace
+      var first = geometry.firstFace
       for face in chain.faces where !face.isEmpty
       {
         outline.move(to: point(first))
@@ -326,12 +362,14 @@ final class ChainPreviewView: NSView
       trace.stroke()
     }
     // Batch bonds at similar depths so a cage stays legible while rotating.
-    let depth = max(hi.z - lo.z, 1)
+    var near = positions[0].z, far = near
+    for p in positions { near = max(near, p.z); far = min(far, p.z) }
+    let depth = max(near - far, scale)
     let paths = (0..<(chain.depthCue ? 12 : 1)).map { _ in NSBezierPath() }
     for bond in chain.bonds where chain.showHydrogen || (chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1)
     {
       let z = (positions[bond.a].z + positions[bond.b].z) / 2
-      let segments = paths[Int(((z - lo.z) / depth * Double(paths.count - 1)).rounded())]
+      let segments = paths[Int(((z - far) / depth * Double(paths.count - 1)).rounded())]
       segments.move(to: point(bond.a))
       segments.line(to: point(bond.b))
     }
@@ -357,7 +395,7 @@ final class ChainPreviewView: NSView
       case 16: color = .systemYellow
       default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
       }
-      let fraction = (positions[i].z - lo.z) / depth
+      let fraction = (positions[i].z - far) / depth
       let fill = chain.colors.indices.contains(i) ? chain.colors[i] : color
       (chain.depthCue ? fill.withAlphaComponent(0.25 + 0.75 * fraction) : fill).setFill()
       let p = point(i)

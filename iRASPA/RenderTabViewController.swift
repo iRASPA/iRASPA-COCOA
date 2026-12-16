@@ -747,6 +747,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   public override func keyDown(with theEvent: NSEvent)
   {
     if builder?.activeBuilder?.handleKey(theEvent) == true { return }
+    if currentRenderViewController?.interactivePreview != nil { return }
     let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if theEvent.charactersIgnoringModifiers == " " && flags.isEmpty && hasMultiFrameMovie
     {
@@ -1989,6 +1990,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func cameraProjectionDidChange()
   {
+    builder?.activeBuilder?.preview.refreshClashMarkers()
     let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.projectionDidChangeNotification), object: windowController)
     NotificationQueue(notificationCenter: NotificationCenter.default).enqueue(notification, postingStyle: NotificationQueue.PostingStyle.whenIdle)
   }
@@ -2389,6 +2391,9 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   public override func mouseDown(with event: NSEvent)
   {
+    // Camera gestures are handled by MetalView. Preview atoms do not have
+    // corresponding selection, measurement or transformation targets.
+    if currentRenderViewController?.interactivePreview != nil { tracking = .none; return }
     startTime = mach_absolute_time()
     
     startPoint = self.view.convert(event.locationInWindow, from: nil)
@@ -2460,6 +2465,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
 
   public override func mouseDragged(with event: NSEvent)
   {
+    builder?.activeBuilder?.preview.refreshClashMarkers()
     let location: NSPoint  = self.view.convert(event.locationInWindow, from: nil)
     if handleTransformGizmoMouseDragged(at: location, event: event)
     {
@@ -2761,6 +2767,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   override public func scrollWheel(with theEvent: NSEvent)
   {
+    builder?.activeBuilder?.preview.refreshClashMarkers()
     if (!timerRunning)
     {
       self.startTimer()
