@@ -173,15 +173,13 @@ extension CrystalCutSource
   }
 }
 
-/// Keep the same bulk source selected when a newly inserted cut becomes active.
+/// The selected crystal is always the source. Interfaces also have a film input.
 class CrystalCutBuilderViewController: NSViewController, StructureBuilder
 {
   private(set) weak var tabs: MaterialsBuilderTabViewController?
   private(set) weak var selectedSource: Structure?
-  private weak var previousSelection: Structure?
-  weak var lastInsertion: Structure?
-  let picker = NSPopUpButton()
-  let source = NSPopUpButton()
+  let heading = BuilderHeader(frame: .zero)
+  let source = NSTextField(labelWithString: "")
   let preview = BuilderPreview(frame: .zero)
   let isPlacing = false
 
@@ -208,9 +206,7 @@ class CrystalCutBuilderViewController: NSViewController, StructureBuilder
   func deactivate()
   {
     tabs = nil
-    previousSelection = nil
     selectedSource = nil
-    source.removeAllItems()
   }
 
   static func field(_ name: String, _ text: String) -> NSTextField
@@ -228,37 +224,18 @@ class CrystalCutBuilderViewController: NSViewController, StructureBuilder
   override func viewDidLoad()
   {
     super.viewDidLoad()
-    picker.setAccessibilityLabel("Builder")
     source.setAccessibilityLabel("Source crystal")
-    source.target = self
-    source.action = #selector(selectSource)
+    source.lineBreakMode = .byTruncatingTail
   }
 
   func refresh()
   {
     guard let tabs else { return }
-    tabs.configure(picker)
-    let project = tabs.renderer?.proxyProject?.representedObject.loadedProjectStructureNode
-    let candidates = project?.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible && supports($0) } ?? []
-    let active = tabs.activeStructure
+    tabs.configure(heading)
     let old = selectedSource
-    if active !== previousSelection && active !== lastInsertion { selectedSource = active }
-    previousSelection = active
-    if !candidates.contains(where: { $0 === selectedSource }) { selectedSource = candidates.first }
-    source.removeAllItems()
-    for (i, structure) in candidates.enumerated()
-    {
-      source.addItem(withTitle: "\(i + 1)  \(structure.displayName)")
-      source.lastItem?.representedObject = structure
-      if structure === selectedSource { source.selectItem(at: i) }
-    }
+    selectedSource = tabs.activeStructure
+    source.stringValue = selectedSource?.displayName ?? ""
     updateSource(reset: old !== selectedSource)
-  }
-
-  @objc private func selectSource()
-  {
-    selectedSource = source.selectedItem?.representedObject as? Structure
-    updateSource(reset: true)
   }
 
   func updateSource(reset: Bool) {}

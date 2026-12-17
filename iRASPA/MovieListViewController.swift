@@ -31,6 +31,7 @@
  *************************************************************************************************************/
 
 import Cocoa
+import SimulationKit
 import RenderKit
 import iRASPAKit
 import OperationKit
@@ -53,6 +54,15 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   private var draggedNodes: [Movie] = []
   
   @IBOutlet private var addContextMenu: NSMenu?
+  {
+    didSet
+    {
+      if let addContextMenu
+      {
+        StructureAddition.extend(addContextMenu, target: self, action: #selector(addStructurePreset(_:)))
+      }
+    }
+  }
   
   let movieSingleFrameIcon: NSImage = NSImage(named: "MovieSingleFrameIcon")!
   let movieMultipleFramesIcon: NSImage = NSImage(named: "MovieMultipleFramesIcon")!
@@ -89,7 +99,6 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   override func viewDidLoad()
   {
     super.viewDidLoad()
-    
     
     // check that it works with strong-references off (for compatibility with 'El Capitan')
     self.movieOutlineView?.stronglyReferencesItems = false
@@ -838,7 +847,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     }
   }
 
-  private func resolveMovieInsertionLocation(in project: ProjectStructureNode, newSceneName: String) -> (scene: Scene, index: Int, previousCell: SKCell?, createdNewScene: Bool)
+  private func resolveMovieInsertionLocation(in project: ProjectStructureNode, newSceneName: String) -> (scene: Scene, index: Int, previousCell: SKCell?)
   {
     let selectedRow: Int = self.movieOutlineView?.selectedRow ?? -1
     if selectedRow >= 0
@@ -848,107 +857,91 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
          let childIndex = self.movieOutlineView?.childIndex(forItem: movie),
          childIndex >= 0
       {
-        return (scene, min(childIndex + 1, scene.movies.count), movie.frames.first?.object.cell, false)
+        return (scene, min(childIndex + 1, scene.movies.count), movie.frames.first?.object.cell)
       }
       else if let scene = self.movieOutlineView?.item(atRow: selectedRow) as? Scene
       {
-        return (scene, scene.movies.count, scene.movies.last?.frames.first?.object.cell, false)
+        return (scene, scene.movies.count, scene.movies.last?.frames.first?.object.cell)
       }
     }
 
     if let existingScene = project.sceneList.selectedScene ?? project.sceneList.scenes.first
     {
-      return (existingScene, existingScene.movies.count, existingScene.movies.last?.frames.first?.object.cell, false)
+      return (existingScene, existingScene.movies.count, existingScene.movies.last?.frames.first?.object.cell)
     }
 
     let scene: Scene = Scene()
     scene.displayName = newSceneName
     self.addSceneNode(scene, atIndex: 0)
-    return (scene, 0, nil, true)
+    return (scene, 0, nil)
   }
 
-  private func insertNewMovie(sceneName: String, movieName: String, frameBuilder: (SKCell?) -> iRASPAObject)
+  func insertDerivedStructure(_ structure: Structure) -> Bool
+  {
+    guard let project = proxyProject?.representedObject.loadedProjectStructureNode,
+          proxyProject?.isEditable == true, windowController?.isPlayingMovie != true else { return false }
+    let scene = Scene()
+    scene.displayName = structure.displayName
+    project.undoManager.beginUndoGrouping()
+    defer { project.undoManager.endUndoGrouping() }
+    addSceneNode(scene, atIndex: project.sceneList.scenes.count)
+    insertNewMovie(sceneName: scene.displayName, movieName: structure.displayName, destination: scene)
+    { _ in iRASPAObject(structure: structure) }
+    return scene.selectedMovie?.selectedFrame?.object === structure
+  }
+
+  private func insertNewMovie(sceneName: String, movieName: String, template: BuilderTopology? = nil,
+                              destination: Scene? = nil, frameBuilder: (SKCell?) -> iRASPAObject)
   {
     if let proxyProject = self.proxyProject, proxyProject.isEditable,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
     {
-      let hadNoMovies: Bool = (self.movieOutlineView?.numberOfRows ?? 0) <= 0 || project.sceneList.selectedScene?.selectedMovie == nil
-      let location = self.resolveMovieInsertionLocation(in: project, newSceneName: sceneName)
-      let frame: iRASPAObject = frameBuilder(location.previousCell)
-      let movie: Movie = Movie(name: movieName, structure: frame)
+      let renderer = windowController?.detailTabViewController?.renderViewController
+      guard windowController?.isPlayingMovie != true, template == nil || renderer?.canOpenBuilder == true else { return }
+      project.undoManager.beginUndoGrouping()
+      defer { project.undoManager.endUndoGrouping() }
+      let location = destination.map { (scene: $0, index: 0, previousCell: nil as SKCell?) }
+        ?? resolveMovieInsertionLocation(in: project, newSceneName: sceneName)
+      let frame = frameBuilder(location.previousCell)
+      frame.object.reComputeBoundingBox()
+      if frame.object is Structure, project.renderStructures.contains(where: { $0.isVisible })
+      {
+        frame.object.origin.x = project.renderBoundingBox.maximum.x - frame.object.cell.boundingBox.minimum.x + 5
+      }
+      let movie = Movie(name: movieName, structure: frame)
       movie.selectedFrame = frame
-      movie.selectedFrames.insert(frame)
-
-      let newSelectedScene: Scene?
-      let newSelectedMovie: Movie?
-      let newSelection: [Scene: Set<Movie>]
-      if location.createdNewScene || hadNoMovies
-      {
-        newSelectedScene = location.scene
-        newSelectedMovie = movie
-        newSelection = [location.scene: [movie]]
-      }
-      else
-      {
-        newSelectedScene = project.sceneList.selectedScene
-        newSelectedMovie = project.sceneList.selectedScene?.selectedMovie
-        newSelection = project.sceneList.selectedMovies
-      }
-
-      self.addMovieNode(movie, inItem: location.scene, atIndex: location.index, newSelectedScene: newSelectedScene, newSelectedMovie: newSelectedMovie, newSelection: newSelection)
+      movie.selectedFrames = [frame]
+      addMovieNode(movie, inItem: location.scene, atIndex: location.index, newSelectedScene: location.scene,
+                   newSelectedMovie: movie, newSelection: [location.scene: [movie]])
+      if let structure = frame.object as? Structure { renderer?.editAddedStructure(structure, template: template) }
+      project.undoManager.setActionName("Add \(movieName)")
     }
   }
 
-  @IBAction func addCrystal(_ sender: AnyObject)
+  @IBAction func showAddMenu(_ sender: NSButton)
   {
-    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
-    { _ in
-      let crystal: Structure = Structure.crystal(name: "frame")
-      crystal.reComputeBoundingBox()
-      return iRASPAObject(structure: crystal)
-    }
+    addContextMenu?.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY), in: sender)
   }
 
-  @IBAction func addMolecularCrystal(_ sender: NSMenuItem)
+  @objc func addStructurePreset(_ sender: NSMenuItem)
   {
-    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
-    { _ in
-      let molecularCrystal: Structure = Structure.molecularCrystal(name: "frame")
-      molecularCrystal.reComputeBoundingBox()
-      return iRASPAObject(structure: molecularCrystal)
-    }
+    guard let addition = sender.representedObject as? StructureAddition else { return }
+    insertStructure(addition)
   }
 
-  @IBAction func addMolecule(_ sender: NSMenuItem)
+  @IBAction func addCrystal(_ sender: AnyObject) { insertStructure(.crystal) }
+  @IBAction func addMolecularCrystal(_ sender: NSMenuItem) { insertStructure(.molecularCrystal) }
+  @IBAction func addMolecule(_ sender: NSMenuItem) { insertStructure(.molecule) }
+  @IBAction func addProtein(_ sender: NSMenuItem) { insertStructure(.protein) }
+  @IBAction func addProteinCrystal(_ sender: NSMenuItem) { insertStructure(.proteinCrystal) }
+
+  private func insertStructure(_ addition: StructureAddition)
   {
-    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
-    { _ in
-      let molecule: Structure = Structure.molecule(name: "frame")
-      molecule.reComputeBoundingBox()
-      return iRASPAObject(structure: molecule)
-    }
+    let structure = addition.make()
+    insertNewMovie(sceneName: "New scene", movieName: structure.displayName, template: addition.template)
+    { _ in iRASPAObject(structure: structure) }
   }
 
-  @IBAction func addProtein(_ sender: NSMenuItem)
-  {
-    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
-    { _ in
-      let protein: Structure = Structure.protein(name: "frame")
-      protein.reComputeBoundingBox()
-      return iRASPAObject(structure: protein)
-    }
-  }
-
-  @IBAction func addProteinCrystal(_ sender: NSMenuItem)
-  {
-    self.insertNewMovie(sceneName: "New scene", movieName: "New movie")
-    { _ in
-      let proteinCrystal: Structure = Structure.proteinCrystal(name: "frame")
-      proteinCrystal.reComputeBoundingBox()
-      return iRASPAObject(structure: proteinCrystal)
-    }
-  }
-  
   @IBAction func addCrystalEllipsoidPrimitive(_ sender: NSMenuItem)
   {
     self.insertNewMovie(sceneName: "New crystal ellipsoid", movieName: "New crystal ellipsoid")
@@ -1797,6 +1790,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   /// Note: used to set the movies as the arrangedObjects in detail-view pagecontrollers.
   func setDetailViewController()
   {
+    defer { windowController?.detailTabViewController?.renderViewController?.builder?.modelChanged() }
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       let movies: [Movie] = project.sceneList.scenes.flatMap{$0.movies}
@@ -1837,6 +1831,7 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   /// Note: used to set the selection and index of the detail-view pagecontrollers.
   func updateDetailViewController()
   {
+    defer { windowController?.detailTabViewController?.renderViewController?.builder?.modelChanged() }
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode
     {
       let selectedMovies: [Movie] = project.sceneList.scenes.flatMap{$0.selectedMovies}
@@ -2199,6 +2194,12 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if let action = menuItem.action,
+       [#selector(addStructurePreset(_:)), #selector(addCrystal(_:)), #selector(addMolecularCrystal(_:)),
+        #selector(addMolecule(_:)), #selector(addProtein(_:)), #selector(addProteinCrystal(_:))].contains(action)
+    {
+      return proxyProject?.isEnabled == true && proxyProject?.isEditable == true && windowController?.isPlayingMovie != true
+    }
     if (menuItem.action == #selector(copy(_:)))
     {
       return (self.movieOutlineView?.selectedRowIndexes.count ?? 0) > 0
@@ -2207,31 +2208,6 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
     if let proxyProject: ProjectTreeNode = self.proxyProject, !proxyProject.isEnabled
     {
       return false
-    }
-    
-    if (menuItem.action == #selector(addCrystal(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addMolecularCrystal(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addMolecule(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addProtein(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addProteinCrystal(_:)))
-    {
-      return true
     }
     
     if (menuItem.action == #selector(paste(_:)))
@@ -2342,5 +2318,101 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   {
     copy(sender)
     self.deleteSelection()
+  }
+}
+
+/// Both plus buttons offer the same structure types and starting cells.
+/// The pane determines whether to insert a movie or a frame.
+enum StructureAddition
+{
+  case crystal, molecularCrystal, molecule, protein, proteinCrystal, dna, polymer, carbon
+  case cell(BuilderTopology, SKStructure.MaterialType)
+
+  @MainActor static func extend(_ menu: NSMenu, target: AnyObject, action: Selector)
+  {
+    guard !menu.items.contains(where: { $0.action == action }) else { return }
+    func item(_ title: String, _ addition: StructureAddition) -> NSMenuItem
+    {
+      let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
+      entry.target = target
+      entry.representedObject = addition
+      return entry
+    }
+    let index = menu.items.firstIndex { $0.hasSubmenu } ?? menu.numberOfItems
+    menu.insertItem(item("Add DNA / RNA", .dna), at: index)
+    menu.insertItem(item("Add Polymer", .polymer), at: index + 1)
+    menu.insertItem(item("Add Carbon Nanostructure", .carbon), at: index + 2)
+    func templates(_ title: String, _ options: [BuilderTopology], _ type: SKStructure.MaterialType)
+    {
+      let group = NSMenu(title: title)
+      for option in options { group.addItem(item(option.name, .cell(option, type))) }
+      menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = group
+    }
+    menu.addItem(.separator())
+    templates("Crystal Templates", BuilderTopology.templates, .unspecified)
+    templates("Metal–Organic Frameworks", MOFBuilderViewController.layers, .mof)
+    templates("Zeolites", BuilderTopology.zeolites, .zeolite)
+  }
+
+  @MainActor func make() -> Structure
+  {
+    switch self
+    {
+    case .crystal: return Structure.crystal(name: "Crystal")
+    case .molecularCrystal: return Structure.molecularCrystal(name: "Molecular Crystal")
+    case .molecule: return Structure.molecule(name: "Molecule")
+    case .protein, .proteinCrystal:
+      let structure: Structure
+      if case .proteinCrystal = self { structure = Structure.proteinCrystal(name: "Protein Crystal") }
+      else { structure = Structure.protein(name: "Protein") }
+      structure.structureMaterialType = SKStructure.MaterialType.protein.displayName
+      // A single residue cannot form a ribbon yet.
+      structure.drawAtoms = true
+      structure.drawBonds = true
+      structure.proteinRibbon?.drawRibbon = true
+      return structure
+    case .dna:
+      let structure = Structure.dna(name: "DNA / RNA")
+      structure.structureMaterialType = SKStructure.MaterialType.dnaRna.displayName
+      return structure
+    case .polymer:
+      let structure = Structure.molecule(name: "Polymer")
+      structure.structureMaterialType = SKStructure.MaterialType.polymer.displayName
+      structure.polymerRibbon = PolymerRibbonComponent()
+      return structure
+    case .carbon:
+      let structure = Structure.molecule(name: "Carbon Nanostructure")
+      structure.structureMaterialType = SKStructure.MaterialType.carbon.displayName
+      return structure
+    case let .cell(template, material):
+      let structure = Structure.crystal(name: template.name)
+      structure.cell = SKCell(unitCell: template.cell)
+      structure.structureMaterialType = material.displayName
+      if material == .zeolite { structure.atomForceFieldIdentifier = SKForceFieldSet.aluminosilicateDisplayName }
+      return structure
+    }
+  }
+
+  var template: BuilderTopology?
+  {
+    if case .cell(let cell, _) = self { return cell }
+    return nil
+  }
+}
+
+extension RenderTabViewController
+{
+  func editAddedStructure(_ structure: Structure, template: BuilderTopology? = nil)
+  {
+    guard canOpenBuilder, let project = proxyProject?.representedObject.loadedProjectStructureNode,
+          project.sceneList.selectedScene?.selectedMovie?.selectedFrame?.object === structure else { return }
+    if let template
+    {
+      applyBuilderEdit(to: structure, removing: [], inserting: template.blocks, actionName: "Build \(template.name)")
+    }
+    if template != nil { project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox) }
+    if builder == nil { toggleBuilder(nil) }
+    else { builder?.modelChanged() }
+    redraw()
   }
 }

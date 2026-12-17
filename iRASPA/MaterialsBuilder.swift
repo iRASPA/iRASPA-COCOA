@@ -40,9 +40,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
 {
   var builtIns: [BuilderBlock] { BuilderBlock.library }
   var initialBlockName: String { "Methyl" }
-  var templates: [BuilderTopology] { [] }
   var supportsLinkerExchange: Bool { false }
-  var allowsNewMolecule: Bool { true }
   func supports(_ structure: Structure) -> Bool { RenderTabViewController.builderCanEdit(structure) }
   func prefers(_ structure: Structure) -> Bool { false }
 
@@ -50,13 +48,12 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
   private var renderer: RenderTabViewController? { builderTabs?.renderer }
   private var host: RenderTabView? { builderTabs?.host }
   private var activeStructure: Structure? { builderTabs?.activeStructure }
-  private let picker = NSPopUpButton(frame: .zero, pullsDown: false)
+  private let heading = BuilderHeader(frame: .zero)
   private let palette = BuilderPalette(frame: .zero)
   let preview = BuilderPreview(frame: .zero)
   private let thumbnail = NSImageView()
   private lazy var mode = NSSegmentedControl(labels: supportsLinkerExchange ? ["Edit", "Build", "Net"] : ["Edit", "Build"],
                                              trackingMode: .selectOne, target: nil, action: nil)
-  private let create = NSPopUpButton(frame: .zero, pullsDown: true)
   private let blockTitle = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let port = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -119,12 +116,9 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
   private func installSidebar()
   {
     let panel = view
-    picker.setAccessibilityLabel(NSLocalizedString("Builder", comment: "Materials editor selector"))
-    picker.toolTip = "Choose a builder for the current structure"
-    picker.widthAnchor.constraint(greaterThanOrEqualToConstant: 158).isActive = true
     let done = NSButton(title: NSLocalizedString("Done", comment: ""), target: self, action: #selector(doneBuilding))
     done.toolTip = "Close the builder and return to structure details"
-    let header = NSStackView(views: [picker, NSView(), mode, create, done])
+    let header = NSStackView(views: [heading, NSView(), mode, done])
     let horizontal = NSBox()
     let vertical = NSBox()
     horizontal.boxType = .separator
@@ -164,23 +158,6 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     mode.action = #selector(modeChanged)
     mode.controlSize = .small
     if supportsLinkerExchange { mode.setToolTip("Show the connected Cu₂–linker net", forSegment: 2) }
-    create.addItem(withTitle: "New")
-    if allowsNewMolecule
-    {
-      create.addItem(withTitle: "Empty molecule")
-      create.lastItem?.tag = -1
-    }
-    create.addItem(withTitle: "Empty crystal")
-    if !templates.isEmpty { create.menu?.addItem(.separator()) }
-    for (index, template) in templates.enumerated()
-    {
-      create.addItem(withTitle: template.name)
-      create.lastItem?.tag = index + 1
-    }
-    create.target = self
-    create.action = #selector(createStructure)
-    create.toolTip = "Add a new structure to this project"
-    create.widthAnchor.constraint(equalToConstant: 70).isActive = true
     blockTitle.font = .systemFont(ofSize: 13, weight: .semibold)
     blockTitle.lineBreakMode = .byTruncatingTail
     status.font = .systemFont(ofSize: 11)
@@ -228,7 +205,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
 
   func refresh()
   {
-    builderTabs?.configure(picker)
+    builderTabs?.configure(heading)
     let structure = activeStructure
     if supportsLinkerExchange
     {
@@ -284,7 +261,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     status.textColor = .secondaryLabelColor
     if !isPlacing { status.stringValue = "Select atoms, then press T to move or R to rotate. Shift-drag selects a region." }
     else if preview.showNet { status.stringValue = "Choose a BDC linker, then click or drop on a bridge to exchange it." }
-    else if activeStructure == nil { status.stringValue = "Use New to start a structure, or select an editable structure." }
+    else if activeStructure == nil { status.stringValue = "Select a structure or use + in Scenes to add one." }
     else if supportsLinkerExchange && BuilderTopology.supports(current) { status.stringValue = "Drop on a BDC linker to exchange it, on an atom to attach, or in empty space to place." }
     else if current.ports.isEmpty { status.stringValue = "Drag or click in empty space to place this molecule." }
     else { status.stringValue = "Drop on an atom to attach, H to substitute, or empty space to place. Click also works." }
@@ -475,16 +452,6 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     if first { project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox); renderer.redraw() }
     invalidatePlacement()
     focusViewport()
-  }
-
-  @objc private func createStructure()
-  {
-    guard create.indexOfSelectedItem > 0, let tag = create.selectedItem?.tag else { return }
-    let template = tag > 0 ? templates[tag - 1] : nil
-    if builderTabs?.createStructure(molecule: tag == -1, template: template) != true
-    {
-      status.stringValue = "Open the structure list to create a structure."
-    }
   }
 
   // Another document window can add or remove saved blocks while this tab is inactive.

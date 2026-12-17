@@ -6,7 +6,7 @@ import iRASPAKit
 final class CarbonBuilderViewController: NSViewController, StructureBuilder, NSTextFieldDelegate
 {
   private weak var tabs: MaterialsBuilderTabViewController?
-  private let picker = NSPopUpButton()
+  private let heading = BuilderHeader(frame: .zero)
   private let kind = NSPopUpButton()
   private let edge = NSPopUpButton()
   private let stacking = NSPopUpButton()
@@ -27,7 +27,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let model = ChainPreviewView()
-  private lazy var create = NSButton(title: "Create", target: self, action: #selector(build))
+  private let target = BuilderRecipeTarget()
+  private lazy var install = NSButton(title: "Use Preset", target: self, action: #selector(build))
   private lazy var dimensions = row(lengthLabel, length)
   private lazy var transverse = row(widthLabel, width)
   private lazy var ribbon = row(label("Edge"), edge)
@@ -41,7 +42,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   let preview = BuilderPreview(frame: .zero)
   let isPlacing = false
 
-  func supports(_ structure: Structure) -> Bool { RenderTabViewController.builderCanEdit(structure) }
+  func supports(_ structure: Structure) -> Bool { prefers(structure) && RenderTabViewController.builderCanEdit(structure) }
   func prefers(_ structure: Structure) -> Bool { structure.chemicalMaterialType == .carbon }
   func place(at point: NSPoint) {}
   func invalidatePlacement() {}
@@ -57,14 +58,20 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   {
     self.tabs = tabs
     _ = view
-    changed()
+    refresh()
   }
   func deactivate()
   {
     pending?.cancel()
+    target.clear()
     tabs = nil
   }
-  func refresh() { tabs?.configure(picker) }
+  func refresh()
+  {
+    guard let tabs else { return }
+    tabs.configure(heading)
+    if target.bind(tabs.activeStructure, button: install) { previewRecipe() }
+  }
 
   private static func field(_ name: String, _ text: String) -> NSTextField
   {
@@ -88,7 +95,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       popup.target = self
       popup.action = #selector(changed)
     }
-    picker.setAccessibilityLabel("Builder")
     menu(kind, "Structure", CarbonRecipe.Kind.allCases.map(\.rawValue))
     menu(edge, "Edge", CarbonRecipe.Edge.allCases.map(\.rawValue))
     menu(stacking, "Stacking", CarbonRecipe.Stacking.allCases.map(\.rawValue))
@@ -110,12 +116,12 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     stack.spacing = 10
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     let settings = row(label("Structure"), kind, cage, ribbon)
     dimensions.addArrangedSubview(transverse)
     indices.addArrangedSubview(wallCount)
     let distances = row(label("C–C"), bond, label("Å"), vacuum)
-    let actions = row(summary, NSView(), create)
+    let actions = row(summary, NSView(), install)
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -144,11 +150,17 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
 
   @objc private func changed()
   {
+    target.inputChanged()
+    previewRecipe()
+  }
+
+  private func previewRecipe()
+  {
     pending?.cancel()
     pending = nil
     geometry = nil
     model.chain = nil
-    create.isEnabled = false
+    install.isEnabled = false
     summary.stringValue = ""
     var recipe = CarbonRecipe()
     recipe.kind = CarbonRecipe.Kind.allCases[kind.indexOfSelectedItem]
@@ -187,7 +199,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     case .cage: periodic.title = "Periodic box"
     default: periodic.title = "Periodic along axis"
     }
-    create.title = recipe.periodic ? "New Crystal" : "New Molecule"
     status.textColor = .secondaryLabelColor
     status.stringValue = "Building the preview…"
     pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in
@@ -219,7 +230,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       let formula = "C\(carbon.atoms.count - hydrogens)" + (hydrogens == 0 ? "" : "H\(hydrogens)")
       summary.stringValue = recipe.kind == .cage ? carbon.name : "\(carbon.name)   ·   \(formula)"
       status.stringValue = "\(carbon.details)  ·  \(carbon.bonds.count) bonds. Drag to rotate."
-      create.isEnabled = true
+      install.isEnabled = true
+      if target.live { build() }
     }
   }
 
@@ -228,12 +240,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     guard let tabs, let renderer = tabs.renderer, renderer.canOpenBuilder,
           renderer.windowController?.isPlayingMovie != true,
           let document = renderer.windowController?.currentDocument, let geometry else { return }
-    guard tabs.insertStructure(geometry.structure(document: document)) else
-    {
-      status.stringValue = "Open the structure list to add a carbon structure."
-      status.textColor = .systemRed
-      return
-    }
-    renderer.reloadSequenceStrip()
+    target.install(geometry.structure(document: document), in: tabs, button: install)
   }
 }

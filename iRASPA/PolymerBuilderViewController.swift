@@ -5,7 +5,7 @@ import SymmetryKit
 final class PolymerBuilderViewController: NSViewController, StructureBuilder, NSTextFieldDelegate
 {
   private weak var tabs: MaterialsBuilderTabViewController?
-  private let picker = NSPopUpButton()
+  private let heading = BuilderHeader(frame: .zero)
   private let sequence = NSPopUpButton()
   private let first = NSPopUpButton()
   private let second = NSPopUpButton()
@@ -23,20 +23,19 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   private let model = ChainPreviewView()
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private lazy var create = NSButton(title: "New Polymer", target: self, action: #selector(build))
+  private let target = BuilderRecipeTarget()
+  private lazy var install = NSButton(title: "Use Preset", target: self, action: #selector(build))
   private var chain: PolymerGeometry?
   private var chainName = ""
   private var pending: Task<Void, Never>?
   let preview = BuilderPreview(frame: .zero)
   let isPlacing = false
 
-  // This page creates a new structure. Existing polymer atom trees stay
-  // protected from fragment edits by the other builder pages.
   func supports(_ structure: Structure) -> Bool
   {
-    structure.polymerRibbon != nil || RenderTabViewController.builderCanEdit(structure)
+    prefers(structure)
   }
-  func prefers(_ structure: Structure) -> Bool { structure.polymerRibbon != nil }
+  func prefers(_ structure: Structure) -> Bool { structure.polymerRibbon != nil || structure.chemicalMaterialType == .polymer }
   func place(at point: NSPoint) {}
   func invalidatePlacement() {}
   func drag(_ sender: NSDraggingInfo, drop: Bool) -> Bool { false }
@@ -50,14 +49,20 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   {
     self.tabs = tabs
     _ = view
-    changed()
+    refresh()
   }
   func deactivate()
   {
     pending?.cancel()
+    target.clear()
     tabs = nil
   }
-  func refresh() { tabs?.configure(picker) }
+  func refresh()
+  {
+    guard let tabs else { return }
+    tabs.configure(heading)
+    if target.bind(tabs.activeStructure, button: install) { previewRecipe() }
+  }
 
   private static func field(_ label: String, _ text: String) -> NSTextField
   {
@@ -80,7 +85,6 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       popup.target = self
       popup.action = #selector(changed)
     }
-    picker.setAccessibilityLabel("Builder")
     menu(sequence, "Sequence", PolymerRecipe.SequenceType.allCases.map(\.rawValue))
     menu(first, "Monomer A", PolymerRecipe.Monomer.allCases.map(\.title))
     menu(second, "Monomer B", PolymerRecipe.Monomer.allCases.map(\.title))
@@ -96,7 +100,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     stack.spacing = 10
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     let settings = row(label("Sequence"), sequence, label("Total units"), count)
     let a = row(label("Monomer A"), first)
     composition.addArrangedSubview(label("B units"))
@@ -105,7 +109,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     let stereo = row(label("Tacticity"), tacticity, label("Seed"), seed, shuffle)
     let geometry = row(label("Backbone"), label("C–C"), length, label("Å"), label("C–C–C"), angle, label("°"))
     let cell = row(periodic, label("Transverse gap"), clearance, label("Å"))
-    let actions = row(summary, NSView(), create)
+    let actions = row(summary, NSView(), install)
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -138,11 +142,17 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
 
   @objc private func changed()
   {
+    target.inputChanged()
+    previewRecipe()
+  }
+
+  private func previewRecipe()
+  {
     pending?.cancel()
     pending = nil
     chain = nil
     model.chain = nil
-    create.isEnabled = false
+    install.isEnabled = false
     var recipe = PolymerRecipe()
     recipe.first = PolymerRecipe.Monomer.allCases[first.indexOfSelectedItem]
     recipe.second = PolymerRecipe.Monomer.allCases[second.indexOfSelectedItem]
@@ -203,12 +213,13 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       model.chain = ChainPreviewView.Model(positions: geometry.previewPositions,
         atoms: geometry.atoms.map { ($0.element, $0.backbone) },
         bonds: geometry.bonds.filter { geometry.cell == nil || $0.b != 0 }.map { ($0.a, $0.b) })
-      create.isEnabled = true
+      install.isEnabled = true
       chainName = recipe.name
       summary.stringValue = "\(recipe.name)   ·   \(geometry.atoms.count) atoms"
       let kind = recipe.periodic ? "P1 cell with a continuous chain along a." : "Hydrogen-capped chain."
       status.stringValue = kind + " Drag to rotate the heavy-atom preview."
       status.textColor = .secondaryLabelColor
+      if target.live { build() }
     }
   }
 
@@ -220,8 +231,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     do
     {
       let polymer = try chain.structure(name: chainName, document: document)
-      guard tabs.insertStructure(polymer) else { throw PolymerRecipe.Invalid("Open the structure list to create a polymer.") }
-      renderer.reloadSequenceStrip()
+      target.install(polymer, in: tabs, button: install)
     }
     catch
     {

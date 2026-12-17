@@ -70,7 +70,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
   private let metrics = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let model = ChainPreviewView()
-  private lazy var create = NSButton(title: "New Interface", target: self, action: #selector(build))
+  private lazy var create = NSButton(title: "Combine as Interface", target: self, action: #selector(build))
   private var geometry: InterfaceGeometry?
   private var pending: Task<Void, Never>?
 
@@ -88,7 +88,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     tile.toolTip = "Show neighboring surface cells for stacks of up to 2,000 atoms. Only the central cell is saved."
     constraint.addItems(withTitles: ["Fixed substrate", "Shared strain", "Fixed film"])
     constraint.setAccessibilityLabel("In-plane strain")
-    for menu in [source, second, substrate.termination, film.termination]
+    for menu in [source, second, substrate.termination, film.termination] as [NSControl]
     {
       menu.widthAnchor.constraint(equalToConstant: 205).isActive = true
       menu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -118,9 +118,9 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     stack.spacing = 5
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     stack.addArrangedSubview(header)
-    for (surface, menu, name, face) in [(substrate,source,"Substrate","Top"), (film,second,"Film","Bottom")]
+    for (surface, menu, name, face) in [(substrate,source as NSControl,"Substrate","Top"), (film,second,"Film","Bottom")]
     {
       let title = label(name)
       title.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
@@ -173,10 +173,12 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     // A single crystal may supply both orientations for a twist boundary.
     let old = selectedFilm
     second.removeAllItems()
-    for item in source.itemArray
+    let project = tabs?.renderer?.proxyProject?.representedObject.loadedProjectStructureNode
+    let candidates = project?.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible && supports($0) } ?? []
+    for (index, structure) in candidates.enumerated()
     {
-      second.addItem(withTitle: item.title)
-      second.lastItem?.representedObject = item.representedObject
+      second.addItem(withTitle: "\(index + 1)  \(structure.displayName)")
+      second.lastItem?.representedObject = structure
     }
     let previous = second.itemArray.first { $0.representedObject as? Structure === old }
     let other = second.itemArray.first { $0.representedObject as? Structure !== selectedSource }
@@ -323,8 +325,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     do
     {
       let stack = try geometry.structure(substrate: selectedSource, film: selectedFilm, document: document)
-      lastInsertion = stack
-      guard tabs.insertStructure(stack) else { throw Invalid("Open the structure list to add an interface.") }
+      guard tabs.insertDerivedStructure(stack) else { throw Invalid("Open the structure list to add an interface.") }
       renderer.reloadSequenceStrip()
     }
     catch

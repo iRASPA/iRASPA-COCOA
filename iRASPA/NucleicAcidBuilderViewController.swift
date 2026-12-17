@@ -5,7 +5,7 @@ import iRASPAKit
 final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder, NSTextViewDelegate, NSTextFieldDelegate
 {
   private weak var tabs: MaterialsBuilderTabViewController?
-  private let picker = NSPopUpButton()
+  private let heading = BuilderHeader(frame: .zero)
   private let form = NSPopUpButton()
   private let strands = NSPopUpButton()
   private let direction = NSPopUpButton()
@@ -20,7 +20,8 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
   private let displacement = field("X displacement")
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private lazy var create = NSButton(title: "New DNA", target: self, action: #selector(build))
+  private let target = BuilderRecipeTarget()
+  private lazy var install = NSButton(title: "Use Preset", target: self, action: #selector(build))
   private let model = ChainPreviewView()
   private var pending: Task<Void, Never>?
   private var geometry: NucleicAcidGeometry?
@@ -30,7 +31,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
 
   func supports(_ structure: Structure) -> Bool
   {
-    structure.dnaRibbon != nil || RenderTabViewController.builderCanEdit(structure)
+    structure.dnaRibbon != nil
   }
 
   func prefers(_ structure: Structure) -> Bool { structure.dnaRibbon != nil }
@@ -48,16 +49,22 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
   {
     _ = view
     self.tabs = tabs
-    changed()
+    refresh()
   }
 
   func deactivate()
   {
     pending?.cancel()
+    target.clear()
     tabs = nil
   }
 
-  func refresh() { tabs?.configure(picker) }
+  func refresh()
+  {
+    guard let tabs else { return }
+    tabs.configure(heading)
+    if target.bind(tabs.activeStructure, button: install) { previewRecipe() }
+  }
 
   private static func field(_ name: String) -> NSTextField
   {
@@ -80,7 +87,6 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
       popup.target = self
       popup.action = #selector(changed)
     }
-    picker.setAccessibilityLabel("Builder")
     menu(form, "Helix", NucleicAcidRecipe.Form.allCases.map(\.rawValue))
     form.action = #selector(reset)
     menu(strands, "Strands", ["Double-stranded", "Single-stranded"])
@@ -117,13 +123,13 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     stack.spacing = 9
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     let settings = row(label("Helix"), form, strands, NSButton(title: "Reset Helix", target: self, action: #selector(reset)))
     let input = row(label("Strand A"), direction, label("Sequence or FASTA"))
     let step = row(label("Rise"), rise, label("Å"), label("Twist"), twist, label("°"))
     let plane = row(label("Inclination"), inclination, label("°"), label("X displacement"), displacement, label("Å"))
     let ends = row(label("5′ end"), fivePrime, label("3′ end"), threePrime)
-    let actions = row(summary, NSView(), create)
+    let actions = row(summary, NSView(), install)
     for child in [header, settings, input, editor, partner, step, plane, ends, actions, status]
     { stack.addArrangedSubview(child) }
     model.translatesAutoresizingMaskIntoConstraints = false
@@ -156,17 +162,22 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     twist.doubleValue = preset.twist
     inclination.doubleValue = preset.inclination
     displacement.doubleValue = preset.displacement
-    create.title = selectedForm == .aRNA ? "New RNA" : "New DNA"
     if tabs != nil { changed() }
   }
 
   @objc private func changed()
   {
+    target.inputChanged()
+    previewRecipe()
+  }
+
+  private func previewRecipe()
+  {
     pending?.cancel()
     pending = nil
     geometry = nil
     model.chain = nil
-    create.isEnabled = false
+    install.isEnabled = false
     summary.stringValue = ""
     partner.stringValue = ""
     partner.toolTip = nil
@@ -222,7 +233,8 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
       status.stringValue = chain.nonAlternatingZ
         ? "Z-DNA uses alternating syn/anti sites even for a nonalternating sequence."
         : "Drag to rotate. End groups apply to each strand."
-      create.isEnabled = true
+      install.isEnabled = true
+      if target.live { build() }
     }
   }
 
@@ -234,8 +246,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     do
     {
       let structure = try geometry.structure(document: document)
-      guard tabs.insertStructure(structure) else { throw NucleicAcidRecipe.Invalid("Open the structure list to create a helix.") }
-      renderer.reloadSequenceStrip()
+      target.install(structure, in: tabs, button: install)
     }
     catch { showError(error.localizedDescription) }
   }

@@ -52,6 +52,15 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   private var draggedIndexSet: IndexSet = IndexSet()
   
   @IBOutlet private var addContextMenu: NSMenu?
+  {
+    didSet
+    {
+      if let addContextMenu
+      {
+        StructureAddition.extend(addContextMenu, target: self, action: #selector(addStructurePreset(_:)))
+      }
+    }
+  }
   
   let crystalIcon: NSImage = NSImage(named: "CrystalIcon")!
   let molecularIcon: NSImage = NSImage(named: "MolecularIcon")!
@@ -322,14 +331,15 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   // MARK: adding/removing 
   // =====================================================================
   
-  func removeFrame(_ frame: iRASPAObject, atIndex index: Int, in targetMovie: Movie? = nil)
+  func removeFrame(_ frame: iRASPAObject, atIndex index: Int, in targetMovie: Movie? = nil,
+                   restoring selection: (iRASPAObject?, Set<iRASPAObject>)? = nil)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie,
        index >= 0 && index < movie.frames.count
     {
       let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.addFrame(frame, atIndex: index, in: movie)})
+      project.undoManager.registerUndo(withTarget: self, handler: {$0.addFrame(frame, atIndex: index, in: movie, selecting: selection != nil)})
       project.isEdited = true
       (self.windowController?.document as? NSDocument)?.recordProjectChange(undoManager: project.undoManager)
       
@@ -342,6 +352,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
         movie.selectedFrame = nil
       }
       movie.selectedFrames.remove(removedFrame)
+      if let selection { (movie.selectedFrame, movie.selectedFrames) = selection }
       self.ensureFrameListSelection(movie: movie)
       
       if isDisplayedMovie
@@ -364,14 +375,17 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     }
   }
   
-  func addFrame(_ frame: iRASPAObject, atIndex index: Int, in targetMovie: Movie? = nil)
+  func addFrame(_ frame: iRASPAObject, atIndex index: Int, in targetMovie: Movie? = nil, selecting: Bool = false)
   {
     if let project: ProjectStructureNode = self.proxyProject?.representedObject.loadedProjectStructureNode,
        let movie: Movie = targetMovie ?? project.sceneList.selectedScene?.selectedMovie
     {
       let isDisplayedMovie: Bool = (project.sceneList.selectedScene?.selectedMovie === movie)
       let clampedIndex: Int = min(max(0, index), movie.frames.count)
-      project.undoManager.registerUndo(withTarget: self, handler: {$0.removeFrame(frame, atIndex: clampedIndex, in: movie)})
+      let previous = selecting ? (movie.selectedFrame, movie.selectedFrames) : nil
+      project.undoManager.registerUndo(withTarget: self, handler: {
+        $0.removeFrame(frame, atIndex: clampedIndex, in: movie, restoring: previous)
+      })
       
       if !project.undoManager.isUndoing
       {
@@ -389,10 +403,10 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
         self.framesTableView?.insertRows(at: IndexSet(integer: clampedIndex), withAnimation: .slideRight)
         self.framesTableView?.endUpdates()
       }
-      if movie.selectedFrame == nil
+      if selecting || movie.selectedFrame == nil
       {
         movie.selectedFrame = frame
-        movie.selectedFrames.insert(frame)
+        movie.selectedFrames = [frame]
       }
       self.observeNotifications = previousObserve
       
@@ -769,6 +783,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   func setDetailViewController()
   {
+    defer { windowController?.detailTabViewController?.renderViewController?.builder?.modelChanged() }
     if let proxyProject = self.proxyProject,
        let project = proxyProject.representedObject.loadedProjectStructureNode,
        let selectedScene: Scene = project.sceneList.selectedScene,
@@ -801,6 +816,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   func updateDetailViewController()
   {
+    defer { windowController?.detailTabViewController?.renderViewController?.builder?.modelChanged() }
     if let proxyProject = self.proxyProject,
        let project = proxyProject.representedObject.loadedProjectStructureNode,
        let selectedScene: Scene = project.sceneList.selectedScene,
@@ -988,6 +1004,13 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
+    if let action = menuItem.action,
+       [#selector(addStructurePreset(_:)), #selector(addCrystal(_:)), #selector(addMolecularCrystal(_:)),
+        #selector(addMolecule(_:)), #selector(addProtein(_:)), #selector(addProteinCrystal(_:))].contains(action)
+    {
+      return proxyProject?.isEnabled == true && proxyProject?.isEditable == true && windowController?.isPlayingMovie != true
+        && proxyProject?.representedObject.loadedProjectStructureNode?.sceneList.selectedScene?.selectedMovie != nil
+    }
     if (menuItem.action == #selector(copy(_:)))
     {
       return (self.framesTableView?.selectedRowIndexes.count ?? 0) > 0
@@ -996,31 +1019,6 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
     if let proxyProject: ProjectTreeNode = self.proxyProject, !proxyProject.isEnabled
     {
       return false
-    }
-    
-    if (menuItem.action == #selector(addCrystal(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addMolecularCrystal(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addMolecule(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addProtein(_:)))
-    {
-      return true
-    }
-    
-    if (menuItem.action == #selector(addProteinCrystal(_:)))
-    {
-      return true
     }
     
     if (menuItem.action == #selector(paste(_:)))
@@ -1049,7 +1047,7 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   
   
-  private func insertNewStructureFrame(_ structure: Structure)
+  private func insertNewStructureFrame(_ structure: Structure, template: BuilderTopology? = nil)
   {
     if let proxyProject = self.proxyProject, proxyProject.isEditable,
        let projectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
@@ -1064,35 +1062,39 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
       
       structure.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(structure: structure)
-      self.addFrame(frame, atIndex: insertionIndex, in: movie)
+      let renderer = windowController?.detailTabViewController?.renderViewController
+      guard windowController?.isPlayingMovie != true, template == nil || renderer?.canOpenBuilder == true else { return }
+      projectStructureNode.undoManager.beginUndoGrouping()
+      addFrame(frame, atIndex: insertionIndex, in: movie, selecting: true)
+      renderer?.editAddedStructure(structure, template: template)
+      projectStructureNode.undoManager.setActionName("Add \(structure.displayName)")
+      projectStructureNode.undoManager.endUndoGrouping()
     }
   }
   
-  @IBAction func addCrystal(_ sender: AnyObject)
+  @IBAction func showAddMenu(_ sender: NSButton)
   {
-    self.insertNewStructureFrame(Structure.crystal(name: "New crystal"))
+    addContextMenu?.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY), in: sender)
   }
-  
-  @IBAction func addMolecularCrystal(_ sender: NSMenuItem)
+
+  @objc func addStructurePreset(_ sender: NSMenuItem)
   {
-    self.insertNewStructureFrame(Structure.molecularCrystal(name: "New molecular crystal"))
+    guard let addition = sender.representedObject as? StructureAddition else { return }
+    insertStructure(addition)
   }
-  
-  @IBAction func addMolecule(_ sender: NSMenuItem)
+
+  @IBAction func addCrystal(_ sender: AnyObject) { insertStructure(.crystal) }
+  @IBAction func addMolecularCrystal(_ sender: NSMenuItem) { insertStructure(.molecularCrystal) }
+  @IBAction func addMolecule(_ sender: NSMenuItem) { insertStructure(.molecule) }
+  @IBAction func addProtein(_ sender: NSMenuItem) { insertStructure(.protein) }
+  @IBAction func addProteinCrystal(_ sender: NSMenuItem) { insertStructure(.proteinCrystal) }
+
+  private func insertStructure(_ addition: StructureAddition)
   {
-    self.insertNewStructureFrame(Structure.molecule(name: "New molecule"))
+    let structure = addition.make()
+    insertNewStructureFrame(structure, template: addition.template)
   }
-  
-  @IBAction func addProtein(_ sender: NSMenuItem)
-  {
-    self.insertNewStructureFrame(Structure.protein(name: "New protein"))
-  }
-  
-  @IBAction func addProteinCrystal(_ sender: NSMenuItem)
-  {
-    self.insertNewStructureFrame(Structure.proteinCrystal(name: "New protein crystal"))
-  }
-  
+
   // MARK: Drag & Drop
   // =====================================================================
   

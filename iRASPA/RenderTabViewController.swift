@@ -747,7 +747,6 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   public override func keyDown(with theEvent: NSEvent)
   {
     if builder?.activeBuilder?.handleKey(theEvent) == true { return }
-    if currentRenderViewController?.interactivePreview != nil { return }
     let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if theEvent.charactersIgnoringModifiers == " " && flags.isEmpty && hasMultiFrameMovie
     {
@@ -2393,7 +2392,6 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   {
     // Camera gestures are handled by MetalView. Preview atoms do not have
     // corresponding selection, measurement or transformation targets.
-    if currentRenderViewController?.interactivePreview != nil { tracking = .none; return }
     startTime = mach_absolute_time()
     
     startPoint = self.view.convert(event.locationInWindow, from: nil)

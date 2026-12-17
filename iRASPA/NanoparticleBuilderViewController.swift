@@ -25,7 +25,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
   private let counts = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let model = ChainPreviewView()
-  private lazy var create = NSButton(title: "New Particle", target: self, action: #selector(build))
+  private lazy var create = NSButton(title: "Extract Particle", target: self, action: #selector(build))
   private lazy var dimensionY = row(label("×"), y)
   private lazy var dimensionZ = row(label("×"), z)
   private lazy var dimensions = row(sizeLabel, x, inradius, dimensionY, dimensionZ, label("Å"))
@@ -92,7 +92,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
     stack.spacing = 7
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     let settings = row(label("Shape"), shape, dimensions)
     let origin = row(label("Fractional center"), label("x"), center[0], label("y"), center[1], label("z"), center[2])
     let neighbors = row(label("Neighbor cutoff"), cutoff, label("Å"), label("Minimum neighbors"), minimum)
@@ -293,8 +293,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
     do
     {
       let particle = try geometry.structure(from: selectedSource, document: document)
-      lastInsertion = particle
-      guard tabs.insertStructure(particle) else
+      guard tabs.insertDerivedStructure(particle) else
       { throw CrystalCutSource.Invalid("Open the structure list to add a particle.") }
       renderer.reloadSequenceStrip()
     }

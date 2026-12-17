@@ -3,18 +3,15 @@ import RenderKit
 import iRASPAKit
 import SymmetryKit
 
-/// Existing proteins update live. Only Build New uses a separate preview scene.
 final class ProteinBuilderViewController: NSViewController, StructureBuilder, NSTextViewDelegate, NSTextFieldDelegate
 {
   private weak var tabs: MaterialsBuilderTabViewController?
-  private let picker = NSPopUpButton()
-  private let mode = NSPopUpButton()
+  private let heading = BuilderHeader(frame: .zero)
   private let chainPicker = NSPopUpButton()
   private let chiPicker = NSPopUpButton()
   private let chi = field("χ")
   private let rotamerLabel = NSTextField(labelWithString: "Rotamer χ₁")
   private var liveAngle: ProteinEditDraft.Angle?
-  private weak var previewViewport: RenderViewController?
   private var recipeRows: [NSView] = []
   private var editRows: [NSView] = []
   private var draft: ProteinEditDraft?
@@ -22,10 +19,33 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   // produced by the insertion without retaining it past the undo history.
   private let linkWarnings = NSMapTable<SKAtomTreeController, NSString>(
     keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+  // While composing a sequence, project undo must restore the editable
+  // text and settings without generating another edit. Discard these
+  // snapshots on leaving the selection, when coordinates become authoritative.
+  private final class SequenceState
+  {
+    let recipe: ProteinRecipe
+    let text: String
+    let format: ProteinRecipe.Format
+    let header: String
+    let index: Int
+    let geometry: ProteinGeometry
+
+    @MainActor init(_ editor: ProteinBuilderViewController, geometry: ProteinGeometry)
+    {
+      recipe = editor.recipe
+      text = editor.sequence.string
+      format = editor.inputFormat
+      header = editor.fastaHeader
+      index = editor.index
+      self.geometry = geometry
+    }
+  }
+  private let sequences = NSMapTable<SKAtomTreeController, SequenceState>(
+    keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
   private weak var selectedProtein: Structure?
   private weak var selectedTree: SKAtomTreeController?
-  private var newSequence = Array(repeating: "ALA", count: 12).joined(separator: " ")
-  private var editing: Bool { !mode.isHidden && mode.indexOfSelectedItem == 0 }
+  private var editing = false
   private let format = NSPopUpButton()
   private let editor = ProteinSequenceView.scrollableTextView()
   private lazy var sequenceHeight = editor.heightAnchor.constraint(equalToConstant: ProteinSequenceView.rowHeight)
@@ -46,7 +66,6 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   private let model = ChainPreviewView()
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private lazy var create = NSButton(title: "New Protein", target: self, action: #selector(build))
   private var recipe = ProteinRecipe(residues: [])
   private var inputFormat = ProteinRecipe.Format.triplets
   private var chainFormat = ProteinRecipe.Format.triplets
@@ -60,7 +79,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
 
   func supports(_ structure: Structure) -> Bool
   {
-    structure.proteinRibbon != nil || RenderTabViewController.builderCanEdit(structure)
+    structure.proteinRibbon != nil
   }
 
   func prefers(_ structure: Structure) -> Bool { structure.proteinRibbon != nil }
@@ -85,10 +104,9 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   {
     pending?.cancel()
     preview.showClashes(nil, in: nil)
-    clearNewProtein()
     liveAngle = nil
-    if !editing { newSequence = sequence.string }
     draft = nil
+    sequences.removeAllObjects()
     selectedProtein = nil
     selectedTree = nil
     tabs = nil
@@ -96,7 +114,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
 
   func refresh()
   {
-    tabs?.configure(picker)
+    tabs?.configure(heading)
     let protein = tabs?.activeStructure.flatMap { $0.proteinRibbon == nil ? nil : $0 }
     if selectedProtein !== protein || selectedTree !== protein?.atomTreeController { selectStructure() }
   }
@@ -123,9 +141,6 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
       popup.action = action
     }
 
-    picker.setAccessibilityLabel("Builder")
-    menu(mode, "Protein mode", ["Edit Selected", "Build New"], #selector(changeProteinMode))
-    mode.isHidden = true
     menu(chainPicker, "Protein chain", [], #selector(changeChain))
     menu(chiPicker, "Side-chain angle", [], #selector(changeChi))
     chi.delegate = self
@@ -169,7 +184,6 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     sequence.textContainerInset = NSSize(width: 4, height: 5)
     // Allow both ends of a wrapped line to move aside for the drop marker.
     sequence.textContainer?.lineFragmentPadding = ProteinSequenceView.gapWidth / 2 + 2
-    sequence.string = newSequence
     sequence.delegate = self
     sequence.boundary = { [weak self] raw in self?.insertionPoint(raw) }
     sequence.residueRange = { [weak self] i in self?.residueRange(at: i) }
@@ -203,15 +217,15 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     stack.spacing = 7
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
-    let settings = row(label("Sequence"), format, NSView(), mode)
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let settings = row(label("Sequence"), format, NSView())
     let backbone = row(label("Backbone"), shape, shuffle)
     let site = row(label("Residue"), position, residue, rotamerLabel, rotamer)
     let angles = row(label("φ"), phi, label("ψ"), psi, label("ω"), omega, label("°"), applyAll, reset)
     let ends = row(label("N-terminus"), aminoEnd, label("C-terminus"), carboxylEnd)
     let selected = row(label("Chain"), chainPicker, NSView(), chiPicker, chi, label("°"))
-    let actions = row(summary, NSView(), create)
-    recipeRows = [backbone, ends, applyAll, reset, rotamerLabel, rotamer, create]
+    let actions = row(summary, NSView())
+    recipeRows = [backbone, ends, applyAll, reset, rotamerLabel, rotamer]
     editRows = [selected]
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -267,26 +281,17 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   private func selectStructure()
   {
     let oldSelection = selectedKey
-    if !editing { newSequence = sequence.string }
     let protein = tabs?.activeStructure.flatMap { $0.proteinRibbon == nil ? nil : $0 }
     let sameProtein = selectedProtein === protein
     selectedProtein = protein
     selectedTree = protein?.atomTreeController
     draft = nil
-    mode.isHidden = protein == nil
-    mode.selectItem(at: protein == nil ? 1 : 0)
-    configureMode(selecting: sameProtein ? oldSelection : nil)
+    editing = selectedTree.map { !$0.rootNodes.isEmpty && sequences.object(forKey: $0) == nil } ?? false
+    configureSequence(selecting: sameProtein ? oldSelection : nil)
   }
 
-  @objc private func changeProteinMode()
+  private func configureSequence(selecting key: ProteinEditDraft.Key?)
   {
-    if editing { newSequence = sequence.string }
-    configureMode(selecting: nil)
-  }
-
-  private func configureMode(selecting key: ProteinEditDraft.Key?)
-  {
-    clearNewProtein()
     liveAngle = nil
     status.toolTip = nil
     invalidate()
@@ -295,14 +300,31 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     format.selectItem(withTitle: (editing ? chainFormat : inputFormat).rawValue)
     chainRanges.removeAll()
     sequence.isEditable = !editing
-    sequence.allowsUndo = !editing
+    sequence.allowsUndo = false
     sequence.updateDragTypeRegistration()
     if !editing
     {
-      sequence.string = newSequence
-      position.removeAllItems()
-      position.addItems(withTitles: recipe.residues.indices.map { String($0 + 1) })
-      if recipe.residues.indices.contains(index) { position.selectItem(at: index) }
+      if let selectedTree, let state = sequences.object(forKey: selectedTree)
+      {
+        recipe = state.recipe
+        sequence.string = state.text
+        fastaHeader = state.header
+        index = state.index
+        inputFormat = state.format
+        format.selectItem(withTitle: inputFormat.rawValue)
+        shape.selectItem(withTitle: recipe.shape.rawValue)
+        aminoEnd.selectItem(withTitle: recipe.aminoEnd.rawValue)
+        carboxylEnd.selectItem(withTitle: recipe.carboxylEnd.rawValue)
+        position.removeAllItems()
+        position.addItems(withTitles: recipe.residues.indices.map { String($0 + 1) })
+        position.selectItem(at: index)
+        enableSequenceControls()
+        updateSequenceHeight()
+        showGeometry(state.geometry)
+        return
+      }
+      sequence.string = ""
+      fastaHeader = ""
       updateSequence()
       return
     }
@@ -592,7 +614,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
       let range = NSRange(location: point.offset, length: 0)
       let result = text.replacingCharacters(in: range, with: token)
       let parsed = try ProteinRecipe.parse(result, format: inputFormat)
-      // Native text insertion supplies the caret, scrolling, and Undo. Keep
+      // Native text insertion supplies the caret and scrolling. Keep
       // custom settings attached to their residues, including repeated letters.
       pendingInsertion = point.index
       defer { pendingInsertion = nil }
@@ -631,12 +653,38 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
       }
     }
     inputFormat = newFormat
-    updateSequence()
+    if let chain, let selectedTree
+    {
+      updateSequenceHeight()
+      sequences.setObject(SequenceState(self, geometry: chain), forKey: selectedTree)
+    }
+    else { updateSequence() }
   }
 
   private func updateSequence()
   {
     updateSequenceHeight()
+    if sequence.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      invalidate()
+      recipe = ProteinRecipe(residues: [])
+      index = 0
+      position.removeAllItems()
+      shape.selectItem(withTitle: recipe.shape.rawValue)
+      aminoEnd.selectItem(withTitle: recipe.aminoEnd.rawValue)
+      carboxylEnd.selectItem(withTitle: recipe.carboxylEnd.rawValue)
+      for control in [position, residue, rotamer, phi, psi, omega, reset, applyAll, shape, shuffle] as [NSControl]
+      { control.isEnabled = false }
+      for field in [phi, psi, omega] { field.stringValue = "" }
+      summary.stringValue = ""
+      status.textColor = .secondaryLabelColor
+      status.stringValue = "Type a sequence or drag the first residue into the sequence above."
+      if selectedTree?.rootNodes.isEmpty == false
+      {
+        do { try installSequence(nil) } catch { showError(error) }
+      }
+      return
+    }
     do
     {
       let parsed = try ProteinRecipe.parse(sequence.string, format: inputFormat)
@@ -677,8 +725,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
         index = min(chooseAt ?? index, parsed.count - 1)
         position.selectItem(at: index)
       }
-      for control in [position, residue, phi, psi, omega, reset, shape, applyAll] as [NSControl] { control.isEnabled = true }
-      showPosition()
+      enableSequenceControls()
       updateGeometry(choosingRotamerAt: chooseAt)
     }
     catch
@@ -688,6 +735,12 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
       invalidate()
       showError(error)
     }
+  }
+
+  private func enableSequenceControls()
+  {
+    for control in [position, residue, phi, psi, omega, reset, shape, applyAll] as [NSControl] { control.isEnabled = true }
+    showPosition()
   }
 
   private func showPosition()
@@ -847,12 +900,10 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     chain = nil
     model.chain = nil
     preview.showClashes(nil, in: nil)
-    create.isEnabled = false
   }
 
   private func showError(_ error: Error)
   {
-    if !editing && chain == nil { clearNewProtein() }
     summary.stringValue = ""
     status.toolTip = nil
     status.stringValue = error.localizedDescription
@@ -893,79 +944,44 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
         recipe.rotamers = rotamers
         showPosition()
       }
-      do { try showNewProtein(geometry) }
+      do { try installSequence(geometry) }
       catch { showError(error); return }
-      chain = geometry
-      model.chain = ChainPreviewView.Model(positions: geometry.atoms.map(\.position),
-        atoms: geometry.atoms.map { ($0.element, $0.backbone) },
-        bonds: geometry.bonds.map { ($0.a, $0.b) }, clashes: geometry.clashes)
-      highlight(geometry)
-      create.isEnabled = true
-      let count = recipe.residues.count
-      let label = count == 1 ? "1 residue" : "\(count) residues"
-      summary.stringValue = "\(label)   ·   \(geometry.atoms.count) atoms"
-      let warning = clashWarning(geometry.contacts)
-      status.textColor = warning == nil ? .secondaryLabelColor : .systemOrange
-      status.stringValue = warning ?? "Drag to rotate. The selected residue is outlined."
-      preview.showClashes(model.chain, in: previewViewport?.interactivePreview?.renderStructures.first as? Structure)
+      showGeometry(geometry)
     }
   }
 
-  /// Build New has no document object until New Protein is pressed. Give
-  /// Metal a separate scene and camera without adding any project history.
-  private func showNewProtein(_ geometry: ProteinGeometry) throws
+  private func showGeometry(_ geometry: ProteinGeometry)
   {
-    guard let renderer = tabs?.renderer, let viewport = renderer.currentRenderViewController,
+    chain = geometry
+    model.chain = ChainPreviewView.Model(positions: geometry.atoms.map(\.position),
+      atoms: geometry.atoms.map { ($0.element, $0.backbone) },
+      bonds: geometry.bonds.map { ($0.a, $0.b) }, clashes: geometry.clashes)
+    highlight(geometry)
+    let count = recipe.residues.count
+    let label = count == 1 ? "1 residue" : "\(count) residues"
+    summary.stringValue = "\(label)   ·   \(geometry.atoms.count) atoms"
+    let warning = clashWarning(geometry.contacts)
+    status.textColor = warning == nil ? .secondaryLabelColor : .systemOrange
+    status.stringValue = warning ?? "Drag to rotate. The selected residue is outlined."
+    preview.showClashes(model.chain, in: selectedProtein)
+  }
+
+  // Keep the frame, cell, representation and scene identity of the selected protein.
+  private func installSequence(_ geometry: ProteinGeometry?) throws
+  {
+    guard !editing, let protein = selectedProtein, let tabs, tabs.activeStructure === protein,
+          selectedTree === protein.atomTreeController, let renderer = tabs.renderer,
+          renderer.windowController?.isPlayingMovie != true,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
           let document = renderer.windowController?.currentDocument else { return }
-    let structure = try geometry.structure(document: document)
-    let scene = ProjectStructureNode(name: "Protein Preview", sceneList: SceneList(frames: [iRASPAObject(structure: structure)]))
-    scene.setInitialSelectionIfNeeded()
-    scene.renderLights = project.renderLights
-    scene.renderBackgroundType = project.renderBackgroundType
-    scene.renderBackgroundColor = project.renderBackgroundColor
-    scene.renderBackgroundCachedImage = project.renderBackgroundCachedImage
-    scene.renderSceneAmbientColor = project.renderSceneAmbientColor
-    scene.renderSceneAmbientIntensity = project.renderSceneAmbientIntensity
-    scene.renderAmbientOcclusionStrength = project.renderAmbientOcclusionStrength
-    scene.renderShadows = project.renderShadows
-    scene.renderAxes = project.renderAxes
-    let camera = viewport.interactivePreview?.renderCamera ?? project.renderCamera.map(RKCamera.init(camera:)) ?? RKCamera()
-    let box = scene.renderBoundingBox
-    if viewport.interactivePreview == nil
-    {
-      camera.boundingBox = box
-      camera.focus(on: box)
-    }
-    else { camera.resetForNewBoundingBox(box) }
-    scene.renderCamera = camera
-    previewViewport = viewport
-    viewport.interactivePreview = scene
-  }
-
-  private func clearNewProtein()
-  {
-    previewViewport?.interactivePreview = nil
-    previewViewport = nil
-  }
-
-  @objc private func build()
-  {
-    guard !editing, let tabs, let renderer = tabs.renderer, renderer.canOpenBuilder,
-          renderer.windowController?.isPlayingMovie != true,
-          let document = renderer.windowController?.currentDocument, let chain else { return }
-    do
-    {
-      let protein = try chain.structure(document: document)
-      clearNewProtein()
-      guard tabs.insertStructure(protein) else
-      {
-        try showNewProtein(chain)
-        throw ProteinRecipe.Invalid("Open the structure list to create a protein.")
-      }
-      renderer.reloadSequenceStrip()
-    }
-    catch { showError(error) }
+    let generated = try geometry?.structure(document: document)
+    let atoms = generated?.atomTreeController ?? SKAtomTreeController()
+    selectedTree = atoms
+    if let geometry { sequences.setObject(SequenceState(self, geometry: geometry), forKey: atoms) }
+    project.undoManager.beginUndoGrouping()
+    defer { project.undoManager.endUndoGrouping() }
+    renderer.installProteinEdit(protein, atoms: atoms, bonds: generated?.bondSetController ?? SKBondSetController(),
+                                project: project, document: document, action: "Edit Protein Sequence")
   }
 }
 

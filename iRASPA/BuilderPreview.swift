@@ -52,7 +52,7 @@ final class BuilderPreview: NSView
   {
     guard !clashPositions.isEmpty, let structure = clashStructure, structure.isVisible,
           let viewport = renderer?.currentRenderViewController,
-          let camera = (viewport.interactivePreview ?? viewport.renderCameraSource)?.renderCamera else { return [] }
+          let camera = viewport.renderCameraSource?.renderCamera else { return [] }
     let metal = viewport.view
     return clashPositions.compactMap { position in
       let world = structure.absoluteCartesianScenePosition(for: position, replicaPosition: .zero)

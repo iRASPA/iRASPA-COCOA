@@ -6,7 +6,7 @@ import iRASPAKit
 final class CrystalBuilderViewController: NSViewController, StructureBuilder
 {
   private weak var tabs: MaterialsBuilderTabViewController?
-  private let picker = NSPopUpButton()
+  private let heading = BuilderHeader(frame: .zero)
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let mode = NSSegmentedControl(labels: ["Lattice", "Symmetry", "Atoms", "Defects", "Supercell"],
@@ -37,7 +37,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
     RenderTabViewController.builderCanEdit(structure) && structure.periodicDomain != nil
   }
 
-  func prefers(_ structure: Structure) -> Bool { structure.materialType == .crystal && ![.zeolite, .carbon].contains(structure.chemicalMaterialType) }
+  func prefers(_ structure: Structure) -> Bool { structure.materialType == .crystal && ![.zeolite, .carbon, .mof, .polymer].contains(structure.chemicalMaterialType) }
   func place(at point: NSPoint) {}
   func invalidatePlacement() {}
   func drag(_ sender: NSDraggingInfo, drop: Bool) -> Bool { false }
@@ -65,11 +65,6 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
 
   @objc private func selectionChanged() { refresh() }
   @objc private func done() { tabs?.renderer?.closeBuilder() }
-  @objc private func create()
-  {
-    if tabs?.createStructure() != true { status.stringValue = "Open the structure list to create a crystal." }
-  }
-
   private static func field(_ label: String, _ value: String = "") -> NSTextField
   {
     let field = NSTextField(string: value)
@@ -105,9 +100,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
     stack.spacing = 14
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "New Crystal", target: self, action: #selector(create)),
-                     NSButton(title: "Done", target: self, action: #selector(done)))
-    picker.setAccessibilityLabel("Builder")
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     summary.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -177,7 +170,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
 
   func refresh()
   {
-    tabs?.configure(picker)
+    tabs?.configure(heading)
     let structure = tabs?.activeStructure
     let changed = displayedStructure !== structure
     displayedStructure = structure

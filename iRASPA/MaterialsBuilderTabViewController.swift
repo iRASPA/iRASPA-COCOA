@@ -31,6 +31,28 @@ protocol StructureBuilder: NSViewController
   func invalidatePlacement()
 }
 
+/// The title describes the active editor. Only operations that can work on
+/// the selected structure are offered alongside it.
+final class BuilderHeader: NSStackView
+{
+  let title = NSTextField(labelWithString: "")
+  let tools = NSPopUpButton(frame: .zero, pullsDown: true)
+
+  override init(frame: NSRect)
+  {
+    super.init(frame: frame)
+    title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+    title.lineBreakMode = .byTruncatingTail
+    title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    tools.setAccessibilityLabel("Construction tools")
+    tools.controlSize = .small
+    addArrangedSubview(title)
+    addArrangedSubview(tools)
+  }
+
+  required init?(coder: NSCoder) { fatalError("Programmatic header") }
+}
+
 final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewController
 {
   private(set) weak var renderer: RenderTabViewController?
@@ -39,69 +61,42 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   private weak var sidebarItem: NSSplitViewItem?
   private var wasCollapsed = false
 
-  // A tool choice is window state, not a change to the structure or its undo history.
-  private let choices = NSMapTable<Structure, NSNumber>(keyOptions: [.weakMemory, .objectPointerPersonality],
-                                                       valueOptions: .strongMemory)
-  private var emptySelectionChoice = 0
   private weak var previousStructure: Structure?
-
-  private func canEdit(_ structure: Structure) -> Bool
-  {
-    tabViewItems.indices.contains { supports(structure, at: $0) }
-  }
+  private var emptyPage: NSTabViewItem?
 
   var activeStructure: Structure?
   {
-    guard let project = renderer?.proxyProject?.representedObject.loadedProjectStructureNode else { return nil }
-    let visible = project.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible }
-    if let chosen = project.sceneList.selectedScene?.selectedMovie?.selectedFrame?.object as? Structure,
-       visible.contains(where: { $0 === chosen }) { return canEdit(chosen) ? chosen : nil }
-    let editable = visible.filter(canEdit)
-    return editable.count == 1 ? editable.first : nil
-  }
-
-  func createStructure(molecule: Bool = false, template: BuilderTopology? = nil,
-                       configure: (Structure) -> Void = { _ in }) -> Bool
-  {
-    let name = template?.name ?? (molecule ? "Molecule" : "Crystal")
-    let structure = molecule ? Structure.molecule(name: name) : Structure.crystal(name: name)
-    configure(structure)
-    if let template { structure.cell = SKCell(unitCell: template.cell) }
-    return insertStructure(structure, template: template)
-  }
-
-  func insertStructure(_ structure: Structure, template: BuilderTopology? = nil) -> Bool
-  {
     guard let renderer, renderer.canOpenBuilder,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
+          let movie = project.sceneList.selectedScene?.selectedMovie,
+          let frame = movie.selectedFrame, movie.selectedFrames.contains(where: { $0 === frame }),
+          let selected = frame.object as? Structure, selected.isVisible,
+          tabViewItems.indices.contains(where: { supports(selected, at: $0) }) else { return nil }
+    return selected
+  }
+
+  private func primaryIndex(for structure: Structure) -> Int?
+  {
+    // Specialized material types take precedence over their storage type.
+    var fallback: Int?
+    for (index, item) in tabViewItems.enumerated()
+    {
+      guard let page = item.viewController as? StructureBuilder, page.supports(structure) else { continue }
+      if page.prefers(structure) { return index }
+      if fallback == nil { fallback = index }
+    }
+    return fallback
+  }
+
+  /// Only operations with a separate product (slab, particle, interface)
+  /// add a scene from the tools panel. Their source stays intact.
+  func insertDerivedStructure(_ structure: Structure) -> Bool
+  {
+    guard let renderer, renderer.canOpenBuilder,
           let master = renderer.windowController?.masterTabViewController?.masterViewController as? NSViewController,
           let tabs = master.children.first as? NSTabViewController,
           let list = tabs.tabViewItems.compactMap({ $0.viewController as? MovieListViewController }).first,
-          list.proxyProject === renderer.proxyProject else { return false }
-    let name = structure.displayName
-    structure.reComputeBoundingBox()
-    let existing = project.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible }
-    if !existing.isEmpty
-    {
-      structure.origin.x = project.renderBoundingBox.maximum.x - structure.cell.boundingBox.minimum.x + 5
-    }
-    let scene = Scene()
-    scene.displayName = name
-    let movie = Movie(name: name, structure: iRASPAObject(structure: structure))
-    // Selection notifications can arrive before the new crystal contains its first block.
-    rememberBuilder(for: structure)
-    project.undoManager.beginUndoGrouping()
-    list.addSceneNode(scene, atIndex: project.sceneList.scenes.count)
-    list.addMovieNode(movie, inItem: scene, atIndex: 0, newSelectedScene: scene, newSelectedMovie: movie, newSelection: [scene: [movie]])
-    if let template
-    {
-      renderer.applyBuilderEdit(to: structure, removing: [], inserting: template.blocks, actionName: "Build \(name)")
-    }
-    project.undoManager.setActionName("New \(name)")
-    project.undoManager.endUndoGrouping()
-    project.renderCamera?.resetForNewBoundingBox(project.renderBoundingBox)
-    renderer.redraw()
-    renderer.builder?.modelChanged()
+          list.proxyProject === renderer.proxyProject, list.insertDerivedStructure(structure) else { return false }
     renderer.view.window?.makeFirstResponder(renderer.currentRenderViewController?.view)
     return true
   }
@@ -112,21 +107,48 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
     return page.supports(structure)
   }
 
-  func configure(_ picker: NSPopUpButton)
+  func configure(_ header: BuilderHeader)
   {
-    if picker.numberOfItems == 0
+    let index = selectedTabViewItemIndex
+    guard tabViewItems.indices.contains(index), let structure = activeStructure,
+          let primary = primaryIndex(for: structure) else { return }
+    header.title.stringValue = tabViewItems[index].label
+    let tools = header.tools
+    tools.removeAllItems()
+    tools.addItem(withTitle: "Tools")
+    for (i, tab) in tabViewItems.enumerated() where i != index && supports(structure, at: i)
     {
-      picker.autoenablesItems = false
-      picker.addItems(withTitles: tabViewItems.map(\.label))
-      picker.target = self
-      picker.action = #selector(changeBuilder(_:))
+      let title: String
+      if i == primary { title = "Return to " + tab.label }
+      else
+      {
+        switch tab.viewController
+        {
+        case is MolecularBuilderViewController: title = "Place Molecular Fragments"
+        case is MOFBuilderViewController: title = "Edit Framework and Linkers"
+        case is CrystalBuilderViewController: title = "Edit Lattice and Sites"
+        case is ZeoliteBuilderViewController: title = "Edit Zeolite Sites and Cations"
+        case is SlabBuilderViewController: title = "Cut Surface or Slab"
+        case is NanoparticleBuilderViewController: title = "Cut Nanoparticle"
+        case is InterfaceBuilderViewController: title = "Construct Interface"
+        default: continue
+        }
+      }
+      tools.addItem(withTitle: title)
+      tools.lastItem?.tag = i
     }
-    let structure = activeStructure
-    for (index, item) in picker.itemArray.enumerated()
-    {
-      item.isEnabled = structure.map { supports($0, at: index) } ?? true
-    }
-    picker.selectItem(at: selectedTabViewItemIndex)
+    tools.isHidden = tools.numberOfItems == 1
+    tools.target = self
+    tools.action = #selector(selectTool(_:))
+  }
+
+  @objc private func selectTool(_ sender: NSPopUpButton)
+  {
+    guard sender.indexOfSelectedItem > 0, let index = sender.selectedItem?.tag,
+          let structure = activeStructure, previousStructure === structure,
+          supports(structure, at: index) else { return }
+    showBuilder(at: index)
+    host?.window?.makeFirstResponder(renderer?.currentRenderViewController?.view)
   }
 
   func activate(renderer: RenderTabViewController, host: RenderTabView, item: NSSplitViewItem)
@@ -156,50 +178,52 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
 
   func modelChanged()
   {
-    let structure = activeStructure
-    if let activeBuilder, previousStructure === structure, structure.map(activeBuilder.supports) ?? true
+    guard host != nil else { return }
+    guard let structure = activeStructure, let primary = primaryIndex(for: structure) else
+    {
+      detachPage()
+      previousStructure = nil
+      showEmptySelection()
+      return
+    }
+    if let activeBuilder, previousStructure === structure, activeBuilder.supports(structure)
     {
       activeBuilder.refresh()
       return
     }
+    detachPage()
     previousStructure = structure
-    if let structure
-    {
-      let compatible = tabViewItems.indices.filter { supports(structure, at: $0) }
-      if let remembered = choices.object(forKey: structure)?.intValue, compatible.contains(remembered)
-      {
-        showBuilder(at: remembered)
-        return
-      }
-      let preferred = compatible.first {
-        (tabViewItems[$0].viewController as? StructureBuilder)?.prefers(structure) == true
-      }
-      if let index = preferred ?? compatible.first
-      {
-        showBuilder(at: index)
-      }
-    }
-    else
-    {
-      showBuilder(at: emptySelectionChoice)
-    }
+    showBuilder(at: primary)
   }
 
-  @objc func changeBuilder(_ sender: NSPopUpButton)
+  private func showEmptySelection()
   {
-    let index = sender.indexOfSelectedItem
-    guard let renderer, tabViewItems.indices.contains(index) else { return }
-    if let structure = activeStructure, !supports(structure, at: index) { configure(sender); return }
-    if index != selectedTabViewItemIndex { showBuilder(at: index) }
-    if let structure = activeStructure { rememberBuilder(for: structure) }
-    else { emptySelectionChoice = index }
-    host?.window?.makeFirstResponder(renderer.currentRenderViewController?.view)
+    if emptyPage == nil
+    {
+      let page = NSViewController()
+      page.view = NSView()
+      let label = NSTextField(wrappingLabelWithString: "Select a visible, editable structure in Scenes or Frames, or use + to add one.")
+      label.alignment = .center
+      label.textColor = .secondaryLabelColor
+      let done = NSButton(title: "Done", target: self, action: #selector(done))
+      let stack = NSStackView(views: [label, done])
+      stack.orientation = .vertical
+      stack.translatesAutoresizingMaskIntoConstraints = false
+      page.view.addSubview(stack)
+      NSLayoutConstraint.activate([
+        stack.centerXAnchor.constraint(equalTo: page.view.centerXAnchor),
+        stack.centerYAnchor.constraint(equalTo: page.view.centerYAnchor),
+        label.widthAnchor.constraint(equalToConstant: 280)
+      ])
+      let item = NSTabViewItem(viewController: page)
+      item.label = "Select a Structure"
+      addTabViewItem(item)
+      emptyPage = item
+    }
+    if let emptyPage, let index = tabViewItems.firstIndex(of: emptyPage) { selectPage(at: index) }
   }
 
-  func rememberBuilder(for structure: Structure)
-  {
-    choices.setObject(NSNumber(value: selectedTabViewItemIndex), forKey: structure)
-  }
+  @objc private func done() { renderer?.closeBuilder() }
 
   private func showBuilder(at index: Int)
   {
@@ -443,5 +467,53 @@ extension Structure
     controller.tag()
     self.setRepresentationStyle(style: .licorice, colorSets: document.colorSets)
     self.setRepresentationForceField(forceField: self.atomForceFieldIdentifier, forceFieldSets: document.forceFieldSets)
+  }
+}
+
+/// A recipe can fill an empty selection live. Existing coordinates cannot
+/// generally be reverse engineered, so replacing them takes an explicit click.
+@MainActor
+final class BuilderRecipeTarget
+{
+  private weak var structure: Structure?
+  private weak var tree: SKAtomTreeController?
+  private(set) var live = false
+
+  func clear()
+  {
+    structure = nil
+    tree = nil
+    live = false
+  }
+
+  func bind(_ selected: Structure?, button: NSButton) -> Bool
+  {
+    guard let selected, structure !== selected || tree !== selected.atomTreeController else { return false }
+    structure = selected
+    tree = selected.atomTreeController
+    live = false
+    button.isHidden = false
+    button.title = selected.atomTreeController.rootNodes.isEmpty ? "Use Preset" : "Replace Geometry"
+    button.toolTip = "Use the displayed recipe for this structure. Subsequent changes update it live."
+    return true
+  }
+
+  func inputChanged()
+  {
+    if tree?.rootNodes.isEmpty == true { live = true }
+  }
+
+  func install(_ geometry: Structure, in tabs: MaterialsBuilderTabViewController, button: NSButton)
+  {
+    guard let structure, tabs.activeStructure === structure, tree === structure.atomTreeController,
+          let renderer = tabs.renderer, let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
+          let frame = project.sceneList.selectedScene?.selectedMovie?.selectedFrame, frame.object === structure,
+          let document = renderer.windowController?.currentDocument else { return }
+    tree = geometry.atomTreeController
+    live = true
+    button.isHidden = true
+    project.undoManager.beginUndoGrouping()
+    defer { project.undoManager.endUndoGrouping() }
+    renderer.exchangeBuilderGeometry(structure, with: geometry, frame: frame, project: project, document: document)
   }
 }

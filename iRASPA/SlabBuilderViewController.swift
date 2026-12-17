@@ -21,7 +21,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let model = ChainPreviewView()
-  private lazy var create = NSButton(title: "New Slab", target: self, action: #selector(build))
+  private lazy var create = NSButton(title: "Extract Slab", target: self, action: #selector(build))
   private lazy var thicknessRow = row(thickness, label("Å"))
   private lazy var vacuumRow = row(label("Vacuum"), vacuum, label("Å"))
   private var cut: SlabCut?
@@ -52,7 +52,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     symmetric.toolTip = "Use the shortest stack at least this thick with mirror or inversion symmetry."
     vacuum.toolTip = "Total gap between the top plane and the next periodic image."
     frozen.toolTip = "Fix all three coordinates in this many layers, starting at the bottom."
-    for menu in [source, termination]
+    for menu in [source, termination] as [NSControl]
     {
       menu.widthAnchor.constraint(lessThanOrEqualToConstant: 310).isActive = true
       menu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -64,7 +64,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     stack.spacing = 9
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     let indices = row(label("Miller indices"), label("h"), h, label("k"), k, label("l"), l)
     let count = row(size, layers, thicknessRow, symmetric)
     let repeatRow = row(label("In-plane repeats"), u, label("×"), v, label("Freeze bottom"), frozen)
@@ -156,7 +156,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     layers.isHidden = !byCount
     thicknessRow.isHidden = byCount
     vacuumRow.isHidden = periodic.state == .off
-    create.title = periodic.state == .on ? "New Slab" : "New Cluster"
+    create.title = periodic.state == .on ? "Extract Slab" : "Extract Cluster"
     guard let cut else { return }
     let recipe = SlabRecipe(termination: termination.indexOfSelectedItem,
       size: byCount ? .layers(Int(layers.stringValue) ?? 0) : .thickness(thickness.builderNumber ?? 0),
@@ -213,8 +213,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     do
     {
       let slab = try geometry.structure(from: selectedSource, document: document)
-      lastInsertion = slab
-      guard tabs.insertStructure(slab) else { throw SlabRecipe.Invalid("Open the structure list to add a slab.") }
+      guard tabs.insertDerivedStructure(slab) else { throw SlabRecipe.Invalid("Open the structure list to add a slab.") }
       renderer.reloadSequenceStrip()
     }
     catch

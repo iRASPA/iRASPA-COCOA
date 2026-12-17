@@ -87,26 +87,11 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   }
 
   
-  /// A builder can render an uncommitted scene with its own camera. Keep
-  /// document data sources intact for exports and restore them on dismissal.
-  public var interactivePreview: (RKRenderDataSource & RKRenderCameraSource)?
-  {
-    didSet
-    {
-      renderer.renderDataSource = interactivePreview ?? renderDataSource
-      (view as? MetalView)?.renderCameraSource = interactivePreview ?? renderCameraSource
-      invalidatePickingTexture()
-      if oldValue != nil && interactivePreview != nil { reloadMovieFrame() }
-      else { reloadData() }
-      redraw()
-    }
-  }
-
   public weak var renderDataSource: RKRenderDataSource? = nil
   {
     didSet
     {
-      self.renderer.renderDataSource = interactivePreview ?? renderDataSource
+      self.renderer.renderDataSource = renderDataSource
       invalidatePickingTexture()
     }
   }
@@ -115,7 +100,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   {
     didSet
     {
-      (self.view as? MetalView)?.renderCameraSource = interactivePreview ?? renderCameraSource
+      (self.view as? MetalView)?.renderCameraSource = renderCameraSource
       invalidatePickingTexture()
     }
   }
@@ -771,12 +756,12 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   public func makeCVPicture(_ pixelBuffer: CVPixelBuffer)
   {
     if let _: RKRenderDataSource = self.renderDataSource,
-       self.view is MetalView
+       let view: MetalView = self.view as? MetalView
     {
       let width: Int = CVPixelBufferGetWidth(pixelBuffer)
       let height: Int = CVPixelBufferGetHeight(pixelBuffer)
       
-      self.makeCVPicture(pixelBuffer, camera: renderCameraSource?.renderCamera, width: width, height: height)
+      self.makeCVPicture(pixelBuffer, camera: view.renderCameraSource?.renderCamera, width: width, height: height)
     }
   }
   
@@ -931,7 +916,6 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     if let view: MetalView = self.view as? MetalView,
        let device = self.device,
        let commandQueue: MTLCommandQueue = self.renderCommandQueue,
-       interactivePreview == nil,
        let texturePoint = pickingTexturePoint(forMetalViewPoint: point)
     {
       let beforeBlit: ((MTLCommandBuffer) -> Void)? = preparePickingRenderIfNeeded(device: device, view: view)
@@ -945,7 +929,6 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
     if let view: MetalView = self.view as? MetalView,
        let device = self.device,
        let commandQueue: MTLCommandQueue = self.renderCommandQueue,
-       interactivePreview == nil,
        let texturePoint = pickingTexturePoint(forMetalViewPoint: point)
     {
       let beforeBlit: ((MTLCommandBuffer) -> Void)? = preparePickingRenderIfNeeded(device: device, view: view)
@@ -998,7 +981,7 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   public func hitTestTransformGizmo(atMetalViewPoint point: NSPoint) -> RKTransformGizmoHandle?
   {
     let state: RKTransformGizmoState = self.renderer.transformGizmoShader.gizmoState
-    guard interactivePreview == nil, state.isVisible,
+    guard state.isVisible,
           let ray = worldRay(forMetalViewPoint: point) else { return nil }
     return MetalTransformGizmoShader.hitTestTransformGizmo(rayOrigin: ray.origin, rayDirection: ray.direction, state: state)
   }
@@ -1100,7 +1083,6 @@ public class RenderViewController: RenderViewControllerBase, MTKViewDelegate
   public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize)
   {
     renderCameraSource?.renderCamera?.updateCameraForWindowResize(width: Double(size.width), height: Double(size.height))
-    interactivePreview?.renderCamera?.updateCameraForWindowResize(width: Double(size.width), height: Double(size.height))
      
     if let device = device
     {

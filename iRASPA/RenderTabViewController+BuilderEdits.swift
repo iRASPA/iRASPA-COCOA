@@ -200,8 +200,38 @@ extension RenderTabViewController
     finishBuilderEdit(structure, project: project, document: document)
   }
 
+  // The spare structure holds the previous geometry for undo/redo. Keep
+  // the selected object's name, transform and references in the document.
+  func exchangeBuilderGeometry(_ structure: Structure, with state: Structure, frame: iRASPAObject,
+                               project: ProjectStructureNode, document: iRASPADocument)
+  {
+    project.undoManager.registerUndo(withTarget: self) { [weak project, weak document] renderer in
+      guard let project, let document else { return }
+      renderer.exchangeBuilderGeometry(structure, with: state, frame: frame, project: project, document: document)
+    }
+    project.undoManager.setActionName("Edit Geometry")
+    swap(&structure.atomTreeController, &state.atomTreeController)
+    swap(&structure.bondSetController, &state.bondSetController)
+    swap(&structure.periodicDomain, &state.periodicDomain)
+    swap(&structure.isMolecule, &state.isMolecule)
+    swap(&structure.cell, &state.cell)
+    swap(&structure.drawUnitCell, &state.drawUnitCell)
+    swap(&structure.dnaRibbon, &state.dnaRibbon)
+    swap(&structure.polymerRibbon, &state.polymerRibbon)
+    swap(&structure.atomAppearance, &state.atomAppearance)
+    swap(&structure.bondAppearance, &state.bondAppearance)
+    frame.type = iRASPAObject(structure: structure).type
+    if project.measurementTreeNodes.contains(where: { $0.structure === structure })
+    {
+      project.measurementTreeNodes = []
+    }
+    finishBuilderEdit(structure, project: project, document: document, reframeScene: true)
+    reloadSequenceStrip()
+    builder?.modelChanged()
+  }
+
   func finishBuilderEdit(_ structure: Structure, project: ProjectStructureNode, document: iRASPADocument,
-                         recordChange: Bool = true, reframeProtein: Bool = false)
+                         recordChange: Bool = true, reframeProtein: Bool = false, reframeScene: Bool = false)
   {
     structure.reComputeBoundingBox()
     structure.recomputeDensityProperties()
@@ -210,7 +240,12 @@ extension RenderTabViewController
     if let camera = project.renderCamera
     {
       camera.boundingBox = project.renderBoundingBox
-      if reframeProtein && structure.isVisible
+      if reframeScene
+      {
+        camera.focus(on: camera.boundingBox)
+        cameraDidChange()
+      }
+      else if reframeProtein && structure.isVisible
       {
         frameEditedProtein(structure, in: project, camera: camera)
         cameraDidChange()

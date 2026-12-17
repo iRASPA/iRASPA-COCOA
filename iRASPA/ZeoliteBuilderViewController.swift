@@ -8,8 +8,7 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
 {
   private weak var tabs: MaterialsBuilderTabViewController?
   private weak var displayedStructure: Structure?
-  private let picker = NSPopUpButton()
-  private let frameworks = NSPopUpButton()
+  private let heading = BuilderHeader(frame: .zero)
   private let summary = NSTextField(labelWithString: "")
   private let balance = NSTextField(labelWithString: "")
   private let selection = NSTextField(labelWithString: "")
@@ -80,15 +79,7 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
     }
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
-    picker.setAccessibilityLabel("Builder")
-    frameworks.addItems(withTitles: BuilderTopology.zeolites.map { template in
-      let sites = template.blocks.flatMap(\.atoms).filter { $0.element == 14 }.count
-      return "\(template.name)   ·   \(sites) T sites"
-    })
-    frameworks.setAccessibilityLabel("Idealized framework")
-    let header = row(picker, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
-    let create = NSButton(title: "New Zeolite", target: self, action: #selector(createFramework))
-    let source = row(label("Idealized P1 cell"), frameworks, create)
+    let header = row(heading, NSView(), NSButton(title: "Done", target: self, action: #selector(done)))
     summary.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -109,7 +100,7 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
     ionPanel.addArrangedSubview(row(label("Ion"), ions, add, remove))
     ionPanel.addArrangedSubview(row(label("Fractional x"), position[0], label("y"), position[1], label("z"), position[2]))
     let details = row(summary, NSView(), expand)
-    for child in [header, source, details, balance, mode, selection, sitePanel, ionPanel, status] as [NSView]
+    for child in [header, details, balance, mode, selection, sitePanel, ionPanel, status] as [NSView]
     {
       stack.addArrangedSubview(child)
     }
@@ -128,20 +119,9 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
 
   @objc private func selectionChanged() { refresh() }
   @objc private func done() { tabs?.renderer?.closeBuilder() }
-  @objc private func createFramework()
-  {
-    let index = frameworks.indexOfSelectedItem
-    guard let tabs, BuilderTopology.zeolites.indices.contains(index), tabs.renderer?.windowController?.isPlayingMovie != true else { return }
-    let created = tabs.createStructure(template: BuilderTopology.zeolites[index]) { structure in
-      structure.structureMaterialType = SKStructure.MaterialType.zeolite.displayName
-      structure.atomForceFieldIdentifier = SKForceFieldSet.aluminosilicateDisplayName
-    }
-    if !created { status.stringValue = "Could not create a zeolite in this project." }
-  }
-
   func refresh()
   {
-    tabs?.configure(picker)
+    tabs?.configure(heading)
     let structure = tabs?.activeStructure
     displayedStructure = structure
     sitePanel.isHidden = mode.selectedSegment != 0

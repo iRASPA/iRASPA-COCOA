@@ -432,7 +432,7 @@
         <!--Movie List View Controller-->
         <scene sceneID="G2t-GN-GTh">
             <objects>
-                <viewController id="Ihf-P0-mYS" customClass="MovieListViewController" customModule="iRASPA" customModuleProvider="target" sceneMemberID="viewController">
+                <viewController storyboardIdentifier="SceneList" id="Ihf-P0-mYS" customClass="MovieListViewController" customModule="iRASPA" customModuleProvider="target" sceneMemberID="viewController">
                     <stackView key="view" wantsLayer="YES" distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="I1v-f7-7wb">
                         <rect key="frame" x="0.0" y="0.0" width="227" height="1340"/>
                         <autoresizingMask key="autoresizingMask"/>
@@ -595,7 +595,7 @@
                                                         <font key="font" metaFont="system"/>
                                                     </buttonCell>
                                                     <connections>
-                                                        <action selector="addCrystal:" target="Ihf-P0-mYS" id="3Kx-aB-fwu"/>
+                                                        <action selector="showAddMenu:" target="Ihf-P0-mYS" id="3Kx-aB-fwu"/>
                                                         <outlet property="menu" destination="jvV-Dy-kal" id="J8d-w7-3ok"/>
                                                     </connections>
                                                 </button>
@@ -739,7 +739,7 @@
         <!--Frame List View Controller-->
         <scene sceneID="SNU-hi-eCq">
             <objects>
-                <viewController id="xIH-6N-knL" customClass="FrameListViewController" customModule="iRASPA" customModuleProvider="target" sceneMemberID="viewController">
+                <viewController storyboardIdentifier="FrameList" id="xIH-6N-knL" customClass="FrameListViewController" customModule="iRASPA" customModuleProvider="target" sceneMemberID="viewController">
                     <stackView key="view" wantsLayer="YES" distribution="fill" orientation="vertical" alignment="leading" spacing="0.0" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" misplaced="YES" id="Lnb-MG-Q7D">
                         <rect key="frame" x="0.0" y="0.0" width="238" height="861"/>
                         <autoresizingMask key="autoresizingMask"/>
@@ -853,7 +853,7 @@
                                                         <font key="font" metaFont="system"/>
                                                     </buttonCell>
                                                     <connections>
-                                                        <action selector="addCrystal:" target="xIH-6N-knL" id="6PY-lb-EO0"/>
+                                                        <action selector="showAddMenu:" target="xIH-6N-knL" id="6PY-lb-EO0"/>
                                                         <outlet property="menu" destination="X6N-7r-h8Z" id="ige-iQ-tPa"/>
                                                     </connections>
                                                 </button>
