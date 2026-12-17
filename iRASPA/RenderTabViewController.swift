@@ -653,6 +653,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   @objc func paste(_ sender: AnyObject)
   {
+    guard builder?.activeBuilder?.preview.productProject == nil else { return }
     if let proxyProject: ProjectTreeNode = proxyProject,
        let project: ProjectStructureNode = proxyProject.representedObject.loadedProjectStructureNode
     {
@@ -727,6 +728,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   @objc func cut(_ sender: AnyObject)
   {
+    guard builder?.activeBuilder?.preview.productProject == nil else { return }
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()
     
@@ -746,6 +748,15 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   public override func keyDown(with theEvent: NSEvent)
   {
+    if builder?.activeBuilder?.preview.productProject != nil
+    {
+      if theEvent.keyCode == 53
+      {
+        if builder?.activeBuilder?.preview.packingProduct != nil { builder?.commonTools.closePanel() }
+        else { closeBuilder() }
+      }
+      return
+    }
     if theEvent.keyCode == 53, builder?.commonTools.stopPicking() == true { return }
     if builder?.activeBuilder?.handleKey(theEvent) == true { return }
     let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -846,6 +857,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func deleteSelection()
   {
+    guard builder?.activeBuilder?.preview.productProject == nil else { return }
     if let project: ProjectStructureNode = self.renderDataSource as? ProjectStructureNode,
        let proxyProject: ProjectTreeNode = proxyProject, proxyProject.isEnabled
     {
@@ -1990,7 +2002,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func cameraProjectionDidChange()
   {
-    builder?.activeBuilder?.preview.refreshClashMarkers()
+    builder?.activeBuilder?.preview.refreshMarkers()
     let notification: Notification = Notification(name: Notification.Name(CameraNotificationStrings.projectionDidChangeNotification), object: windowController)
     NotificationQueue(notificationCenter: NotificationCenter.default).enqueue(notification, postingStyle: NotificationQueue.PostingStyle.whenIdle)
   }
@@ -2028,7 +2040,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
     {
       menuItem.title = sequenceStripMenuTitle
       menuItem.state = showsSequenceStrip ? .on : .off
-      return true
+      return builder == nil
     }
 
     if (menuItem.action == #selector(toggleTransformGizmoTranslate(_:)))
@@ -2464,7 +2476,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
 
   public override func mouseDragged(with event: NSEvent)
   {
-    builder?.activeBuilder?.preview.refreshClashMarkers()
+    builder?.activeBuilder?.preview.refreshMarkers()
     let location: NSPoint  = self.view.convert(event.locationInWindow, from: nil)
     if handleTransformGizmoMouseDragged(at: location, event: event)
     {
@@ -2768,7 +2780,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   override public func scrollWheel(with theEvent: NSEvent)
   {
-    builder?.activeBuilder?.preview.refreshClashMarkers()
+    builder?.activeBuilder?.preview.refreshMarkers()
     if (!timerRunning)
     {
       self.startTimer()
@@ -2781,6 +2793,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   @IBAction func deleteSelectedAtoms(_ sender: NSButton)
   {
+    guard builder?.activeBuilder?.preview.productProject == nil else { return }
     self.deleteSelection()
   }
   
@@ -3219,9 +3232,19 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   // MARK: Export picture or movie
   // =====================================================================
   
+  // Print and thumbnail renderers consume the document with its own
+  // camera, even while the viewport is showing an uncommitted product.
+  var documentImageRenderer: RenderViewController?
+  {
+    guard builder?.activeBuilder?.preview.productProject != nil else { return currentRenderViewController }
+    let offscreen = RenderViewController(nibName: nil, bundle: nil)
+    offscreen.renderDataSource = renderDataSource
+    return offscreen
+  }
+
   var printingPicture: Data?
   {
-    if let renderViewController: RenderViewController = self.currentRenderViewController,
+    if let renderViewController: RenderViewController = documentImageRenderer,
        let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode
     {
       let size: NSSize = NSMakeSize(2048.0,CGFloat(rint(2048.0/aspectRatioValue)))
@@ -3235,7 +3258,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   func thumbnail(size: NSSize, camera: RKCamera) -> Data?
   {
-    return self.currentRenderViewController?.makeThumbnail(size: size, camera: camera)
+    return documentImageRenderer?.makeThumbnail(size: size, camera: camera)
   }
     
 

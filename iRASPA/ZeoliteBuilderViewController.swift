@@ -106,6 +106,7 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
     }
     status.textColor = .secondaryLabelColor
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),

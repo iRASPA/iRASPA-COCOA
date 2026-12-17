@@ -24,6 +24,7 @@ extension RenderTabViewController
     sidebar.show(.builder)
     builder.activate(renderer: self, host: host, item: item)
     self.builder = builder
+    reloadSequenceStripNow()
   }
 
   func closeBuilder()
@@ -31,6 +32,7 @@ extension RenderTabViewController
     guard let builder else { return }
     self.builder = nil
     builder.deactivate()
+    reloadSequenceStripNow()
   }
 }
 
@@ -51,7 +53,6 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
   private let heading = BuilderHeader(frame: .zero)
   private let palette = BuilderPalette(frame: .zero)
   let preview = BuilderPreview(frame: .zero)
-  private let thumbnail = NSImageView()
   private lazy var mode = NSSegmentedControl(labels: supportsLinkerExchange ? ["Edit", "Build", "Net"] : ["Edit", "Build"],
                                              trackingMode: .selectOne, target: nil, action: nil)
   private let blockTitle = NSTextField(labelWithString: "")
@@ -172,9 +173,6 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     blockTitle.lineBreakMode = .byTruncatingTail
     status.font = .systemFont(ofSize: 11)
     status.maximumNumberOfLines = 4
-    thumbnail.imageScaling = .scaleProportionallyDown
-    thumbnail.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-    thumbnail.heightAnchor.constraint(lessThanOrEqualToConstant: 168).isActive = true
     port.target = self
     port.action = #selector(optionsChanged)
     port.widthAnchor.constraint(equalToConstant: 115).isActive = true
@@ -206,7 +204,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     options.addArrangedSubview(rotation)
     if supportsLinkerExchange { options.addArrangedSubview(scope) }
     options.addArrangedSubview(NSStackView(views: [cancel, apply]))
-    for item in [blockTitle, thumbnail, status, options] as [NSView]
+    for item in [blockTitle, status, options, preview.statistics] as [NSView]
     {
       stack.addArrangedSubview(item)
       item.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -251,8 +249,6 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     if reveal { builderTabs?.commonTools.stopPicking() }
     if reveal && mode.selectedSegment != 2 { mode.selectedSegment = 1 }
     palette.selectBlock(index, reveal: reveal)
-    thumbnail.image = BuilderPalette.thumbnail(for: current, magnification: 4)
-    thumbnail.setAccessibilityLabel(current.name)
     port.removeAllItems()
     for (i,p) in current.ports.enumerated()
     {
@@ -273,7 +269,6 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     port.selectItem(at: 0)
     preview.placement = nil
     preview.showNet = mode.selectedSegment == 2
-    thumbnail.isHidden = !isPlacing
     preview.sites = isPlacing && !current.ports.isEmpty ? openPorts : []
     options.isHidden = true
     blockTitle.stringValue = isPlacing ? current.name : (mode.selectedSegment == 0 ? "Edit selection" : "Choose a building block")

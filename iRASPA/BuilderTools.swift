@@ -11,6 +11,10 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
   private weak var target: Structure?
   private var renderer: RenderTabViewController? { tabs?.renderer }
   private let name = NSTextField(labelWithString: "")
+  private let bar = NSStackView()
+  private let details = NSStackView()
+  private var inlineLayout: [NSLayoutConstraint] = []
+  private var wrappedLayout: [NSLayoutConstraint] = []
   private let caption = NSTextField(labelWithString: "")
   private let coordinates = (0..<3).map { _ in NSTextField(string: "") }
   private let branch = NSButton(checkboxWithTitle: "Move branch", target: nil, action: nil)
@@ -25,18 +29,13 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
   {
     super.init(frame: .zero)
     self.tabs = tabs
-    blendingMode = .withinWindow
-    material = .popover
-    state = .active
-    wantsLayer = true
-    layer?.cornerRadius = 9
-    let stack = NSStackView()
-    stack.orientation = .vertical
-    stack.spacing = 4
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(stack)
-    let bar = NSStackView()
-    bar.spacing = 2
+    for row in [bar, details]
+    {
+      row.translatesAutoresizingMaskIntoConstraints = false
+      row.alignment = .centerY
+      addSubview(row)
+    }
+    bar.spacing = 3
     let actions = [("cursorarrow","Select"), ("arrow.up.and.down.and.arrow.left.and.right","Move selection"),
                    ("rotate.3d","Rotate selection"), ("pencil","Draw atoms"), ("link","Edit bond between two atoms"),
                    ("ruler","Measure or edit geometry"), ("trash","Delete selected atoms or bonds"),
@@ -44,6 +43,14 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
                    ("square.stack.3d.up","Combine structures, adsorb or pack molecules")]
     for (i, action) in actions.enumerated()
     {
+      if i == 3 || i == 7
+      {
+        let divider = NSBox()
+        divider.boxType = .separator
+        divider.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        divider.heightAnchor.constraint(equalToConstant: 18).isActive = true
+        bar.addArrangedSubview(divider)
+      }
       let image = NSImage(systemSymbolName: action.0, accessibilityDescription: action.1)
       let button = NSButton(title: image == nil ? String(action.1.prefix(1)) : "", target: self, action: #selector(performTool))
       button.image = image
@@ -52,55 +59,89 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
       button.toolTip = action.1
       button.tag = i
       button.setAccessibilityLabel(action.1)
-      button.widthAnchor.constraint(equalToConstant: 27).isActive = true
+      let width = button.widthAnchor.constraint(equalToConstant: 28)
+      width.priority = .defaultHigh
+      width.isActive = true
+      button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      button.heightAnchor.constraint(equalToConstant: 26).isActive = true
       buttons.append(button)
       bar.addArrangedSubview(button)
     }
     name.font = .boldSystemFont(ofSize: 11)
     name.lineBreakMode = .byTruncatingMiddle
-    name.widthAnchor.constraint(lessThanOrEqualToConstant: 275).isActive = true
-    let row = NSStackView(views: [caption])
-    row.detachesHiddenViews = true
-    row.spacing = 4
+    name.setContentHuggingPriority(.init(100), for: .horizontal)
+    name.setContentCompressionResistancePriority(.init(200), for: .horizontal)
+    details.detachesHiddenViews = true
+    details.spacing = 5
+    details.addArrangedSubview(name)
+    details.addArrangedSubview(caption)
     caption.font = .systemFont(ofSize: 11)
+    caption.textColor = .secondaryLabelColor
     caption.lineBreakMode = .byTruncatingTail
-    caption.widthAnchor.constraint(lessThanOrEqualToConstant: 275).isActive = true
+    caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     for (i, field) in coordinates.enumerated()
     {
       field.tag = i
       field.target = self
       field.action = #selector(editGeometry)
       field.controlSize = .small
-      field.widthAnchor.constraint(equalToConstant: 73).isActive = true
-      row.addArrangedSubview(field)
+      field.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+      field.alignment = .right
+      let width = field.widthAnchor.constraint(equalToConstant: 73)
+      width.priority = .defaultHigh
+      width.isActive = true
+      details.addArrangedSubview(field)
     }
     elements.addItems(withTitles: PredefinedElements.sharedInstance.elementSet.dropFirst().map(\.chemicalSymbol))
     elements.selectItem(at: 5)
     elements.controlSize = .small
-    row.addArrangedSubview(elements)
+    details.addArrangedSubview(elements)
     branch.controlSize = .small
     branch.state = .on
     condition.widthAnchor.constraint(equalToConstant: 78).isActive = true
     selectionName.widthAnchor.constraint(equalToConstant: 128).isActive = true
-    row.addArrangedSubview(branch)
-    for view in [name, bar, row] as [NSView] { stack.addArrangedSubview(view) }
-    NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-      bottomAnchor.constraint(equalTo: stack.bottomAnchor, constant: 6),
-      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-      trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 8)])
+    details.addArrangedSubview(branch)
+
+    // Reserve room for all three coordinates so picking an atom never moves the tools.
+    NSLayoutConstraint.activate([
+      bar.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+      bar.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -16),
+      details.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
+    ])
+    inlineLayout = [
+      bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+      details.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 14),
+      details.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+      heightAnchor.constraint(equalToConstant: 38)
+    ]
+    wrappedLayout = [
+      bar.centerXAnchor.constraint(equalTo: centerXAnchor),
+      details.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+      details.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+      heightAnchor.constraint(equalToConstant: 62)
+    ]
+    NSLayoutConstraint.activate(wrappedLayout)
   }
 
   required init?(coder: NSCoder) { fatalError("Programmatic toolbar") }
 
+  override func setFrameSize(_ newSize: NSSize)
+  {
+    super.setFrameSize(newSize)
+    let wrap = newSize.width < 720
+    guard !wrappedLayout.isEmpty, wrap != wrappedLayout[0].isActive else { return }
+    NSLayoutConstraint.deactivate(wrap ? inlineLayout : wrappedLayout)
+    NSLayoutConstraint.activate(wrap ? wrappedLayout : inlineLayout)
+  }
+
   func attach(to host: RenderTabView)
   {
-    translatesAutoresizingMaskIntoConstraints = false
-    host.addSubview(self)
-    NSLayoutConstraint.activate([centerXAnchor.constraint(equalTo: host.centerXAnchor),
-                                 topAnchor.constraint(equalTo: host.topAnchor, constant: 10)])
+    installRenderStrip(in: host)
     NotificationCenter.default.addObserver(self, selector: #selector(refresh),
       name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: nil)
   }
+
+  func closePanel() { popover?.close() }
 
   func detach()
   {
@@ -134,6 +175,17 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
     }
     isHidden = active == nil
     guard let active else { return }
+    let previewing = tabs?.activeBuilder?.preview.productProject != nil
+    for button in buttons { button.isEnabled = !previewing }
+    if previewing
+    {
+      name.stringValue = "Preview"
+      caption.stringValue = "Drag to rotate · Scroll to zoom"
+      for field in coordinates { field.isHidden = true }
+      elements.isHidden = true
+      branch.isHidden = true
+      return
+    }
     let selected = Set(active.atomTreeController.selectedTreeNodes.flatMap { $0.flattenedLeafNodes() })
     order.removeAll { !selected.contains($0) }
     let extra = selected.subtracting(order)
@@ -217,7 +269,8 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
 
   private func edit(_ body: (RenderTabViewController, Structure, ProjectStructureNode, iRASPADocument) throws -> Void)
   {
-    guard let target, target === tabs?.activeStructure, let renderer, renderer.windowController?.isPlayingMovie != true,
+    guard tabs?.activeBuilder?.preview.productProject == nil, let target, target === tabs?.activeStructure,
+          let renderer, renderer.windowController?.isPlayingMovie != true,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
           let document = renderer.windowController?.currentDocument else { return }
     project.undoManager.beginUndoGrouping()
@@ -295,15 +348,17 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
       var list = structure.bondSetController.arrangedObjects
       var edge = Structure.BuilderBond(a,b)
       if let i = list.firstIndex(of: edge) { edge = list.remove(at: i) }
+      var selected = IndexSet()
       if let type = Structure.BuilderBond.SKBondType(rawValue: sender.tag)
       {
         edge.bondType = type
         let d = BuilderSite.cartesian(first.position - second.position, in: structure)
         let external = simd_length(d - BuilderSite.displacement(d, in: structure)) > 1e-6
         edge.copies = [SKBondNode(atom1: first, atom2: second, boundaryType: external ? .external : .internal)]
+        selected.insert(list.count)
         list.append(edge)
       }
-      renderer.editBuilderBonds(list, selection: [], in: structure, project: project, document: document)
+      renderer.editBuilderBonds(list, selection: selected, in: structure, project: project, document: document)
     }
   }
 
@@ -331,7 +386,10 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
 
   func popoverDidClose(_ notification: Notification)
   {
-    if let panel = notification.object as? NSPopover, panel === popover { popover = nil }
+    guard let panel = notification.object as? NSPopover else { return }
+    let content = panel.contentViewController?.view as? NSStackView
+    (content?.arrangedSubviews.first as? BuilderPackingPanel)?.dismiss()
+    if panel === popover { popover = nil }
   }
 
   private func show(_ views: [NSView], at button: NSView)
@@ -346,8 +404,9 @@ final class BuilderTools: NSVisualEffectView, NSPopoverDelegate
     let panel = NSPopover()
     panel.delegate = self
     panel.contentViewController = controller
-    panel.behavior = .transient
-    panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    // A packing preview must stay open while the user rotates it.
+    panel.behavior = views.first is BuilderPackingPanel ? .applicationDefined : .transient
+    panel.show(relativeTo: button.bounds, of: button, preferredEdge: button.isFlipped ? .minY : .maxY)
     popover = panel
   }
 

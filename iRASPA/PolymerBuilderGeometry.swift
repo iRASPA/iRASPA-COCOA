@@ -3,37 +3,8 @@ import simd
 import iRASPAKit
 import SymmetryKit
 
-/// Head-to-tail vinyl addition. A repeat contributes two backbone carbons.
-/// The connection from the substituted carbon to the next head is a single bond.
 struct PolymerRecipe: Codable
 {
-  enum Monomer: String, CaseIterable, Codable
-  {
-    case ethylene = "Ethylene"
-    case propylene = "Propylene"
-    case styrene = "Styrene"
-    case vinylChloride = "Vinyl chloride"
-    case tetrafluoroethylene = "Tetrafluoroethylene"
-    case methylMethacrylate = "Methyl methacrylate"
-    case acrylonitrile = "Acrylonitrile"
-
-    var code: String
-    {
-      switch self
-      {
-      case .ethylene: return "PE"
-      case .propylene: return "PP"
-      case .styrene: return "PS"
-      case .vinylChloride: return "PVC"
-      case .tetrafluoroethylene: return "PTFE"
-      case .methylMethacrylate: return "PMMA"
-      case .acrylonitrile: return "PAN"
-      }
-    }
-    var title: String { "\(rawValue) (\(code))" }
-    var substituted: Bool { self != .ethylene && self != .tetrafluoroethylene }
-  }
-
   enum SequenceType: String, CaseIterable, Codable
   {
     case single = "Homopolymer", alternating = "Alternating", random = "Random", block = "Block"
@@ -68,16 +39,27 @@ struct PolymerRecipe: Codable
   var angle = 112.0
   var periodic = false
   var clearance = 8.0
+  enum Construction: Codable
+  {
+    case thiolMichael
+    case network(PolymerNetwork)
+  }
+  var construction: Construction?
 
   var name: String
   {
     let polymer = sequence == .single ? first.code : "\(first.code)–\(second.code) \(sequence.rawValue.lowercased())"
-    return "\(polymer) · \(count) units"
+    switch construction
+    {
+    case .thiolMichael: return "\(first.code) + HDT · \(count) diacrylates"
+    case .network(let n): return "\(polymer) · \(n.architecture.rawValue) · \(n.chains) × \(count)"
+    case nil: return "\(polymer) · \(count) units"
+    }
   }
 
   // SplitMix64. Use separate streams so changing the conformation does not
   // change the sequence or the stereochemistry of a seeded chain.
-  private struct Random
+  struct Random
   {
     var state: UInt64
     mutating func next() -> UInt64
@@ -94,6 +76,10 @@ struct PolymerRecipe: Codable
   {
     guard (2...256).contains(count) else { throw Invalid("Use 2 to 256 repeat units.") }
     guard sequence == .single || first != second else { throw Invalid("Choose two different monomers for a copolymer.") }
+    guard sequence == .single || first.kind == second.kind else
+    { throw Invalid("Choose repeats with compatible backbone connections for A and B.") }
+    guard first.kind == .vinyl || (!periodic && shape == .extended) else
+    { throw Invalid("This repeat uses its own backbone geometry and supports finite extended chains.") }
     guard (1.45...1.65).contains(length), (105...120).contains(angle) else
     { throw Invalid("Use a backbone length of 1.45–1.65 Å and a C–C–C angle of 105–120°.") }
     if periodic
@@ -191,16 +177,70 @@ struct PolymerRecipe: Codable
     return path
   }
 
+  // Bulky side groups can require a twist about the extension axis.
+  // Choose the polar angle so adjacent vectors still have dot product cos(turn).
+  private func extendedPath(twist: Double) -> [Point]
+  {
+    let turn = .pi - angle * .pi / 180
+    let increment = twist * .pi / 360
+    let radial = sqrt((1 - cos(turn)) / (1 + cos(increment)))
+    let axial = sqrt(1 - radial * radial)
+    func step(_ i: Int) -> Point
+    {
+      let phase = Double(i) * (.pi + increment)
+      return length * Point(axial, radial * cos(phase), radial * sin(phase))
+    }
+    var path = [-step(-1), Point.zero]
+    for i in 0..<(2 * count) { path.append(path.last! + step(i)) }
+    return path
+  }
+
   func geometry() throws -> PolymerGeometry
   {
     let monomers = try units()
+    switch construction
+    {
+    case .thiolMichael:
+      guard sequence == .single, !periodic, shape == .extended, let parts = first.template?.michael,
+            parts.count == 2, parts.allSatisfy({ $0.kind == .thiol && $0.valid }) else
+      { throw Invalid("Choose a single diacrylate and a finite extended chain for thiol–Michael addition.") }
+      let pair = parts.map { Monomer($0.name, $0.code, $0.family, $0) }
+      return try PolymerGeometry.linearChain((0...(2 * count)).map { pair[$0 % 2] })
+    case .network(let network):
+      try network.validate(self, monomers: monomers)
+      var primary = self
+      primary.construction = nil
+      return try network.build(primary.geometry(), recipe: primary)
+    case nil: break
+    }
+    if first.kind != .vinyl { return try PolymerGeometry.linearChain(monomers) }
+    let hasTemplate = monomers.contains { $0.template != nil }
+    var trials: [(attempt: Int, tilt: Double, twist: Double)] = []
     for attempt in 0..<(shape == .coil ? 8 : 1)
     {
+      trials.append((attempt,0,0))
+      if hasTemplate
+      {
+        // Stagger the pair together, keeping the angle between substituents fixed.
+        trials.append((attempt,12,0))
+        trials.append((attempt,-12,0))
+      }
+    }
+    if shape == .extended && hasTemplate
+    {
+      for twist in [30, -30, 60, -60, 90, -90] where !periodic || (twist * count).isMultiple(of: 360)
+      {
+        trials.append((0,0,Double(twist)))
+      }
+    }
+    for trial in trials
+    {
       try Task.checkCancellation()
-      let path = try backbone(attempt: attempt)
-      var chain = assemble(monomers, path: path)
+      let path = trial.twist == 0 ? try backbone(attempt: trial.attempt) : extendedPath(twist: trial.twist)
+      var chain = assemble(monomers, path: path, tilt: trial.tilt * .pi / 180)
       let period = periodic ? path.last!.x : nil
       guard try chain.resolveContacts(period: period) else { continue }
+      chain.extensionTwist = trial.twist
       chain.previewPositions = chain.atoms.map(\.position)
       if let period
       {
@@ -212,11 +252,11 @@ struct PolymerRecipe: Codable
     throw Invalid("Atoms overlap in this model. Try another conformation, backbone angle or seed.")
   }
 
-  private func assemble(_ monomers: [Monomer], path: [Point]) -> PolymerGeometry
+  private func assemble(_ monomers: [Monomer], path: [Point], tilt: Double) -> PolymerGeometry
   {
     var random = Random(state: seed ^ 0x57E2)
     var sign = 1.0
-    var chain = PolymerGeometry()
+    var chain = PolymerGeometry(monomers: monomers)
     for (i, monomer) in monomers.enumerated()
     {
       if monomer.substituted && tacticity == .atactic { sign = random.next().isMultiple(of: 2) ? 1 : -1 }
@@ -249,7 +289,9 @@ struct PolymerRecipe: Codable
         }
         else
         {
-          chain.substituents(monomer, center: center, a: a, b: b, along: normalize(after - before))
+          let tangent = normalize(after - before)
+          let offset = simd_quatd(angle: i.isMultiple(of: 2) ? tilt : -tilt, axis: tangent)
+          chain.substituents(monomer, center: center, a: offset.act(a), b: offset.act(b), along: tangent)
         }
         if !periodic && k == 1 { chain.hydrogen(center, before) }
         if !periodic && k == count * 2 { chain.hydrogen(center, after) }
@@ -271,16 +313,22 @@ struct PolymerGeometry
     let unit: Int
     let backbone: Bool
   }
-  private(set) var atoms: [Atom] = []
-  private(set) var bonds: [(a: Int, b: Int, type: Bond.SKBondType)] = []
+  let monomers: [PolymerRecipe.Monomer]
+  var network: PolymerNetwork.Report?
+  var remainingSites: Int { monomers.reduce(0) { $0 + $1.remainingSites } - 2 * (network?.links.count ?? 0) }
+  init(monomers: [PolymerRecipe.Monomer]) { self.monomers = monomers }
+
+  var atoms: [Atom] = []
+  var bonds: [(a: Int, b: Int, type: Bond.SKBondType)] = []
   private(set) var cell: SKCell?
-  fileprivate(set) var previewPositions: [Point] = []
-  fileprivate var tails: [Int] = []
+  var extensionTwist = 0.0
+  var previewPositions: [Point] = []
+  var tails: [Int] = []
   private struct Rotor
   {
     let parent: Int
     let pivot: Int
-    let moving: Range<Int>
+    let moving: [Int]
     let degrees: Int
   }
   private var rotors: [Rotor] = []
@@ -320,11 +368,35 @@ struct PolymerGeometry
       let rotation = simd_quatd(angle: Double(i) * 2 * .pi / 3, axis: axis)
       hydrogen(carbon, axis / 3 + rotation.act(radial))
     }
-    rotors.append(Rotor(parent: parent, pivot: carbon, moving: (carbon + 1)..<atoms.count, degrees: 120))
+    rotors.append(Rotor(parent: parent, pivot: carbon, moving: Array((carbon + 1)..<atoms.count), degrees: 120))
   }
 
   fileprivate mutating func substituents(_ monomer: PolymerRecipe.Monomer, center: Int, a: Point, b: Point, along tangent: Point)
   {
+    if let template = monomer.template
+    {
+      switch template.extra
+      {
+      case .C: methyl(center, b, reference: tangent)
+      case .CN:
+        let c = attach(6, to: center, along: b, length: 1.47)
+        attach(7, to: c, along: b, length: 1.16, order: .triple)
+      case .Cl: attach(17, to: center, along: b, length: 1.78)
+      case .F: attach(9, to: center, along: b, length: 1.35)
+      default: hydrogen(center, b)
+      }
+      let y = normalize(cross(a, tangent))
+      let basis = double3x3(columns: (a, y, cross(a, y)))
+      let first = atoms.count
+      let origin = atoms[center]
+      append(template, at: origin.position, basis: basis, unit: origin.unit)
+      connect(center, first)
+      if atoms.count > first + 1
+      {
+        rotors.append(Rotor(parent: center, pivot: first, moving: Array((first+1)..<atoms.count), degrees: 360))
+      }
+      return
+    }
     if monomer == .methylMethacrylate { methyl(center, b, reference: tangent) }
     else { hydrogen(center, b) }
     switch monomer
@@ -348,7 +420,7 @@ struct PolymerGeometry
       connect(center, first)
       connect(first + 5, first, .partial_double)
       for i in 1..<6 { hydrogen(first + i, normalize(atoms[first + i].position - origin)) }
-      rotors.append(Rotor(parent: center, pivot: first, moving: (first + 1)..<atoms.count, degrees: 180))
+      rotors.append(Rotor(parent: center, pivot: first, moving: Array((first + 1)..<atoms.count), degrees: 180))
     case .methylMethacrylate:
       let carbon = attach(6, to: center, along: a, length: 1.52)
       let normal = normalize(cross(a, tangent))
@@ -356,7 +428,7 @@ struct PolymerGeometry
       attach(8, to: carbon, along: a - ether, length: 1.21, order: .double)
       let oxygen = attach(8, to: carbon, along: ether, length: 1.35)
       methyl(oxygen, a, reference: tangent, length: 1.43)
-      rotors.append(Rotor(parent: center, pivot: carbon, moving: (carbon + 1)..<atoms.count, degrees: 360))
+      rotors.append(Rotor(parent: center, pivot: carbon, moving: Array((carbon + 1)..<atoms.count), degrees: 360))
     default: break
     }
   }
@@ -384,11 +456,20 @@ struct PolymerGeometry
     // Bound each group by the maximum reach of its side chain, including
     // potential rotations, and restrict scoring to nearby repeat units.
     let ranges = tails.indices.map { i in (tails[i] - 1)..<(i + 1 == tails.count ? atoms.count : tails[i + 1] - 1) }
-    let near = tails.map { center in
-      tails.indices.filter { length_squared(delta(atoms[center].position, atoms[tails[$0]].position)) < 14 * 14 }
+    let extendedLibrary = monomers.contains { $0.template != nil }
+    let extents = tails.indices.map { i in
+      let origin = atoms[tails[i]].position
+      return max(5.4, ranges[i].map { length(atoms[$0].position - origin) }.max() ?? 0)
     }
-    for _ in 0..<2
+    let near = tails.indices.map { i in
+      tails.indices.filter { j in
+        let reach = extents[i] + extents[j] + 3.2
+        return length_squared(delta(atoms[tails[i]].position, atoms[tails[j]].position)) <= reach * reach
+      }
+    }
+    for pass in 0..<(extendedLibrary ? 5 : 2)
     {
+      if pass == 2 { addSideRotors() }
       for rotor in rotors.reversed()
       {
         try Task.checkCancellation()
@@ -397,9 +478,10 @@ struct PolymerGeometry
         let offsets = rotor.moving.map { atoms[$0].position - origin }
         let reach = (offsets.map { length($0) }.max() ?? 0) + 3.2
         var fixed: [(Point, Double)] = []
+        let moving = Set(rotor.moving)
         for unit in near[atoms[rotor.pivot].unit]
         {
-          for j in ranges[unit] where j != rotor.pivot && j != rotor.parent && !rotor.moving.contains(j)
+          for j in ranges[unit] where j != rotor.pivot && j != rotor.parent && !moving.contains(j)
           {
             let d = delta(atoms[j].position, origin)
             if length_squared(d) < reach * reach { fixed.append((d, radii[j])) }
@@ -407,7 +489,7 @@ struct PolymerGeometry
         }
         var best = Double.infinity
         var rotation = simd_quatd(angle: 0, axis: axis)
-        for angle in stride(from: 0, to: rotor.degrees, by: 15)
+        for angle in stride(from: 0, to: rotor.degrees, by: pass < 2 ? 15 : 10)
         {
           let trial = simd_quatd(angle: Double(angle) * .pi / 180, axis: axis)
           var score = 0.0
@@ -422,6 +504,7 @@ struct PolymerGeometry
               {
                 let penalty = target * target / max(d, 1e-10) - 1
                 score += penalty * penalty
+                if extendedLibrary && d < target * target * 0.34 { score += 100 * penalty }
               }
             }
             if score >= best { break }
@@ -435,34 +518,87 @@ struct PolymerGeometry
         }
         for (i, offset) in zip(rotor.moving, offsets) { atoms[i].position = origin + rotation.act(offset) }
       }
+      if pass >= 1, try noOverlaps() { return true }
     }
-    var bonded = Array(repeating: Set<Int>(), count: atoms.count)
-    for edge in bonds { bonded[max(edge.a, edge.b)].insert(min(edge.a, edge.b)) }
-    if period != nil { bonded[tails.last!].insert(0) }
-    for u in tails.indices
+    return false
+
+    func noOverlaps() throws -> Bool
     {
-      for v in near[u] where v <= u
+      var bonded = Array(repeating: Set<Int>(), count: atoms.count)
+      for edge in bonds { bonded[max(edge.a, edge.b)].insert(min(edge.a, edge.b)) }
+      if period != nil { bonded[tails.last!].insert(0) }
+      // Internal rotamers can increase the side-chain reach. Recheck the
+      // *actual* bounds before rejecting or accepting a candidate.
+      let reach = tails.indices.map { i in
+        let origin = atoms[tails[i]].position
+        return ranges[i].map { length(atoms[$0].position - origin) }.max() ?? 0
+      }
+      for u in tails.indices
       {
-        for i in ranges[u]
+        try Task.checkCancellation()
+        for v in 0...u
         {
-          for j in ranges[v] where j < i
+          let limit = reach[u] + reach[v] + 3.2
+          if length_squared(delta(atoms[tails[u]].position, atoms[tails[v]].position)) > limit * limit { continue }
+          for i in ranges[u]
           {
-            let threshold = (radii[i] + radii[j]) * 0.57
-            if length_squared(delta(atoms[i].position, atoms[j].position)) < threshold * threshold
-                && !bonded[i].contains(j) { return false }
+            for j in ranges[v] where j < i
+            {
+              let threshold = (radii[i] + radii[j]) * 0.57
+              if length_squared(delta(atoms[i].position, atoms[j].position)) < threshold * threshold
+                  && !bonded[i].contains(j) { return false }
+            }
           }
         }
       }
+      return true
     }
-    return true
   }
 
-  fileprivate mutating func makePeriodic(repeatLength: Double, gap: Double)
+  // Additional rotamers are needed only for a crowded pendant group.
+  // Leave rings, double bonds, and conjugated amide/ester bonds intact.
+  private mutating func addSideRotors()
+  {
+    var neighbors = Array(repeating: [Int](), count: atoms.count)
+    var carbonyl = Set<Int>()
+    for bond in bonds
+    {
+      neighbors[bond.a].append(bond.b)
+      neighbors[bond.b].append(bond.a)
+      if bond.type == .double
+      {
+        if atoms[bond.b].element == 8 { carbonyl.insert(bond.a) }
+        if atoms[bond.a].element == 8 { carbonyl.insert(bond.b) }
+      }
+    }
+    for edge in bonds where edge.type == .single
+    {
+      let a = edge.a, b = edge.b
+      guard !atoms[a].backbone, !atoms[b].backbone, atoms[a].element != 1, atoms[b].element != 1,
+            neighbors[b].count > 1, !carbonyl.contains(a) || atoms[b].element == 6,
+            !carbonyl.contains(b) || atoms[a].element == 6 else { continue }
+      var seen: Set<Int> = [b]
+      var queue = [b]
+      while let site = queue.popLast()
+      {
+        for next in neighbors[site] where !(site == b && next == a)
+        {
+          if seen.insert(next).inserted && !atoms[next].backbone { queue.append(next) }
+        }
+      }
+      guard !seen.contains(a), !seen.contains(where: { atoms[$0].backbone }) else { continue }
+      seen.remove(b)
+      let methyl = seen.count == 3 && seen.allSatisfy { atoms[$0].element == 1 }
+      rotors.append(Rotor(parent: a, pivot: b, moving: seen.sorted(), degrees: methyl ? 120 : 360))
+    }
+  }
+
+  mutating func makePeriodic(repeatLength: Double, gap: Double)
   {
     var lo = atoms[0].position, hi = lo
     for atom in atoms { lo = simd_min(lo, atom.position); hi = simd_max(hi, atom.position) }
     let size = Point(repeatLength, hi.y - lo.y + gap, hi.z - lo.z + gap)
-    let shift = Point(repeatLength / (4 * Double(tails.count)), gap / 2 - lo.y, gap / 2 - lo.z)
+    let shift = Point(repeatLength / (4 * Double(tails.count / (network?.chains ?? 1))), gap / 2 - lo.y, gap / 2 - lo.z)
     cell = SKCell(unitCell: double3x3(diagonal: size))
     for i in atoms.indices { atoms[i].position = fract((atoms[i].position + shift) / size) }
   }
@@ -476,6 +612,7 @@ extension PolymerGeometry
     if let cell { structure.cell = cell }
     structure.structureMaterialType = SKStructure.MaterialType.polymer.displayName
     let elements = PredefinedElements.sharedInstance.elementSet
+    let unitsPerChain = monomers.count / (network?.chains ?? 1)
     let sites: [SKAsymmetricAtom] = atoms.enumerated().map { index, site in
       let element = elements[site.element]
       let symbol = element.chemicalSymbol
@@ -486,10 +623,10 @@ extension PolymerGeometry
       atom.fractional = structure.isFractional
       atom.segmentIdentifier = PolymerBackbone.vinylSegment
       atom.backBoneAtom = site.backbone
-      atom.residueSequenceNumber = site.unit + 1
-      atom.residueName = "MON"
+      atom.residueSequenceNumber = site.unit % unitsPerChain + 1
+      atom.residueName = monomers[site.unit].rawValue
       atom.serialNumber = index + 1
-      atom.chainIdentifier = "A"
+      atom.chainIdentifier = Character(UnicodeScalar(65 + site.unit / unitsPerChain)!)
       return atom
     }
     let tree = structure.atomTreeController
@@ -513,8 +650,9 @@ extension PolymerGeometry
     ribbon.drawRibbon = true
     ribbon.rebuildBackboneStructure()
     let backbone = ribbon.backbone
-    guard backbone.chains.count == 1, backbone.nodeCount == tails.count * 2,
-          backbone.chains[0].monomers.count == tails.count, backbone.chainAtomIDs.count == sites.count else
+    guard backbone.chains.count == (network?.chains ?? 1), backbone.nodeCount == atoms.filter(\.backbone).count,
+          backbone.chains.allSatisfy({ $0.monomers.count == unitsPerChain }),
+          backbone.chainAtomIDs.count == sites.count else
     { throw PolymerRecipe.Invalid("Could not resolve the repeat units of this chain.") }
     tree.rootNodes = PolymerAtomTreeBuilder.build(from: sites, backbone: backbone)
     tree.tag()
@@ -526,5 +664,139 @@ extension PolymerGeometry
     structure.reComputeBoundingBox()
     if cell != nil { structure.recomputeDensityProperties() }
     return structure
+  }
+}
+
+fileprivate extension PolymerGeometry
+{
+  mutating func append(_ template: PolymerTemplate, at origin: Point, basis: double3x3, unit: Int)
+  {
+    let first = atoms.count
+    for (i, element) in template.elements.enumerated()
+    {
+      add(element, origin + basis * template.positions[i], unit: unit, backbone: i < (template.pathCount ?? 0))
+    }
+    for edge in template.bonds
+    {
+      let type: Bond.SKBondType
+      switch edge[2]
+      {
+      case 3: type = .partial_double
+      case 4: type = .double
+      case 6: type = .triple
+      default: type = .single
+      }
+      connect(first + edge[0], first + edge[1], type)
+    }
+  }
+
+  /// Rotate a rigid repeat around the incoming bond. Search from a trans
+  /// arrangement, preserving the internal bond orders and chiral centers.
+  static func linearChain(_ monomers: [PolymerRecipe.Monomer]) throws -> PolymerGeometry
+  {
+    var chain = PolymerGeometry(monomers: monomers)
+    let kind = monomers[0].kind
+    let bondLength: Double
+    switch kind
+    {
+    case .thiol: bondLength = 1.82
+    case .amide: bondLength = 1.335
+    case .ester: bondLength = 1.35
+    case .siloxane: bondLength = 1.64
+    case .sugar: bondLength = 1.43
+    case .diene: bondLength = 1.54
+    case .vinyl: throw PolymerRecipe.Invalid("Use vinyl addition for these monomers.")
+    }
+    var axis = Point(1,0,0), origin = Point.zero
+    var forward = axis
+    var spans: [(range: Range<Int>, center: Point, radius: Double)] = []
+    for (i, monomer) in monomers.enumerated()
+    {
+      try Task.checkCancellation()
+      guard let template = monomer.template, let pathCount = template.pathCount,
+            let exit = template.exit else { throw PolymerRecipe.Invalid("Missing repeat geometry.") }
+      let radius = template.positions.map { length($0) }.max() ?? 0
+      let close = spans.filter { length($0.center - origin) < radius + $0.radius + 3 }
+      let first = chain.atoms.count
+      let end = pathCount - 1
+      var best: double3x3?
+      var score = Double.infinity
+      let reference = abs(axis.z) < 0.9 ? Point(0,0,1) : Point(0,1,0)
+      let y = normalize(cross(reference, axis))
+      let z = cross(axis, y)
+      var phase = 0.0
+      let planar = kind == .amide || kind == .ester
+      if planar, let tail = chain.tails.last
+      {
+        let back = chain.atoms[tail].position - chain.atoms[tail - 1].position
+        let next = template.positions[1]
+        phase = atan2(dot(back,z), dot(back,y)) - atan2(next.z,next.y)
+      }
+      for step in 0..<(i == 0 ? 1 : 24)
+      {
+        let angle = phase + Double(step) * .pi / 12
+        let lateral = cos(angle) * y + sin(angle) * z
+        let basis = double3x3(columns: (axis, lateral, cross(axis, lateral)))
+        let advance = basis * (template.positions[end] + exit * bondLength)
+        var cost = 1 - dot(normalize(advance), forward)
+        if planar
+        {
+          // A modest alternating twist can separate successive turns of a
+          // bent repeat, even if its seed coordinates are exactly coplanar.
+          let twist = kind == .ester ? Double.pi / 12 : 0
+          cost += 10 * (1 - cos(angle - phase - twist))
+        }
+        if cost >= score { continue }
+        var overlap = false
+        for j in template.elements.indices
+        {
+          let point = origin + basis * template.positions[j]
+          let h = template.elements[j] == 1
+          for span in close
+          {
+            for k in span.range
+            {
+              if j == 0 && k == chain.tails.last { continue }
+              let other = chain.atoms[k]
+              let d = length_squared(other.position - point)
+              let target = (h ? 1.0 : 1.4) + (other.element == 1 ? 1.0 : 1.4)
+              if d < 0.33 * target * target { overlap = true; break }
+              if d < target * target { cost += pow(target * target / d - 1, 2) }
+            }
+            if overlap || cost >= score { break }
+          }
+          if overlap || cost >= score { break }
+        }
+        if !overlap && cost < score { score = cost; best = basis }
+      }
+      guard let basis = best else { throw PolymerRecipe.Invalid("No clash-free connection at repeat \(i + 1).") }
+      chain.append(template, at: origin, basis: basis, unit: i)
+      if let previous = chain.tails.last { chain.connect(previous, first) }
+      else
+      {
+        let cap = kind == .thiol ? 1.34 : kind == .amide ? 1.01 : kind == .diene ? 1.09 : 0.97
+        chain.attach(1, to: first, along: -axis, length: cap)
+        forward = normalize(basis * (template.positions[end] + exit * bondLength))
+      }
+      chain.tails.append(first + end)
+      spans.append((first..<chain.atoms.count, origin, radius + 1.1))
+      axis = normalize(basis * exit)
+      origin = chain.atoms[first + end].position + axis * bondLength
+    }
+    let tail = chain.tails.last!
+    if kind == .thiol { chain.attach(1, to: tail, along: axis, length: 1.34) }
+    else if kind == .diene { chain.hydrogen(tail, axis) }
+    else
+    {
+      let distance = kind == .siloxane ? 1.64 : kind == .sugar ? 1.43 : 1.34
+      let oxygen = chain.attach(8, to: tail, along: axis, length: distance)
+      let back = chain.atoms[tail - 1].position - chain.atoms[tail].position
+      let radial = normalize(back - dot(back,axis) * axis)
+      let theta = (kind == .siloxane ? 65.0 : 71.0) * Double.pi / 180
+      let direction = cos(theta) * axis - sin(theta) * radial
+      chain.attach(1, to: oxygen, along: direction, length: 0.97)
+    }
+    chain.previewPositions = chain.atoms.map(\.position)
+    return chain
   }
 }

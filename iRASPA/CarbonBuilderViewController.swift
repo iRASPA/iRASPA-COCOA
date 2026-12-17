@@ -26,7 +26,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   private let widthLabel = NSTextField(labelWithString: "Width")
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private let model = ChainPreviewView()
   private let target = BuilderRecipeTarget<CarbonRecipe>()
   private lazy var dimensions = row(lengthLabel, length)
   private lazy var transverse = row(widthLabel, width)
@@ -68,7 +67,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   {
     guard let tabs else { return }
     tabs.configure(heading)
-    guard target.bind(tabs, model: model, summary: summary, status: status) else { return }
+    guard target.bind(tabs, summary: summary, status: status) else { return }
     pending?.cancel()
     guard target.editor.isHidden else { return }
     let r = target.recipe ?? CarbonRecipe()
@@ -151,8 +150,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     stack.addArrangedSubview(header)
     for control in target.controls { stack.addArrangedSubview(control) }
     for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
-    model.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(model)
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
@@ -160,10 +158,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       header.widthAnchor.constraint(equalTo: stack.widthAnchor),
       actions.widthAnchor.constraint(equalTo: stack.widthAnchor),
       status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      model.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-      model.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-      model.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 8),
-      model.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8)
     ])
   }
 
@@ -180,7 +175,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   {
     pending?.cancel()
     pending = nil
-    model.chain = nil
     summary.stringValue = ""
     let empty = kind.indexOfSelectedItem <= 0
     for control in target.controls.dropFirst() { control.isHidden = empty }
@@ -230,7 +224,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     default: periodic.title = "Periodic along axis"
     }
     status.textColor = .secondaryLabelColor
-    status.stringValue = "Building the preview…"
+    status.stringValue = "Building the structure…"
     pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in
       let result = Result { try recipe.geometry() }
       await self?.display(result, recipe: recipe, commit: commit)
@@ -246,19 +240,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       status.stringValue = error.localizedDescription
       status.textColor = .systemRed
     case .success(let carbon):
-      let tilt = simd_quatd(angle: recipe.kind.tubular ? 0.45 : 0.12, axis: SIMD3<Double>(0,1,0))
-      let positions = carbon.previewPositions
-      // Draw the unwrapped layers and omit the long bonds crossing the preview.
-      let visible = carbon.bonds.filter { edge in
-        simd_distance_squared(positions[edge.a], positions[edge.b]) < 4
-      }
-      model.chain = ChainPreviewView.Model(positions: positions.map { tilt.act($0) },
-        atoms: carbon.atoms.map { ($0.element, !$0.group.isMultiple(of: 2)) },
-        bonds: visible.map { ($0.a, $0.b) }, showHydrogen: true, depthCue: true)
-      let hydrogens = carbon.atoms.filter { $0.element == 1 }.count
-      let formula = "C\(carbon.atoms.count - hydrogens)" + (hydrogens == 0 ? "" : "H\(hydrogens)")
-      summary.stringValue = recipe.kind == .cage ? carbon.name : "\(carbon.name)   ·   \(formula)"
-      status.stringValue = "\(carbon.details)  ·  \(carbon.bonds.count) bonds. Drag to rotate."
+      summary.stringValue = carbon.name
+      status.stringValue = carbon.details
       guard commit, let tabs, let document = tabs.renderer?.windowController?.currentDocument else { return }
       target.install(carbon.structure(document: document), recipe: recipe, in: tabs)
     }

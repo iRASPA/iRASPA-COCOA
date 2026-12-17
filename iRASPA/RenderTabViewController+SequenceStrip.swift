@@ -71,7 +71,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   var showsSequenceStrip: Bool
   {
-    return showsStrip(for: currentStripContent)
+    return builder == nil && showsStrip(for: currentStripContent)
   }
 
   var sequenceStripMenuTitle: String
@@ -81,6 +81,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   @objc func toggleSequenceStrip(_ sender: NSMenuItem)
   {
+    guard builder == nil else { return }
     let content: SequenceStripContent = currentStripContent
     UserDefaults.standard.set(!showsStrip(for: content), forKey: content == .polymer ? RenderTabViewController.showSequenceStripDefaultsKey : RenderTabViewController.showAtomStripDefaultsKey)
     reloadSequenceStripNow()
@@ -91,18 +92,13 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
     guard sequenceStripPanel == nil else {return}
 
     let panel: SequenceStripPanel = SequenceStripPanel(frame: NSRect(x: 0, y: 0, width: 400, height: SequenceStripPanel.panelHeight(.polymer)))
-    panel.translatesAutoresizingMaskIntoConstraints = false
     panel.isHidden = true
     panel.stripView.delegate = self
     panel.tilesView.delegate = self
     panel.entityBarView.delegate = self
     panel.laneLabelDelegate = self
     panel.searchDelegate = self
-    self.view.addSubview(panel)
-    NSLayoutConstraint.activate([
-      panel.leadingAnchor.constraint(equalTo: self.view.leadingAnchor, constant: 8.0),
-      panel.trailingAnchor.constraint(equalTo: self.view.trailingAnchor, constant: -8.0),
-      panel.bottomAnchor.constraint(equalTo: self.view.bottomAnchor, constant: -8.0)])
+    panel.installRenderStrip(in: view)
     sequenceStripPanel = panel
 
     NotificationCenter.default.addObserver(self, selector: #selector(reloadSequenceStrip), name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: nil)
@@ -129,7 +125,7 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   private func sequenceStripCandidate() -> (structure: Structure, content: SequenceStripContent, residues: [SequenceStripResidue])?
   {
-    guard let structure: Structure = currentStripStructure else {return nil}
+    guard builder == nil, let structure: Structure = currentStripStructure else {return nil}
 
     let residues: [SequenceStripResidue] = SequenceStripModel.residues(of: structure.atomTreeController, structure: structure)
     if !residues.isEmpty
@@ -203,7 +199,9 @@ extension RenderTabViewController: SequenceStripViewDelegate, SequenceStripTiles
 
   @objc func reloadSequenceStripNow()
   {
-    guard let panel: SequenceStripPanel = sequenceStripPanel, !panel.stripView.isDragging else {return}
+    guard let panel = sequenceStripPanel else { return }
+    if builder != nil { panel.isHidden = true }
+    guard !panel.stripView.isDragging else { return }
 
     guard let candidate: (structure: Structure, content: SequenceStripContent, residues: [SequenceStripResidue]) = sequenceStripCandidate() else
     {

@@ -1234,6 +1234,27 @@ final class SequenceStripLaneLabel: NSTextField
   }
 }
 
+/// The viewing and construction strips share the same space in the render view.
+extension NSVisualEffectView
+{
+  func installRenderStrip(in host: NSView)
+  {
+    material = .hudWindow
+    blendingMode = .withinWindow
+    state = .active
+    wantsLayer = true
+    layer?.cornerRadius = 8
+    layer?.masksToBounds = true
+    translatesAutoresizingMaskIntoConstraints = false
+    host.addSubview(self)
+    NSLayoutConstraint.activate([
+      leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 8),
+      trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -8),
+      bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8)
+    ])
+  }
+}
+
 /// The strip with its lane labels, optional top pill row, and inline protein search, on a translucent background along the bottom of the 3D view.
 final class SequenceStripPanel: NSVisualEffectView, NSTextFieldDelegate
 {
@@ -1288,13 +1309,6 @@ final class SequenceStripPanel: NSVisualEffectView, NSTextFieldDelegate
   override init(frame frameRect: NSRect)
   {
     super.init(frame: frameRect)
-
-    self.material = .hudWindow
-    self.blendingMode = .withinWindow
-    self.state = .active
-    self.wantsLayer = true
-    self.layer?.cornerRadius = 8.0
-    self.layer?.masksToBounds = true
 
     tilesScrollView.translatesAutoresizingMaskIntoConstraints = false
     tilesScrollView.drawsBackground = false

@@ -21,7 +21,6 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let target = BuilderRecipeTarget<NucleicAcidRecipe>()
-  private let model = ChainPreviewView()
   private var pending: Task<Void, Never>?
   private var selectedForm: NucleicAcidRecipe.Form { NucleicAcidRecipe.Form.allCases[form.indexOfSelectedItem] }
   let preview = BuilderPreview(frame: .zero)
@@ -61,7 +60,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
   {
     guard let tabs else { return }
     tabs.configure(heading)
-    guard target.bind(tabs, model: model, summary: summary, status: status) else { return }
+    guard target.bind(tabs, summary: summary, status: status) else { return }
     pending?.cancel()
     guard target.editor.isHidden else { return }
     let r = target.recipe ?? NucleicAcidRecipe(sequence: "")
@@ -142,8 +141,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     stack.addArrangedSubview(header)
     for control in target.controls { stack.addArrangedSubview(control) }
     for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
-    model.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(model)
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
@@ -153,10 +151,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
       partner.widthAnchor.constraint(equalTo: stack.widthAnchor),
       actions.widthAnchor.constraint(equalTo: stack.widthAnchor),
       status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      model.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-      model.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-      model.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 8),
-      model.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8)
     ])
   }
 
@@ -188,7 +183,6 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
   {
     pending?.cancel()
     pending = nil
-    model.chain = nil
     summary.stringValue = ""
     partner.stringValue = ""
     partner.toolTip = nil
@@ -211,7 +205,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     if recipe.sequence.utf8.count > 32
     {
       status.textColor = .secondaryLabelColor
-      status.stringValue = "Building the preview…"
+      status.stringValue = "Building the structure…"
       pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in
         let result = Result { try recipe.geometry() }
         await self?.display(result, recipe: recipe, commit: commit)
@@ -233,11 +227,6 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     {
     case .failure(let error): showError(error.localizedDescription)
     case .success(let chain):
-      // Keep the helix nearly horizontal while showing the faces of the bases.
-      let tilt = simd_quatd(angle: 1.24, axis: SIMD3<Double>(0,1,0))
-      model.chain = ChainPreviewView.Model(positions: chain.atoms.map { tilt.act($0.position) },
-        atoms: chain.atoms.map { ($0.element, $0.backbone) }, bonds: chain.bonds.map { ($0.a, $0.b) },
-        strands: chain.traces)
       let duplex = chain.strands.count == 2
       if duplex
       {
@@ -249,7 +238,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
       status.textColor = chain.nonAlternatingZ ? .systemOrange : .secondaryLabelColor
       status.stringValue = chain.nonAlternatingZ
         ? "Z-DNA uses alternating syn/anti sites even for a nonalternating sequence."
-        : "Drag to rotate. End groups apply to each strand."
+        : "End groups apply to each strand."
       guard commit, let tabs, let document = tabs.renderer?.windowController?.currentDocument else { return }
       do { target.install(try chain.structure(document: document), recipe: recipe, in: tabs) }
       catch { showError(error.localizedDescription) }

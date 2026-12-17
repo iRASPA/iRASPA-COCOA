@@ -88,6 +88,29 @@ struct MaterialsBuilderChecks
       x.doubleValue = value
       x.sendAction(x.action, to: x.target)
     }
+    // Exercise both strip layouts independently of the user's split-view widths.
+    let sample = RenderTabView(frame: NSRect(x: 0, y: 0, width: 900, height: 480))
+    let strip = BuilderTools(tabs: tabs)
+    strip.attach(to: sample)
+    select([2])
+    strip.refresh()
+    for width: CGFloat in [900, 420, 680, 960]
+    {
+      sample.setFrameSize(NSSize(width: width, height: 480))
+      sample.layoutSubtreeIfNeeded()
+      let frame = strip.frame
+      precondition(frame.minX == 8 && frame.width == width - 16 && frame.minY == 8)
+      precondition(frame.height == (width < 720 ? 62 : 38))
+      let visible = strip.allSubViewsOf(type: NSControl.self).filter { !$0.isHiddenOrHasHiddenAncestor }
+      precondition(visible.compactMap { $0 as? NSTextField }.filter(\.isEditable).count == 3)
+      for control in visible
+      {
+        let rect = control.convert(control.bounds, to: strip)
+        precondition(rect.width > 0 && strip.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped construction control \(control)")
+      }
+    }
+    strip.detach()
+    select([])
     let ruler = tools.allSubViewsOf(type: NSButton.self).first { $0.tag == 5 }!
     ruler.sendAction(ruler.action, to: ruler.target)
     for i: Int32 in [3,0,1] { precondition(tools.measure([1,0,0,i])) }
@@ -223,6 +246,15 @@ struct MaterialsBuilderChecks
     host.cell = SKCell(unitCell: double3x3(diagonal: SIMD3(repeating: 10.0)))
     precondition(tabs.insertDerivedStructure(host))
     tabs.modelChanged()
+    let stats = BuilderStatistics(frame: .zero)
+    let test = Structure.molecule(name: "Occupancy")
+    let half = SKAsymmetricAtom(displayName: "C", elementId: 6, uniqueForceFieldName: "C",
+      position: .zero, charge: 0, color: .black, drawRadius: 0.5, bondDistanceCriteria: 0.7, occupancy: 0.5)
+    test.atomTreeController.rootNodes = [SKAtomTreeNode(representedObject: half)]
+    test.expandSymmetry()
+    stats.update(test, volume: 100, product: true)
+    let info = stats.allSubViewsOf(type: NSTextField.self).map(\.stringValue)
+    precondition(info.contains { $0.contains("C0.5") } && info.contains { $0.contains("0.100 g/cm³") })
     let panel = BuilderPackingPanel(tabs: tabs, host: host)
     let chooser = panel.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemArray.contains { $0.representedObject as? Structure === guest } }!
     chooser.select(chooser.itemArray.first { $0.representedObject as? Structure === guest })
@@ -234,10 +266,11 @@ struct MaterialsBuilderChecks
     preview.sendAction(preview.action, to: preview.target)
     let end = Date().addingTimeInterval(4)
     while !build.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-    precondition(build.isEnabled && panel.allSubViewsOf(type: ChainPreviewView.self).first?.chain?.atoms.count == 2)
+    precondition(build.isEnabled && tabs.activeBuilder?.preview.packingProduct?.elements.count == 2)
     build.sendAction(build.action, to: build.target)
     tabs.modelChanged()
     let result = tabs.activeStructure!
+    precondition(tabs.activeBuilder?.preview.productProject == nil)
     precondition(result !== guest && result !== host && result.atomTreeController.flattenedLeafNodes().count == 2)
     precondition(result.bondSetController.arrangedObjects.isEmpty && result.spaceGroupHallNumber == 1)
     undo.undo()
@@ -853,24 +886,6 @@ struct MaterialsBuilderChecks
     }
   }
 
-  @MainActor static func checkPreviewRotation()
-  {
-    // An off-origin chain with a short side branch, seen broadside and end-on.
-    let model = ChainPreviewView.Model(positions: [[2, 3, 5], [22, 3, 5], [12, 3, 5], [12, 5, 5], [12, 1, 5]],
-      atoms: Array(repeating: (6, true), count: 5), bonds: [])
-    let geometry = ChainPreviewView.PreviewGeometry(model)!
-    let bounds = NSRect(x: 0, y: 0, width: 360, height: 226)
-    for step in 0...24
-    {
-      let turn = simd_quatd(angle: Double(step) * .pi / 12, axis: SIMD3<Double>(0, 1, 0))
-      let (points, scale) = geometry.project(turn, in: bounds)
-      precondition(abs(scale - 10) < 1e-10)
-      precondition(simd_length(points[2]) < 1e-10)
-      precondition(abs(points[3].y - points[4].y - 40) < 1e-10)
-      precondition(abs(points[1].x - points[0].x - 200 * cos(Double(step) * .pi / 12)) < 1e-10)
-    }
-  }
-
   @MainActor static func checkProteinCamera(_ camera: RKCamera, _ protein: Structure, _ project: ProjectStructureNode)
   {
     let box = project.renderBoundingBox
@@ -937,7 +952,7 @@ struct MaterialsBuilderChecks
     let draft = try ProteinEditDraft(sample)
     precondition(draft.chains.count == 2 && draft.chains[0].map(\.label) == ["17","17A","18"])
     let key = draft.chains[0][1]
-    precondition(draft.preview(key).positions == positions)
+    precondition(draft.atoms.flattenedLeafNodes().map(\.representedObject.position) == positions)
     precondition(draft.angle(.phi, at: draft.chains[0][0]) == nil)
     precondition(draft.angle(.psi, at: draft.chains[0][2]) == nil)
     precondition(draft.angle(.omega, at: draft.chains[0][2]) == nil)
@@ -947,7 +962,7 @@ struct MaterialsBuilderChecks
       try draft.rotate(angle, at: key, to: 37)
       precondition(abs(draft.angle(angle, at: key)! - 37) < 1e-8)
     }
-    for (i, p) in draft.preview(key).positions.enumerated() where sites[i].chainIdentifier == "B"
+    for (i, p) in draft.atoms.flattenedLeafNodes().map(\.representedObject.position).enumerated() where sites[i].chainIdentifier == "B"
     { precondition(p == positions[i]) }
     let before = draft.atoms.flattenedLeafNodes().map(\.representedObject).filter { $0.backBoneAtom }
     let unchanged = before.map(\.position)
@@ -984,10 +999,10 @@ struct MaterialsBuilderChecks
       if insert { try draft.insert("TYR", chain: 0, at: 5, document: document) }
       else { try draft.mutate(draft.chains[0][5], to: "TYR", document: document) }
       let key = draft.chains[0][5]
-      precondition(draft.contacts.pairs == 0 && draft.preview(key).clashes.isEmpty)
+      precondition(draft.contacts.pairs == 0 && draft.clashPositions.isEmpty)
       let chosen = draft.angle(.chi1, at: key)!
       try draft.rotate(.chi1, at: key, to: -60)
-      precondition(!draft.preview(key).clashes.isEmpty && abs(draft.angle(.chi1, at: key)! + 60) < 1e-6)
+      precondition(!draft.clashPositions.isEmpty && abs(draft.angle(.chi1, at: key)! + 60) < 1e-6)
       try draft.rotate(.chi1, at: key, to: chosen)
       precondition(draft.contacts.atoms.isEmpty)
       precondition(source.atomTreeController.flattenedLeafNodes().map { $0.representedObject.position } == original)
@@ -1120,9 +1135,237 @@ struct MaterialsBuilderChecks
     }
   }
 
+  @MainActor static func checkPolymerLibrary(_ document: iRASPADocument) throws
+  {
+    typealias Monomer = PolymerRecipe.Monomer
+    let entries = Monomer.allCases
+    precondition(entries.count >= 308 && Set(entries.map(\.rawValue)).count == entries.count)
+    precondition(Set(entries.map(\.code)).count == entries.count)
+    precondition(Set(entries.map(\.family)) == ["Acrylics", "Amides", "Carbohydrates and Saccharides", "Dienes",
+                                               "Esters", "Olefins", "Siloxanes", "Vinyls"])
+    precondition(Monomer.matching("", family: "Acrylics").count >= 140)
+    let hdda = Monomer.matching("hdda").first!
+    precondition(hdda.rawValue == "1,6-Hexanediol diacrylate" && hdda.remainingSites == 1)
+    precondition(Monomer.matching("C12H18O4").contains(hdda))
+    precondition(Monomer.matching("TMPTA").first?.remainingSites == 2)
+    let families = ["Acrylics", "Amides", "Carbohydrates and Saccharides", "Dienes",
+                    "Esters", "Olefins", "Siloxanes", "Vinyls"]
+    func lists(_ browser: PolymerMonomerBrowser) -> (NSTableView, NSTableView)
+    {
+      browser.view.layoutSubtreeIfNeeded()
+      let tables = browser.view.allSubViewsOf(type: NSTableView.self)
+      precondition(tables.count == 2)
+      let groups = tables.first { $0.tableColumns.first?.title == "Family" }!
+      let items = tables.first { $0.tableColumns.first?.title == "Code" }!
+      precondition(groups.numberOfRows == families.count)
+      precondition(groups.enclosingScrollView!.frame.maxX <= items.enclosingScrollView!.frame.minX)
+      return (groups, items)
+    }
+    func cell(_ table: NSTableView, _ row: Int, _ column: Int) -> String
+    {
+      (table.view(atColumn: column, row: row, makeIfNecessary: true) as! NSTextField).stringValue
+    }
+    let browser = PolymerMonomerBrowser(current: .propylene, partner: nil)
+    let (groups, items) = lists(browser)
+    precondition(groups.selectedRow == families.firstIndex(of: "Olefins"))
+    precondition(cell(items, items.selectedRow, 0) == "PP")
+    let search = browser.view.allSubViewsOf(type: NSSearchField.self).first!
+    let select = browser.view.allSubViewsOf(type: NSButton.self).first { $0.title == "Use Monomer" }!
+    var picked: Monomer?
+    browser.picked = { picked = $0 }
+    for (row, family) in families.enumerated()
+    {
+      let expected = Monomer.matching("", family: family)
+      precondition(cell(groups, row, 0) == family && cell(groups, row, 1) == String(expected.count))
+      groups.selectRowIndexes([row], byExtendingSelection: false)
+      precondition(items.numberOfRows == expected.count && picked == nil)
+      precondition(cell(items, 0, 0) == expected[0].code && cell(items, 0, 1) == expected[0].rawValue)
+    }
+    func query(_ value: String)
+    {
+      search.stringValue = value
+      browser.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
+    }
+    query("no-such-monomer")
+    precondition(items.numberOfRows == 0 && !select.isEnabled && groups.selectedRow == -1)
+    query("hdda")
+    precondition(groups.selectedRow == 0 && cell(items, items.selectedRow, 0) == "HDDA")
+    select.sendAction(select.action, to: select.target)
+    precondition(picked == hdda)
+    query("")
+    groups.selectRowIndexes([6], byExtendingSelection: false)
+    items.selectRowIndexes([1], byExtendingSelection: false)
+    items.sendAction(items.doubleAction, to: items.target)
+    precondition(picked == Monomer.matching("", family: "Siloxanes")[1])
+
+    let compatible = PolymerMonomerBrowser(current: .ethylene, partner: hdda)
+    let (partnerGroups, partnerList) = lists(compatible)
+    precondition(cell(partnerList, partnerList.selectedRow, 0) == "PE")
+    for (row, family) in families.enumerated()
+    {
+      let allowed = entries.filter { $0.family == family && $0.kind == hdda.kind && $0 != hdda }
+      precondition(cell(partnerGroups, row, 1) == String(allowed.count))
+      precondition(compatible.tableView(partnerGroups, shouldSelectRow: row) == !allowed.isEmpty)
+      if allowed.isEmpty { continue }
+      partnerGroups.selectRowIndexes([row], byExtendingSelection: false)
+      precondition(partnerList.numberOfRows == allowed.count)
+    }
+
+    let expected: [Int: Double] = [1:1, 6:4, 7:3, 8:2, 9:1, 14:4, 17:1, 35:1]
+    for item in entries where item.template != nil
+    {
+      let recipe = PolymerRecipe(first: item, count: 12)
+      let saved = try JSONEncoder().encode(recipe)
+      let decoded = try JSONDecoder().decode(PolymerRecipe.self, from: saved)
+      precondition(decoded.first == item)
+      let model = try decoded.geometry()
+      let result = try model.structure(name: recipe.name, document: document)
+      let units = result.polymerRibbon!.backbone.chains[0].monomers
+      precondition(units.count == recipe.count && units.allSatisfy { $0.name == item.rawValue }, item.title)
+      var valence = Array(repeating: 0.0, count: model.atoms.count)
+      for bond in model.bonds
+      {
+        let a = model.atoms[bond.a], b = model.atoms[bond.b]
+        let distance = simd_distance(a.position, b.position)
+        precondition((0.8...2.25).contains(distance), item.title)
+        let order: Double
+        switch bond.type
+        {
+        case .single: order = 1
+        case .partial_double: order = 1.5
+        case .double: order = 2
+        case .triple: order = 3
+        @unknown default: fatalError()
+        }
+        valence[bond.a] += order
+        valence[bond.b] += order
+      }
+      for (i, atom) in model.atoms.enumerated()
+      {
+        precondition(valence[i] == expected[atom.element] && simd_length(atom.position).isFinite, item.title)
+      }
+      if item == hdda
+      {
+        let counts = Dictionary(grouping: model.atoms, by: \.element).mapValues(\.count)
+        precondition(counts == [6:144, 1:218, 8:48])
+        let pendant = model.bonds.filter {
+          $0.type == .double && model.atoms[$0.a].element == 6 && model.atoms[$0.b].element == 6
+        }
+        precondition(pendant.count == 12 && model.bonds.count == model.atoms.count - 1)
+      }
+    }
+    let siloxane = Monomer.matching("PDMS").first!
+    precondition((try? PolymerRecipe(first: siloxane, periodic: true).geometry()) == nil)
+    precondition((try? PolymerRecipe(first: hdda, second: siloxane, sequence: .alternating).geometry()) == nil)
+    let mixed = PolymerRecipe(first: hdda, second: Monomer.matching("HEMA").first!, sequence: .alternating, count: 6)
+    let model = try mixed.geometry()
+    let material = try model.structure(name: mixed.name, document: document)
+    let names = material.polymerRibbon!.backbone.chains[0].monomers.map(\.name)
+    let sequence = try mixed.units()
+    precondition(names == sequence.map(\.rawValue))
+  }
+
+  @MainActor static func checkPolymerGrowth(_ document: iRASPADocument) throws
+  {
+    let hdda = PolymerRecipe.Monomer.matching("HDDA").first!
+    func verify(_ model: PolymerGeometry)
+    {
+      var valence = Array(repeating: 0, count: model.atoms.count)
+      for edge in model.bonds
+      {
+        var d = model.atoms[edge.a].position - model.atoms[edge.b].position
+        if let cell = model.cell { d = cell.unitCell * (d - round(d)) }
+        precondition((0.8...2.1).contains(length(d)))
+        let order = edge.type == .double ? 2 : 1
+        valence[edge.a] += order
+        valence[edge.b] += order
+      }
+      for (i, atom) in model.atoms.enumerated()
+      {
+        precondition(valence[i] == [1:1, 6:4, 8:2, 16:2][atom.element])
+      }
+    }
+
+    var recipe = PolymerRecipe(first: hdda, construction: .thiolMichael)
+    let acceptors = PolymerRecipe.Monomer.allCases.filter { $0.template?.michael != nil }
+    precondition(acceptors.count == 15)
+    for acceptor in acceptors
+    {
+      let product = try PolymerRecipe(first: acceptor, count: 4, construction: .thiolMichael).geometry()
+      let chain = try product.structure(name: acceptor.code, document: document)
+      precondition(chain.polymerRibbon!.backbone.chains.first?.monomers.count == 9)
+    }
+    let step = try recipe.geometry()
+    verify(step)
+    // Each end retains an SH. No vinyl double bonds remain.
+    let counts = Dictionary(grouping: step.atoms, by: \.element).mapValues(\.count)
+    precondition(counts == [6:222, 1:398, 8:48, 16:26])
+    precondition(step.bonds.count == step.atoms.count - 1 && step.remainingSites == 0)
+    precondition(step.bonds.filter { edge in
+      Set([step.atoms[edge.a].element, step.atoms[edge.b].element]) == [1,16]
+    }.count == 2)
+    let material = try step.structure(name: recipe.name, document: document)
+    precondition(material.polymerRibbon!.backbone.chains[0].monomers.count == 25)
+    recipe.first = .ethylene
+    precondition((try? recipe.geometry()) == nil)
+    recipe.construction = .network(PolymerNetwork())
+    precondition((try? recipe.geometry()) == nil)
+    recipe.first = hdda
+    for periodic in [false, true]
+    {
+      recipe.periodic = periodic
+      let network = try recipe.geometry()
+      verify(network)
+      let report = network.network!
+      precondition(report.chains == 3 && report.sites == 36 && report.components == 1)
+      precondition(report.loops > 0 && report.conversion <= 50)
+      let remaining = network.bonds.filter { edge in
+        edge.type == .double && network.atoms[edge.a].element == 6 && network.atoms[edge.b].element == 6
+      }
+      precondition(remaining.count == network.remainingSites && remaining.count + 2 * report.links.count == 36)
+      for link in report.links
+      {
+        var d = network.atoms[link.a].position - network.atoms[link.b].position
+        if let cell = network.cell { d = cell.unitCell * (d - round(d)) }
+        precondition(abs(length(d) - 1.54) < 0.055)
+      }
+      let rebuilt = try JSONDecoder().decode(PolymerRecipe.self, from: JSONEncoder().encode(recipe)).geometry()
+      precondition(rebuilt.previewPositions == network.previewPositions)
+      let structure = try network.structure(name: recipe.name, document: document)
+      var history = BuilderHistory(structure)
+      history.append(recipe, signature: BuilderHistory.fingerprint(structure))
+      history.write(to: structure)
+      let encoder = BinaryEncoder()
+      encoder.encode(iRASPAObject(structure: structure))
+      let copy = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+      precondition(copy.polymerRibbon!.backbone.chains.count == 3)
+      precondition(copy.bondSetController.bonds.count == network.bonds.count)
+      precondition(BuilderHistory(copy).recipe(PolymerRecipe.self, matching: BuilderHistory.fingerprint(copy)) != nil)
+    }
+
+    recipe.periodic = false
+    for settings in [PolymerNetwork(architecture: .branched, conversion: 100),
+                     PolymerNetwork(conversion: 100, allowLoops: false)]
+    {
+      recipe.construction = .network(settings)
+      let model = try recipe.geometry()
+      precondition(model.network!.links.count == 2 && model.network!.loops == 0)
+    }
+    for settings in [PolymerNetwork(conversion: 0), PolymerNetwork(cutoff: 1)]
+    {
+      recipe.construction = .network(settings)
+      let model = try recipe.geometry()
+      precondition(model.network!.links.isEmpty && model.remainingSites == 36)
+    }
+    recipe.construction = .network(PolymerNetwork(chains: 0))
+    precondition((try? recipe.geometry()) == nil)
+    recipe.construction = .network(PolymerNetwork(conversion: 101))
+    precondition((try? recipe.geometry()) == nil)
+  }
+
   @MainActor static func checkPolymerGeometry(_ document: iRASPADocument) throws
   {
-    for monomer in PolymerRecipe.Monomer.allCases
+    for monomer in PolymerRecipe.Monomer.originals
     {
       for shape in PolymerRecipe.Shape.allCases
       {
@@ -1492,7 +1735,16 @@ struct MaterialsBuilderChecks
     camera.resetForNewBoundingBox(project.renderBoundingBox)
     camera.updateCameraForWindowResize(width: host.bounds.width, height: host.bounds.height)
     camera.resetCameraDistance()
+    renderer.installSequenceStripIfNeeded()
+    renderer.reloadSequenceStripNow()
+    let viewingStrip = renderer.sequenceStripPanel!
+    let atomStripVisible = !viewingStrip.isHidden
+    precondition(atomStripVisible == renderer.showsSequenceStrip)
+    let stripMenu = NSMenuItem(title: "", action: #selector(RenderTabViewController.toggleSequenceStrip(_:)), keyEquivalent: "")
     renderer.toggleBuilder(nil)
+    precondition(viewingStrip.isHidden && !renderer.validateMenuItem(stripMenu))
+    renderer.reloadSequenceStripNow()
+    precondition(viewingStrip.isHidden && !builderTabs.commonTools.isHidden)
     // The same generic crystal now has recognizable framework groups.
     let builder = builderTabs.activeBuilder as! MOFBuilderViewController
     precondition(!builder.isPlacing)
@@ -1552,6 +1804,8 @@ struct MaterialsBuilderChecks
     builder.place(at: center)
     precondition(builder.preview.placement?.exchange == true)
     renderer.closeBuilder()
+    precondition(viewingStrip.isHidden != atomStripVisible && renderer.validateMenuItem(stripMenu))
+    precondition(builderTabs.commonTools.superview == nil)
     precondition(builder.preview.placement == nil && builder.preview.sites.isEmpty && !builder.preview.hasNet)
     precondition(builder.preview.superview == nil && sidebarTabs.selectedTabViewItemIndex == 0 && !item.isCollapsed)
     // Simulate a saved block from another window without writing user preferences.
@@ -1915,8 +2169,12 @@ struct MaterialsBuilderChecks
     precondition(polymerTarget.atomTreeController.rootNodes.isEmpty)
     let polymerPage = builderTabs.activeBuilder as! PolymerBuilderViewController
     let controlsP = polymerPage.view.allSubViewsOf(type: NSButton.self)
-    let polymerPreview = polymerPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
-    precondition(polymerPreview.chain == nil)
+    func hasError(_ page: NSViewController) -> Bool
+    {
+      page.view.allSubViewsOf(type: NSTextField.self).contains { $0.textColor == .systemRed && !$0.stringValue.isEmpty }
+    }
+    let polymerPreview = polymerPage.preview
+    precondition(builderTabs.activeStructure!.numberOfAtoms == 0)
     let periodicP = controlsP.first { $0.title == "Periodic chain" }!
     let menusP = polymerPage.view.allSubViewsOf(type: NSPopUpButton.self)
     func choosePolymerOption(_ title: String)
@@ -1927,7 +2185,7 @@ struct MaterialsBuilderChecks
     }
     func newPolymer() -> Structure
     {
-      precondition(polymerPreview.chain != nil)
+      precondition(builderTabs.activeStructure!.numberOfAtoms > 0)
       builderTabs.modelChanged()
       let polymer = builderTabs.activeStructure!
       precondition(builderTabs.activeBuilder === polymerPage && polymerPage.prefers(polymer))
@@ -1956,8 +2214,8 @@ struct MaterialsBuilderChecks
     setCount(256)
     setCount(48)
     let deadline = Date().addingTimeInterval(5)
-    while polymerPreview.chain == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-    precondition(polymerPreview.chain != nil && polymerPage.view.allSubViewsOf(type: NSTextField.self).contains { $0.stringValue.contains("48 units") })
+    while builderTabs.activeStructure!.numberOfAtoms == 0 && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(builderTabs.activeStructure!.numberOfAtoms > 0 && polymerPage.view.allSubViewsOf(type: NSTextField.self).contains { $0.stringValue.contains("48 units") })
     setCount(12)
     let pp = newPolymer()
     precondition(pp.periodicDomain == nil && pp.atomTreeController.flattenedLeafNodes().count == 110)
@@ -1969,6 +2227,57 @@ struct MaterialsBuilderChecks
     undo.redo()
     builderTabs.modelChanged()
     precondition(builderTabs.activeStructure === pp && pp.bondSetController.bonds.count == 109)
+    let hdda = PolymerRecipe.Monomer.matching("HDDA").first!
+    polymerPage.chooseMonomer(hdda, primary: true)
+    let hddaDeadline = Date().addingTimeInterval(10)
+    while pp.numberOfAtoms != 410 && Date() < hddaDeadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(polymerPreview.reactive.count == 12 && polymerPreview.links.isEmpty && pp.atomTreeController.flattenedLeafNodes().count == 410)
+    precondition(polymerPage.view.allSubViewsOf(type: NSTextField.self).contains { $0.stringValue.contains("12 unreacted") })
+    let encodedHDDA = BinaryEncoder()
+    encodedHDDA.encode(iRASPAObject(structure: pp))
+    let decodedHDDA = try BinaryDecoder(data: encodedHDDA.data).decode(iRASPAObject.self).object as! Structure
+    let hddaRecipe = BuilderHistory(decodedHDDA).recipe(PolymerRecipe.self, matching: BuilderHistory.fingerprint(decodedHDDA))
+    precondition(hddaRecipe?.first == hdda && decodedHDDA.polymerRibbon!.backbone.chains[0].monomers.count == 12)
+    func waitForPolymer(_ chains: Int, _ repeats: Int)
+    {
+      let end = Date().addingTimeInterval(15)
+      while Date() < end && (pp.polymerRibbon?.backbone.chains.count != chains
+        || pp.polymerRibbon?.backbone.chains.first?.monomers.count != repeats)
+      { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+      precondition(pp.polymerRibbon!.backbone.chains.count == chains)
+      precondition(pp.polymerRibbon!.backbone.chains.first!.monomers.count == repeats)
+    }
+    choosePolymerOption("Cross-linked")
+    waitForPolymer(3, 12)
+    precondition(polymerPreview.links.count == 9 && polymerPreview.reactive.count == 18)
+    let networkTree = pp.atomTreeController
+    for height in [510, 600]
+    {
+      testWindow.setContentSize(NSSize(width: 1211, height: height))
+      testWindow.layoutIfNeeded()
+      for control in polymerPage.view.allSubViewsOf(type: NSControl.self) where !control.isHiddenOrHasHiddenAncestor
+      {
+        let rect = control.convert(control.bounds, to: polymerPage.view)
+        precondition(polymerPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped network control \(control)")
+      }
+    }
+    choosePolymerOption("Thiol–Michael")
+    waitForPolymer(1, 25)
+    precondition(pp.numberOfAtoms == 694 && polymerPreview.links.isEmpty && polymerPreview.reactive.isEmpty)
+    precondition(polymerPreview.statistics.allSubViewsOf(type: NSTextField.self).contains {
+      $0.stringValue.contains("C222H398O48S26")
+    })
+    undo.undo()
+    builderTabs.modelChanged()
+    waitForPolymer(3, 12)
+    precondition(pp.atomTreeController === networkTree && menusP.contains { $0.title == "Cross-linked" })
+    undo.undo()
+    builderTabs.modelChanged()
+    waitForPolymer(1, 12)
+    precondition(pp.numberOfAtoms == 410)
+    undo.undo()
+    builderTabs.modelChanged()
+    precondition(pp.atomTreeController.flattenedLeafNodes().count == 110 && controlsP.contains { $0.title == PolymerRecipe.Monomer.propylene.title })
     let protectedTree = pp.atomTreeController
     renderer.closeBuilder()
     renderer.toggleBuilder(nil)
@@ -1978,7 +2287,7 @@ struct MaterialsBuilderChecks
     undo.undo()
     precondition(pp.atomTreeController === protectedTree && unitsField.integerValue == 12)
     addPreset("Add Polymer")
-    precondition(unitsField.stringValue.isEmpty && polymerPreview.chain == nil)
+    precondition(unitsField.stringValue.isEmpty && builderTabs.activeStructure!.numberOfAtoms == 0)
     undo.undo()
     precondition(builderTabs.activeStructure === pp && unitsField.integerValue == 12)
     undoAddition()
@@ -1988,7 +2297,7 @@ struct MaterialsBuilderChecks
     periodicP.state = .on
     periodicP.sendAction(periodicP.action, to: periodicP.target)
     choosePolymerOption("Random coil")
-    precondition(polymerPreview.chain == nil)
+    precondition(hasError(polymerPage) && builderTabs.activeStructure!.numberOfAtoms > 0)
     choosePolymerOption("Helical")
     choosePolymerOption("Syndiotactic")
     choosePolymerOption("Alternating")
@@ -1996,7 +2305,6 @@ struct MaterialsBuilderChecks
     precondition(periodicPP.spaceGroupHallNumber == 1 && periodicPP.bondSetController.externalBonds.count > 0)
     try checkPolymerArchive(periodicPP)
     undoAddition()
-    checkPreviewRotation()
     try checkProteinGeometry(document)
     try checkProteinClashes(document)
     try checkImportedProtein(document)
@@ -2196,7 +2504,7 @@ struct MaterialsBuilderChecks
     testWindow.layoutIfNeeded()
     precondition(sequenceScroll.bounds.height <= proteinPage.view.bounds.height / 3 + 0.5)
     precondition(sequenceScroll.verticalScroller?.isHidden == false)
-    precondition(proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!.bounds.height > 32)
+    precondition(proteinPage.preview.statistics.bounds.height > 0)
     testWindow.setContentSize(NSSize(width: 1211, height: 600))
     testWindow.layoutIfNeeded()
     sequenceView.scrollRangeToVisible(NSRange(location: 0, length: 1))
@@ -2220,8 +2528,8 @@ struct MaterialsBuilderChecks
     enterSequence(">Example\nAAAAAA\nAAAAAA")
     precondition(abs(checkSequenceHeight(scrolling: false) - twoRows - ProteinSequenceView.rowHeight) < 1)
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    let preview = proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
-    precondition(preview.chain?.atoms.count == 64)
+    let preview = proteinPage.preview
+    precondition(proteinTarget.numberOfAtoms == 64 && !preview.selectedPositions.isEmpty)
     proteinOption("2")
     proteinOption("SER")
     proteinOption("180°")
@@ -2236,10 +2544,10 @@ struct MaterialsBuilderChecks
     let angleField = proteinPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "ψ" }!
     angleField.stringValue = "181"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
-    precondition(preview.chain == nil && !proteinTarget.atomTreeController.rootNodes.isEmpty)
+    precondition(hasError(proteinPage) && !proteinTarget.atomTreeController.rootNodes.isEmpty)
     let resetAngle = proteinButtons.first { $0.title == "Reset" }!
     resetAngle.sendAction(resetAngle.action, to: resetAngle.target)
-    precondition(preview.chain != nil && angleField.doubleValue == -47)
+    precondition(!hasError(proteinPage) && angleField.doubleValue == -47)
     proteinOption("Acetyl (ACE)")
     proteinOption("Amide (NH₂)")
     for height in [510, 750, 600]
@@ -2251,11 +2559,15 @@ struct MaterialsBuilderChecks
         let rect = control.convert(control.bounds, to: proteinPage.view)
         precondition(proteinPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped protein control \(control)")
       }
-      precondition(proteinPage.view.allSubViewsOf(type: ChainPreviewView.self).first!.bounds.height > 32)
+      precondition(proteinPage.preview.statistics.bounds.height > 0)
     }
     let installedTree = proteinTarget.atomTreeController
+    renderer.reloadSequenceStripNow()
+    precondition(viewingStrip.isHidden && !builderTabs.commonTools.isHidden)
     renderer.closeBuilder()
+    precondition(viewingStrip.isHidden != renderer.showsSequenceStrip)
     renderer.toggleBuilder(nil)
+    precondition(viewingStrip.isHidden && builderTabs.commonTools.superview === host)
     precondition(builderTabs.activeStructure === proteinTarget && proteinTarget.atomTreeController === installedTree)
     let protein = builderTabs.activeStructure!
     precondition(builderTabs.activeBuilder === proteinPage && proteinPage.prefers(protein))
@@ -2284,11 +2596,15 @@ struct MaterialsBuilderChecks
       precondition(!protein.renderInternalBonds.contains { $0.position1.w > 0 })
     }
     checkAtomsHidden()
+    func proteinPositions() -> [SIMD3<Double>]
+    {
+      protein.atomTreeController.flattenedLeafNodes().map(\.representedObject.position)
+    }
     let originalPositions = originalProteinTree.flattenedLeafNodes().map { $0.representedObject.position }
     let initialCodes = "ALA SER" + String(repeating: " ALA", count: 10)
     precondition(!text.isEditable && text.string == initialCodes)
     precondition(checkSequenceHeight(scrolling: false) == twoRows)
-    precondition(preview.chain?.positions == originalPositions)
+    precondition(proteinPositions() == originalPositions)
     precondition(!proteinButtons.contains { $0.title == "Apply" || $0.title == "Revert" })
 
     text.setSelectedRange(NSRange(location: 5, length: 0))
@@ -2304,24 +2620,24 @@ struct MaterialsBuilderChecks
     angleField.stringValue = "8"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
     let firstDigit = protein.atomTreeController
-    precondition(firstDigit !== originalProteinTree && preview.chain?.positions != originalPositions)
+    precondition(firstDigit !== originalProteinTree && proteinPositions() != originalPositions)
     angleField.stringValue = "85"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
     precondition(protein.atomTreeController === firstDigit)
-    let lastDigitPositions = preview.chain!.positions
+    let lastDigitPositions = proteinPositions()
     precondition(firstDigit.flattenedLeafNodes().map { $0.representedObject.position } == lastDigitPositions)
     proteinPage.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: angleField))
     undo.undo()
-    precondition(preview.chain?.positions == originalPositions && protein.atomTreeController === originalProteinTree)
+    precondition(proteinPositions() == originalPositions && protein.atomTreeController === originalProteinTree)
     undo.redo()
-    precondition(preview.chain?.positions == lastDigitPositions)
+    precondition(proteinPositions() == lastDigitPositions)
     undo.undo()
     let originalRender = protein.renderAtoms.map(\.position)
     var rendered: [SIMD4<Float>] = []
     renderer.onReload = { rendered = protein.renderAtoms.map(\.position) }
     chiField.stringValue = "30"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: chiField))
-    let rotatedRender = preview.chain!.positions.map { SIMD4<Float>(SIMD3<Float>($0), -1) }
+    let rotatedRender = proteinPositions().map { SIMD4<Float>(SIMD3<Float>($0), -1) }
     precondition(rendered == rotatedRender && rendered != originalRender)
     checkAtomsHidden()
     undo.undo()
@@ -2334,13 +2650,13 @@ struct MaterialsBuilderChecks
     proteinOption("LYS")
     precondition(text.string == "AKAAAAAAAAAA")
     precondition(protein.proteinRibbon!.backbone.chains[0].residues[1].residueName == "LYS")
-    let mutationPositions = preview.chain!.positions
+    let mutationPositions = proteinPositions()
     chiField.stringValue = "32"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: chiField))
-    let rotatedSideChain = preview.chain!.positions
+    let rotatedSideChain = proteinPositions()
     angleField.stringValue = "82"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: angleField))
-    let editedPositions = preview.chain!.positions
+    let editedPositions = proteinPositions()
     precondition(originalProteinTree.flattenedLeafNodes().map { $0.representedObject.position } == originalPositions)
     checkAtomsHidden()
     precondition(builderTabs.activeStructure === protein && protein.atomTreeController !== originalProteinTree)
@@ -2351,20 +2667,20 @@ struct MaterialsBuilderChecks
     precondition(abs(chiField.doubleValue - 32) < 0.01 && abs(angleField.doubleValue - 82) < 0.01)
     precondition(protein.bondSetController.bonds.count == editedPositions.count - 1)
     undo.undo()
-    precondition(preview.chain?.positions == rotatedSideChain)
+    precondition(proteinPositions() == rotatedSideChain)
     undo.undo()
-    precondition(preview.chain?.positions == mutationPositions)
+    precondition(proteinPositions() == mutationPositions)
     undo.undo()
     precondition(protein.atomTreeController === originalProteinTree && text.string == "ASAAAAAAAAAA")
     checkAtomsHidden()
     precondition(protein.proteinRibbon!.ribbonMesh.vertices.map(\.position) == initialRibbon)
     for _ in 0..<3 { undo.redo() }
-    precondition(text.string == "AKAAAAAAAAAA" && preview.chain?.positions == editedPositions)
+    precondition(text.string == "AKAAAAAAAAAA" && proteinPositions() == editedPositions)
     checkAtomsHidden()
     for _ in 0..<3 { undo.undo() }
-    precondition(preview.chain?.positions == originalPositions)
+    precondition(proteinPositions() == originalPositions)
     // Warnings must survive ribbon-only rendering and follow the current
-    // camera. Undo and redo must clear and restore both sets of markers.
+    // camera. Undo and redo must clear and restore the RenderView markers.
     func clashWarning() -> Bool
     {
       proteinPage.view.allSubViewsOf(type: NSTextField.self).contains {
@@ -2372,14 +2688,14 @@ struct MaterialsBuilderChecks
       }
     }
     drop("TYR", at: 5, over: 1)
-    precondition(preview.chain!.clashes.isEmpty && proteinPage.preview.clashPositions.isEmpty)
+    precondition(proteinPage.preview.clashPositions.isEmpty)
     chiField.stringValue = "-60"
     proteinPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: chiField))
     proteinPage.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: chiField))
     checkAtomsHidden()
-    let marked = preview.chain!.clashes
+    let marked = Set(preview.clashPositions)
     precondition(!marked.isEmpty && clashWarning())
-    precondition(Set(proteinPage.preview.clashPositions) == Set(marked.map { preview.chain!.positions[$0] }))
+    precondition(marked.isSubset(of: Set(proteinPositions())))
     let markers = proteinPage.preview.projectedClashes()
     precondition(markers.count == marked.count)
     let priorView = camera.worldRotation
@@ -2387,9 +2703,9 @@ struct MaterialsBuilderChecks
     precondition(proteinPage.preview.projectedClashes() != markers)
     camera.worldRotation = priorView
     undo.undo()
-    precondition(preview.chain!.clashes.isEmpty && !clashWarning() && proteinPage.preview.clashPositions.isEmpty)
+    precondition(!clashWarning() && proteinPage.preview.clashPositions.isEmpty)
     undo.redo()
-    precondition(preview.chain!.clashes == marked && clashWarning())
+    precondition(Set(preview.clashPositions) == marked && clashWarning())
     checkAtomsHidden()
     undo.undo()
     undo.undo()
@@ -2446,7 +2762,7 @@ struct MaterialsBuilderChecks
                  warning.contains("ALA A4–ALA A10") && warning.contains("⌘Z"), warning)
     undo.undo()
     precondition(protein.atomTreeController === originalProteinTree && protein.bondSetController === originalProteinBonds)
-    precondition(linkedResidues() == allLinks && linkWarning() == nil && preview.chain?.positions == originalPositions)
+    precondition(linkedResidues() == allLinks && linkWarning() == nil && proteinPositions() == originalPositions)
     undo.redo()
     precondition(protein.atomTreeController === cutTree && linkedResidues() == [[1,3], [9,12]] && linkWarning() == warning)
     undo.undo()
@@ -2499,7 +2815,7 @@ struct MaterialsBuilderChecks
     checkRibbonOnly()
     precondition(text.string == "GLY ALA THR LYS SER" + String(repeating: " ALA", count: 10) + " VAL", text.string)
     precondition(protein.atomTreeController !== originalProteinTree)
-    precondition(protein.atomTreeController.flattenedLeafNodes().map { $0.representedObject.position } == preview.chain?.positions)
+    precondition(!preview.selectedPositions.isEmpty && Set(preview.selectedPositions).isSubset(of: Set(proteinPositions())))
     precondition(protein.proteinRibbon!.backbone.chains[0].residues.count == 16)
     precondition(protein.bondSetController.arrangedObjects.count == protein.atomTreeController.flattenedLeafNodes().count - 1)
     for bond in protein.bondSetController.arrangedObjects
@@ -2548,7 +2864,7 @@ struct MaterialsBuilderChecks
     addPreset("Add DNA / RNA")
     let nucPage = builderTabs.activeBuilder as! NucleicAcidBuilderViewController
     let nucButtons = nucPage.view.allSubViewsOf(type: NSButton.self)
-    let helixPreview = nucPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    let helixPreview = nucPage.preview
     let nucEditor = nucPage.view.allSubViewsOf(type: NSTextView.self).first!
     func enterBases(_ value: String)
     {
@@ -2561,25 +2877,25 @@ struct MaterialsBuilderChecks
       popup.selectItem(withTitle: title)
       popup.sendAction(popup.action, to: popup.target)
     }
-    precondition(nucEditor.string.isEmpty && helixPreview.chain == nil)
+    precondition(nucEditor.string.isEmpty && builderTabs.activeStructure!.numberOfAtoms == 0)
     enterBases("AUG")
-    precondition(helixPreview.chain == nil)
+    precondition(builderTabs.activeStructure!.numberOfAtoms == 0)
     helixOption("A-RNA")
-    precondition(helixPreview.chain != nil)
+    precondition(builderTabs.activeStructure!.numberOfAtoms > 0)
     helixOption("Single-stranded")
     helixOption("Double-stranded")
     helixOption("3′ → 5′")
     let riseField = nucPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "Rise" }!
     riseField.stringValue = "nan"
     nucPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: riseField))
-    precondition(helixPreview.chain == nil)
+    precondition(hasError(nucPage) && builderTabs.activeStructure!.numberOfAtoms > 0)
     let resetHelix = nucButtons.first { $0.title == "Reset Helix" }!
     resetHelix.sendAction(resetHelix.action, to: resetHelix.target)
-    precondition(helixPreview.chain != nil && riseField.doubleValue == 2.8)
+    precondition(builderTabs.activeStructure!.numberOfAtoms > 0 && riseField.doubleValue == 2.8)
     enterBases(String(repeating: "A", count: 100))
     enterBases(">Example\nACGUAG")
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    precondition(helixPreview.chain?.strands.map(\.count) == [35, 35])
+    precondition(builderTabs.activeStructure!.dnaRibbon!.backbone.nucleotideResidueCount == 12)
     for height in [510, 750, 600]
     {
       testWindow.setContentSize(NSSize(width: 1211, height: height))
@@ -2589,9 +2905,9 @@ struct MaterialsBuilderChecks
         let rect = control.convert(control.bounds, to: nucPage.view)
         precondition(nucPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped helix control \(control)")
       }
-      precondition(nucPage.view.allSubViewsOf(type: ChainPreviewView.self).first!.bounds.height > 32)
+      precondition(nucPage.preview.statistics.bounds.height > 0)
     }
-    precondition(helixPreview.chain != nil)
+    precondition(builderTabs.activeStructure!.numberOfAtoms > 0)
 
     builderTabs.modelChanged()
     let helix = builderTabs.activeStructure!
@@ -2599,11 +2915,11 @@ struct MaterialsBuilderChecks
     precondition(!RenderTabViewController.builderCanEdit(helix))
     let originalHelix = helix.atomTreeController
     addPreset("Add DNA / RNA")
-    precondition(nucEditor.string.isEmpty && helixPreview.chain == nil)
+    precondition(nucEditor.string.isEmpty && builderTabs.activeStructure!.numberOfAtoms == 0)
     undo.undo()
     precondition(nucEditor.string == ">Example\nACGUAG" && helix.atomTreeController === originalHelix)
     enterBases("")
-    precondition(helix.atomTreeController.rootNodes.isEmpty && helixPreview.chain == nil)
+    precondition(helix.atomTreeController.rootNodes.isEmpty && builderTabs.activeStructure!.numberOfAtoms == 0)
     undo.undo()
     precondition(nucEditor.string == ">Example\nACGUAG" && helix.atomTreeController === originalHelix)
     let dnaEncoder = BinaryEncoder()
@@ -2620,16 +2936,20 @@ struct MaterialsBuilderChecks
       precondition(sample.bondSetController.bonds.count == helix.bondSetController.bonds.count)
     }
     // Existing structures without a recipe use their own positions.
-    func checkCoordinates(_ sample: Structure, page: NSViewController, preview: ChainPreviewView)
+    func checkCoordinates(_ sample: Structure, page: NSViewController, preview: BuilderPreview)
     {
       let selected = project.sceneList.selectedScene!.selectedMovie!.selectedFrame!
       let previous = selected.object
       let tree = sample.atomTreeController
       let atoms = tree.flattenedLeafNodes().map(\.representedObject)
       let sites = atoms.map { sample.isFractional ? sample.cell.convertToCartesian($0.position) : $0.position }
+      func coordinates() -> [SIMD3<Double>]
+      {
+        tree.flattenedLeafNodes().map { BuilderSite.cartesian($0.representedObject.position, in: sample) }
+      }
       selected.object = sample
       builderTabs.modelChanged()
-      precondition(builderTabs.activeBuilder === page && preview.chain?.positions == sites)
+      precondition(builderTabs.activeBuilder === page && coordinates() == sites)
       let editor = page.view.allSubViewsOf(type: BuilderAtomEditor.self).first!
       precondition(!editor.isHiddenOrHasHiddenAncestor)
       let x = editor.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == "X" }!
@@ -2638,15 +2958,15 @@ struct MaterialsBuilderChecks
       {
         tree.selectedTreeNodes = [leaves[i]]
         NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: window)
-        precondition(preview.chain?.highlighted == [i] && abs(x.doubleValue - sites[i].x) < 1e-6)
+        precondition(preview.selectedPositions == [atoms[i].position] && abs(x.doubleValue - sites[i].x) < 1e-6)
       }
       x.doubleValue = sites[0].x + 0.1
       x.sendAction(x.action, to: x.target)
-      precondition(sample.atomTreeController === tree && abs(preview.chain!.positions[0].x - sites[0].x - 0.1) < 1e-8)
-      precondition(preview.chain!.positions.dropFirst().elementsEqual(sites.dropFirst()))
+      precondition(sample.atomTreeController === tree && abs(coordinates()[0].x - sites[0].x - 0.1) < 1e-8)
+      precondition(coordinates().dropFirst().elementsEqual(sites.dropFirst()))
       undo.undo()
       builderTabs.modelChanged()
-      precondition(preview.chain?.positions == sites && sample.atomTreeController === tree)
+      precondition(coordinates() == sites && sample.atomTreeController === tree)
       selected.object = previous
       builderTabs.modelChanged()
     }
@@ -2667,8 +2987,8 @@ struct MaterialsBuilderChecks
     try checkCarbonGeometry(document)
     addPreset("Add Carbon Nanostructure")
     let carbonPage = builderTabs.activeBuilder as! CarbonBuilderViewController
-    let carbonPreview = carbonPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
-    precondition(carbonPreview.chain == nil && builderTabs.activeStructure!.atomTreeController.rootNodes.isEmpty)
+    let carbonPreview = carbonPage.preview
+    precondition(builderTabs.activeStructure!.numberOfAtoms == 0 && builderTabs.activeStructure!.atomTreeController.rootNodes.isEmpty)
     func carbonOption(_ title: String)
     {
       let menu = carbonPage.view.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemTitles.contains(title) }!
@@ -2678,8 +2998,8 @@ struct MaterialsBuilderChecks
     func waitForPreview()
     {
       let end = Date().addingTimeInterval(4)
-      while carbonPreview.chain == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-      precondition(carbonPreview.chain != nil)
+      while carbonPage.view.allSubViewsOf(type: NSTextField.self).contains(where: { $0.stringValue == "Building the structure…" }) && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+      precondition(!hasError(carbonPage) && builderTabs.activeStructure!.numberOfAtoms > 0)
     }
     for kind in CarbonRecipe.Kind.allCases
     {
@@ -2694,7 +3014,7 @@ struct MaterialsBuilderChecks
           let rect = control.convert(control.bounds, to: carbonPage.view)
           precondition(carbonPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped carbon control \(control)")
         }
-        precondition(carbonPreview.bounds.height > 32)
+        precondition(carbonPreview.statistics.bounds.height > 0)
       }
     }
     carbonOption("Graphite")
@@ -2703,7 +3023,7 @@ struct MaterialsBuilderChecks
     mIndex.stringValue = "7"
     carbonPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: mIndex))
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    precondition(carbonPreview.chain == nil)
+    precondition(hasError(carbonPage))
     mIndex.stringValue = "5"
     carbonPage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: mIndex))
     waitForPreview()
@@ -2719,7 +3039,7 @@ struct MaterialsBuilderChecks
     undo.undo()
     builderTabs.modelChanged()
     addPreset("Add Carbon Nanostructure")
-    precondition(carbonPreview.chain == nil)
+    precondition(builderTabs.activeStructure!.numberOfAtoms == 0)
     carbonOption("Fullerene")
     carbonOption("C80")
     let periodicCarbon = carbonPage.view.allSubViewsOf(type: NSButton.self).first { $0.title == "Periodic box" }!
@@ -2734,7 +3054,7 @@ struct MaterialsBuilderChecks
     renderer.closeBuilder()
     renderer.toggleBuilder(nil)
     waitForPreview()
-    precondition(fullerene.atomTreeController === fullereneTree && carbonPreview.chain?.atoms.count == 80)
+    precondition(fullerene.atomTreeController === fullereneTree && fullerene.numberOfAtoms == 80)
     let manualCarbon = CarbonRecipe()
     checkCoordinates(try manualCarbon.geometry().structure(document: document), page: carbonPage, preview: carbonPreview)
     checkCoordinates(try PolymerRecipe().geometry().structure(name: "Existing", document: document),
@@ -2748,7 +3068,7 @@ struct MaterialsBuilderChecks
     let slabPage = builderTabs.activeBuilder as! SlabBuilderViewController
     let slabButtons = slabPage.view.allSubViewsOf(type: NSButton.self)
     let createSlab = slabButtons.first { $0.title == "Extract Slab" }!
-    let slabPreview = slabPage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    let slabPreview = slabPage.preview
     func changeSlabField(_ title: String, _ value: String)
     {
       let field = slabPage.view.allSubViewsOf(type: NSTextField.self).first { $0.placeholderString == title }!
@@ -2759,10 +3079,23 @@ struct MaterialsBuilderChecks
     {
       let end = Date().addingTimeInterval(4)
       while !createSlab.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-      precondition(createSlab.isEnabled && slabPreview.chain != nil)
+      precondition(createSlab.isEnabled && slabPreview.product != nil)
     }
     waitForSlab()
-    precondition(slabPreview.chain?.atoms.count == 20)
+    precondition(slabPreview.product?.elements.count == 20)
+    precondition(builderTabs.commonTools.allSubViewsOf(type: NSButton.self).filter { $0.tag == 3 }.allSatisfy { !$0.isEnabled })
+    let cutProject = slabPreview.productProject!
+    precondition(renderer.testView.renderDataSource === cutProject && renderer.testView.renderCameraSource === cutProject)
+    precondition((cutProject.renderStructures.first as? Structure)?.numberOfAtoms == 20)
+    precondition(builderTabs.activeStructure === substrate && cutProject !== project)
+    precondition(cutProject.renderCamera !== camera)
+    precondition(renderer.documentImageRenderer?.renderDataSource === project)
+    precondition(renderer.testView.renderDataSource === cutProject)
+    let pivot = camera.centerOfRotation, orientation = camera.worldRotation
+    let dragEvent = NSEvent.mouseEvent(with: .leftMouseDragged, location: .zero, modifierFlags: [],
+      timestamp: 0, windowNumber: testWindow.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0)!
+    slabPreview.mouseDragged(with: dragEvent)
+    precondition(camera.centerOfRotation == pivot && camera.worldRotation.vector == orientation.vector)
     let slabMenus = slabPage.view.allSubViewsOf(type: NSPopUpButton.self)
     let sizing = slabMenus.first { $0.itemTitles.contains("Minimum thickness") }!
     let bottom = slabMenus.first { $0.itemTitles.first?.contains("Na ") == true }!
@@ -2772,11 +3105,12 @@ struct MaterialsBuilderChecks
     bottom.sendAction(bottom.action, to: bottom.target)
     changeSlabField("Minimum thickness", "5.5")
     waitForSlab()
-    precondition(slabPreview.chain?.atoms.count == 16 && slabPreview.chain?.atoms.first?.element == 17)
+    precondition(slabPreview.product?.elements.count == 16 && slabPreview.product?.elements.first == 17)
     sizing.selectItem(at: 0)
     sizing.sendAction(sizing.action, to: sizing.target)
     changeSlabField("l", "0")
-    precondition(!createSlab.isEnabled && slabPreview.chain == nil)
+    precondition(!createSlab.isEnabled && slabPreview.product == nil)
+    precondition(renderer.testView.renderDataSource === project && renderer.testView.renderCameraSource === project)
     changeSlabField("l", "1")
     changeSlabField("Layers", "4")
     changeSlabField("Frozen layers", "1")
@@ -2784,7 +3118,7 @@ struct MaterialsBuilderChecks
     matchingFaces.state = .on
     matchingFaces.sendAction(matchingFaces.action, to: matchingFaces.target)
     waitForSlab()
-    precondition(slabPreview.chain?.atoms.count == 20 && slabPreview.chain?.highlighted.count == 4)
+    precondition(slabPreview.product?.elements.count == 20 && slabPreview.product?.highlighted.count == 4)
     precondition(sizing.titleOfSelectedItem == "Minimum layers")
     for height in [510, 750, 600]
     {
@@ -2795,11 +3129,12 @@ struct MaterialsBuilderChecks
         let rect = control.convert(control.bounds, to: slabPage.view)
         precondition(slabPage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped slab control \(control)")
       }
-      precondition(slabPreview.bounds.height > 32)
+      precondition(slabPreview.superview === host && slabPreview.statistics.bounds.height > 0)
     }
     createSlab.sendAction(createSlab.action, to: createSlab.target)
     builderTabs.modelChanged()
     let newSlab = builderTabs.activeStructure!
+    precondition(renderer.testView.renderDataSource === project && slabPreview.productProject == nil)
     precondition(newSlab !== substrate && newSlab.spaceGroupHallNumber == 1)
     precondition(newSlab.atomTreeController.rootNodes.count == 5 && substrate.atomTreeController.rootNodes.count == 2)
     undo.undo()
@@ -2828,12 +3163,12 @@ struct MaterialsBuilderChecks
     let particlePage = builderTabs.activeBuilder as! NanoparticleBuilderViewController
     let particleButtons = particlePage.view.allSubViewsOf(type: NSButton.self)
     let makeParticle = particleButtons.first { $0.title == "Extract Particle" }!
-    let particlePreview = particlePage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    let particlePreview = particlePage.preview
     func waitForParticle()
     {
       let end = Date().addingTimeInterval(4)
       while !makeParticle.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-      precondition(makeParticle.isEnabled && particlePreview.chain != nil)
+      precondition(makeParticle.isEnabled && particlePreview.product != nil)
     }
     func particleOption(_ title: String)
     {
@@ -2854,7 +3189,7 @@ struct MaterialsBuilderChecks
           let rect = control.convert(control.bounds, to: particlePage.view)
           precondition(particlePage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped particle control \(control)")
         }
-        precondition(particlePreview.bounds.height > 32)
+        precondition(particlePreview.superview === host && particlePreview.statistics.bounds.height > 0)
       }
     }
     let facetText = particlePage.view.allSubViewsOf(type: NSTextView.self).first!
@@ -2865,14 +3200,14 @@ struct MaterialsBuilderChecks
     }
     facetRows("1 0 0 0")
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    precondition(!makeParticle.isEnabled && particlePreview.chain == nil)
+    precondition(!makeParticle.isEnabled && particlePreview.product == nil)
     facetRows("1 0 0 1\n0 1 0 1\n0 0 1 1")
     let box = particleButtons.first { $0.title == "Periodic box" }!
     box.state = .on
     box.sendAction(box.action, to: box.target)
     waitForParticle()
     particleOption("Coordination")
-    precondition(particlePreview.chain?.faces.count == 6 && particlePreview.chain?.cell != nil)
+    precondition(particlePreview.product?.faces.count == 6 && particlePreview.product?.cell != nil)
     makeParticle.sendAction(makeParticle.action, to: makeParticle.target)
     builderTabs.modelChanged()
     let newParticle = builderTabs.activeStructure!
@@ -2905,12 +3240,12 @@ struct MaterialsBuilderChecks
     let interfacePage = builderTabs.activeBuilder as! InterfaceBuilderViewController
     let interfaceButtons = interfacePage.view.allSubViewsOf(type: NSButton.self)
     let makeInterface = interfaceButtons.first { $0.title == "Combine as Interface" }!
-    let interfaceModel = interfacePage.view.allSubViewsOf(type: ChainPreviewView.self).first!
+    let interfaceModel = interfacePage.preview
     func waitForInterface()
     {
       let end = Date().addingTimeInterval(4)
       while !makeInterface.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-      precondition(makeInterface.isEnabled && interfaceModel.chain != nil)
+      precondition(makeInterface.isEnabled && interfaceModel.product != nil)
     }
     func setInterface(_ title: String, _ value: String)
     {
@@ -2919,7 +3254,7 @@ struct MaterialsBuilderChecks
       interfacePage.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
     }
     waitForInterface()
-    precondition(interfaceModel.chain?.atoms.count == 16 && interfaceModel.chain?.atoms.last?.element == 29)
+    precondition(interfaceModel.product?.elements.count == 16 && interfaceModel.product?.elements.last == 29)
     for height in [510, 750, 600]
     {
       testWindow.setContentSize(NSSize(width: 1211, height: height))
@@ -2929,20 +3264,20 @@ struct MaterialsBuilderChecks
         let rect = control.convert(control.bounds, to: interfacePage.view)
         precondition(interfacePage.view.bounds.insetBy(dx: -1, dy: -1).contains(rect), "Clipped interface control \(control)")
       }
-      precondition(interfaceModel.bounds.height > 32)
+      precondition(interfaceModel.superview === host && interfaceModel.statistics.bounds.height > 0)
     }
     setInterface("Film l", "0")
-    precondition(!makeInterface.isEnabled && interfaceModel.chain == nil)
+    precondition(!makeInterface.isEnabled && interfaceModel.product == nil)
     setInterface("Film l", "1")
     setInterface("Interface gap", "0.5")
     let endOverlap = Date().addingTimeInterval(4)
-    while interfaceModel.chain == nil && Date() < endOverlap { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-    precondition(!makeInterface.isEnabled && interfaceModel.chain?.clashes.count == 1)
+    while interfaceModel.product == nil && Date() < endOverlap { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(!makeInterface.isEnabled && interfaceModel.product?.clashes.count == 1)
     let removeFilm = interfaceButtons.first { $0.title == "Remove overlapping film atoms" }!
     removeFilm.state = .on
     removeFilm.sendAction(removeFilm.action, to: removeFilm.target)
     waitForInterface()
-    precondition(interfaceModel.chain?.atoms.count == 15)
+    precondition(interfaceModel.product?.elements.count == 15)
     setInterface("Interface gap", "2")
     setInterface("Layer pairs", "2")
     setInterface("Film shift u", "1/4")
@@ -2950,11 +3285,14 @@ struct MaterialsBuilderChecks
     modeMenu.selectItem(at: 1)
     modeMenu.sendAction(modeMenu.action, to: modeMenu.target)
     waitForInterface()
-    precondition(interfaceModel.chain?.atoms.count == 32)
+    precondition(interfaceModel.product?.elements.count == 32)
     let tile = interfaceButtons.first { $0.title == "3 × 3 preview" }!
     tile.state = .on
     tile.sendAction(tile.action, to: tile.target)
-    precondition(interfaceModel.chain?.atoms.count == 9 * 32)
+    precondition(interfaceModel.product?.elements.count == 9 * 32)
+    precondition(interfaceModel.statistics.allSubViewsOf(type: NSTextField.self).contains {
+      $0.stringValue.contains("32 atoms") && $0.stringValue.contains("g/cm³")
+    })
     makeInterface.sendAction(makeInterface.action, to: makeInterface.target)
     builderTabs.modelChanged()
     let interface = builderTabs.activeStructure!
@@ -2973,6 +3311,8 @@ struct MaterialsBuilderChecks
     frame.object = structure
     builderTabs.modelChanged()
     selectBuilder("MOF Builder")
+    try checkPolymerGrowth(document)
+    try checkPolymerLibrary(document)
     try checkPolymerGeometry(document)
     // The first addition in an empty project must create a scene and select
     // its frame in one undoable operation.
@@ -3043,7 +3383,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Builder toolbar, ordered geometry edits, named selections, packing, adsorption, assembly, interface candidates, archived construction history, Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, scene and frame menus, contextual insertion, empty builders, recipe restoration and direct coordinate editing, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: RenderView builder overlays and statistics, bottom strip layout and visibility, builder toolbar, ordered geometry edits, named selections, packing, adsorption, assembly, interface candidates, archived construction history, Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, network connectivity and thiol–Michael chains, monomer library and valence, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, scene and frame menus, contextual insertion, empty builders, recipe restoration and direct coordinate editing, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

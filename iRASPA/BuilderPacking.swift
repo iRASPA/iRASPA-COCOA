@@ -376,7 +376,7 @@ final class BuilderPackingPanel: NSStackView, NSTextFieldDelegate
   private let offset = ["0","0","3"].map { NSTextField(string: $0) }
   private let summary = NSTextField(wrappingLabelWithString: "")
   private let components = NSTextField(labelWithString: "")
-  private let model = ChainPreviewView()
+  private weak var overlay: BuilderPreview?
   private lazy var create = NSButton(title: "Build in New Scene", target: self, action: #selector(build))
   private var counts: [Int: Int] = [:]
   private var pending: Task<Void, Never>?
@@ -386,6 +386,7 @@ final class BuilderPackingPanel: NSStackView, NSTextFieldDelegate
   init(tabs: MaterialsBuilderTabViewController, host: Structure)
   {
     self.tabs = tabs
+    self.overlay = tabs.activeBuilder?.preview
     self.host = host
     super.init(frame: .zero)
     orientation = .vertical
@@ -433,15 +434,22 @@ final class BuilderPackingPanel: NSStackView, NSTextFieldDelegate
     summary.maximumNumberOfLines = 3
     summary.heightAnchor.constraint(equalToConstant: 44).isActive = true
     addArrangedSubview(summary)
-    model.widthAnchor.constraint(equalToConstant: 388).isActive = true
-    model.heightAnchor.constraint(equalToConstant: 185).isActive = true
-    addArrangedSubview(model)
-    row(NSButton(title: "Preview", target: self, action: #selector(generate)), create)
+    row(NSButton(title: "Cancel", target: self, action: #selector(cancelPacking)),
+        NSButton(title: "Preview", target: self, action: #selector(generate)), create)
     modeChanged()
   }
 
   required init?(coder: NSCoder) { fatalError("Programmatic packing panel") }
   deinit { pending?.cancel() }
+
+  @objc private func cancelPacking() { tabs?.commonTools.closePanel() }
+
+  func dismiss()
+  {
+    pending?.cancel()
+    overlay?.packingProduct = nil
+    overlay = nil
+  }
 
   @objc private func modeChanged()
   {
@@ -463,7 +471,7 @@ final class BuilderPackingPanel: NSStackView, NSTextFieldDelegate
   {
     pending?.cancel()
     create.isEnabled = false
-    model.chain = nil
+    overlay?.packingProduct = nil
     preview = nil
     random.isEnabled = mode == .pack
     count.isEnabled = mode == .pack
@@ -538,10 +546,15 @@ final class BuilderPackingPanel: NSStackView, NSTextFieldDelegate
 
   private func display(_ assembly: BuilderAssembly, _ output: BuilderPacking.Output)
   {
+    guard let tabs, tabs.activeStructure === host, let overlay, overlay === tabs.activeBuilder?.preview else { return }
+    guard assembly.signatures == ([host] + assembly.sources).map(BuilderHistory.fingerprint) else
+    { showError(BuilderPacking.Invalid("An input changed. Preview the assembly again.")); return }
     let request = assembly.request
     let center = request.cell.map { $0 * SIMD3<Double>(repeating: 0.5) } ?? .zero
     var positions = request.host.map { $0 - center }
-    var atoms = assembly.hostElements.map { ($0, false) }
+    var elements = assembly.hostElements
+    var occupancies = assembly.crystal?.sites.map(\.occupancy)
+      ?? host.atomTreeController.flattenedLeafNodes().map(\.representedObject.occupancy)
     var colors = Array(repeating: NSColor.secondaryLabelColor, count: positions.count)
     let palette: [NSColor] = [.systemOrange, .systemTeal, .systemPurple, .systemBlue]
     let templates = assembly.sources.map { $0.atomTreeController.flattenedLeafNodes().map(\.representedObject) }
@@ -551,13 +564,14 @@ final class BuilderPackingPanel: NSStackView, NSTextFieldDelegate
       for (atom, p) in zip(templates[item.component], item.positions)
       {
         positions.append(p - center)
-        atoms.append((atom.elementIdentifier, false))
+        elements.append(atom.elementIdentifier)
+        occupancies.append(atom.occupancy)
         colors.append(palette[item.component % palette.count])
         mass += PredefinedElements.sharedInstance.elementSet[atom.elementIdentifier].mass * atom.occupancy
       }
     }
-    model.chain = ChainPreviewView.Model(positions: positions, atoms: atoms, bonds: [], showHydrogen: true,
-                                         depthCue: true, cell: request.cell, colors: colors)
+    overlay.packingProduct = BuilderProduct(positions: positions, elements: elements,
+      cell: request.cell, colors: colors, occupancies: occupancies)
     var text = "\(output.placements.count) molecules  ·  \(output.trials) attempts"
     if let cell = request.cell
     {

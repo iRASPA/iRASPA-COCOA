@@ -63,7 +63,6 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   private let omega = field("ω")
   private lazy var applyAll = NSButton(title: "Apply to All", target: self, action: #selector(applyAngles))
   private lazy var reset = NSButton(title: "Reset", target: self, action: #selector(resetAngles))
-  private let model = ChainPreviewView()
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private var recipe = ProteinRecipe(residues: [])
@@ -103,7 +102,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   func deactivate()
   {
     pending?.cancel()
-    preview.showClashes(nil, in: nil)
+    preview.clearMarkers()
     liveAngle = nil
     draft = nil
     sequences.removeAllObjects()
@@ -232,14 +231,8 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     for child in [header, settings, editor, strip, backbone, selected, site, angles, ends, actions, status]
     { stack.addArrangedSubview(child) }
-    model.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(model)
-    // Keep the preview drawable in compact windows. The sequence can scroll
-    // sooner if the controls and preview need the remaining space.
-    let previewHeight = model.heightAnchor.constraint(greaterThanOrEqualToConstant: 52)
-    previewHeight.priority = .defaultLow + 1
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
-      previewHeight,
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
       stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 12),
@@ -250,10 +243,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
       editor.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: 1.0 / 3),
       actions.widthAnchor.constraint(equalTo: stack.widthAnchor),
       status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      model.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-      model.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-      model.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 8),
-      model.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8)
     ])
   }
 
@@ -418,7 +408,6 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     { chiPicker.addItem(withTitle: kind.rawValue) }
     chiPicker.isEnabled = chiPicker.numberOfItems > 0
     changeChi()
-    model.chain = draft.preview(key)
     editStatus()
   }
 
@@ -450,7 +439,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   private func editStatus()
   {
     guard let draft, let key = selectedKey else { return }
-    preview.showClashes(model.chain, in: draft.source)
+    preview.mark(in: draft.source, selected: draft.positions(of: key), clashes: draft.clashPositions)
     let warnings = [linkWarnings.object(forKey: draft.source.atomTreeController) as String?,
                     clashWarning(draft.contacts)].compactMap { $0 }
     let message = warnings.joined(separator: " ")
@@ -479,7 +468,6 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
       try editProtein("Change \(kind.rawValue) Angle", angle: kind) { working, _ in
         try working.rotate(kind, at: key, to: value)
       }
-      model.chain = draft?.preview(key)
       editStatus()
     }
     catch
@@ -900,8 +888,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     pending?.cancel()
     pending = nil
     chain = nil
-    model.chain = nil
-    preview.showClashes(nil, in: nil)
+    preview.clearMarkers()
   }
 
   private func showError(_ error: Error)
@@ -920,7 +907,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     {
       summary.stringValue = ""
       status.textColor = .secondaryLabelColor
-      status.stringValue = "Building the preview…"
+      status.stringValue = "Building the structure…"
       pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in
         let result = Result { try recipe.preview(choosingRotamerAt: edit) }
         await self?.display(result)
@@ -931,7 +918,9 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
 
   private func highlight(_ geometry: ProteinGeometry)
   {
-    model.chain?.highlighted = Set(geometry.atoms.indices.filter { geometry.atoms[$0].number == index + 1 })
+    guard let selectedProtein else { return }
+    let selected = geometry.atoms.filter { $0.number == index + 1 }.map(\.position)
+    preview.mark(in: selectedProtein, selected: selected, clashes: geometry.clashes.map { geometry.atoms[$0].position })
   }
 
   private func display(_ result: Result<(ProteinGeometry, [Int: ProteinRecipe.Rotamer]), Error>)
@@ -955,17 +944,13 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
   private func showGeometry(_ geometry: ProteinGeometry)
   {
     chain = geometry
-    model.chain = ChainPreviewView.Model(positions: geometry.atoms.map(\.position),
-      atoms: geometry.atoms.map { ($0.element, $0.backbone) },
-      bonds: geometry.bonds.map { ($0.a, $0.b) }, clashes: geometry.clashes)
     highlight(geometry)
     let count = recipe.residues.count
     let label = count == 1 ? "1 residue" : "\(count) residues"
     summary.stringValue = "\(label)   ·   \(geometry.atoms.count) atoms"
     let warning = clashWarning(geometry.contacts)
     status.textColor = warning == nil ? .secondaryLabelColor : .systemOrange
-    status.stringValue = warning ?? "Drag to rotate. The selected residue is outlined."
-    preview.showClashes(model.chain, in: selectedProtein)
+    status.stringValue = warning ?? "The selected residue is outlined in the RenderView."
   }
 
   // Keep the frame, cell, representation and scene identity of the selected protein.

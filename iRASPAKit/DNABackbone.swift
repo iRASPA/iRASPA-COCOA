@@ -701,6 +701,10 @@ public struct PolymerBackbone
         if a.elementIdentifier == 1 { hydrogenParents[ObjectIdentifier(a)] = indices[ObjectIdentifier(b)]; continue }
         if b.elementIdentifier == 1 { hydrogenParents[ObjectIdentifier(b)] = indices[ObjectIdentifier(a)]; continue }
         guard let i = indices[ObjectIdentifier(a)], let j = indices[ObjectIdentifier(b)], i != j else { continue }
+        // A cured pendant bond joins two repeats, but does not change
+        // either primary chain's ribbon path or its residue assignment.
+        if !a.backBoneAtom && !b.backBoneAtom &&
+           (a.chainIdentifier != b.chainIdentifier || a.residueSequenceNumber != b.residueSequenceNumber) { continue }
         adjacency[i].append(j)
         adjacency[j].append(i)
       }

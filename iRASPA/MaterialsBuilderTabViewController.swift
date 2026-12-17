@@ -192,17 +192,19 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   func modelChanged()
   {
     guard host != nil else { return }
-    defer { commonTools.refresh() }
     guard let structure = activeStructure, let primary = primaryIndex(for: structure) else
     {
       detachPage()
       previousStructure = nil
       showEmptySelection()
+      commonTools.refresh()
       return
     }
     if let activeBuilder, previousStructure === structure, activeBuilder.supports(structure)
     {
       activeBuilder.refresh()
+      activeBuilder.preview.updateStatistics(structure)
+      commonTools.refresh()
       return
     }
     detachPage()
@@ -247,19 +249,23 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
       detachPage()
       selectPage(at: index)
       activeBuilder = page
-      page.activate(in: self)
       page.preview.renderer = renderer
       page.preview.frame = host.bounds
       page.preview.autoresizingMask = [.width, .height]
       host.addSubview(page.preview, positioned: .below, relativeTo: commonTools)
       host.builder = page
+      page.activate(in: self)
     }
     page.refresh()
+    if let structure = activeStructure { page.preview.updateStatistics(structure) }
+    commonTools.refresh()
   }
 
   private func detachPage()
   {
+    commonTools.closePanel()
     host?.builder = nil
+    activeBuilder?.preview.reset()
     activeBuilder?.preview.removeFromSuperview()
     activeBuilder?.preview.renderer = nil
     activeBuilder?.deactivate()
@@ -267,191 +273,119 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   }
 }
 
-/// Rotatable orthographic preview shared by structure builders.
-final class ChainPreviewView: NSView
+/// Composition refers to the current structure, including symmetry copies
+/// within one cell and the occupancies of partially occupied sites.
+final class BuilderStatistics: NSStackView
 {
-  struct Model
+  private let composition = NSTextField(labelWithString: "")
+  private let details = NSTextField(labelWithString: "")
+
+  override init(frame: NSRect)
   {
-    let positions: [SIMD3<Double>]
-    let atoms: [(element: Int, backbone: Bool)]
-    let bonds: [(a: Int, b: Int)]
-    var strands: [[Int]] = []
-    var highlighted: Set<Int> = []
-    var clashes: Set<Int> = []
-    var showHydrogen = false
-    var depthCue = false
-    var cell: double3x3?
-    var colors: [NSColor] = []
-    var faces: [[SIMD3<Double>]] = []
+    super.init(frame: frame)
+    orientation = .vertical
+    alignment = .leading
+    spacing = 3
+    let separator = NSBox()
+    separator.boxType = .separator
+    addArrangedSubview(separator)
+    separator.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+    for field in [composition, details]
+    {
+      field.lineBreakMode = .byTruncatingTail
+      field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      field.isSelectable = true
+      addArrangedSubview(field)
+      field.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+    }
+    composition.font = .systemFont(ofSize: 12, weight: .semibold)
+    details.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    details.textColor = .secondaryLabelColor
+    setAccessibilityLabel("Structure statistics")
   }
 
-  var chain: Model?
+  required init?(coder: NSCoder) { fatalError("Programmatic statistics") }
+
+  func attach(to stack: NSStackView)
   {
-    didSet
-    {
-      geometry = chain.flatMap(PreviewGeometry.init)
-      needsDisplay = true
-    }
+    stack.addArrangedSubview(self)
+    widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
   }
 
-  private var geometry: PreviewGeometry?
-  private var rotation = simd_quatd(angle: 0.3, axis: SIMD3<Double>(1, 0, 0))
-
-  override func mouseDragged(with event: NSEvent)
+  // Count connected components in the explicit molecular bond graph.
+  // A periodic unit cell may be connected through neighboring images.
+  private func fragments(_ atoms: [SKAsymmetricAtom], in structure: Structure) -> Int
   {
-    let pitch = simd_quatd(angle: Double(event.deltaY) * 0.015, axis: SIMD3<Double>(1,0,0))
-    let yaw = simd_quatd(angle: Double(event.deltaX) * 0.015, axis: SIMD3<Double>(0,1,0))
-    rotation = simd_normalize(pitch * yaw * rotation)
-    needsDisplay = true
+    var parent = Array(atoms.indices)
+    let indices = Dictionary(uniqueKeysWithValues: atoms.enumerated().map { (ObjectIdentifier($1), $0) })
+    func root(_ start: Int) -> Int
+    {
+      var i = start
+      while parent[i] != i
+      {
+        parent[i] = parent[parent[i]]
+        i = parent[i]
+      }
+      return i
+    }
+    var count = atoms.count
+    for edge in structure.bondSetController.arrangedObjects
+    {
+      guard let a = indices[ObjectIdentifier(edge.atom1)], let b = indices[ObjectIdentifier(edge.atom2)] else { continue }
+      let i = root(a), j = root(b)
+      if i != j { parent[i] = j; count -= 1 }
+    }
+    return count
   }
 
-  // Fit a sphere once in model space. Fitting the projected outline on each drag
-  // would change both the scale and the pivot as the chain turns end-on.
-  struct PreviewGeometry
+  func update(_ structure: Structure, volume: Double? = nil, product: Bool = false, unitCount: Int? = nil)
   {
-    let centered: [SIMD3<Double>]
-    let diameter: Double
-    let firstFace: Int
-
-    init?(_ chain: Model)
+    let elements = PredefinedElements.sharedInstance.elementSet
+    let atoms = structure.atomTreeController.flattenedLeafNodes().map(\.representedObject)
+    var counts: [String: Double] = [:]
+    var mass = 0.0
+    var sites = 0
+    for atom in atoms.prefix(unitCount ?? atoms.count) where elements.indices.contains(atom.elementIdentifier)
     {
-      guard let first = chain.positions.first else { return nil }
-      var points = chain.positions
-      if let cell = chain.cell
+      let element = elements[atom.elementIdentifier]
+      let copies = atom.copies.isEmpty ? 1 : atom.copies.filter { $0.type == .copy }.count
+      let n = Double(copies) * atom.occupancy
+      guard n > 0 else { continue }
+      sites += copies
+      counts[element.chemicalSymbol, default: 0] += n
+      mass += n * element.mass
+    }
+    isHidden = sites == 0
+    guard sites > 0 else { return }
+    var order = counts.keys.sorted()
+    if counts["C"] != nil
+    {
+      order = ["C", "H"].filter { counts[$0] != nil } + order.filter { $0 != "C" && $0 != "H" }
+    }
+    let formula = order.map { symbol -> String in
+      let n = counts[symbol]!
+      return symbol + (n == 1 ? "" : String(format: n == n.rounded() ? "%.0f" : "%.5g", n))
+    }.joined()
+    let cellVolume = volume ?? (structure.periodicDomain == nil ? nil : structure.cell.volume)
+    let label = product ? "Preview" : cellVolume == nil ? "Composition" : "Unit cell"
+    composition.stringValue = "\(label)   \(formula)"
+    var values = [sites == 1 ? "1 atom" : "\(sites) atoms"]
+    if !product
+    {
+      let bonds = structure.bondSetController.bonds.count
+      values.append(bonds == 1 ? "1 bond" : "\(bonds) bonds")
+      if cellVolume == nil
       {
-        for i in 0..<8
-        {
-          let corner = SIMD3<Double>(i & 1 == 0 ? -0.5 : 0.5, i & 2 == 0 ? -0.5 : 0.5, i & 4 == 0 ? -0.5 : 0.5)
-          points.append(cell * corner)
-        }
-      }
-      firstFace = points.count
-      for face in chain.faces { points.append(contentsOf: face) }
-      var lo = first, hi = first
-      for p in points { lo = simd_min(lo, p); hi = simd_max(hi, p) }
-      let center = (lo + hi) / 2
-      var radiusSquared = 0.0
-      for i in points.indices
-      {
-        points[i] -= center
-        radiusSquared = max(radiusSquared, simd_length_squared(points[i]))
-      }
-      centered = points
-      diameter = max(1, 2 * sqrt(radiusSquared))
-    }
-
-    func project(_ rotation: simd_quatd, in bounds: NSRect) -> (positions: [SIMD3<Double>], scale: Double)
-    {
-      let scale = (min(bounds.width, bounds.height) - 26) / diameter
-      return (centered.map { rotation.act($0) * scale }, scale)
-    }
-  }
-
-  override func draw(_ dirtyRect: NSRect)
-  {
-    guard let chain, let geometry, min(bounds.width, bounds.height) > 32 else { return }
-    NSColor.controlBackgroundColor.setFill()
-    NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
-    let (positions, scale) = geometry.project(rotation, in: bounds)
-    let start = chain.positions.count
-    func point(_ i: Int) -> NSPoint
-    {
-      NSPoint(x: bounds.midX + positions[i].x, y: bounds.midY + positions[i].y)
-    }
-    if chain.cell != nil
-    {
-      let box = NSBezierPath()
-      for i in 0..<8
-      {
-        for axis in [1,2,4] where i & axis == 0
-        {
-          box.move(to: point(start + i))
-          box.line(to: point(start + i + axis))
-        }
-      }
-      NSColor.tertiaryLabelColor.setStroke()
-      box.stroke()
-    }
-    if !chain.faces.isEmpty
-    {
-      let outline = NSBezierPath()
-      var first = geometry.firstFace
-      for face in chain.faces where !face.isEmpty
-      {
-        outline.move(to: point(first))
-        for i in 1..<face.count { outline.line(to: point(first + i)) }
-        outline.close()
-        first += face.count
-      }
-      NSColor.secondaryLabelColor.setStroke()
-      outline.stroke()
-    }
-    let radius = chain.colors.isEmpty ? min(5.5, max(1.0, scale * 0.18)) : min(10, max(1.5, scale * 0.62))
-    for (index, strand) in chain.strands.enumerated() where strand.count > 1
-    {
-      let trace = NSBezierPath()
-      trace.lineWidth = max(2, radius * 2.4)
-      trace.lineJoinStyle = .round
-      trace.lineCapStyle = .round
-      trace.move(to: point(strand[0]))
-      for i in strand.dropFirst() { trace.line(to: point(i)) }
-      let color: NSColor = index == 0 ? .systemTeal : .systemPurple
-      color.withAlphaComponent(0.45).setStroke()
-      trace.stroke()
-    }
-    // Batch bonds at similar depths so a cage stays legible while rotating.
-    var near = positions[0].z, far = near
-    for p in positions { near = max(near, p.z); far = min(far, p.z) }
-    let depth = max(near - far, scale)
-    let paths = (0..<(chain.depthCue ? 12 : 1)).map { _ in NSBezierPath() }
-    for bond in chain.bonds where chain.showHydrogen || (chain.atoms[bond.a].element != 1 && chain.atoms[bond.b].element != 1)
-    {
-      let z = (positions[bond.a].z + positions[bond.b].z) / 2
-      let segments = paths[Int(((z - far) / depth * Double(paths.count - 1)).rounded())]
-      segments.move(to: point(bond.a))
-      segments.line(to: point(bond.b))
-    }
-    for (i, path) in paths.enumerated()
-    {
-      let fraction = Double(i) / Double(max(1, paths.count - 1))
-      let color = chain.depthCue ? NSColor.labelColor.withAlphaComponent(0.16 + 0.62 * fraction) : .secondaryLabelColor
-      color.setStroke()
-      path.lineWidth = max(1, radius * (chain.depthCue ? 0.38 + 0.45 * fraction : 0.65))
-      path.stroke()
-    }
-    for i in chain.atoms.indices.sorted(by: { positions[$0].z < positions[$1].z }) where chain.showHydrogen || chain.atoms[i].element != 1
-    {
-      let atom = chain.atoms[i]
-      let color: NSColor
-      switch atom.element
-      {
-      case 1: color = .secondaryLabelColor
-      case 7: color = .systemBlue
-      case 8: color = .systemRed
-      case 9, 17: color = .systemGreen
-      case 15: color = .systemOrange
-      case 16: color = .systemYellow
-      default: color = atom.backbone ? .controlAccentColor : .secondaryLabelColor
-      }
-      let fraction = (positions[i].z - far) / depth
-      let fill = chain.colors.indices.contains(i) ? chain.colors[i] : color
-      (chain.depthCue ? fill.withAlphaComponent(0.25 + 0.75 * fraction) : fill).setFill()
-      let p = point(i)
-      let circle = NSRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-      NSBezierPath(ovalIn: circle).fill()
-      if !chain.colors.isEmpty
-      {
-        NSColor.tertiaryLabelColor.setStroke()
-        NSBezierPath(ovalIn: circle).stroke()
-      }
-      if chain.clashes.contains(i) || chain.highlighted.contains(i)
-      {
-        (chain.clashes.contains(i) ? NSColor.systemOrange : NSColor.labelColor).setStroke()
-        let outline = NSBezierPath(ovalIn: circle.insetBy(dx: -2, dy: -2))
-        outline.lineWidth = 1.5
-        outline.stroke()
+        let count = fragments(atoms, in: structure)
+        if count > 1 { composition.stringValue += "  ·  \(count) fragments" }
       }
     }
+    values.append(String(format: "%.2f Da", mass))
+    if let cellVolume, cellVolume > 0
+    { values.append(String(format: "%.3f g/cm³", 1.66053906660 * mass / cellVolume)) }
+    details.stringValue = values.joined(separator: "  ·  ")
+    composition.toolTip = composition.stringValue
+    details.toolTip = details.stringValue
   }
 }
 
@@ -505,7 +439,7 @@ final class BuilderRecipeTarget<Recipe: Codable>
     editor.clear()
   }
 
-  func bind(_ tabs: MaterialsBuilderTabViewController, model: ChainPreviewView,
+  func bind(_ tabs: MaterialsBuilderTabViewController,
             summary: NSTextField, status: NSTextField) -> Bool
   {
     guard let selected = tabs.activeStructure else { return false }
@@ -525,14 +459,14 @@ final class BuilderRecipeTarget<Recipe: Codable>
     let existing = recipe == nil && !atoms.rootNodes.isEmpty
     editor.isHidden = !existing
     for control in controls { control.isHidden = existing }
-    model.chain = nil
+    tabs.activeBuilder?.preview.clearMarkers()
     summary.stringValue = ""
     status.textColor = .secondaryLabelColor
     status.stringValue = ""
     if existing
     {
-      editor.show(selected, in: tabs, model: model)
-      summary.stringValue = "\(selected.displayName)  ·  \(model.chain?.atoms.count ?? 0) atoms"
+      editor.show(selected, in: tabs)
+      summary.stringValue = "\(selected.displayName)  ·  \(selected.numberOfAtoms) atoms"
       status.stringValue = protect ? "Static selections are tied to these atoms. Use History to rebuild in a new scene." : "Select an atom or enter its number. Press Return to edit its coordinates in Å."
     }
     else { editor.clear() }
@@ -565,7 +499,6 @@ final class BuilderAtomEditor: NSStackView
 {
   private weak var tabs: MaterialsBuilderTabViewController?
   private weak var structure: Structure?
-  private weak var model: ChainPreviewView?
   private weak var selection: SKAtomTreeNode?
   private weak var tree: SKAtomTreeController?
   private var nodes: [SKAtomTreeNode] = []
@@ -622,28 +555,16 @@ final class BuilderAtomEditor: NSStackView
     selection = nil
     tabs = nil
     structure = nil
-    model = nil
   }
 
-  func show(_ structure: Structure, in tabs: MaterialsBuilderTabViewController, model: ChainPreviewView)
+  func show(_ structure: Structure, in tabs: MaterialsBuilderTabViewController)
   {
     let sameTree = tree === structure.atomTreeController
     self.structure = structure
     self.tabs = tabs
-    self.model = model
     let tree = structure.atomTreeController
     self.tree = tree
     nodes = tree.flattenedLeafNodes()
-    let atoms = nodes.map(\.representedObject)
-    let indices = Dictionary(uniqueKeysWithValues: atoms.enumerated().map { (ObjectIdentifier($0.element), $0.offset) })
-    let bonds: [(Int, Int)] = structure.bondSetController.arrangedObjects.compactMap { bond in
-      guard let a = indices[ObjectIdentifier(bond.atom1)], let b = indices[ObjectIdentifier(bond.atom2)],
-            bond.copies.isEmpty || bond.copies.contains(where: { $0.boundaryType == .internal }) else { return nil }
-      return (a, b)
-    }
-    let positions = atoms.map { structure.isFractional ? structure.cell.convertToCartesian($0.position) : $0.position }
-    model.chain = ChainPreviewView.Model(positions: positions, atoms: atoms.map { ($0.elementIdentifier, false) },
-                                        bonds: bonds, showHydrogen: true, depthCue: true)
     sequence.isHidden = structure.dnaRibbon == nil && structure.polymerRibbon == nil
     if !sequence.isHidden
     {
@@ -685,9 +606,11 @@ final class BuilderAtomEditor: NSStackView
     number.integerValue = i + 1
     step.integerValue = i + 1
     name.stringValue = nodes[i].representedObject.displayName
-    guard let point = model?.chain?.positions[i] else { return }
+    guard let structure else { return }
+    let atom = nodes[i].representedObject
+    let point = BuilderSite.cartesian(atom.position, in: structure)
     for axis in 0..<3 { coordinates[axis].stringValue = String(format: "%.10g", point[axis]) }
-    model?.chain?.highlighted = [i]
+    tabs?.activeBuilder?.preview.mark(in: structure, selected: [atom.position])
   }
 
   @objc private func selectAtom(_ sender: NSControl)
@@ -702,8 +625,9 @@ final class BuilderAtomEditor: NSStackView
           nodes.indices.contains(index), tree?.flattenedLeafNodes().contains(nodes[index]) == true,
           let renderer = tabs.renderer, renderer.windowController?.isPlayingMovie != true,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
-          let axis = coordinates.firstIndex(of: sender), let position = model?.chain?.positions[index],
+          let axis = coordinates.firstIndex(of: sender),
           let value = sender.builderNumber, abs(value) < 1e6 else { display(index); return }
+    let position = BuilderSite.cartesian(nodes[index].representedObject.position, in: structure)
     var shift = SIMD3<Double>.zero
     shift[axis] = value - position[axis]
     guard abs(shift[axis]) > 1e-10 else { return }

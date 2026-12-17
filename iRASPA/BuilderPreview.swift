@@ -5,6 +5,34 @@ import RenderKit
 import iRASPAKit
 import SymmetryKit
 
+/// Coordinates for a proposed product, before the user adds it to the project.
+struct BuilderProduct
+{
+  let positions: [SIMD3<Double>]
+  let elements: [Int]
+  var highlighted: Set<Int> = []
+  var clashes: Set<Int> = []
+  var cell: double3x3?
+  let colors: [NSColor]
+  let occupancies: [Double]
+  var faces: [[SIMD3<Double>]] = []
+  var unitCount: Int?
+
+  var outlines: [[SIMD3<Double>]]
+  {
+    guard let cell else { return faces }
+    let corners = (0..<8).map { i in
+      cell * SIMD3<Double>(i & 1 == 0 ? -0.5 : 0.5, i & 2 == 0 ? -0.5 : 0.5, i & 4 == 0 ? -0.5 : 0.5)
+    }
+    var paths = faces
+    for i in 0..<8
+    {
+      for axis in [1,2,4] where i & axis == 0 { paths.append([corners[i], corners[i+axis]]) }
+    }
+    return paths
+  }
+}
+
 /// A transparent overlay, never part of the pick texture, undo history or exports.
 final class BuilderPreview: NSView
 {
@@ -17,8 +45,53 @@ final class BuilderPreview: NSView
   private var netOrigin = SIMD3<Double>.zero
   var hasNet: Bool { !bridges.isEmpty }
 
-  private weak var clashStructure: Structure?
+  let statistics = BuilderStatistics(frame: .zero)
+  private weak var currentStructure: Structure?
+  private weak var markedStructure: Structure?
   private(set) var clashPositions: [SIMD3<Double>] = []
+  private(set) var selectedPositions: [SIMD3<Double>] = []
+  private(set) var links: [(SIMD3<Double>, SIMD3<Double>)] = []
+  private(set) var reactive: [(SIMD3<Double>, SIMD3<Double>)] = []
+
+  func updateStatistics(_ structure: Structure)
+  {
+    currentStructure = structure
+    if product == nil && packingProduct == nil { statistics.update(structure) }
+  }
+
+  func clearMarkers()
+  {
+    markedStructure = nil
+    selectedPositions = []
+    clashPositions = []
+    links = []
+    reactive = []
+    needsDisplay = true
+  }
+
+  func mark(in structure: Structure, selected: [SIMD3<Double>], clashes: [SIMD3<Double>] = [])
+  {
+    clearMarkers()
+    markedStructure = structure
+    selectedPositions = selected
+    clashPositions = clashes
+  }
+
+  // Explicit builder bonds retain the original primary chain and residue IDs.
+  // Read them from the installed structure, including after undo or reopening.
+  func markPolymer(in structure: Structure)
+  {
+    clearMarkers()
+    markedStructure = structure
+    for edge in structure.bondSetController.arrangedObjects
+    {
+      let a = edge.atom1, b = edge.atom2
+      guard !a.backBoneAtom, !b.backBoneAtom, a.elementIdentifier == 6, b.elementIdentifier == 6 else { continue }
+      if edge.bondType == .double { reactive.append((a.position, b.position)) }
+      else if a.chainIdentifier != b.chainIdentifier || a.residueSequenceNumber != b.residueSequenceNumber
+      { links.append((a.position, b.position)) }
+    }
+  }
 
   override func viewDidMoveToWindow()
   {
@@ -32,50 +105,217 @@ final class BuilderPreview: NSView
     }
   }
 
-  @objc private func previewCameraDidChange(_ notification: Notification) { refreshClashMarkers() }
+  @objc private func previewCameraDidChange(_ notification: Notification) { refreshMarkers() }
 
-  func refreshClashMarkers()
+  func refreshMarkers()
   {
-    if !clashPositions.isEmpty { needsDisplay = true }
+    if markedStructure != nil || productProject != nil { needsDisplay = true }
   }
 
-  func showClashes(_ chain: ChainPreviewView.Model?, in structure: Structure?)
+  private func project(_ position: SIMD3<Double>, in structure: Structure) -> NSPoint?
   {
-    clashStructure = structure
-    clashPositions = chain.map { model in model.clashes.map { model.positions[$0] } } ?? []
+    guard structure.isVisible, let viewport = renderer?.currentRenderViewController,
+          let camera = viewport.renderCameraSource?.renderCamera else { return nil }
+    let metal = viewport.view
+    let world = structure.absoluteCartesianScenePosition(for: position, replicaPosition: .zero)
+    let p = camera.myGluProject(world, inViewPort: metal.bounds)
+    guard (0...1).contains(p.z), p.x.isFinite, p.y.isFinite else { return nil }
+    return convert(NSPoint(x: p.x, y: p.y), from: metal)
+  }
+
+  func projectedClashes() -> [NSPoint]
+  {
+    guard let structure = markedStructure else { return [] }
+    return clashPositions.compactMap { project($0, in: structure) }
+  }
+
+  private func drawMarkers(in structure: Structure, selected: [SIMD3<Double>], clashes: [SIMD3<Double>])
+  {
+    func stroke(_ path: NSBezierPath, color: NSColor)
+    {
+      path.lineCapStyle = .round
+      NSColor.black.withAlphaComponent(0.65).setStroke()
+      path.lineWidth = 4
+      path.stroke()
+      color.setStroke()
+      path.lineWidth = 2.5
+      path.stroke()
+    }
+    func rings(_ positions: [SIMD3<Double>], radius: CGFloat, color: NSColor)
+    {
+      guard !positions.isEmpty else { return }
+      let path = NSBezierPath()
+      for p in positions
+      {
+        guard let point = project(p, in: structure) else { continue }
+        path.appendOval(in: NSRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius))
+      }
+      stroke(path, color: color)
+    }
+    func bonds(_ pairs: [(SIMD3<Double>, SIMD3<Double>)], color: NSColor)
+    {
+      guard !pairs.isEmpty else { return }
+      let path = NSBezierPath()
+      for (a,b) in pairs
+      {
+        // Draw half of a periodic bond at each image.
+        let shift = structure.isFractional ? round(b - a) : .zero
+        let ends = shift == .zero ? [(a,b)] : [(a,(a+b-shift)/2), (b,(a+b+shift)/2)]
+        for (start,end) in ends
+        {
+          guard let p = project(start, in: structure), let q = project(end, in: structure) else { continue }
+          path.move(to: p)
+          path.line(to: q)
+        }
+      }
+      stroke(path, color: color)
+    }
+    if structure === markedStructure
+    {
+      bonds(reactive, color: .systemTeal)
+      bonds(links, color: .systemPink)
+    }
+    rings(selected, radius: 8, color: .systemCyan)
+    rings(clashes, radius: 5, color: .systemOrange)
+  }
+
+  // Derived results use the existing Metal viewport. Only its data and
+  // camera sources change. No scene, selection or undo record is created.
+  var product: BuilderProduct? { didSet { if packingProduct == nil { showProduct() } } }
+  var packingProduct: BuilderProduct? { didSet { if oldValue != nil || packingProduct != nil { showProduct() } } }
+  private(set) var productProject: ProjectStructureNode?
+  private weak var viewport: RenderViewController?
+  private weak var savedData: RKRenderDataSource?
+  private weak var savedCamera: RKRenderCameraSource?
+  private var orientation = simd_quatd(ix: 0, iy: 0, iz: 0, r: 1)
+
+  func reset()
+  {
+    clearMarkers()
+    currentStructure = nil
+    product = nil
+    packingProduct = nil
+    orientation = simd_quatd(ix: 0, iy: 0, iz: 0, r: 1)
+  }
+
+  private func showProduct()
+  {
+    needsDisplay = true
+    let wasPreviewing = productProject != nil
+    defer
+    {
+      if wasPreviewing != (productProject != nil) { renderer?.builder?.commonTools.refresh() }
+    }
+    guard let result = packingProduct ?? product, let view = renderer?.currentRenderViewController else
+    {
+      if let viewport, let productProject, viewport.renderDataSource === productProject
+      {
+        viewport.renderDataSource = savedData
+        viewport.renderCameraSource = savedCamera
+        let size = viewport.view.bounds.size
+        if size.width > 0, size.height > 0
+        { savedCamera?.renderCamera?.updateCameraForWindowResize(width: size.width, height: size.height) }
+        viewport.reloadData()
+      }
+      productProject = nil
+      viewport = nil
+      if let currentStructure { statistics.update(currentStructure) }
+      return
+    }
+
+    if viewport == nil
+    {
+      viewport = view
+      savedData = view.renderDataSource
+      savedCamera = view.renderCameraSource
+    }
+    let structure = Structure.molecule(name: "Construction preview")
+    let elements = PredefinedElements.sharedInstance.elementSet
+    structure.atomTreeController.rootNodes = result.elements.enumerated().map { i, number in
+      let element = elements[number]
+      let atom = SKAsymmetricAtom(displayName: element.chemicalSymbol, elementId: number,
+        uniqueForceFieldName: element.chemicalSymbol, position: result.positions[i], charge: 0,
+        color: result.colors[i], drawRadius: 0.55, bondDistanceCriteria: element.covalentRadius, occupancy: result.occupancies[i])
+      return SKAtomTreeNode(representedObject: atom)
+    }
+    structure.expandSymmetry()
+    structure.atomTreeController.tag()
+    structure.drawAtoms = true
+    structure.reComputeBoundingBox()
+    let scene = SceneList(frames: [iRASPAObject(structure: structure)])
+    let project = ProjectStructureNode(name: "Construction preview", sceneList: scene)
+    project.setInitialSelectionIfNeeded()
+    if let source = savedData as? ProjectStructureNode
+    {
+      project.renderBackgroundCachedImage = source.renderBackgroundCachedImage
+      project.renderBackgroundColor = source.renderBackgroundColor
+    }
+    let camera = RKCamera()
+    project.renderCamera = camera
+    camera.worldRotation = orientation
+    var box = project.renderBoundingBox
+    for point in result.outlines.flatMap({ $0 })
+    {
+      box.minimum = simd_min(box.minimum, point)
+      box.maximum = simd_max(box.maximum, point)
+    }
+    let size = view.view.bounds.size
+    camera.updateCameraForWindowResize(width: max(1, size.width), height: max(1, size.height))
+    camera.resetForNewBoundingBox(box)
+    camera.resetCameraDistance()
+    statistics.update(structure, volume: result.cell.map { abs($0.determinant) },
+                      product: true, unitCount: result.unitCount)
+    productProject = project
+    view.renderDataSource = project
+    view.renderCameraSource = project
+    view.reloadData()
+  }
+
+  override func hitTest(_ point: NSPoint) -> NSView?
+  {
+    productProject == nil ? nil : super.hitTest(point)
+  }
+
+  // Consume the entire gesture, including the release. Source picking
+  // interprets atom indices in the document, never in the preview.
+  override func mouseDown(with event: NSEvent) {}
+  override func mouseUp(with event: NSEvent) {}
+  override func rightMouseDown(with event: NSEvent) {}
+  override func rightMouseUp(with event: NSEvent) {}
+
+  override func mouseDragged(with event: NSEvent)
+  {
+    guard let camera = productProject?.renderCamera else { return }
+    let pitch = simd_quatd(angle: Double(event.deltaY) * 0.015, axis: SIMD3<Double>(1,0,0))
+    let yaw = simd_quatd(angle: Double(event.deltaX) * 0.015, axis: SIMD3<Double>(0,1,0))
+    orientation = simd_normalize(pitch * yaw * orientation)
+    camera.worldRotation = orientation
+    viewport?.redraw()
     needsDisplay = true
   }
 
-  // Draw screen-space rings so even atoms hidden behind a ribbon can be
-  // located without changing atom visibility, picking, or the document.
-  func projectedClashes() -> [NSPoint]
+  override func scrollWheel(with event: NSEvent)
   {
-    guard !clashPositions.isEmpty, let structure = clashStructure, structure.isVisible,
-          let viewport = renderer?.currentRenderViewController,
-          let camera = viewport.renderCameraSource?.renderCamera else { return [] }
-    let metal = viewport.view
-    return clashPositions.compactMap { position in
-      let world = structure.absoluteCartesianScenePosition(for: position, replicaPosition: .zero)
-      let p = camera.myGluProject(world, inViewPort: metal.bounds)
-      guard (0...1).contains(p.z), p.x.isFinite, p.y.isFinite else { return nil }
-      return convert(NSPoint(x: p.x, y: p.y), from: metal)
-    }
+    productProject?.renderCamera?.increaseDistance(Double(event.scrollingDeltaY))
+    viewport?.redraw()
+    needsDisplay = true
   }
 
-  private func drawClashes()
+  private func drawProduct(_ result: BuilderProduct, in structure: Structure)
   {
-    guard !clashPositions.isEmpty else { return }
-    let rings = NSBezierPath()
-    for point in projectedClashes()
+    let outline = NSBezierPath()
+    for path in result.outlines
     {
-      rings.appendOval(in: NSRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12))
+      let points = path.compactMap { project($0, in: structure) }
+      guard let first = points.first else { continue }
+      outline.move(to: first)
+      for point in points.dropFirst() { outline.line(to: point) }
+      outline.close()
     }
-    NSColor.black.withAlphaComponent(0.65).setStroke()
-    rings.lineWidth = 4
-    rings.stroke()
-    NSColor.systemOrange.setStroke()
-    rings.lineWidth = 2.5
-    rings.stroke()
+    NSColor.systemGray.setStroke()
+    outline.stroke()
+    drawMarkers(in: structure, selected: result.highlighted.map { result.positions[$0] },
+                clashes: result.clashes.map { result.positions[$0] })
   }
 
   // Derive the editable net from actual Cu–O connections, not a second copy
@@ -230,16 +470,19 @@ final class BuilderPreview: NSView
 
   func snap(at point: NSPoint) -> BuilderSite? { handles(draw:false, at:point) }
 
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
   override func draw(_ dirtyRect: NSRect)
   {
+    if let result = packingProduct ?? product, let structure = productProject?.renderStructures.first as? Structure
+    {
+      drawProduct(result, in: structure)
+      return
+    }
     if showNet
     {
       NSColor.windowBackgroundColor.setFill()
       bounds.fill()
     }
-    drawClashes()
+    if let markedStructure { drawMarkers(in: markedStructure, selected: selectedPositions, clashes: clashPositions) }
     _ = handles(draw:true)
     if showNet { return }
     guard let renderer, let plan = placement, let metal = renderer.currentRenderViewController?.view,

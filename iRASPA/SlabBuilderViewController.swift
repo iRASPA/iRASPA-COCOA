@@ -20,7 +20,6 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
   private let periodic = NSButton(checkboxWithTitle: "Periodic in plane", target: nil, action: nil)
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private let model = ChainPreviewView()
   private lazy var create = NSButton(title: "Extract Slab", target: self, action: #selector(build))
   private lazy var thicknessRow = row(thickness, label("Å"))
   private lazy var vacuumRow = row(label("Vacuum"), vacuum, label("Å"))
@@ -76,8 +75,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     for child in [header, row(label("Source"), source), indices, row(label("Bottom plane"), termination),
                   count, repeatRow, row(periodic, vacuumRow), actions, status]
     { stack.addArrangedSubview(child) }
-    model.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(model)
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
@@ -85,10 +83,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
       header.widthAnchor.constraint(equalTo: stack.widthAnchor),
       actions.widthAnchor.constraint(equalTo: stack.widthAnchor),
       status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      model.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-      model.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-      model.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 8),
-      model.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8)
     ])
   }
 
@@ -111,7 +106,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     geometry = nil
     create.isEnabled = false
     summary.stringValue = ""
-    model.chain = nil
+    preview.product = nil
   }
 
   private func showError(_ message: String)
@@ -163,7 +158,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
       repeats: SIMD2(Int(u.stringValue) ?? 0, Int(v.stringValue) ?? 0),
       vacuum: vacuum.builderNumber ?? 0, periodic: periodic.state == .on,
       symmetric: symmetric.state == .on, frozen: Int(frozen.stringValue) ?? -1)
-    status.stringValue = "Building the preview…"
+    status.stringValue = "Building the structure…"
     status.textColor = .secondaryLabelColor
     pending = Task.detached(priority: .userInitiated) { [weak self, cut, recipe] in
       let result = Result { try cut.geometry(recipe) }
@@ -187,10 +182,11 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
         let atom = parents[slab.source.sites[site.source].parent]
         return atom.colorOverride ?? atom.color
       }
-      model.chain = ChainPreviewView.Model(positions: slab.atoms.map { tilt.act($0.position) },
-        atoms: slab.atoms.map { (slab.source.sites[$0.source].element, false) }, bonds: [],
-        highlighted: fixed, showHydrogen: true, depthCue: true,
-        cell: slab.cell.map { double3x3(tilt) * $0.unitCell }, colors: colors)
+      preview.product = BuilderProduct(positions: slab.atoms.map { tilt.act($0.position) },
+        elements: slab.atoms.map { slab.source.sites[$0.source].element },
+        highlighted: fixed,
+        cell: slab.cell.map { double3x3(tilt) * $0.unitCell }, colors: colors,
+        occupancies: slab.atoms.map { slab.source.sites[$0.source].occupancy })
       geometry = slab
       let count = slab.layerCount == 1 ? "1 layer" : "\(slab.layerCount) layers"
       let sites = slab.atoms.count == 1 ? "1 atom" : "\(slab.atoms.count) atoms"

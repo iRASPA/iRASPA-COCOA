@@ -69,7 +69,6 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
   private let summary = NSTextField(labelWithString: "")
   private let metrics = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private let model = ChainPreviewView()
   private lazy var create = NSButton(title: "Combine as Interface", target: self, action: #selector(build))
   private var geometry: InterfaceGeometry?
   private lazy var compare = NSButton(title: "Matches…", target: self, action: #selector(compareMatches))
@@ -145,8 +144,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     for field in [summary, metrics, status] { field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
     for field in [summary, metrics] { field.lineBreakMode = .byTruncatingTail }
     for child in [limits, rotation, offset, boundary, clashes, actions, metrics, status] { stack.addArrangedSubview(child) }
-    model.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(model)
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
@@ -155,10 +153,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
       actions.widthAnchor.constraint(equalTo: stack.widthAnchor),
       metrics.widthAnchor.constraint(equalTo: stack.widthAnchor),
       status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      model.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-      model.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-      model.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 6),
-      model.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10)
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8)
     ])
     invalidate()
   }
@@ -225,7 +220,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     pending?.cancel()
     pending = nil
     geometry = nil
-    model.chain = nil
+    preview.product = nil
     tile.isEnabled = false
     create.isEnabled = false
     summary.stringValue = ""
@@ -309,7 +304,8 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
       simd_quatd(angle: 0.28, axis: SIMD3<Double>(0,0,1))
     let cell = stack.cell.unitCell
     var positions: [SIMD3<Double>] = []
-    var elements: [(Int,Bool)] = []
+    var elements: [Int] = []
+    var occupancies: [Double] = []
     var colors: [NSColor] = []
     var clashes = Set<Int>()
     let radius = tile.state == .on ? 1 : 0
@@ -323,13 +319,14 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
           if stack.overlaps.contains(index) { clashes.insert(positions.count) }
           positions.append(tilt.act(atom.position + shift))
           let source = atom.isFilm ? stack.film : stack.substrate
-          elements.append((source.sites[atom.source].element, false))
+          elements.append(source.sites[atom.source].element)
+          occupancies.append(source.sites[atom.source].occupancy)
           colors.append(atom.isFilm ? .systemPurple : .systemBlue)
         }
       }
     }
-    model.chain = ChainPreviewView.Model(positions: positions, atoms: elements, bonds: [], clashes: clashes,
-      showHydrogen: true, depthCue: true, cell: double3x3(tilt) * cell, colors: colors)
+    preview.product = BuilderProduct(positions: positions, elements: elements, clashes: clashes,
+      cell: double3x3(tilt) * cell, colors: colors, occupancies: occupancies, unitCount: stack.atoms.count)
   }
 
   private func display(_ result: Result<InterfaceGeometry, Error>)

@@ -604,12 +604,14 @@ final class ProteinEditDraft
     return edges
   }
 
-  func preview(_ selected: Key) -> ChainPreviewView.Model
+  func positions(of key: Key) -> [SIMD3<Double>]
   {
-    let sites = leaves.map(\.representedObject)
-    return ChainPreviewView.Model(positions: sites.map(\.position),
-      atoms: sites.map { ($0.elementIdentifier, $0.backBoneAtom) }, bonds: edges(),
-      highlighted: Set((groups[selected] ?? []).map(\.tag)), clashes: contacts.atoms, showHydrogen: true)
+    (groups[key] ?? []).map(\.position)
+  }
+
+  var clashPositions: [SIMD3<Double>]
+  {
+    contacts.atoms.map { leaves[$0].representedObject.position }
   }
 
   // χ follows the conventional first branch at a fork. The terminal group

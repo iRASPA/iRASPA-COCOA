@@ -24,7 +24,6 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
   private let summary = NSTextField(labelWithString: "")
   private let counts = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private let model = ChainPreviewView()
   private lazy var create = NSButton(title: "Extract Particle", target: self, action: #selector(build))
   private lazy var dimensionY = row(label("×"), y)
   private lazy var dimensionZ = row(label("×"), z)
@@ -104,8 +103,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
     for field in [summary, counts, status] { field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
     for child in [header, row(label("Source"), source), settings, origin, facetRow, neighbors,
                   options, actions, counts, status] { stack.addArrangedSubview(child) }
-    model.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(model)
+    preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
@@ -114,10 +112,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
       actions.widthAnchor.constraint(equalTo: stack.widthAnchor),
       counts.widthAnchor.constraint(equalTo: stack.widthAnchor),
       status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      model.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-      model.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-      model.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 8),
-      model.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8)
     ])
     changeShape()
   }
@@ -184,7 +179,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
     pending?.cancel()
     pending = nil
     geometry = nil
-    model.chain = nil
+    preview.product = nil
     create.isEnabled = false
     summary.stringValue = ""
     counts.stringValue = ""
@@ -215,7 +210,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
       cutoff: cutoff.builderNumber ?? 0, minimumCoordination: Int(minimum.stringValue) ?? -1,
       periodic: periodic.state == .on, gap: gap.builderNumber ?? 0)
     status.textColor = .secondaryLabelColor
-    status.stringValue = "Building the preview…"
+    status.stringValue = "Building the structure…"
     pending = Task.detached(priority: .userInitiated) { [weak self, recipe, snapshot] in
       let result = Result { try recipe.geometry(in: snapshot) }
       await self?.display(result)
@@ -275,10 +270,11 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
       legend = "Orange surface · Blue interior. Drag to rotate."
     }
     let turn = simd_quatd(angle: -0.46, axis: SIMD3<Double>(0,1,0))
-    model.chain = ChainPreviewView.Model(positions: geometry.atoms.map { turn.act($0.position) },
-      atoms: geometry.atoms.map { (geometry.source.sites[$0.source].element, false) }, bonds: [],
-      showHydrogen: true, depthCue: true, cell: geometry.cell.map { double3x3(turn) * $0.unitCell },
-      colors: colors, faces: geometry.faces.map { $0.map { turn.act($0) } })
+    preview.product = BuilderProduct(positions: geometry.atoms.map { turn.act($0.position) },
+      elements: geometry.atoms.map { geometry.source.sites[$0.source].element },
+      cell: geometry.cell.map { double3x3(turn) * $0.unitCell },
+      colors: colors, occupancies: geometry.atoms.map { geometry.source.sites[$0.source].occupancy },
+      faces: geometry.faces.map { $0.map { turn.act($0) } })
     let removed = geometry.removed == 0 ? "" : "\(geometry.removed) removed. "
     let unknown = geometry.atoms.filter { $0.environment == .unclassified }.count
     status.textColor = unknown > 0 ? .systemOrange : .secondaryLabelColor
