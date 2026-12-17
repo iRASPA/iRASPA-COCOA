@@ -5,7 +5,7 @@ import SymmetryKit
 
 /// One idealized helix. The input direction describes the text, while both
 /// atom-tree chains are always numbered from their own 5′ end.
-struct NucleicAcidRecipe
+struct NucleicAcidRecipe: Codable
 {
   struct Invalid: LocalizedError
   {
@@ -14,7 +14,7 @@ struct NucleicAcidRecipe
     var errorDescription: String? { message }
   }
 
-  enum Form: String, CaseIterable
+  enum Form: String, CaseIterable, Codable
   {
     case bDNA = "B-DNA", aDNA = "A-DNA", zDNA = "Z-DNA", aRNA = "A-RNA"
 
@@ -30,7 +30,7 @@ struct NucleicAcidRecipe
     }
   }
 
-  struct Parameters
+  struct Parameters: Codable
   {
     var rise: Double
     var twist: Double
@@ -38,7 +38,7 @@ struct NucleicAcidRecipe
     var displacement: Double
   }
 
-  enum End: String, CaseIterable
+  enum End: String, CaseIterable, Codable
   {
     case hydroxyl = "Hydroxyl", phosphate = "Phosphate"
   }

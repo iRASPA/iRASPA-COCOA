@@ -46,7 +46,29 @@ public let NSPasteboardTypeStructure: String = "nl.iRASPA.Structure"
 
 public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, BondViewer, AtomEditor, BondEditor, SKRenderAdsorptionSurfaceStructure, RKRenderAtomSource, RKRenderBondSource, RKRenderUnitCellSource, RKRenderLocalAxesSource, RKRenderBlockingPocketsSource, RKRenderPolyhedraSource, AtomStructureEditor, BondStructureEditor, AnnotationEditor, InfoEditor, StructuralPropertyEditor, Cloning
 {
-  internal static var classVersionNumber: Int = 22
+  internal static var classVersionNumber: Int = 23
+
+  public var builderData = ""
+  // Keep static membership attached to atoms through moves and tree reordering.
+  public var builderSelections: [String: Set<SKAsymmetricAtom>] = [:]
+
+  internal var builderSelectionIndices: [String: [Int]]
+  {
+    get
+    {
+      guard !builderSelections.isEmpty else { return [:] }
+      let nodes = atomTreeController.flattenedLeafNodes()
+      return builderSelections.mapValues { members in nodes.indices.filter { members.contains(nodes[$0].representedObject) } }
+    }
+    set
+    {
+      guard !newValue.isEmpty else { builderSelections = [:]; return }
+      let nodes = atomTreeController.flattenedLeafNodes()
+      builderSelections = newValue.mapValues { indices in
+        Set(indices.compactMap { nodes.indices.contains($0) ? nodes[$0].representedObject : nil })
+      }
+    }
+  }
   
   // MARK: - Composed Domain & Rendering Components
   
@@ -1140,6 +1162,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       debugPrint("Error")
     }
     
+    builderData = clone.builderData
+    builderSelectionIndices = clone.builderSelectionIndices
     // restore selection by indexPath so both group and leaf selections map accurately
     let selectedPaths: [IndexPath] = clone.atomTreeController.selectedTreeNodes.map { $0.indexPath }
     self.atomTreeController.selectedTreeNodes = Set(selectedPaths.compactMap { self.atomTreeController.nodeAtIndexPath($0) })
@@ -1705,6 +1729,8 @@ public class Structure: Object, AdsorptionSurfaceAppearanceBacked, AtomViewer, B
       self.applyLegacyObjectFields(decoded.legacyObjectFields)
     }
     
+    builderData = decoded.builderData
+    builderSelectionIndices = decoded.builderSelectionIndices
     if !deferFinalization
     {
       self.finalizeBinaryDecode(versionNumber: decoded.versionNumber)

@@ -210,6 +210,8 @@ extension RenderTabViewController
       renderer.exchangeBuilderGeometry(structure, with: state, frame: frame, project: project, document: document)
     }
     project.undoManager.setActionName("Edit Geometry")
+    swap(&structure.builderData, &state.builderData)
+    swap(&structure.builderSelections, &state.builderSelections)
     swap(&structure.atomTreeController, &state.atomTreeController)
     swap(&structure.bondSetController, &state.bondSetController)
     swap(&structure.periodicDomain, &state.periodicDomain)

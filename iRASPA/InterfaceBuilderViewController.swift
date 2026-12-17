@@ -72,6 +72,10 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
   private let model = ChainPreviewView()
   private lazy var create = NSButton(title: "Combine as Interface", target: self, action: #selector(build))
   private var geometry: InterfaceGeometry?
+  private lazy var compare = NSButton(title: "Matches…", target: self, action: #selector(compareMatches))
+  private var panel: NSPopover?
+  private var chosen: InterfaceMatch?
+  private var currentRecipe: InterfaceRecipe?
   private var pending: Task<Void, Never>?
 
   override func viewDidLoad()
@@ -135,7 +139,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     let offset = row(label("Shift u"), u, label("v"), v, label("Gap"), gap, label("Å"), label("Pairs"), pairs)
     let boundary = row(mode, vacuumRow, tile)
     let clashes = row(label("Overlap cutoff"), cutoff, label("Å"), remove)
-    let actions = row(summary, NSView(), create)
+    let actions = row(summary, NSView(), compare, create)
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     metrics.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
     for field in [summary, metrics, status] { field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
@@ -173,8 +177,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     // A single crystal may supply both orientations for a twist boundary.
     let old = selectedFilm
     second.removeAllItems()
-    let project = tabs?.renderer?.proxyProject?.representedObject.loadedProjectStructureNode
-    let candidates = project?.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible && supports($0) } ?? []
+    let candidates = tabs?.inputs.filter { supports($0) } ?? []
     for (index, structure) in candidates.enumerated()
     {
       second.addItem(withTitle: "\(index + 1)  \(structure.displayName)")
@@ -190,11 +193,17 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
   {
     if let field = notification.object as? NSTextField, (substrate.indices + film.indices).contains(field)
     { updateCuts() }
-    else { changed() }
+    else
+    {
+      if let field = notification.object as? NSTextField, [maxCells, mismatch, strain, twist, tolerance].contains(field)
+      { chosen = nil }
+      changed()
+    }
   }
 
   @objc private func updateCuts()
   {
+    chosen = nil
     do
     {
       try substrate.update(selectedSource)
@@ -210,6 +219,9 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
 
   private func invalidate()
   {
+    panel?.close()
+    currentRecipe = nil
+    compare.isEnabled = false
     pending?.cancel()
     pending = nil
     geometry = nil
@@ -242,11 +254,51 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
       gap: gap.builderNumber ?? .nan, repeats: Int(pairs.stringValue) ?? 0,
       vacuum: vacuumRow.isHidden ? nil : (vacuum.builderNumber ?? .nan),
       cutoff: cutoff.builderNumber ?? .nan, removeOverlaps: remove.state == .on)
+    if chosen != nil, recipe.search.constraint != lastConstraint { self.chosen = nil }
+    lastConstraint = recipe.search.constraint
+    let choice = chosen
+    currentRecipe = recipe
     status.textColor = .secondaryLabelColor
     status.stringValue = "Matching surface cells…"
     pending = Task.detached(priority: .userInitiated) { [weak self, recipe, lower, upper] in
-      let result = Result { try recipe.geometry(substrate: lower, film: upper) }
+      let result = Result { try recipe.geometry(substrate: lower, film: upper, chosen: choice) }
       await self?.display(result)
+    }
+  }
+
+  private var lastConstraint = InterfaceMatch.Search.Constraint.fixedSubstrate
+
+  @objc private func compareMatches()
+  {
+    guard let recipe = currentRecipe, let lower = substrate.cut, let upper = film.cut else { return }
+    compare.isEnabled = false
+    pending = Task.detached(priority: .userInitiated) { [weak self] in
+      let result = Result { try recipe.candidates(substrate: lower, film: upper) }
+      await self?.presentMatches(result)
+    }
+  }
+
+  private func presentMatches(_ result: Result<[InterfaceCandidate], Error>)
+  {
+    guard !Task.isCancelled else { return }
+    compare.isEnabled = true
+    switch result
+    {
+    case .failure(let error): showError(error.localizedDescription)
+    case .success(let candidates):
+      guard !candidates.isEmpty else { showError("No matching stack within 12,000 atoms."); return }
+      let plot = InterfaceMatchPlot(candidates: candidates, selected: geometry?.match)
+      plot.choose = { [weak self] match in
+        self?.chosen = match
+        self?.changed()
+      }
+      let controller = NSViewController()
+      controller.view = plot
+      let popover = NSPopover()
+      popover.behavior = .transient
+      popover.contentViewController = controller
+      popover.show(relativeTo: compare.bounds, of: compare, preferredEdge: .minY)
+      panel = popover
     }
   }
 
@@ -283,6 +335,7 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
   private func display(_ result: Result<InterfaceGeometry, Error>)
   {
     guard !Task.isCancelled else { return }
+    compare.isEnabled = true
     switch result
     {
     case .failure(let error): showError(error.localizedDescription)
@@ -325,6 +378,9 @@ final class InterfaceBuilderViewController: CrystalCutBuilderViewController, NST
     do
     {
       let stack = try geometry.structure(substrate: selectedSource, film: selectedFilm, document: document)
+      let inputs = "\(selectedSource.displayName) + \(selectedFilm.displayName)"
+      let settings = "Gap \(gap.stringValue) Å · Shift \(u.stringValue), \(v.stringValue) · \(pairs.stringValue) pairs"
+      BuilderHistory.record("\(inputs)\n\(summary.stringValue)\n\(metrics.stringValue)\n\(settings)\n\(summary.toolTip ?? "")", on: stack)
       guard tabs.insertDerivedStructure(stack) else { throw Invalid("Open the structure list to add an interface.") }
       renderer.reloadSequenceStrip()
     }

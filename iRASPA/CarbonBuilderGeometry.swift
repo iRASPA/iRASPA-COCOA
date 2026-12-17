@@ -3,7 +3,7 @@ import simd
 import iRASPAKit
 import SymmetryKit
 
-struct CarbonRecipe
+struct CarbonRecipe: Codable
 {
   struct Invalid: LocalizedError
   {
@@ -12,7 +12,7 @@ struct CarbonRecipe
     var errorDescription: String? { message }
   }
 
-  enum Kind: String, CaseIterable
+  enum Kind: String, CaseIterable, Codable
   {
     case graphene = "Graphene", graphite = "Graphite", ribbon = "Nanoribbon"
     case tube = "Single-wall nanotube", multiWall = "Multi-wall nanotube", cage = "Fullerene"
@@ -20,13 +20,13 @@ struct CarbonRecipe
     var tubular: Bool { self == .tube || self == .multiWall }
   }
 
-  enum Edge: String, CaseIterable { case armchair = "Armchair", zigzag = "Zigzag" }
-  enum Stacking: String, CaseIterable
+  enum Edge: String, CaseIterable, Codable { case armchair = "Armchair", zigzag = "Zigzag" }
+  enum Stacking: String, CaseIterable, Codable
   {
     case ab = "AB", abc = "ABC", aa = "AA"
     var period: Int { self == .aa ? 1 : rawValue.count }
   }
-  enum Cage: Int, CaseIterable { case c60 = 60, c20 = 20, c80 = 80 }
+  enum Cage: Int, CaseIterable, Codable { case c60 = 60, c20 = 20, c80 = 80 }
 
   static let limit = 12000
   var kind: Kind = .graphene

@@ -743,6 +743,15 @@ extension RenderTabViewController
       .filter { seen.insert(ObjectIdentifier($0)).inserted }
   }
 
+  func endBuilderTransform()
+  {
+    guard transformGizmoState.activeMode != nil else { return }
+    transformGizmoState.activeMode = nil
+    transformGizmoState.hoveredHandle = nil
+    hideGizmoReadout()
+    syncTransformGizmo()
+  }
+
   private func primaryGizmoSelection() -> (structure: Structure, atoms: [SKAsymmetricAtom])?
   {
     guard let project: ProjectStructureNode = proxyProject?.representedObject.loadedProjectStructureNode else { return nil }
@@ -750,6 +759,7 @@ extension RenderTabViewController
     {
       if let s: Structure = obj as? Structure, s.isVisible
       {
+        if let builder, s !== builder.activeStructure { continue }
         let atoms: [SKAsymmetricAtom] = gizmoSelectedAtoms(in: s)
         if !atoms.isEmpty
         {

@@ -213,6 +213,7 @@ final class SlabBuilderViewController: CrystalCutBuilderViewController, NSTextFi
     do
     {
       let slab = try geometry.structure(from: selectedSource, document: document)
+      BuilderHistory.record("Slab from \(selectedSource.displayName)\n\(summary.stringValue)\nRepeats \(u.stringValue) × \(v.stringValue) · \(geometry.frozen) frozen layers", on: slab)
       guard tabs.insertDerivedStructure(slab) else { throw SlabRecipe.Invalid("Open the structure list to add a slab.") }
       renderer.reloadSequenceStrip()
     }

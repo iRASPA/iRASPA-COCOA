@@ -746,6 +746,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
   
   public override func keyDown(with theEvent: NSEvent)
   {
+    if theEvent.keyCode == 53, builder?.commonTools.stopPicking() == true { return }
     if builder?.activeBuilder?.handleKey(theEvent) == true { return }
     let flags: NSEvent.ModifierFlags = theEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if theEvent.charactersIgnoringModifiers == " " && flags.isEmpty && hasMultiFrameMovie
@@ -1051,7 +1052,7 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
       }
       
       self.syncTransformationPanelToSelection(animated: true)
-      self.renderViewController.reloadRenderDataSelectedAtoms()
+      self.reloadRenderDataSelectedAtoms()
       (self.view as? RenderTabView)?.evaluateSelectionAnimation()
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: object)
       NotificationCenter.default.post(name: Notification.Name(NotificationStrings.BondsShouldReloadNotification), object: object)
@@ -2712,13 +2713,15 @@ class RenderTabViewController: NSTabViewController, NSMenuItemValidation, Window
           }
         }
       case .mouseClickWithoutKeyModifiers:
+        if builder?.commonTools.draw(at: point) == true { break }
         if let builder = builder?.activeBuilder, builder.isPlacing
         {
           builder.place(at: point)
         }
         else
         {
-          setObjectToSelection(pickPointForMouseUp(releasePoint: point))
+          let pick = pickPointForMouseUp(releasePoint: point)
+          if builder?.commonTools.measure(pick) != true { setObjectToSelection(pick) }
         }
       case .draggedWithoutKeyModifiers, .none:
         break

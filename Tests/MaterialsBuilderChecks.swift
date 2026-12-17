@@ -49,6 +49,210 @@ private final class TestDrag: NSObject, NSDraggingInfo
 @main
 struct MaterialsBuilderChecks
 {
+  @MainActor static func checkCommonTools(_ tabs: MaterialsBuilderTabViewController, _ project: ProjectStructureNode,
+                                         _ document: iRASPADocument) throws
+  {
+    typealias Point = SIMD3<Double>
+    let renderer = tabs.renderer!
+    let undo = project.undoManager
+    let frame = project.sceneList.selectedScene!.selectedMovie!.selectedFrame!
+    let original = frame.object
+    defer { frame.object = original; tabs.modelChanged(); undo.removeAllActions() }
+    let molecule = Structure.molecule(name: "Chain")
+    let sites = [Point(0,1,0), .zero, Point(1,0,0), Point(1,1,0), Point(2,1,0)]
+    let atoms = sites.map { SKAsymmetricAtom(displayName: "C", elementId: 6, uniqueForceFieldName: "C",
+      position: $0, charge: 0.125, color: .gray, drawRadius: 0.4, bondDistanceCriteria: 0.7, occupancy: 1) }
+    let tree = molecule.atomTreeController
+    tree.rootNodes = atoms.map { SKAtomTreeNode(representedObject: $0) }
+    molecule.installBuilderChain(sites: atoms, bonds: [(0,1,.single),(1,2,.double),(2,3,.single),(3,4,.single)], document: document)
+    molecule.reComputeBoundingBox()
+    frame.object = molecule
+    tabs.modelChanged()
+    let tools = tabs.commonTools
+    precondition(!tools.isHidden && tools.superview === tabs.host)
+    let nodes = tree.flattenedLeafNodes()
+    func select(_ indices: [Int])
+    {
+      tree.selectedTreeNodes = []
+      tools.refresh()
+      for index in indices
+      {
+        tree.selectedTreeNodes.insert(nodes[index])
+        NotificationCenter.default.post(name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: molecule)
+      }
+      precondition(tools.order == indices.map { nodes[$0] })
+    }
+    func enter(_ value: Double)
+    {
+      let x = tools.allSubViewsOf(type: NSTextField.self).first { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor && $0.tag == 0 }!
+      x.doubleValue = value
+      x.sendAction(x.action, to: x.target)
+    }
+    let ruler = tools.allSubViewsOf(type: NSButton.self).first { $0.tag == 5 }!
+    ruler.sendAction(ruler.action, to: ruler.target)
+    for i: Int32 in [3,0,1] { precondition(tools.measure([1,0,0,i])) }
+    precondition(tools.order == [nodes[3], nodes[0], nodes[1]])
+    precondition(tools.stopPicking())
+    let draw = tools.allSubViewsOf(type: NSButton.self).first { $0.tag == 3 }!
+    draw.sendAction(draw.action, to: draw.target)
+    precondition(tools.draw(at: NSPoint(x: 180, y: 120)))
+    precondition(tree.flattenedLeafNodes().count == 6)
+    precondition(tools.stopPicking())
+    undo.undo()
+    precondition(tree.flattenedLeafNodes().count == 5)
+    select([4])
+    let trash = tools.allSubViewsOf(type: NSButton.self).first { $0.tag == 6 }!
+    trash.sendAction(trash.action, to: trash.target)
+    precondition(tree.flattenedLeafNodes().count == 4)
+    undo.undo()
+    precondition(tree.flattenedLeafNodes().count == 5)
+    select([2])
+    enter(1.5)
+    precondition(atoms[2].position == Point(1.5,0,0))
+    undo.undo()
+    precondition(atoms[2].position == sites[2])
+    select([2,1])
+    enter(2)
+    precondition(atoms[1].position.x == -1 && atoms[0].position.x == -1 && atoms[2].position == sites[2])
+    undo.undo()
+    select([0,1,2])
+    enter(60)
+    let angle = try BuilderGeometryEditor(structure: molecule, atoms: Array(atoms.prefix(3))).values()
+    precondition(abs(angle[0] - 60) < 1e-8 && abs(simd_distance(atoms[2].position, atoms[3].position) - 1) < 1e-8)
+    undo.undo()
+    select([0,1,2,3])
+    enter(-90)
+    let torsion = BuilderGeometryEditor(structure: molecule, atoms: Array(atoms.prefix(4)))
+    let values = try torsion.values()
+    precondition(abs(values[0]+90) < 1e-8 && abs(atoms[4].position.z+1) < 1e-8)
+    undo.undo()
+    undo.redo()
+    precondition(abs(atoms[4].position.z+1) < 1e-8)
+    undo.undo()
+    precondition(atoms.map(\.position) == sites && molecule.bondSetController.arrangedObjects[1].bondType == .double)
+    molecule.bondSetController.arrangedObjects.append(Structure.BuilderBond(atoms[4],atoms[0]))
+    precondition((try? torsion.positions(value: 45, branch: true)) == nil)
+    molecule.bondSetController.arrangedObjects.removeLast()
+    var history = BuilderHistory(molecule)
+    history.queries["Ends"] = .coordination(1)
+    history.queries["C"] = .element(6)
+    history.queries["Base"] = .zRange(-0.2,0.2)
+    undo.beginUndoGrouping()
+    renderer.editBuilderSelections(["A": [atoms[0],atoms[1]], "B": [atoms[1],atoms[3]]],
+                                  history: history, in: molecule, project: project, document: document)
+    undo.endUndoGrouping()
+    undo.undo()
+    precondition(molecule.builderSelections.isEmpty && molecule.builderData.isEmpty)
+    undo.redo()
+    let encoder = BinaryEncoder()
+    encoder.encode(iRASPAObject(structure: molecule))
+    let copy = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+    let tags = copy.builderSelections
+    precondition(tags["A"]!.intersection(tags["B"]!).count == 1)
+    let rules = BuilderHistory(copy).queries
+    precondition(rules["Ends"]!.evaluate(in: copy).count == 2 && rules["C"]!.evaluate(in: copy).count == 5)
+    copy.atomTreeController.flattenedLeafNodes()[1].representedObject.position.z = 3
+    precondition(rules["Base"]!.evaluate(in: copy).count == 4 && tags["A"]!.count == 2)
+
+    let host = particleFixture()
+    let cell = double3x3(columns: (Point(16,0,0),Point(11,14,0),Point(1,2,16)))
+    host.cell = SKCell(unitCell: cell)
+    var assembly = try BuilderAssembly(host: host, inputs: [(molecule, 3), (copy, 2)], mode: .pack)
+    assembly.request.minimum = 1.8
+    let first = try assembly.request.generate(), second = try assembly.request.generate()
+    precondition(first.placements.count == 5 && first.freeFraction! > 0.9)
+    precondition(first.placements.map(\.positions) == second.placements.map(\.positions))
+    var previous = [Point.zero]
+    for placement in first.placements
+    {
+      for site in placement.positions
+      {
+        for p in previous
+        {
+          for i in -2...2
+          {
+            for j in -2...2
+            {
+              for k in -2...2
+              {
+                let shift = cell * Point(Double(i),Double(j),Double(k))
+                precondition(simd_length(site - p - shift) >= 1.8)
+              }
+            }
+          }
+        }
+      }
+      previous += placement.positions
+    }
+    let result = try assembly.product(first, document: document)
+    precondition(BuilderHistory(result).construction?.contains("Seed 42") == true)
+    precondition(host.atomTreeController.flattenedLeafNodes().count == 1 && atoms.map(\.position) == sites)
+    precondition(result.atomTreeController.flattenedLeafNodes().count == 26 && result.bondSetController.arrangedObjects.count == 20)
+    precondition(result.bondSetController.arrangedObjects.filter { $0.bondType == .double }.count == 5)
+    precondition(result.atomTreeController.flattenedLeafNodes().last!.representedObject.charge == 0.125)
+    var small = BuilderPacking(mode: .pack, cell: double3x3(diagonal: Point(repeating: 1)), host: [], guests: [.init(sites: [.zero], count: 1)])
+    precondition((try? small.generate()) == nil)
+    small.mode = .adsorb
+    small.cell = nil
+    small.host = [Point(2,3,5)]
+    small.offset = Point(0,0,2.5)
+    let placed = try small.generate()
+    precondition(placed.placements.first?.positions == [Point(2,3,7.5)])
+    small.offset = .zero
+    precondition((try? small.generate()) == nil)
+    small.mode = .align
+    small.offset = Point(2.5,0,0)
+    let aligned = try small.generate()
+    precondition(aligned.placements.first?.positions == [Point(4.5,3,5)])
+    small.mode = .merge
+    let merged = try small.generate()
+    precondition(merged.placements.first?.positions == [Point(2.5,0,0)])
+  }
+
+  @MainActor static func checkPackingPanel(_ tabs: MaterialsBuilderTabViewController, _ undo: UndoManager)
+  {
+    let source = tabs.activeStructure!
+    let guest = Structure.molecule(name: "Helium")
+    let atom = SKAsymmetricAtom(displayName: "He", elementId: 2, uniqueForceFieldName: "He",
+      position: .zero, charge: 0, color: .orange, drawRadius: 0.5, bondDistanceCriteria: 0.4, occupancy: 1)
+    guest.atomTreeController.rootNodes = [SKAtomTreeNode(representedObject: atom)]
+    guest.expandSymmetry()
+    guest.atomTreeController.tag()
+    precondition(tabs.insertDerivedStructure(guest))
+    let host = particleFixture()
+    host.cell = SKCell(unitCell: double3x3(diagonal: SIMD3(repeating: 10.0)))
+    precondition(tabs.insertDerivedStructure(host))
+    tabs.modelChanged()
+    let panel = BuilderPackingPanel(tabs: tabs, host: host)
+    let chooser = panel.allSubViewsOf(type: NSPopUpButton.self).first { $0.itemArray.contains { $0.representedObject as? Structure === guest } }!
+    chooser.select(chooser.itemArray.first { $0.representedObject as? Structure === guest })
+    chooser.sendAction(chooser.action, to: chooser.target)
+    let buttons = panel.allSubViewsOf(type: NSButton.self)
+    let preview = buttons.first { $0.title == "Preview" }!
+    let build = buttons.first { $0.title == "Build in New Scene" }!
+    precondition(!build.isEnabled)
+    preview.sendAction(preview.action, to: preview.target)
+    let end = Date().addingTimeInterval(4)
+    while !build.isEnabled && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(build.isEnabled && panel.allSubViewsOf(type: ChainPreviewView.self).first?.chain?.atoms.count == 2)
+    build.sendAction(build.action, to: build.target)
+    tabs.modelChanged()
+    let result = tabs.activeStructure!
+    precondition(result !== guest && result !== host && result.atomTreeController.flattenedLeafNodes().count == 2)
+    precondition(result.bondSetController.arrangedObjects.isEmpty && result.spaceGroupHallNumber == 1)
+    undo.undo()
+    tabs.modelChanged()
+    precondition(tabs.activeStructure === host && host.atomTreeController.flattenedLeafNodes().count == 1)
+    undo.redo()
+    tabs.modelChanged()
+    precondition(tabs.activeStructure === result)
+    undo.undo()
+    undo.undo()
+    undo.undo()
+    tabs.modelChanged()
+    precondition(tabs.activeStructure === source)
+  }
+
   @MainActor static func particleFixture() -> Structure
   {
     let source = Structure.crystal(name: "Simple cubic")
@@ -210,6 +414,17 @@ struct MaterialsBuilderChecks
     let base = try cut(binary), film = try cut(copper)
     var recipe = InterfaceRecipe(substrateTop: 1, substrateLayers: 3, filmLayers: 2, gap: 2, vacuum: 12)
     let stack = try recipe.geometry(substrate: base, film: film)
+    let choices = try recipe.candidates(substrate: base, film: film)
+    precondition(choices.count > 1 && choices[0].atoms == stack.atoms.count)
+    let alternate = try recipe.geometry(substrate: base, film: film, chosen: choices[1].match)
+    precondition(alternate.atoms.count == choices[1].atoms && alternate.atoms.count > stack.atoms.count)
+    let plot = InterfaceMatchPlot(candidates: choices, selected: stack.match)
+    var selectedMatch: InterfaceMatch?
+    plot.choose = { selectedMatch = $0 }
+    let menu = plot.allSubViewsOf(type: NSPopUpButton.self).first!
+    menu.selectItem(at: 1)
+    menu.sendAction(menu.action, to: menu.target)
+    precondition(selectedMatch?.substrate == choices[1].match.substrate)
     let m = stack.match
     precondition(m.substrate.determinant == 1 && m.film.determinant == 4 && m.mismatch < 1e-10)
     precondition(stack.atoms.count == 11 && stack.atoms[2].source == 1 && stack.labels.count == 5)
@@ -1079,6 +1294,7 @@ struct MaterialsBuilderChecks
     let crystal = builderTabs.activeBuilder as! CrystalBuilderViewController
     let undo = project.undoManager
     undo.groupsByEvent = false
+    try checkCommonTools(builderTabs, project, document)
     let frame = project.sceneList.selectedScene!.selectedMovie!.selectedFrame!
     let originalCell = structure.cell
     let originalTree = structure.atomTreeController
@@ -2434,6 +2650,12 @@ struct MaterialsBuilderChecks
       selected.object = previous
       builderTabs.modelChanged()
     }
+    let savedHistory = BuilderHistory(decodedHelix)
+    let restoredRecipe = savedHistory.recipe(NucleicAcidRecipe.self, matching: BuilderHistory.fingerprint(decodedHelix))
+    precondition(restoredRecipe?.sequence == ">Example\nACGUAG")
+    let regenerated = try savedHistory.steps.last!.build(document: document)
+    precondition(BuilderHistory.fingerprint(regenerated) == BuilderHistory.fingerprint(decodedHelix))
+    decodedHelix.builderData = ""
     checkCoordinates(decodedHelix, page: nucPage, preview: helixPreview)
     precondition(helix.atomTreeController === originalHelix && !nucEditor.isHiddenOrHasHiddenAncestor)
     undoAddition()
@@ -2674,6 +2896,7 @@ struct MaterialsBuilderChecks
     precondition(builderTabs.activeStructure?.materialType == .molecule)
     undo.undo()
     builderTabs.modelChanged()
+    checkPackingPanel(builderTabs, undo)
     try checkInterfaces(document)
     let interfaceBase = slabFixture()
     precondition(builderTabs.insertDerivedStructure(interfaceBase))
@@ -2820,7 +3043,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, scene and frame menus, contextual insertion, empty builders, recipe restoration and direct coordinate editing, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: Builder toolbar, ordered geometry edits, named selections, packing, adsorption, assembly, interface candidates, archived construction history, Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, scene and frame menus, contextual insertion, empty builders, recipe restoration and direct coordinate editing, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

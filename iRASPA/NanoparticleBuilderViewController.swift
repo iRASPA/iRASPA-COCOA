@@ -293,6 +293,7 @@ final class NanoparticleBuilderViewController: CrystalCutBuilderViewController, 
     do
     {
       let particle = try geometry.structure(from: selectedSource, document: document)
+      BuilderHistory.record("Particle from \(selectedSource.displayName)\n\(particle.displayName)\n\(summary.stringValue)\nNeighbor cutoff \(cutoff.stringValue) Å · Minimum \(minimum.stringValue)", on: particle)
       guard tabs.insertDerivedStructure(particle) else
       { throw CrystalCutSource.Invalid("Open the structure list to add a particle.") }
       renderer.reloadSequenceStrip()

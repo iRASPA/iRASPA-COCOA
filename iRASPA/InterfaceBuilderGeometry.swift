@@ -65,6 +65,12 @@ struct InterfaceMatch
 
     func best(substrate: SlabCut, film: SlabCut) throws -> InterfaceMatch
     {
+      try matches(substrate: substrate, film: film, firstOnly: true)[0]
+    }
+
+    func matches(substrate: SlabCut, film: SlabCut, firstOnly: Bool = false) throws -> [InterfaceMatch]
+    {
+      var results: [InterfaceMatch] = []
       guard (1...64).contains(maxCells), (0...0.2).contains(mismatch), (0...0.2).contains(strain) else
       { throw Invalid("Use 1–64 cells per side and 0–20% mismatch and strain.") }
       guard (-360...360).contains(angle), (0...180).contains(tolerance) else
@@ -108,7 +114,7 @@ struct InterfaceMatch
       }
 
       // Each index-n substrate sublattice occurs once in Hermite normal form.
-      // Stop at the smallest area with a match, then minimize mismatch and
+      // Retain the best match per area, minimizing mismatch and
       // angular error within that area.
       for n in 1...maxCells
       {
@@ -166,8 +172,13 @@ struct InterfaceMatch
             }
           }
         }
-        if let best { return best }
+        if let best
+        {
+          results.append(best)
+          if firstOnly { break }
+        }
       }
+      if !results.isEmpty { return results }
       throw Invalid("No match. Increase the cell limit or tolerances, or change the twist or surfaces.")
     }
   }
@@ -204,7 +215,27 @@ struct InterfaceRecipe
   var cutoff = 1.0
   var removeOverlaps = false
 
-  func geometry(substrate: SlabCut, film: SlabCut) throws -> InterfaceGeometry
+  func candidates(substrate: SlabCut, film: SlabCut) throws -> [InterfaceCandidate]
+  {
+    guard (1...512).contains(substrateLayers), (1...512).contains(filmLayers), (1...64).contains(repeats),
+          substrate.layers.indices.contains(substrateTop), film.layers.indices.contains(filmBottom) else
+    { throw Invalid("Choose valid layer and repeat counts.") }
+    var lower = 0, upper = 0
+    for i in 0..<substrateLayers
+    {
+      let n = substrate.layers.count
+      lower += substrate.layers[(substrateTop + n - i % n) % n].sites.count
+    }
+    for i in 0..<filmLayers { upper += film.layers[(filmBottom + i) % film.layers.count].sites.count }
+    return try search.matches(substrate: substrate, film: film).compactMap { match in
+      let a = lower * Int(match.substrate.determinant.rounded())
+      let b = upper * Int(match.film.determinant.rounded())
+      let total = (a + b) * repeats
+      return total <= 12000 ? InterfaceCandidate(match: match, atoms: total) : nil
+    }
+  }
+
+  func geometry(substrate: SlabCut, film: SlabCut, chosen: InterfaceMatch? = nil) throws -> InterfaceGeometry
   {
     guard (1...512).contains(substrateLayers), (1...512).contains(filmLayers),
           substrate.layers.indices.contains(substrateTop), film.layers.indices.contains(filmBottom) else
@@ -214,7 +245,7 @@ struct InterfaceRecipe
     { throw Invalid("Use 1–64 pairs, a 0–100 Å gap, shifts within ±100 and a 0.1–5 Å cutoff.") }
     if let vacuum, !(max(3,cutoff)...500).contains(vacuum)
     { throw Invalid("Vacuum must be 3–500 Å and at least the overlap cutoff.") }
-    let match = try search.best(substrate: substrate, film: film)
+    let match = try chosen ?? search.best(substrate: substrate, film: film)
     // SlabCut numbers planes from the bottom. Expose the chosen termination
     // on the top of A and the bottom of B without reflecting either crystal.
     let count = substrate.layers.count

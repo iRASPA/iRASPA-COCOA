@@ -588,6 +588,11 @@
 		981A00152F10000100B20001 /* BuilderPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A00052F10000100B20001 /* BuilderPlacement.swift */; };
 		981A00162F10000100B20001 /* MaterialsBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A00062F10000100B20001 /* MaterialsBuilder.swift */; };
 		981A00182F10000100B20001 /* MaterialsBuilderTabViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A00082F10000100B20001 /* MaterialsBuilderTabViewController.swift */; };
+		A75000182F10000100B20001 /* BuilderHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75000082F10000100B20001 /* BuilderHistory.swift */; };
+		A75100182F10000100B20001 /* BuilderTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75100082F10000100B20001 /* BuilderTools.swift */; };
+		A75200182F10000100B20001 /* BuilderPacking.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75200082F10000100B20001 /* BuilderPacking.swift */; };
+		A75300182F10000100B20001 /* BuilderGeometryEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75300082F10000100B20001 /* BuilderGeometryEditor.swift */; };
+		A75400182F10000100B20001 /* InterfaceMatchPlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75400082F10000100B20001 /* InterfaceMatchPlot.swift */; };
 		981A00192F10000100B20001 /* MolecularBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A00092F10000100B20001 /* MolecularBuilderViewController.swift */; };
 		981A001A2F10000100B20001 /* MOFBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A000A2F10000100B20001 /* MOFBuilderViewController.swift */; };
 		981A001D2F10000100B20001 /* CrystalBuilderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A000D2F10000100B20001 /* CrystalBuilderViewController.swift */; };
@@ -2395,6 +2400,11 @@
 		981A00052F10000100B20001 /* BuilderPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderPlacement.swift; sourceTree = "<group>"; };
 		981A00062F10000100B20001 /* MaterialsBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialsBuilder.swift; sourceTree = "<group>"; };
 		981A00082F10000100B20001 /* MaterialsBuilderTabViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialsBuilderTabViewController.swift; sourceTree = "<group>"; };
+		A75000082F10000100B20001 /* BuilderHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderHistory.swift; sourceTree = "<group>"; };
+		A75100082F10000100B20001 /* BuilderTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderTools.swift; sourceTree = "<group>"; };
+		A75200082F10000100B20001 /* BuilderPacking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderPacking.swift; sourceTree = "<group>"; };
+		A75300082F10000100B20001 /* BuilderGeometryEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderGeometryEditor.swift; sourceTree = "<group>"; };
+		A75400082F10000100B20001 /* InterfaceMatchPlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceMatchPlot.swift; sourceTree = "<group>"; };
 		981A00092F10000100B20001 /* MolecularBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MolecularBuilderViewController.swift; sourceTree = "<group>"; };
 		981A000A2F10000100B20001 /* MOFBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MOFBuilderViewController.swift; sourceTree = "<group>"; };
 		981A000D2F10000100B20001 /* CrystalBuilderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBuilderViewController.swift; sourceTree = "<group>"; };
@@ -3380,6 +3390,11 @@
 				981A00052F10000100B20001 /* BuilderPlacement.swift */,
 				981A00062F10000100B20001 /* MaterialsBuilder.swift */,
 				981A00082F10000100B20001 /* MaterialsBuilderTabViewController.swift */,
+				A75000082F10000100B20001 /* BuilderHistory.swift */,
+				A75100082F10000100B20001 /* BuilderTools.swift */,
+				A75200082F10000100B20001 /* BuilderPacking.swift */,
+				A75300082F10000100B20001 /* BuilderGeometryEditor.swift */,
+				A75400082F10000100B20001 /* InterfaceMatchPlot.swift */,
 				981A00092F10000100B20001 /* MolecularBuilderViewController.swift */,
 				981A000A2F10000100B20001 /* MOFBuilderViewController.swift */,
 				981A000D2F10000100B20001 /* CrystalBuilderViewController.swift */,
@@ -6172,6 +6187,11 @@
 				981A00152F10000100B20001 /* BuilderPlacement.swift in Sources */,
 				981A00162F10000100B20001 /* MaterialsBuilder.swift in Sources */,
 				981A00182F10000100B20001 /* MaterialsBuilderTabViewController.swift in Sources */,
+				A75000182F10000100B20001 /* BuilderHistory.swift in Sources */,
+				A75100182F10000100B20001 /* BuilderTools.swift in Sources */,
+				A75200182F10000100B20001 /* BuilderPacking.swift in Sources */,
+				A75300182F10000100B20001 /* BuilderGeometryEditor.swift in Sources */,
+				A75400182F10000100B20001 /* InterfaceMatchPlot.swift in Sources */,
 				981A00192F10000100B20001 /* MolecularBuilderViewController.swift in Sources */,
 				981A001A2F10000100B20001 /* MOFBuilderViewController.swift in Sources */,
 				981A001D2F10000100B20001 /* CrystalBuilderViewController.swift in Sources */,

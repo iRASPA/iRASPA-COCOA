@@ -230,8 +230,15 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     invalidatePlacement()
   }
 
+  func selectEditMode()
+  {
+    mode.selectedSegment = 0
+    invalidatePlacement()
+  }
+
   @objc private func modeChanged()
   {
+    builderTabs?.commonTools.stopPicking()
     invalidatePlacement()
     focusViewport()
   }
@@ -241,6 +248,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     guard palette.blocks.indices.contains(index) else { return }
     hasBlock = true
     selection = index
+    if reveal { builderTabs?.commonTools.stopPicking() }
     if reveal && mode.selectedSegment != 2 { mode.selectedSegment = 1 }
     palette.selectBlock(index, reveal: reveal)
     thumbnail.image = BuilderPalette.thumbnail(for: current, magnification: 4)

@@ -5,9 +5,9 @@ import SymmetryKit
 
 /// Head-to-tail vinyl addition. A repeat contributes two backbone carbons.
 /// The connection from the substituted carbon to the next head is a single bond.
-struct PolymerRecipe
+struct PolymerRecipe: Codable
 {
-  enum Monomer: String, CaseIterable
+  enum Monomer: String, CaseIterable, Codable
   {
     case ethylene = "Ethylene"
     case propylene = "Propylene"
@@ -34,17 +34,17 @@ struct PolymerRecipe
     var substituted: Bool { self != .ethylene && self != .tetrafluoroethylene }
   }
 
-  enum SequenceType: String, CaseIterable
+  enum SequenceType: String, CaseIterable, Codable
   {
     case single = "Homopolymer", alternating = "Alternating", random = "Random", block = "Block"
   }
 
-  enum Tacticity: String, CaseIterable
+  enum Tacticity: String, CaseIterable, Codable
   {
     case isotactic = "Isotactic", syndiotactic = "Syndiotactic", atactic = "Atactic"
   }
 
-  enum Shape: String, CaseIterable
+  enum Shape: String, CaseIterable, Codable
   {
     case extended = "Extended", helix = "Helical", coil = "Random coil"
   }

@@ -61,6 +61,17 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   private weak var sidebarItem: NSSplitViewItem?
   private var wasCollapsed = false
 
+  lazy var commonTools = BuilderTools(tabs: self)
+
+  var inputs: [Structure]
+  {
+    guard let project = renderer?.proxyProject?.representedObject.loadedProjectStructureNode else { return [] }
+    let selected = project.sceneList.scenes.flatMap { $0.selectedMovies }.flatMap { $0.selectedFrames }
+    let ids = Set(selected.map { ObjectIdentifier($0.object) })
+    let structures = project.renderStructures.compactMap { $0 as? Structure }.filter { $0.isVisible }
+    return structures.filter { ids.contains(ObjectIdentifier($0)) } + structures.filter { !ids.contains(ObjectIdentifier($0)) }
+  }
+
   private weak var previousStructure: Structure?
   private var emptyPage: NSTabViewItem?
 
@@ -158,6 +169,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
     sidebarItem = item
     wasCollapsed = item.isCollapsed
     item.isCollapsed = false
+    commonTools.attach(to: host)
     host.registerForDraggedTypes([BuilderPalette.pasteboardType])
     modelChanged()
     host.window?.makeFirstResponder(renderer.currentRenderViewController?.view)
@@ -165,6 +177,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
 
   func deactivate()
   {
+    commonTools.detach()
     host?.unregisterDraggedTypes()
     host?.window?.makeFirstResponder(renderer?.currentRenderViewController?.view)
     detachPage()
@@ -179,6 +192,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
   func modelChanged()
   {
     guard host != nil else { return }
+    defer { commonTools.refresh() }
     guard let structure = activeStructure, let primary = primaryIndex(for: structure) else
     {
       detachPage()
@@ -237,7 +251,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
       page.preview.renderer = renderer
       page.preview.frame = host.bounds
       page.preview.autoresizingMask = [.width, .height]
-      host.addSubview(page.preview)
+      host.addSubview(page.preview, positioned: .below, relativeTo: commonTools)
       host.builder = page
     }
     page.refresh()
@@ -470,59 +484,17 @@ extension Structure
   }
 }
 
-/// Recipes belong to the geometry they produced. Keep them across selection
-/// changes and undo, without retaining deleted atom trees or changing archives.
+/// Only resume a recipe while the current coordinates and topology still match.
 @MainActor
-final class BuilderRecipeTarget<Recipe>
+final class BuilderRecipeTarget<Recipe: Codable>
 {
-  private final class Record
-  {
-    let recipe: Recipe
-    let signature: Int
-
-    init(_ recipe: Recipe, signature: Int)
-    {
-      self.recipe = recipe
-      self.signature = signature
-    }
-  }
-
-  private let records = NSMapTable<SKAtomTreeController, Record>(
-    keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
   private weak var structure: Structure?
   private weak var tree: SKAtomTreeController?
-  private var signature: Int?
+  private var signature: UInt64?
+  private var protectedSelection = false
   private(set) var recipe: Recipe?
   let editor = BuilderAtomEditor(frame: .zero)
   var controls: [NSView] = []
-
-  // Positions and bonds can also be edited in place outside the builder.
-  // Never regenerate from old parameters after such an edit.
-  private func fingerprint(_ structure: Structure) -> Int
-  {
-    var hash = Hasher()
-    hash.combine(structure.spaceGroupHallNumber)
-    if structure.periodicDomain != nil
-    {
-      for axis in 0..<3 { hash.combine(structure.cell.unitCell[axis]) }
-    }
-    for node in structure.atomTreeController.flattenedLeafNodes()
-    {
-      let atom = node.representedObject
-      hash.combine(ObjectIdentifier(atom))
-      hash.combine(atom.position)
-      hash.combine(atom.elementIdentifier)
-      hash.combine(atom.charge)
-      hash.combine(atom.occupancy)
-    }
-    for bond in structure.bondSetController.arrangedObjects
-    {
-      hash.combine(ObjectIdentifier(bond.atom1))
-      hash.combine(ObjectIdentifier(bond.atom2))
-      hash.combine(bond.bondType.rawValue)
-    }
-    return hash.finalize()
-  }
 
   func clear()
   {
@@ -538,8 +510,9 @@ final class BuilderRecipeTarget<Recipe>
   {
     guard let selected = tabs.activeStructure else { return false }
     let atoms = selected.atomTreeController
-    let current = fingerprint(selected)
-    if structure === selected, tree === atoms, signature == current
+    let current = BuilderHistory.fingerprint(selected)
+    let protect = !selected.builderSelections.isEmpty
+    if structure === selected, tree === atoms, signature == current, protectedSelection == protect
     {
       if !editor.isHidden { editor.followSelection() }
       return false
@@ -547,8 +520,8 @@ final class BuilderRecipeTarget<Recipe>
     structure = selected
     tree = atoms
     signature = current
-    let record = records.object(forKey: atoms)
-    recipe = record?.signature == current ? record?.recipe : nil
+    protectedSelection = protect
+    recipe = protect ? nil : BuilderHistory(selected).recipe(Recipe.self, matching: current)
     let existing = recipe == nil && !atoms.rootNodes.isEmpty
     editor.isHidden = !existing
     for control in controls { control.isHidden = existing }
@@ -560,7 +533,7 @@ final class BuilderRecipeTarget<Recipe>
     {
       editor.show(selected, in: tabs, model: model)
       summary.stringValue = "\(selected.displayName)  ·  \(model.chain?.atoms.count ?? 0) atoms"
-      status.stringValue = "Select an atom or enter its number. Press Return to edit its coordinates in Å."
+      status.stringValue = protect ? "Static selections are tied to these atoms. Use History to rebuild in a new scene." : "Select an atom or enter its number. Press Return to edit its coordinates in Å."
     }
     else { editor.clear() }
     return true
@@ -568,16 +541,18 @@ final class BuilderRecipeTarget<Recipe>
 
   func install(_ geometry: Structure, recipe: Recipe?, in tabs: MaterialsBuilderTabViewController)
   {
-    guard editor.isHidden, let structure, tabs.activeStructure === structure, tree === structure.atomTreeController,
-          signature == fingerprint(structure), let renderer = tabs.renderer, renderer.windowController?.isPlayingMovie != true,
+    guard editor.isHidden, let structure, structure.builderSelections.isEmpty, tabs.activeStructure === structure, tree === structure.atomTreeController,
+          signature == BuilderHistory.fingerprint(structure), let renderer = tabs.renderer, renderer.windowController?.isPlayingMovie != true,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
           let frame = project.sceneList.selectedScene?.selectedMovie?.selectedFrame, frame.object === structure,
           let document = renderer.windowController?.currentDocument else { return }
-    let current = fingerprint(geometry)
+    let current = BuilderHistory.fingerprint(geometry)
     tree = geometry.atomTreeController
     self.recipe = recipe
     signature = current
-    if let recipe { records.setObject(Record(recipe, signature: current), forKey: geometry.atomTreeController) }
+    var history = BuilderHistory(structure)
+    if let recipe { history.append(recipe, signature: current) }
+    history.write(to: geometry)
     project.undoManager.beginUndoGrouping()
     defer { project.undoManager.endUndoGrouping() }
     renderer.exchangeBuilderGeometry(structure, with: geometry, frame: frame, project: project, document: document)

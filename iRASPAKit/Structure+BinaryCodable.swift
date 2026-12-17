@@ -78,6 +78,8 @@ extension Structure
   internal struct DecodedBinaryStructure
   {
     let versionNumber: Int
+    let builderData: String
+    let builderSelectionIndices: [String: [Int]]
     let legacySpaceGroup: SKSpacegroup?
     let legacyPrimitivePayload: LegacyPrimitivePayload?
     let legacyObjectFields: LegacyObjectFields
@@ -97,7 +99,8 @@ extension Structure
   {
     let calendar = Calendar.current
 
-    encoder.encode(Structure.classVersionNumber)
+    let hasBuilderData = !builderData.isEmpty || !builderSelections.isEmpty
+    encoder.encode(hasBuilderData ? Structure.classVersionNumber : 22)
 
     encoder.encode(frameworkProbeMolecule.rawValue)
 
@@ -356,6 +359,12 @@ extension Structure
     encoder.encode(self.structureRestrictingPoreLimitingDiameter2)
     encoder.encode(self.structureLargestCavityDiameterAlongAViablePath2)
 
+    if hasBuilderData
+    {
+      encoder.encode(builderData)
+      let indices = (try? JSONEncoder().encode(builderSelectionIndices)) ?? Data()
+      encoder.encode(String(decoding: indices, as: UTF8.self))
+    }
     super.binaryEncode(to: encoder)
   }
 
@@ -842,8 +851,18 @@ extension Structure
       }
     }
 
+    var builderData = ""
+    var indices: [String: [Int]] = [:]
+    if readVersionNumber >= 23
+    {
+      builderData = try decoder.decode(String.self)
+      let json = try decoder.decode(String.self)
+      indices = try JSONDecoder().decode([String: [Int]].self, from: Data(json.utf8))
+    }
     return DecodedBinaryStructure(
       versionNumber: readVersionNumber,
+      builderData: builderData,
+      builderSelectionIndices: indices,
       legacySpaceGroup: decodedLegacySpaceGroup,
       legacyPrimitivePayload: decodedLegacyPrimitivePayload,
       legacyObjectFields: legacyFields,
