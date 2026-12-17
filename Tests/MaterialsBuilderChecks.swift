@@ -1467,6 +1467,13 @@ struct MaterialsBuilderChecks
     project.renderCamera = camera
     project.setInitialSelectionIfNeeded()
     let proxy = ProjectTreeNode(representedObject: iRASPAProject(structureProject: project))
+    // Scene and frame creation must initialize both sides of the ball-and-stick style.
+    for addition in [StructureAddition.crystal, .molecule, .protein, .mof, .zeolite, .cell(layer, .mof)]
+    {
+      let empty = addition.make()
+      precondition(empty.atomRepresentationType == .sticks_and_balls)
+      precondition(empty.atomScaleFactor == 0.7 && empty.bondScaleFactor == 0.15)
+    }
     let document = iRASPADocument()
     let testWindow = NSWindow(contentRect: NSRect(x:0, y:0, width:1211, height:600),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -2472,10 +2479,34 @@ struct MaterialsBuilderChecks
     testWindow.layoutIfNeeded()
     drop("GLY", at: 0)
     precondition(proteinTarget.proteinRibbon?.backbone.alphaCarbonResidueCount == 1)
+    func checkProteinRadii()
+    {
+      let atoms = proteinTarget.renderAtoms.filter { $0.position.w > 0 }
+      let bonds = proteinTarget.renderInternalBonds.filter { $0.position1.w > 0 }
+      precondition(!atoms.isEmpty && !bonds.isEmpty)
+      let smallestAtom = atoms.map { Double($0.scale.x) * proteinTarget.atomScaleFactor }.min()!
+      precondition(bonds.allSatisfy { Double($0.scale.y) * proteinTarget.bondScaleFactor < smallestAtom })
+      for node in proteinTarget.atomTreeController.flattenedLeafNodes()
+      {
+        let atom = node.representedObject
+        precondition(atom.drawRadius == proteinTarget.drawRadius(elementId: atom.elementIdentifier))
+      }
+    }
+    checkProteinRadii()
     undo.undo()
     precondition(text.isEditable && text.string.isEmpty && proteinTarget.atomTreeController.rootNodes.isEmpty)
     undo.redo()
     precondition(text.isEditable && text.string == "GLY")
+    checkProteinRadii()
+    proteinTarget.atomRepresentationStyle = .custom
+    proteinTarget.atomScaleFactor = 0.6
+    proteinTarget.setBondScaleFactor(0.12)
+    enterSequence("GLY SER")
+    precondition(proteinTarget.proteinRibbon?.backbone.alphaCarbonResidueCount == 2)
+    precondition(proteinTarget.atomScaleFactor == 0.6 && proteinTarget.bondScaleFactor == 0.12)
+    checkProteinRadii()
+    undo.undo()
+    proteinTarget.setRepresentationStyle(style: .default)
     undo.undo()
     enterSequence(Array(repeating: "ALA", count: 12).joined(separator: " "))
     precondition(tiles.allSatisfy { $0.title == $0.code && $0.bounds.width >= $0.intrinsicContentSize.width })

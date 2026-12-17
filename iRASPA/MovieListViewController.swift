@@ -2459,47 +2459,45 @@ enum StructureAddition
 
   @MainActor func make() -> Structure
   {
+    let structure: Structure
     switch self
     {
-    case .crystal: return Structure.crystal(name: "Crystal")
-    case .molecule: return Structure.molecule(name: "Molecule")
+    case .crystal: structure = Structure.crystal(name: "Crystal")
+    case .molecule: structure = Structure.molecule(name: "Molecule")
     case .protein:
-      let structure = Structure.protein(name: "Protein")
+      structure = Structure.protein(name: "Protein")
       structure.structureMaterialType = SKStructure.MaterialType.protein.displayName
       // A single residue cannot form a ribbon yet.
       structure.drawAtoms = true
       structure.drawBonds = true
       structure.proteinRibbon?.drawRibbon = true
-      return structure
     case .dna:
-      let structure = Structure.dna(name: "DNA / RNA")
+      structure = Structure.dna(name: "DNA / RNA")
       structure.structureMaterialType = SKStructure.MaterialType.dnaRna.displayName
-      return structure
     case .polymer:
-      let structure = Structure.molecule(name: "Polymer")
+      structure = Structure.molecule(name: "Polymer")
       structure.structureMaterialType = SKStructure.MaterialType.polymer.displayName
       structure.polymerRibbon = PolymerRibbonComponent()
-      return structure
     case .carbon:
-      let structure = Structure.molecule(name: "Carbon Nanostructure")
+      structure = Structure.molecule(name: "Carbon Nanostructure")
       structure.structureMaterialType = SKStructure.MaterialType.carbon.displayName
-      return structure
     case .mof:
-      let structure = Structure.crystal(name: "MOF")
+      structure = Structure.crystal(name: "MOF")
       structure.structureMaterialType = SKStructure.MaterialType.mof.displayName
-      return structure
     case .zeolite:
-      let structure = Structure.crystal(name: "Zeolite")
+      structure = Structure.crystal(name: "Zeolite")
       structure.structureMaterialType = SKStructure.MaterialType.zeolite.displayName
       structure.atomForceFieldIdentifier = SKForceFieldSet.aluminosilicateDisplayName
-      return structure
     case let .cell(template, material):
-      let structure = Structure.crystal(name: template.name)
+      structure = Structure.crystal(name: template.name)
       structure.cell = SKCell(unitCell: template.cell)
       structure.structureMaterialType = material.displayName
       if material == .zeolite { structure.atomForceFieldIdentifier = SKForceFieldSet.aluminosilicateDisplayName }
-      return structure
     }
+    // The empty frame owns the render uniforms, even when a builder
+    // later replaces just the atom tree and connectivity.
+    structure.applyRepresentationStyle()
+    return structure
   }
 
   var template: BuilderTopology?

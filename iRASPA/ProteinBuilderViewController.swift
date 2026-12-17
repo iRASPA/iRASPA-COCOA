@@ -963,6 +963,15 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
           let document = renderer.windowController?.currentDocument else { return }
     let generated = try geometry?.structure(document: document)
     let atoms = generated?.atomTreeController ?? SKAtomTreeController()
+    // The temporary peptide uses licorice. Resolve the new sites against
+    // the destination frame, just as when inserting into an imported chain.
+    if generated != nil
+    {
+      let sites = atoms.flattenedLeafNodes().map(\.representedObject)
+      protein.setRepresentationForceField(forceField: protein.atomForceFieldIdentifier,
+                                          forceFieldSets: document.forceFieldSets, for: sites)
+      protein.setRepresentationColorScheme(colorSets: document.colorSets, for: sites)
+    }
     selectedTree = atoms
     if let geometry { sequences.setObject(SequenceState(self, geometry: geometry), forKey: atoms) }
     project.undoManager.beginUndoGrouping()
