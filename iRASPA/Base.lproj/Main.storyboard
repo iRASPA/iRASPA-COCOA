@@ -87,18 +87,6 @@
                                                             <action selector="addCrystal:" target="Ady-hI-5gd" id="UcK-Zk-3ud"/>
                                                         </connections>
                                                     </menuItem>
-                                                    <menuItem title="Molecular crystal" id="H8o-f4-o3W">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="addMolecularCrystal:" target="Ady-hI-5gd" id="Xey-eu-Sns"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Protein crystal" id="rdX-r1-eMs">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="addProteinCrystal:" target="Ady-hI-5gd" id="gLn-bH-Omd"/>
-                                                        </connections>
-                                                    </menuItem>
                                                     <menuItem title="Molecule" id="CFt-im-cWe">
                                                         <modifierMask key="keyEquivalentModifierMask"/>
                                                         <connections>
@@ -109,6 +97,36 @@
                                                         <modifierMask key="keyEquivalentModifierMask"/>
                                                         <connections>
                                                             <action selector="addProtein:" target="Ady-hI-5gd" id="C1U-Y5-96A"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="DNA / RNA" tag="101" id="BP0-3y-zL8">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="addStructurePreset:" target="Ady-hI-5gd" id="BA0-K6-ek3"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="Polymer" tag="102" id="BP1-3y-zL8">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="addStructurePreset:" target="Ady-hI-5gd" id="BA1-K6-ek3"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="Carbon Nanostructure" tag="103" id="BP2-3y-zL8">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="addStructurePreset:" target="Ady-hI-5gd" id="BA2-K6-ek3"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="MOF" tag="104" id="BP3-3y-zL8">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="addStructurePreset:" target="Ady-hI-5gd" id="BA3-K6-ek3"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="Zeolite" tag="105" id="BP4-3y-zL8">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="addStructurePreset:" target="Ady-hI-5gd" id="BA4-K6-ek3"/>
                                                         </connections>
                                                     </menuItem>
                                                     <menuItem title="Objects" id="WvN-oW-JtI">

@@ -1005,8 +1005,8 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
     if let action = menuItem.action,
-       [#selector(addStructurePreset(_:)), #selector(addCrystal(_:)), #selector(addMolecularCrystal(_:)),
-        #selector(addMolecule(_:)), #selector(addProtein(_:)), #selector(addProteinCrystal(_:))].contains(action)
+       [#selector(addStructurePreset(_:)), #selector(addCrystal(_:)),
+        #selector(addMolecule(_:)), #selector(addProtein(_:))].contains(action)
     {
       return proxyProject?.isEnabled == true && proxyProject?.isEditable == true && windowController?.isPlayingMovie != true
         && proxyProject?.representedObject.loadedProjectStructureNode?.sceneList.selectedScene?.selectedMovie != nil
@@ -1094,15 +1094,13 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
 
   @objc func addStructurePreset(_ sender: NSMenuItem)
   {
-    guard let addition = sender.representedObject as? StructureAddition else { return }
+    guard let addition = StructureAddition.preset(sender) else { return }
     insertStructure(addition, from: sender)
   }
 
   @IBAction func addCrystal(_ sender: AnyObject) { insertStructure(.crystal, from: sender) }
-  @IBAction func addMolecularCrystal(_ sender: NSMenuItem) { insertStructure(.molecularCrystal, from: sender) }
   @IBAction func addMolecule(_ sender: NSMenuItem) { insertStructure(.molecule, from: sender) }
   @IBAction func addProtein(_ sender: NSMenuItem) { insertStructure(.protein, from: sender) }
-  @IBAction func addProteinCrystal(_ sender: NSMenuItem) { insertStructure(.proteinCrystal, from: sender) }
 
   private func insertStructure(_ addition: StructureAddition, from sender: AnyObject)
   {

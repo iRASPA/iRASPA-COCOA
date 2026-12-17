@@ -10,8 +10,21 @@ struct BuilderHistory: Codable
     let kind: String
     let parameters: Data
     let signature: UInt64
+    // Optional for compatibility with recipes saved before Cartesian boxes.
+    var box: [SIMD3<Double>]?
 
     @MainActor func build(document: iRASPADocument) throws -> Structure
+    {
+      let result = try geometry(document: document)
+      if let box, box.count == 3, result.periodicDomain == nil
+      {
+        BuilderBox.install(SKCell(unitCell: .init(box)), on: result)
+        result.reComputeBoundingBox()
+      }
+      return result
+    }
+
+    @MainActor private func geometry(document: iRASPADocument) throws -> Structure
     {
       let decoder = JSONDecoder()
       switch kind
@@ -88,7 +101,7 @@ struct BuilderHistory: Codable
     return try? JSONDecoder().decode(type, from: last.parameters)
   }
 
-  mutating func append<T: Encodable>(_ recipe: T, signature: UInt64)
+  mutating func append<T: Encodable>(_ recipe: T, signature: UInt64, box: [SIMD3<Double>]? = nil)
   {
     guard let parameters = try? JSONEncoder().encode(recipe) else { return }
     let title: String
@@ -99,7 +112,7 @@ struct BuilderHistory: Codable
     case let n as NucleicAcidRecipe: title = n.form.rawValue + " · " + String(n.sequence.split(separator: "\n").last?.prefix(24) ?? "")
     default: return
     }
-    steps.append(Step(title: title, kind: String(describing: T.self), parameters: parameters, signature: signature))
+    steps.append(Step(title: title, kind: String(describing: T.self), parameters: parameters, signature: signature, box: box))
     steps = Array(steps.suffix(32))
   }
 

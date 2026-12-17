@@ -11,7 +11,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   private let edge = NSPopUpButton()
   private let stacking = NSPopUpButton()
   private let cage = NSPopUpButton()
-  private let periodic = NSButton(checkboxWithTitle: "Periodic", target: nil, action: nil)
+  private var previousKind: CarbonRecipe.Kind?
   private let hydrogen = NSButton(checkboxWithTitle: "Hydrogen termination", target: nil, action: nil)
   private let length = field("Repeat units", "6")
   private let width = field("Width", "6")
@@ -69,6 +69,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     tabs.configure(heading)
     guard target.bind(tabs, summary: summary, status: status) else { return }
     pending?.cancel()
+    heading.boundary.isHidden = false
+    heading.boundary.useStructure()
     guard target.editor.isHidden else { return }
     let r = target.recipe ?? CarbonRecipe()
     if target.recipe == nil { kind.selectItem(at: 0) }
@@ -85,7 +87,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     spacing.doubleValue = r.spacing
     bond.doubleValue = r.bond
     gap.doubleValue = r.gap
-    periodic.state = r.periodic ? .on : .off
+    previousKind = target.recipe?.kind
+    heading.boundary.carbon(r) { [weak self] in self?.changed() }
     hydrogen.state = r.hydrogen ? .on : .off
     previewRecipe(commit: false)
   }
@@ -120,12 +123,9 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     menu(stacking, "Stacking", CarbonRecipe.Stacking.allCases.map(\.rawValue))
     menu(cage, "Cage", CarbonRecipe.Cage.allCases.map { "C\($0.rawValue)" })
     for field in [length, width, n, m, walls, layers, spacing, bond, gap] { field.delegate = self }
-    for button in [periodic, hydrogen]
-    {
-      button.state = .on
-      button.target = self
-      button.action = #selector(changed)
-    }
+    hydrogen.state = .on
+    hydrogen.target = self
+    hydrogen.action = #selector(changed)
     bond.toolTip = "C–C distance in the flat lattice before rolling, or the edge length of a cage."
     gap.toolTip = "Total separation between periodic images in each free direction."
     walls.toolTip = "Outer walls share the inner chirality and axial repeat. The spacing is chosen near 3.4 Å."
@@ -146,8 +146,9 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    target.controls = [settings, dimensions, graphite, interlayer, indices, row(periodic, hydrogen), distances]
+    target.controls = [settings, dimensions, graphite, interlayer, indices, hydrogen, distances]
     stack.addArrangedSubview(header)
+    stack.addArrangedSubview(heading.boundary)
     for control in target.controls { stack.addArrangedSubview(control) }
     for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
     preview.statistics.attach(to: stack)
@@ -178,6 +179,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     summary.stringValue = ""
     let empty = kind.indexOfSelectedItem <= 0
     for control in target.controls.dropFirst() { control.isHidden = empty }
+    heading.boundary.isHidden = empty
     if empty
     {
       cage.isHidden = true
@@ -188,7 +190,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     }
     var recipe = CarbonRecipe()
     recipe.kind = CarbonRecipe.Kind.allCases[kind.indexOfSelectedItem - 1]
-    recipe.periodic = periodic.state == .on
+    recipe.periodic = previousKind == recipe.kind ? heading.boundary.periodic : recipe.kind != .cage
+    previousKind = recipe.kind
     recipe.hydrogen = hydrogen.state == .on
     recipe.edge = CarbonRecipe.Edge.allCases[edge.indexOfSelectedItem]
     recipe.stacking = CarbonRecipe.Stacking.allCases[stacking.indexOfSelectedItem]
@@ -216,13 +219,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     wallCount.isHidden = type != .multiWall
     hydrogen.isHidden = !recipe.hasEdges
     vacuum.isHidden = !recipe.needsGap
-    switch type
-    {
-    case .graphene: periodic.title = "Periodic sheet"
-    case .graphite: periodic.title = "Periodic bulk"
-    case .cage: periodic.title = "Periodic box"
-    default: periodic.title = "Periodic along axis"
-    }
+    heading.boundary.carbon(recipe) { [weak self] in self?.changed() }
     status.textColor = .secondaryLabelColor
     status.stringValue = "Building the structure…"
     pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in

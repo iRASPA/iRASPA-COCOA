@@ -1818,7 +1818,10 @@ struct MaterialsBuilderChecks
     precondition(builder.preview.placement?.exchange == true)
     split.view.layoutSubtreeIfNeeded()
     checkBuilderLayout()
-    precondition(blocks.frame.width > 230 && blocks.frame.height > sidebar.bounds.height - 60)
+    let boundaryBar = builder.view.allSubViewsOf(type: BuilderBoundary.self).first!
+    let spaceBelowBar = boundaryBar.convert(boundaryBar.bounds, to: nil).minY - sidebar.convert(sidebar.bounds, to: nil).minY
+    precondition(blocks.frame.width > 230 && abs(blocks.frame.height - spaceBelowBar) < 12)
+    precondition(!boundaryBar.allSubViewsOf(type: NSPopUpButton.self).first!.isEnabled)
     precondition(builder.preview.frame == host.bounds)
     if let path = ProcessInfo.processInfo.environment["BUILDER_PREVIEW"]
     {
@@ -1863,6 +1866,7 @@ struct MaterialsBuilderChecks
       precondition(plus.target === controller)
       let menu = plus.menu!
       precondition(menu.item(withTitle: "Add Protein") != nil && menu.item(withTitle: "Add Polymer") != nil)
+      precondition(menu.item(withTitle: "Add Molecular crystal") == nil && menu.item(withTitle: "Add Protein crystal") == nil)
       return menu
     }
     let menu = addMenu(list, action: #selector(MovieListViewController.showAddMenu(_:)))
@@ -1926,6 +1930,64 @@ struct MaterialsBuilderChecks
     precondition(movie.selectedFrame === polymerFrame && builderTabs.activeBuilder is PolymerBuilderViewController)
     undo.undo()
     precondition(builderTabs.activeStructure === structure)
+    func boundaryMenu() -> NSPopUpButton
+    {
+      let bar = builderTabs.activeBuilder!.view.allSubViewsOf(type: BuilderBoundary.self).first!
+      return bar.allSubViewsOf(type: NSPopUpButton.self).first!
+    }
+    func selectBoundary(_ title: String)
+    {
+      let menu = boundaryMenu()
+      precondition(menu.isEnabled && menu.itemTitles.contains(title))
+      menu.selectItem(withTitle: title)
+      menu.sendAction(menu.action, to: menu.target)
+    }
+    func checkBoxTransition(_ selected: Structure) throws
+    {
+      let builder = builderTabs.activeBuilder
+      let frame = project.sceneList.selectedScene!.selectedMovie!.selectedFrame!
+      let tree = selected.atomTreeController
+      let bonds = selected.bondSetController
+      let positions = tree.flattenedLeafNodes().map { $0.representedObject.position }
+      precondition(boundaryMenu().title == "Non-periodic")
+      selectBoundary("Periodic box")
+      precondition(builderTabs.activeBuilder === builder && builderTabs.activeStructure === selected)
+      precondition(frame.type == iRASPAObject(structure: selected).type && selected.spaceGroupHallNumber == 1)
+      precondition(selected.drawUnitCell && !selected.isFractional && selected.atomTreeController === tree)
+      precondition(selected.bondSetController === bonds && positions == tree.flattenedLeafNodes().map { $0.representedObject.position })
+      let params: [Double] = [58, 60, 62, 90, 90, 110]
+      precondition(CrystalGeometry.resizedCell([1, 1, 1, 170, 170, 170], in: selected) == nil)
+      let cell = CrystalGeometry.resizedCell(params, in: selected)!
+      let editor = BuilderBoxEditor()
+      editor.configure(selected, editable: true) { renderer.changeBuilderBox($0, in: selected) }
+      let fields = editor.view.allSubViewsOf(type: NSTextField.self).filter { $0.isEditable }
+      precondition(fields.count == 6 && editor.preferredContentSize.width > 300)
+      for (field, value) in zip(fields, params) { field.doubleValue = value }
+      let save = editor.view.allSubViewsOf(type: NSButton.self).first { $0.title == "Set Unit Cell" }!
+      save.sendAction(save.action, to: save.target)
+      precondition(selected.cell.unitCell == cell.unitCell && selected.atomTreeController === tree)
+      let encoder = BinaryEncoder()
+      encoder.encode(frame)
+      let copy = try BinaryDecoder(data: encoder.data).decode(iRASPAObject.self).object as! Structure
+      precondition(copy.materialType == selected.materialType && copy.cell.unitCell == cell.unitCell)
+      precondition(copy.chemicalMaterialType == selected.chemicalMaterialType)
+      if let step = BuilderHistory(copy).steps.last
+      {
+        let rebuilt = try step.build(document: document)
+        precondition(rebuilt.cell.unitCell == cell.unitCell && BuilderHistory.fingerprint(rebuilt) == step.signature)
+      }
+      selectBoundary("Non-periodic")
+      precondition(selected.periodicDomain == nil && !selected.drawUnitCell)
+      undo.undo()
+      precondition(selected.cell.unitCell == cell.unitCell && boundaryMenu().title == "Periodic box")
+      undo.redo()
+      precondition(selected.periodicDomain == nil && boundaryMenu().title == "Non-periodic")
+      undo.undo()
+      undo.undo()
+      undo.undo()
+      precondition(selected.periodicDomain == nil && selected.atomTreeController === tree && selected.bondSetController === bonds)
+    }
+
     func addPreset(_ name: String)
     {
       let options = menu.items.flatMap { $0.submenu?.items ?? [$0] }
@@ -1979,6 +2041,7 @@ struct MaterialsBuilderChecks
     choose(rightClick(outline, row: outline.row(forItem: originalScene)), "Add Structure", "Add Molecule")
     precondition(project.sceneList.selectedScene === originalScene && originalScene.movies.count == 3)
     precondition(originalScene.movies.last === originalScene.selectedMovie && builderTabs.activeBuilder === molecular)
+    try checkBoxTransition(builderTabs.activeStructure!)
     undo.undo()
     precondition(project.sceneList.selectedScene === newScene && builderTabs.activeStructure == nil)
     choose(rightClick(outline, row: -1), "Add Structure", "Add Protein")
@@ -2175,7 +2238,6 @@ struct MaterialsBuilderChecks
     }
     let polymerPreview = polymerPage.preview
     precondition(builderTabs.activeStructure!.numberOfAtoms == 0)
-    let periodicP = controlsP.first { $0.title == "Periodic chain" }!
     let menusP = polymerPage.view.allSubViewsOf(type: NSPopUpButton.self)
     func choosePolymerOption(_ title: String)
     {
@@ -2294,8 +2356,15 @@ struct MaterialsBuilderChecks
     addPreset("Add Polymer")
     precondition(unitsField.stringValue.isEmpty)
     setCount(12)
-    periodicP.state = .on
-    periodicP.sendAction(periodicP.action, to: periodicP.target)
+    try checkBoxTransition(builderTabs.activeStructure!)
+    selectBoundary("Periodic box")
+    let boxedPolymer = newPolymer()
+    precondition(boxedPolymer.materialType == .molecularCrystal && boxedPolymer.bondSetController.externalBonds.isEmpty)
+    let polymerBox = boxedPolymer.cell.unitCell
+    setCount(10)
+    precondition(boxedPolymer.cell.unitCell == polymerBox && boxedPolymer.periodicDomain != nil)
+    setCount(12)
+    choosePolymerOption("Periodic chain · X")
     choosePolymerOption("Random coil")
     precondition(hasError(polymerPage) && builderTabs.activeStructure!.numberOfAtoms > 0)
     choosePolymerOption("Helical")
@@ -2304,6 +2373,10 @@ struct MaterialsBuilderChecks
     let periodicPP = newPolymer()
     precondition(periodicPP.spaceGroupHallNumber == 1 && periodicPP.bondSetController.externalBonds.count > 0)
     try checkPolymerArchive(periodicPP)
+    selectBoundary("Periodic box")
+    precondition(!periodicPP.isFractional && periodicPP.bondSetController.externalBonds.isEmpty)
+    undo.undo()
+    precondition(periodicPP.isFractional && boundaryMenu().title == "Periodic chain · X")
     undoAddition()
     try checkProteinGeometry(document)
     try checkProteinClashes(document)
@@ -2530,6 +2603,7 @@ struct MaterialsBuilderChecks
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     let preview = proteinPage.preview
     precondition(proteinTarget.numberOfAtoms == 64 && !preview.selectedPositions.isEmpty)
+    try checkBoxTransition(proteinTarget)
     proteinOption("2")
     proteinOption("SER")
     proteinOption("180°")
@@ -2913,6 +2987,13 @@ struct MaterialsBuilderChecks
     let helix = builderTabs.activeStructure!
     precondition(builderTabs.activeBuilder === nucPage && nucPage.prefers(helix))
     precondition(!RenderTabViewController.builderCanEdit(helix))
+    try checkBoxTransition(helix)
+    selectBoundary("Periodic box")
+    let helixCell = helix.cell.unitCell
+    enterBases("AUG")
+    precondition(helix.materialType == .dnaCrystal && helix.cell.unitCell == helixCell)
+    undo.undo()
+    undo.undo()
     let originalHelix = helix.atomTreeController
     addPreset("Add DNA / RNA")
     precondition(nucEditor.string.isEmpty && builderTabs.activeStructure!.numberOfAtoms == 0)
@@ -3005,6 +3086,8 @@ struct MaterialsBuilderChecks
     {
       carbonOption(kind.rawValue)
       waitForPreview()
+      precondition((builderTabs.activeStructure!.periodicDomain == nil) == (kind == .cage))
+      if kind.tubular { precondition(boundaryMenu().title == "Periodic axis · X") }
       for height in [510, 750, 600]
       {
         testWindow.setContentSize(NSSize(width: 1211, height: height))
@@ -3042,14 +3125,17 @@ struct MaterialsBuilderChecks
     precondition(builderTabs.activeStructure!.numberOfAtoms == 0)
     carbonOption("Fullerene")
     carbonOption("C80")
-    let periodicCarbon = carbonPage.view.allSubViewsOf(type: NSButton.self).first { $0.title == "Periodic box" }!
-    periodicCarbon.state = .off
-    periodicCarbon.sendAction(periodicCarbon.action, to: periodicCarbon.target)
     waitForPreview()
     builderTabs.modelChanged()
     let fullerene = builderTabs.activeStructure!
     precondition(fullerene.periodicDomain == nil && fullerene.bondSetController.bonds.count == 120)
     precondition(carbonPage.prefers(fullerene))
+    selectBoundary("Periodic box")
+    waitForPreview()
+    precondition(fullerene.periodicDomain != nil && fullerene.bondSetController.externalBonds.isEmpty)
+    selectBoundary("Non-periodic")
+    waitForPreview()
+    precondition(fullerene.periodicDomain == nil)
     let fullereneTree = fullerene.atomTreeController
     renderer.closeBuilder()
     renderer.toggleBuilder(nil)
@@ -3383,7 +3469,7 @@ struct MaterialsBuilderChecks
     precondition(methane.childNodes[1] === hydrogen && molecule.bondSetController.bonds.count == 4)
     undo.redo()
     precondition(molecule.bondSetController.bonds.count == 5)
-    print("Passed: RenderView builder overlays and statistics, bottom strip layout and visibility, builder toolbar, ordered geometry edits, named selections, packing, adsorption, assembly, interface candidates, archived construction history, Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, network connectivity and thiol–Michael chains, monomer library and valence, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, scene and frame menus, contextual insertion, empty builders, recipe restoration and direct coordinate editing, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, linker exchange, hydrogen substitution and undo/redo.")
+    print("Passed: RenderView builder overlays and statistics, bottom strip layout and visibility, builder toolbar, ordered geometry edits, named selections, packing, adsorption, assembly, interface candidates, archived construction history, Crystal edits and presets, Zeolite frameworks, Si/Al substitutions, cations, polymer generation, network connectivity and thiol–Michael chains, monomer library and valence, periodic cells, protein geometry, termini, residue drops, clash detection and placement, cross-link warnings, rotation, live rendering and undo, ribbon persistence, DNA/RNA helices, carbon nanostructures, surface cuts and terminations, nanoparticle shapes and coordination, interface matching and stacking, scene and frame menus, boundary transitions and Cartesian cells, contextual insertion, empty builders, recipe restoration and direct coordinate editing, sidebar and tab restoration, \(library.count) blocks, native drag/drop, ports, saved fragments, periodic layer, linker exchange, hydrogen substitution and undo/redo.")
     withExtendedLifetime((window,document,proxy,detailTabs)) {}
   }
 }

@@ -100,7 +100,7 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
     ionPanel.addArrangedSubview(row(label("Ion"), ions, add, remove))
     ionPanel.addArrangedSubview(row(label("Fractional x"), position[0], label("y"), position[1], label("z"), position[2]))
     let details = row(summary, NSView(), expand)
-    for child in [header, details, balance, mode, selection, sitePanel, ionPanel, status] as [NSView]
+    for child in [header, heading.boundary, details, balance, mode, selection, sitePanel, ionPanel, status] as [NSView]
     {
       stack.addArrangedSubview(child)
     }

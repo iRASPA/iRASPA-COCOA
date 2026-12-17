@@ -26,7 +26,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   private var library: NSPopover?
   private let tacticity = NSPopUpButton()
   private let shape = NSPopUpButton()
-  private let periodic = NSButton(checkboxWithTitle: "Periodic chain", target: nil, action: nil)
+  private let gapRow = NSStackView()
   private let count = field("Repeat units", "")
   private let secondCount = field("B units", "6")
   private let seed = field("Seed", "42")
@@ -76,6 +76,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     tabs.configure(heading)
     guard target.bind(tabs, summary: summary, status: status) else { return }
     pending?.cancel()
+    heading.boundary.useStructure()
     guard target.editor.isHidden else { return }
     let r = target.recipe ?? PolymerRecipe()
     library?.close()
@@ -90,7 +91,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     length.doubleValue = r.length
     angle.doubleValue = r.angle
     clearance.doubleValue = r.clearance
-    periodic.state = r.periodic ? .on : .off
+    configureBoundary(allowChain: true, continuous: r.periodic)
     var network = PolymerNetwork()
     var growth: String?
     var mode: String?
@@ -153,8 +154,6 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     menu(tacticity, "Tacticity", PolymerRecipe.Tacticity.allCases.map(\.rawValue))
     menu(shape, "Conformation", PolymerRecipe.Shape.allCases.map(\.rawValue))
     for field in [count, secondCount, seed, length, angle, clearance, chains, cutoff, conversion] { field.delegate = self }
-    periodic.target = self
-    periodic.action = #selector(changed)
     let stack = NSStackView()
     stack.orientation = .vertical
     stack.alignment = .leading
@@ -175,14 +174,15 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     for child in [label("Chains"), chains, label("Pendant conversion"), conversion, label("%")]
     { networkSettings.addArrangedSubview(child) }
     for child in [label("Cutoff"), cutoff, label("Å"), loops] { reactionSettings.addArrangedSubview(child) }
-    let cell = row(periodic, label("Transverse gap"), clearance, label("Å"))
+    for control in [label("Transverse gap"), clearance, label("Å")] { gapRow.addArrangedSubview(control) }
     let actions = row(summary, NSView())
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    target.controls = [settings, a, b, growth, stereo, conformation, backbone, networkSettings, reactionSettings, cell]
+    target.controls = [settings, a, b, growth, stereo, conformation, backbone, networkSettings, reactionSettings, gapRow]
     stack.addArrangedSubview(header)
+    stack.addArrangedSubview(heading.boundary)
     for control in target.controls { stack.addArrangedSubview(control) }
     for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
     preview.statistics.attach(to: stack)
@@ -228,7 +228,6 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       if item.kind != .vinyl
       {
         shape.selectItem(at: 0)
-        periodic.state = .off
       }
     }
     else { monomerB = item }
@@ -274,6 +273,22 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     select(architecture, network ? ["Comb"] + PolymerNetwork.Architecture.allCases.map(\.rawValue) : ["Linear"], mode)
   }
 
+  private func configureBoundary(allowChain: Bool, continuous: Bool)
+  {
+    let boundary = heading.boundary
+    boundary.polymer(allowChain: allowChain, continuous: continuous, boxed: boundary.boxed) { [weak self] in
+      guard let self, let structure = self.tabs?.activeStructure else { return }
+      // Only a change to or from a bonded seam needs to rebuild the chain.
+      let choice = self.heading.boundary
+      if !choice.continuous && !structure.isFractional && self.pending == nil &&
+         choice.boxed != (structure.periodicDomain != nil)
+      {
+        self.tabs?.renderer?.changeBuilderBox(choice.boxed ? BuilderBox.fitted(to: structure) : nil, in: structure)
+      }
+      else { self.changed() }
+    }
+  }
+
   private func previewRecipe(commit: Bool)
   {
     pending?.cancel()
@@ -302,7 +317,6 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     if michael
     {
       recipe.construction = .thiolMichael
-      periodic.state = .off
       second.title = "1,6-Hexanedithiol (HDT)"
       second.toolTip = "One extra dithiol leaves an –SH group at each end."
     }
@@ -311,7 +325,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       recipe.construction = .network(PolymerNetwork(architecture: mode, chains: Int(chains.stringValue) ?? 0,
         conversion: conversion.builderNumber ?? -1, cutoff: cutoff.builderNumber ?? 0, allowLoops: loops.state == .on))
     }
-    for control in [shape, periodic, angle, length] as [NSControl] { control.isEnabled = vinyl }
+    for control in [shape, angle, length] as [NSControl] { control.isEnabled = vinyl }
     if !vinyl || mode != nil
     {
       length.doubleValue = recipe.length
@@ -323,11 +337,13 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     recipe.secondCount = Int(secondCount.stringValue) ?? -1
     recipe.length = length.builderNumber ?? 0
     recipe.angle = angle.builderNumber ?? 0
-    recipe.periodic = periodic.state == .on
+    let boundary = heading.boundary
+    configureBoundary(allowChain: vinyl, continuous: boundary.continuous)
+    recipe.periodic = boundary.continuous
     recipe.clearance = clearance.builderNumber ?? 0
     second.isEnabled = recipe.sequence != .single
     composition.isHidden = recipe.sequence != .block && recipe.sequence != .random
-    clearance.isEnabled = recipe.periodic
+    gapRow.isHidden = !recipe.periodic
     tacticity.isEnabled = vinyl && (recipe.first.substituted || (second.isEnabled && recipe.second.substituted))
     seed.isEnabled = mode != nil || recipe.sequence == .random || recipe.shape == .coil || (tacticity.isEnabled && recipe.tacticity == .atactic)
     shuffle.isEnabled = seed.isEnabled
@@ -339,7 +355,10 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       if michael { status.stringValue = "Enter the number of diacrylates to connect with 1,6-hexanedithiol." }
       else if mode != nil { status.stringValue = "Enter the number of repeats per primary chain." }
       else { status.stringValue = monomerA.remainingSites > 0 ? "Comb · \(monomerA.remainingSites) pendant C=C per A unit. Enter a repeat count." : hint }
-      if commit, target.recipe != nil, let tabs { target.install(StructureAddition.polymer.make(), recipe: nil, in: tabs) }
+      if commit, target.recipe != nil, let tabs
+      {
+        target.install(StructureAddition.polymer.make(), recipe: nil, in: tabs, boxed: boundary.boxed)
+      }
       return
     }
     if seed.isEnabled
@@ -375,6 +394,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   private func display(_ result: Result<PolymerGeometry, Error>, for recipe: PolymerRecipe, commit: Bool)
   {
     guard !Task.isCancelled else { return }
+    pending = nil
     switch result
     {
     case .failure(let error):
@@ -421,7 +441,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       guard let tabs else { return }
       if commit, let document = tabs.renderer?.windowController?.currentDocument
       {
-        do { target.install(try geometry.structure(name: recipe.name, document: document), recipe: recipe, in: tabs) }
+        do { target.install(try geometry.structure(name: recipe.name, document: document), recipe: recipe, in: tabs, boxed: heading.boundary.boxed) }
         catch { showError(error.localizedDescription); return }
       }
       preview.clearMarkers()

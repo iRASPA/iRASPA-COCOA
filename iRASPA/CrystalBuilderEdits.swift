@@ -68,7 +68,7 @@ enum CrystalGeometry
     return true
   }
 
-  static func lattice(_ values: [Double], in structure: Structure) -> CrystalState?
+  static func resizedCell(_ values: [Double], in structure: Structure) -> SKCell?
   {
     guard let group = structure.periodicDomain?.spaceGroup, values.count == 6,
           values.prefix(3).allSatisfy({ (0.1...10000).contains($0) }),
@@ -80,6 +80,13 @@ enum CrystalGeometry
     var cell = old
     cell.unitCell = old.unitCell * canonical.inverseUnitCell * target.unitCell
     guard canRebuildBonds(in: cell), compatible(cell, with: group) else { return nil }
+    return cell
+  }
+
+  static func lattice(_ values: [Double], in structure: Structure) -> CrystalState?
+  {
+    guard let group = structure.periodicDomain?.spaceGroup, let cell = resizedCell(values, in: structure) else { return nil }
+    let old = structure.cell
     let copy = Structure(clone: structure)
     guard copy.atomTreeController.flattenedLeafNodes().count == structure.atomTreeController.flattenedLeafNodes().count else { return nil }
     copy.cell = cell

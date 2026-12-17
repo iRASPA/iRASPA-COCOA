@@ -229,7 +229,7 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    for child in [header, settings, editor, strip, backbone, selected, site, angles, ends, actions, status]
+    for child in [header, heading.boundary, settings, editor, strip, backbone, selected, site, angles, ends, actions, status]
     { stack.addArrangedSubview(child) }
     preview.statistics.attach(to: stack)
     NSLayoutConstraint.activate([

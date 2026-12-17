@@ -35,6 +35,7 @@ protocol StructureBuilder: NSViewController
 /// the selected structure are offered alongside it.
 final class BuilderHeader: NSStackView
 {
+  let boundary = BuilderBoundary()
   let title = NSTextField(labelWithString: "")
   let tools = NSPopUpButton(frame: .zero, pullsDown: true)
 
@@ -124,6 +125,7 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
     guard tabViewItems.indices.contains(index), let structure = activeStructure,
           let primary = primaryIndex(for: structure) else { return }
     header.title.stringValue = tabViewItems[index].label
+    if header.boundary.superview != nil || header.boundary.isHidden { header.boundary.bind(structure, in: self) }
     let tools = header.tools
     tools.removeAllItems()
     tools.addItem(withTitle: "Tools")
@@ -151,6 +153,15 @@ final class MaterialsBuilderTabViewController: BorderlessSidebarTabViewControlle
     tools.isHidden = tools.numberOfItems == 1
     tools.target = self
     tools.action = #selector(selectTool(_:))
+  }
+
+  func showLattice(symmetry: Bool)
+  {
+    guard let structure = activeStructure,
+          let index = tabViewItems.firstIndex(where: { $0.viewController is CrystalBuilderViewController }),
+          supports(structure, at: index) else { return }
+    showBuilder(at: index)
+    (activeBuilder as? CrystalBuilderViewController)?.showLattice(symmetry: symmetry)
   }
 
   @objc private func selectTool(_ sender: NSPopUpButton)
@@ -473,19 +484,26 @@ final class BuilderRecipeTarget<Recipe: Codable>
     return true
   }
 
-  func install(_ geometry: Structure, recipe: Recipe?, in tabs: MaterialsBuilderTabViewController)
+  func install(_ geometry: Structure, recipe: Recipe?, in tabs: MaterialsBuilderTabViewController, boxed: Bool? = nil)
   {
     guard editor.isHidden, let structure, structure.builderSelections.isEmpty, tabs.activeStructure === structure, tree === structure.atomTreeController,
           signature == BuilderHistory.fingerprint(structure), let renderer = tabs.renderer, renderer.windowController?.isPlayingMovie != true,
           let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
           let frame = project.sceneList.selectedScene?.selectedMovie?.selectedFrame, frame.object === structure,
           let document = renderer.windowController?.currentDocument else { return }
+    // Finite recipes can be rebuilt in a Cartesian box. Generators with a
+    // periodic seam supply their own fractional cell and take precedence.
+    let reuseBox = structure.periodicDomain != nil && !structure.isFractional
+    if geometry.periodicDomain == nil && (boxed ?? reuseBox)
+    {
+      BuilderBox.install(reuseBox ? structure.cell : BuilderBox.fitted(to: geometry), on: geometry)
+    }
     let current = BuilderHistory.fingerprint(geometry)
     tree = geometry.atomTreeController
     self.recipe = recipe
     signature = current
     var history = BuilderHistory(structure)
-    if let recipe { history.append(recipe, signature: current) }
+    if let recipe { history.append(recipe, signature: current, box: BuilderBox.matrix(of: geometry)) }
     history.write(to: geometry)
     project.undoManager.beginUndoGrouping()
     defer { project.undoManager.endUndoGrouping() }

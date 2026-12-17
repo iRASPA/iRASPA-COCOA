@@ -138,7 +138,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.spacing = 10
-    for child in [header, horizontal, palette, vertical, stack] as [NSView]
+    for child in [header, heading.boundary, horizontal, palette, vertical, stack] as [NSView]
     {
       child.translatesAutoresizingMaskIntoConstraints = false
       panel.addSubview(child)
@@ -149,7 +149,10 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
       header.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -12),
       header.heightAnchor.constraint(equalToConstant: 24),
       horizontal.heightAnchor.constraint(equalToConstant: 1),
-      horizontal.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 10),
+      heading.boundary.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 5),
+      heading.boundary.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+      heading.boundary.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor),
+      horizontal.topAnchor.constraint(equalTo: heading.boundary.bottomAnchor, constant: 6),
       horizontal.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
       horizontal.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
       palette.leadingAnchor.constraint(equalTo: panel.leadingAnchor),

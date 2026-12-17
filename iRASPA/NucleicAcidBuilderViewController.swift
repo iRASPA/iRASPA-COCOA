@@ -139,6 +139,7 @@ final class NucleicAcidBuilderViewController: NSViewController, StructureBuilder
     let actions = row(summary, NSView())
     target.controls = [settings, input, editor, partner, step, plane, ends]
     stack.addArrangedSubview(header)
+    stack.addArrangedSubview(heading.boundary)
     for control in target.controls { stack.addArrangedSubview(control) }
     for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
     preview.statistics.attach(to: stack)

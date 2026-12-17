@@ -975,15 +975,13 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
 
   @objc func addStructurePreset(_ sender: NSMenuItem)
   {
-    guard let addition = sender.representedObject as? StructureAddition else { return }
+    guard let addition = StructureAddition.preset(sender) else { return }
     insertStructure(addition, from: sender)
   }
 
   @IBAction func addCrystal(_ sender: AnyObject) { insertStructure(.crystal, from: sender) }
-  @IBAction func addMolecularCrystal(_ sender: NSMenuItem) { insertStructure(.molecularCrystal, from: sender) }
   @IBAction func addMolecule(_ sender: NSMenuItem) { insertStructure(.molecule, from: sender) }
   @IBAction func addProtein(_ sender: NSMenuItem) { insertStructure(.protein, from: sender) }
-  @IBAction func addProteinCrystal(_ sender: NSMenuItem) { insertStructure(.proteinCrystal, from: sender) }
 
   private func insertStructure(_ addition: StructureAddition, from sender: AnyObject)
   {
@@ -2252,11 +2250,11 @@ class MovieListViewController: NSViewController, NSMenuItemValidation, NSOutline
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
   {
     if let action = menuItem.action,
-       [#selector(newScene(_:)), #selector(addStructurePreset(_:)), #selector(addCrystal(_:)), #selector(addMolecularCrystal(_:)),
+       [#selector(newScene(_:)), #selector(addStructurePreset(_:)), #selector(addCrystal(_:)),
         #selector(addCrystalEllipsoidPrimitive(_:)), #selector(addCrystalCylinderPrimitive(_:)),
         #selector(addCrystalPolygonalPrismPrimitive(_:)), #selector(addEllipsoidPrimitive(_:)),
         #selector(addCylinderPrimitive(_:)), #selector(addPolygonalPrismPrimitive(_:)),
-        #selector(addMolecule(_:)), #selector(addProtein(_:)), #selector(addProteinCrystal(_:))].contains(action)
+        #selector(addMolecule(_:)), #selector(addProtein(_:))].contains(action)
     {
       return proxyProject?.isEnabled == true && proxyProject?.isEditable == true && windowController?.isPlayingMovie != true
     }
@@ -2413,8 +2411,23 @@ enum ListInsertion
 /// The pane determines whether to insert a movie or a frame.
 enum StructureAddition
 {
-  case crystal, molecularCrystal, molecule, protein, proteinCrystal, dna, polymer, carbon, mof, zeolite
+  case crystal, molecule, protein, dna, polymer, carbon, mof, zeolite
   case cell(BuilderTopology, SKStructure.MaterialType)
+
+  // The main menu uses tags, while scene and frame menus carry the preset itself.
+  @MainActor static func preset(_ item: NSMenuItem) -> StructureAddition?
+  {
+    if let preset = item.representedObject as? StructureAddition { return preset }
+    switch item.tag
+    {
+    case 101: return .dna
+    case 102: return .polymer
+    case 103: return .carbon
+    case 104: return .mof
+    case 105: return .zeolite
+    default: return nil
+    }
+  }
 
   @MainActor static func extend(_ menu: NSMenu, target: AnyObject, action: Selector)
   {
@@ -2449,12 +2462,9 @@ enum StructureAddition
     switch self
     {
     case .crystal: return Structure.crystal(name: "Crystal")
-    case .molecularCrystal: return Structure.molecularCrystal(name: "Molecular Crystal")
     case .molecule: return Structure.molecule(name: "Molecule")
-    case .protein, .proteinCrystal:
-      let structure: Structure
-      if case .proteinCrystal = self { structure = Structure.proteinCrystal(name: "Protein Crystal") }
-      else { structure = Structure.protein(name: "Protein") }
+    case .protein:
+      let structure = Structure.protein(name: "Protein")
       structure.structureMaterialType = SKStructure.MaterialType.protein.displayName
       // A single residue cannot form a ribbon yet.
       structure.drawAtoms = true

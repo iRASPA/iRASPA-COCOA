@@ -665,11 +665,6 @@
                                 <action selector="addCrystal:" target="Ihf-P0-mYS" id="ebS-g7-TNw"/>
                             </connections>
                         </menuItem>
-                        <menuItem title="Add Molecular crystal" keyEquivalent="2" id="DOk-0m-owF">
-                            <connections>
-                                <action selector="addMolecularCrystal:" target="Ihf-P0-mYS" id="hHu-Xb-JdW"/>
-                            </connections>
-                        </menuItem>
                         <menuItem title="Add Molecule" keyEquivalent="3" id="muR-Z9-sae" userLabel="Add Molecule">
                             <connections>
                                 <action selector="addMolecule:" target="Ihf-P0-mYS" id="ad9-KJ-iIj"/>
@@ -678,11 +673,6 @@
                         <menuItem title="Add Protein" keyEquivalent="4" id="pCe-xU-zfX" userLabel="Add Protein">
                             <connections>
                                 <action selector="addProtein:" target="Ihf-P0-mYS" id="wF8-Ou-aqM"/>
-                            </connections>
-                        </menuItem>
-                        <menuItem title="Add Protein crystal" keyEquivalent="5" id="uN8-UC-za6" userLabel="Add Protein crystal">
-                            <connections>
-                                <action selector="addProteinCrystal:" target="Ihf-P0-mYS" id="QFe-lC-dAd"/>
                             </connections>
                         </menuItem>
                         <menuItem title="Add Objects" id="xGp-L1-szQ">
@@ -922,11 +912,6 @@
                                 <action selector="addCrystal:" target="xIH-6N-knL" id="ZGP-qU-rUM"/>
                             </connections>
                         </menuItem>
-                        <menuItem title="Add Molecular crystal" keyEquivalent="2" id="OOb-3Y-cOg">
-                            <connections>
-                                <action selector="addMolecularCrystal:" target="xIH-6N-knL" id="YZk-HA-WXc"/>
-                            </connections>
-                        </menuItem>
                         <menuItem title="Add Molecule" keyEquivalent="3" id="39L-RF-she" userLabel="Add Molecule">
                             <connections>
                                 <action selector="addMolecule:" target="xIH-6N-knL" id="rGn-3A-WzA"/>
@@ -935,11 +920,6 @@
                         <menuItem title="Add Protein" keyEquivalent="4" id="RMC-nN-w7D" userLabel="Add Protein">
                             <connections>
                                 <action selector="addProtein:" target="xIH-6N-knL" id="s23-05-fOH"/>
-                            </connections>
-                        </menuItem>
-                        <menuItem title="Add Protein crystal" keyEquivalent="5" id="JDc-Lg-RBz" userLabel="Add Protein crystal">
-                            <connections>
-                                <action selector="addProteinCrystal:" target="xIH-6N-knL" id="Emy-fU-tIg"/>
                             </connections>
                         </menuItem>
                     </items>

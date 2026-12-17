@@ -137,7 +137,7 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
                                 row(matrix[0], matrix[1], matrix[2]), row(matrix[3], matrix[4], matrix[5]),
                                 row(matrix[6], matrix[7], matrix[8]))
     sections = [lattice, symmetry, sites, defects, transformation]
-    for child in [header, summary, mode, lattice, symmetry, defects, sites, transformation, row(apply, update), status] as [NSView]
+    for child in [header, heading.boundary, summary, mode, lattice, symmetry, defects, sites, transformation, row(apply, update), status] as [NSView]
     {
       stack.addArrangedSubview(child)
     }
@@ -233,6 +233,12 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
     let (_, number, values) = Self.lattices[preset.indexOfSelectedItem - 1]
     for (field, value) in zip(parameters, values) { field.doubleValue = value }
     status.stringValue = "Apply sets space group \(number) and the displayed cell parameters."
+  }
+
+  func showLattice(symmetry: Bool)
+  {
+    mode.selectedSegment = symmetry ? 1 : 0
+    modeChanged()
   }
 
   @objc private func modeChanged()

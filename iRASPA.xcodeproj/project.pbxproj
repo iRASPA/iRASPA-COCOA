@@ -608,6 +608,7 @@
 		981A001F2F10000100B20001 /* CrystalBuilderEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981A000F2F10000100B20001 /* CrystalBuilderEdits.swift */; };
 		981B001F2F10000100B20001 /* ZeoliteBuilderEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981B000F2F10000100B20001 /* ZeoliteBuilderEdits.swift */; };
 		981C001F2F10000100B20001 /* PolymerBuilderGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981C000F2F10000100B20001 /* PolymerBuilderGeometry.swift */; };
+		AF95001F2F10000100B20001 /* BuilderBoundary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF95000F2F10000100B20001 /* BuilderBoundary.swift */; };
 		AF94001F2F10000100B20001 /* PolymerNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF94000F2F10000100B20001 /* PolymerNetwork.swift */; };
 		AF92001F2F10000100B20001 /* PolymerLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF92000F2F10000100B20001 /* PolymerLibrary.swift */; };
 		981D001F2F10000100B20001 /* ProteinBuilderGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981D000F2F10000100B20001 /* ProteinBuilderGeometry.swift */; };
@@ -2422,6 +2423,7 @@
 		981A000F2F10000100B20001 /* CrystalBuilderEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBuilderEdits.swift; sourceTree = "<group>"; };
 		981B000F2F10000100B20001 /* ZeoliteBuilderEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZeoliteBuilderEdits.swift; sourceTree = "<group>"; };
 		981C000F2F10000100B20001 /* PolymerBuilderGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolymerBuilderGeometry.swift; sourceTree = "<group>"; };
+		AF95000F2F10000100B20001 /* BuilderBoundary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuilderBoundary.swift; sourceTree = "<group>"; };
 		AF94000F2F10000100B20001 /* PolymerNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolymerNetwork.swift; sourceTree = "<group>"; };
 		AF92000F2F10000100B20001 /* PolymerLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolymerLibrary.swift; sourceTree = "<group>"; };
 		AF93000F2F10000100B20001 /* PolymerLibrary.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PolymerLibrary.json; sourceTree = "<group>"; };
@@ -3415,6 +3417,7 @@
 				981A000F2F10000100B20001 /* CrystalBuilderEdits.swift */,
 				981B000F2F10000100B20001 /* ZeoliteBuilderEdits.swift */,
 				981C000F2F10000100B20001 /* PolymerBuilderGeometry.swift */,
+				AF95000F2F10000100B20001 /* BuilderBoundary.swift */,
 				AF94000F2F10000100B20001 /* PolymerNetwork.swift */,
 				AF92000F2F10000100B20001 /* PolymerLibrary.swift */,
 				AF93000F2F10000100B20001 /* PolymerLibrary.json */,
@@ -6216,6 +6219,7 @@
 				981A001F2F10000100B20001 /* CrystalBuilderEdits.swift in Sources */,
 				981B001F2F10000100B20001 /* ZeoliteBuilderEdits.swift in Sources */,
 				981C001F2F10000100B20001 /* PolymerBuilderGeometry.swift in Sources */,
+				AF95001F2F10000100B20001 /* BuilderBoundary.swift in Sources */,
 				AF94001F2F10000100B20001 /* PolymerNetwork.swift in Sources */,
 				AF92001F2F10000100B20001 /* PolymerLibrary.swift in Sources */,
 				981D001F2F10000100B20001 /* ProteinBuilderGeometry.swift in Sources */,
