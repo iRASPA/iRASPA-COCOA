@@ -34,6 +34,12 @@ import Cocoa
 
 class MovieListOutlineView: NSOutlineView
 {
+  override func menu(for event: NSEvent) -> NSMenu?
+  {
+    let row = row(at: convert(event.locationInWindow, from: nil))
+    return (delegate as? MovieListViewController)?.contextMenu(at: row) ?? super.menu(for: event)
+  }
+
   override var isOpaque: Bool
   {
     return true

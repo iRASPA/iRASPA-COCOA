@@ -1047,19 +1047,34 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   
   
   
-  private func insertNewStructureFrame(_ structure: Structure, template: BuilderTopology? = nil)
+  func contextMenu(at row: Int) -> NSMenu?
+  {
+    guard let addContextMenu,
+          let movie = proxyProject?.representedObject.loadedProjectStructureNode?.sceneList.selectedScene?.selectedMovie
+    else { return nil }
+    let after = movie.frames.indices.contains(row) ? movie.frames[row] : nil
+    return ListInsertion.menu("Add Frame", copying: addContextMenu, destination: .frames(movie, after: after))
+  }
+
+  private func insertNewStructureFrame(_ structure: Structure, template: BuilderTopology?, destination: ListInsertion?)
   {
     if let proxyProject = self.proxyProject, proxyProject.isEditable,
        let projectStructureNode = proxyProject.representedObject.loadedProjectStructureNode,
        let movie: Movie = projectStructureNode.sceneList.selectedScene?.selectedMovie
     {
-      var insertionIndex: Int = 0
-      if let selectedFrame: iRASPAObject = movie.selectedFrame,
-         let index = movie.frames.firstIndex(of: selectedFrame)
+      let insertionIndex: Int
+      if case let .frames(target, after) = destination
       {
-        insertionIndex = index + 1
+        guard target === movie else { return }
+        if let after
+        {
+          guard let index = movie.frames.firstIndex(where: { $0 === after }) else { return }
+          insertionIndex = index + 1
+        }
+        else { insertionIndex = movie.frames.count }
       }
-      
+      else { insertionIndex = movie.selectedFrame.flatMap { movie.frames.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 }
+
       structure.reComputeBoundingBox()
       let frame: iRASPAObject = iRASPAObject(structure: structure)
       let renderer = windowController?.detailTabViewController?.renderViewController
@@ -1080,19 +1095,19 @@ class FrameListViewController: NSViewController, NSMenuItemValidation, WindowCon
   @objc func addStructurePreset(_ sender: NSMenuItem)
   {
     guard let addition = sender.representedObject as? StructureAddition else { return }
-    insertStructure(addition)
+    insertStructure(addition, from: sender)
   }
 
-  @IBAction func addCrystal(_ sender: AnyObject) { insertStructure(.crystal) }
-  @IBAction func addMolecularCrystal(_ sender: NSMenuItem) { insertStructure(.molecularCrystal) }
-  @IBAction func addMolecule(_ sender: NSMenuItem) { insertStructure(.molecule) }
-  @IBAction func addProtein(_ sender: NSMenuItem) { insertStructure(.protein) }
-  @IBAction func addProteinCrystal(_ sender: NSMenuItem) { insertStructure(.proteinCrystal) }
+  @IBAction func addCrystal(_ sender: AnyObject) { insertStructure(.crystal, from: sender) }
+  @IBAction func addMolecularCrystal(_ sender: NSMenuItem) { insertStructure(.molecularCrystal, from: sender) }
+  @IBAction func addMolecule(_ sender: NSMenuItem) { insertStructure(.molecule, from: sender) }
+  @IBAction func addProtein(_ sender: NSMenuItem) { insertStructure(.protein, from: sender) }
+  @IBAction func addProteinCrystal(_ sender: NSMenuItem) { insertStructure(.proteinCrystal, from: sender) }
 
-  private func insertStructure(_ addition: StructureAddition)
+  private func insertStructure(_ addition: StructureAddition, from sender: AnyObject)
   {
     let structure = addition.make()
-    insertNewStructureFrame(structure, template: addition.template)
+    insertNewStructureFrame(structure, template: addition.template, destination: ListInsertion.from(sender))
   }
 
   // MARK: Drag & Drop

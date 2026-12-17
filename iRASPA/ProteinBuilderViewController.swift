@@ -668,6 +668,8 @@ final class ProteinBuilderViewController: NSViewController, StructureBuilder, NS
     {
       invalidate()
       recipe = ProteinRecipe(residues: [])
+      residue.selectItem(at: -1)
+      rotamer.selectItem(at: -1)
       index = 0
       position.removeAllItems()
       shape.selectItem(withTitle: recipe.shape.rawValue)

@@ -470,50 +470,271 @@ extension Structure
   }
 }
 
-/// A recipe can fill an empty selection live. Existing coordinates cannot
-/// generally be reverse engineered, so replacing them takes an explicit click.
+/// Recipes belong to the geometry they produced. Keep them across selection
+/// changes and undo, without retaining deleted atom trees or changing archives.
 @MainActor
-final class BuilderRecipeTarget
+final class BuilderRecipeTarget<Recipe>
 {
+  private final class Record
+  {
+    let recipe: Recipe
+    let signature: Int
+
+    init(_ recipe: Recipe, signature: Int)
+    {
+      self.recipe = recipe
+      self.signature = signature
+    }
+  }
+
+  private let records = NSMapTable<SKAtomTreeController, Record>(
+    keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
   private weak var structure: Structure?
   private weak var tree: SKAtomTreeController?
-  private(set) var live = false
+  private var signature: Int?
+  private(set) var recipe: Recipe?
+  let editor = BuilderAtomEditor(frame: .zero)
+  var controls: [NSView] = []
+
+  // Positions and bonds can also be edited in place outside the builder.
+  // Never regenerate from old parameters after such an edit.
+  private func fingerprint(_ structure: Structure) -> Int
+  {
+    var hash = Hasher()
+    hash.combine(structure.spaceGroupHallNumber)
+    if structure.periodicDomain != nil
+    {
+      for axis in 0..<3 { hash.combine(structure.cell.unitCell[axis]) }
+    }
+    for node in structure.atomTreeController.flattenedLeafNodes()
+    {
+      let atom = node.representedObject
+      hash.combine(ObjectIdentifier(atom))
+      hash.combine(atom.position)
+      hash.combine(atom.elementIdentifier)
+      hash.combine(atom.charge)
+      hash.combine(atom.occupancy)
+    }
+    for bond in structure.bondSetController.arrangedObjects
+    {
+      hash.combine(ObjectIdentifier(bond.atom1))
+      hash.combine(ObjectIdentifier(bond.atom2))
+      hash.combine(bond.bondType.rawValue)
+    }
+    return hash.finalize()
+  }
 
   func clear()
   {
     structure = nil
     tree = nil
-    live = false
+    recipe = nil
+    signature = nil
+    editor.clear()
   }
 
-  func bind(_ selected: Structure?, button: NSButton) -> Bool
+  func bind(_ tabs: MaterialsBuilderTabViewController, model: ChainPreviewView,
+            summary: NSTextField, status: NSTextField) -> Bool
   {
-    guard let selected, structure !== selected || tree !== selected.atomTreeController else { return false }
+    guard let selected = tabs.activeStructure else { return false }
+    let atoms = selected.atomTreeController
+    let current = fingerprint(selected)
+    if structure === selected, tree === atoms, signature == current
+    {
+      if !editor.isHidden { editor.followSelection() }
+      return false
+    }
     structure = selected
-    tree = selected.atomTreeController
-    live = false
-    button.isHidden = false
-    button.title = selected.atomTreeController.rootNodes.isEmpty ? "Use Preset" : "Replace Geometry"
-    button.toolTip = "Use the displayed recipe for this structure. Subsequent changes update it live."
+    tree = atoms
+    signature = current
+    let record = records.object(forKey: atoms)
+    recipe = record?.signature == current ? record?.recipe : nil
+    let existing = recipe == nil && !atoms.rootNodes.isEmpty
+    editor.isHidden = !existing
+    for control in controls { control.isHidden = existing }
+    model.chain = nil
+    summary.stringValue = ""
+    status.textColor = .secondaryLabelColor
+    status.stringValue = ""
+    if existing
+    {
+      editor.show(selected, in: tabs, model: model)
+      summary.stringValue = "\(selected.displayName)  ·  \(model.chain?.atoms.count ?? 0) atoms"
+      status.stringValue = "Select an atom or enter its number. Press Return to edit its coordinates in Å."
+    }
+    else { editor.clear() }
     return true
   }
 
-  func inputChanged()
+  func install(_ geometry: Structure, recipe: Recipe?, in tabs: MaterialsBuilderTabViewController)
   {
-    if tree?.rootNodes.isEmpty == true { live = true }
-  }
-
-  func install(_ geometry: Structure, in tabs: MaterialsBuilderTabViewController, button: NSButton)
-  {
-    guard let structure, tabs.activeStructure === structure, tree === structure.atomTreeController,
-          let renderer = tabs.renderer, let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
+    guard editor.isHidden, let structure, tabs.activeStructure === structure, tree === structure.atomTreeController,
+          signature == fingerprint(structure), let renderer = tabs.renderer, renderer.windowController?.isPlayingMovie != true,
+          let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
           let frame = project.sceneList.selectedScene?.selectedMovie?.selectedFrame, frame.object === structure,
           let document = renderer.windowController?.currentDocument else { return }
+    let current = fingerprint(geometry)
     tree = geometry.atomTreeController
-    live = true
-    button.isHidden = true
+    self.recipe = recipe
+    signature = current
+    if let recipe { records.setObject(Record(recipe, signature: current), forKey: geometry.atomTreeController) }
     project.undoManager.beginUndoGrouping()
     defer { project.undoManager.endUndoGrouping() }
     renderer.exchangeBuilderGeometry(structure, with: geometry, frame: frame, project: project, document: document)
+  }
+}
+
+/// Imported and manually modified structures have coordinates, but no
+/// reliable generating parameters. Edit the existing atoms in the same frame.
+final class BuilderAtomEditor: NSStackView
+{
+  private weak var tabs: MaterialsBuilderTabViewController?
+  private weak var structure: Structure?
+  private weak var model: ChainPreviewView?
+  private weak var selection: SKAtomTreeNode?
+  private weak var tree: SKAtomTreeController?
+  private var nodes: [SKAtomTreeNode] = []
+  private let number = NSTextField(string: "")
+  private let step = NSStepper()
+  private let name = NSTextField(labelWithString: "")
+  private let coordinates = (0..<3).map { _ in NSTextField(string: "") }
+  private let sequence = NSTextField(labelWithString: "")
+
+  override init(frame: NSRect)
+  {
+    super.init(frame: frame)
+    orientation = .vertical
+    alignment = .leading
+    number.placeholderString = "Atom"
+    number.setAccessibilityLabel("Atom number")
+    number.widthAnchor.constraint(equalToConstant: 70).isActive = true
+    step.minValue = 1
+    step.valueWraps = false
+    for control in [number, step] as [NSControl]
+    {
+      control.target = self
+      control.action = #selector(selectAtom(_:))
+    }
+    name.lineBreakMode = .byTruncatingTail
+    name.widthAnchor.constraint(lessThanOrEqualToConstant: 210).isActive = true
+    sequence.lineBreakMode = .byTruncatingMiddle
+    sequence.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
+    sequence.isSelectable = true
+    addArrangedSubview(sequence)
+    addArrangedSubview(NSStackView(views: [NSTextField(labelWithString: "Atom"), number, step, name]))
+    let row = NSStackView()
+    for (field, axis) in zip(coordinates, ["X", "Y", "Z"])
+    {
+      field.placeholderString = axis
+      field.setAccessibilityLabel(axis + " in Å")
+      field.target = self
+      field.action = #selector(moveAtom(_:))
+      field.widthAnchor.constraint(equalToConstant: 86).isActive = true
+      row.addArrangedSubview(NSTextField(labelWithString: axis))
+      row.addArrangedSubview(field)
+    }
+    addArrangedSubview(row)
+    NotificationCenter.default.addObserver(self, selector: #selector(followSelection),
+      name: Notification.Name(NotificationStrings.RendererSelectionDidChangeNotification), object: nil)
+  }
+
+  required init?(coder: NSCoder) { fatalError("Programmatic editor") }
+
+  func clear()
+  {
+    nodes.removeAll()
+    tree = nil
+    selection = nil
+    tabs = nil
+    structure = nil
+    model = nil
+  }
+
+  func show(_ structure: Structure, in tabs: MaterialsBuilderTabViewController, model: ChainPreviewView)
+  {
+    let sameTree = tree === structure.atomTreeController
+    self.structure = structure
+    self.tabs = tabs
+    self.model = model
+    let tree = structure.atomTreeController
+    self.tree = tree
+    nodes = tree.flattenedLeafNodes()
+    let atoms = nodes.map(\.representedObject)
+    let indices = Dictionary(uniqueKeysWithValues: atoms.enumerated().map { (ObjectIdentifier($0.element), $0.offset) })
+    let bonds: [(Int, Int)] = structure.bondSetController.arrangedObjects.compactMap { bond in
+      guard let a = indices[ObjectIdentifier(bond.atom1)], let b = indices[ObjectIdentifier(bond.atom2)],
+            bond.copies.isEmpty || bond.copies.contains(where: { $0.boundaryType == .internal }) else { return nil }
+      return (a, b)
+    }
+    let positions = atoms.map { structure.isFractional ? structure.cell.convertToCartesian($0.position) : $0.position }
+    model.chain = ChainPreviewView.Model(positions: positions, atoms: atoms.map { ($0.elementIdentifier, false) },
+                                        bonds: bonds, showHydrogen: true, depthCue: true)
+    sequence.isHidden = structure.dnaRibbon == nil && structure.polymerRibbon == nil
+    if !sequence.isHidden
+    {
+      let residues = SequenceStripModel.residues(of: tree, structure: structure)
+      sequence.stringValue = Dictionary(grouping: residues, by: \.chainIndex).sorted { $0.key < $1.key }
+        .map { $0.value.map(\.letter).joined() }.joined(separator: "  /  ")
+    }
+    step.maxValue = Double(max(1, nodes.count))
+    let current = selectedAtom
+    let selected = sameTree && current === selection ? nil : current.flatMap { nodes.firstIndex(of: $0) }
+    selection = current
+    display(selected ?? (sameTree ? step.integerValue - 1 : 0))
+  }
+
+  private var selectedAtom: SKAtomTreeNode?
+  {
+    guard let tree, tree.selectedTreeNodes.count == 1, let node = tree.selectedTreeNodes.first else { return nil }
+    return node.isGroup ? node.flattenedLeafNodes().first : node
+  }
+
+  @objc func followSelection()
+  {
+    guard let tree, tree === structure?.atomTreeController else { return }
+    let current = selectedAtom
+    guard current !== selection else { return }
+    selection = current
+    if let current, let index = nodes.firstIndex(of: current) { display(index) }
+  }
+
+  private func display(_ index: Int)
+  {
+    for control in ([number, step] as [NSControl]) + coordinates { control.isEnabled = !nodes.isEmpty }
+    guard !nodes.isEmpty else
+    {
+      for field in [number, name] + coordinates { field.stringValue = "" }
+      return
+    }
+    let i = min(max(0, index), nodes.count - 1)
+    number.integerValue = i + 1
+    step.integerValue = i + 1
+    name.stringValue = nodes[i].representedObject.displayName
+    guard let point = model?.chain?.positions[i] else { return }
+    for axis in 0..<3 { coordinates[axis].stringValue = String(format: "%.10g", point[axis]) }
+    model?.chain?.highlighted = [i]
+  }
+
+  @objc private func selectAtom(_ sender: NSControl)
+  {
+    display(max(1, sender.integerValue) - 1)
+  }
+
+  @objc private func moveAtom(_ sender: NSTextField)
+  {
+    let index = step.integerValue - 1
+    guard let structure, let tabs, tabs.activeStructure === structure, tree === structure.atomTreeController,
+          nodes.indices.contains(index), tree?.flattenedLeafNodes().contains(nodes[index]) == true,
+          let renderer = tabs.renderer, renderer.windowController?.isPlayingMovie != true,
+          let project = renderer.proxyProject?.representedObject.loadedProjectStructureNode,
+          let axis = coordinates.firstIndex(of: sender), let position = model?.chain?.positions[index],
+          let value = sender.builderNumber, abs(value) < 1e6 else { display(index); return }
+    var shift = SIMD3<Double>.zero
+    shift[axis] = value - position[axis]
+    guard abs(shift[axis]) > 1e-10 else { return }
+    project.undoManager.beginUndoGrouping()
+    defer { project.undoManager.endUndoGrouping() }
+    renderer.setTranslatedPositions(structure: structure, atoms: [nodes[index].representedObject], by: shift)
+    tabs.modelChanged()
   }
 }

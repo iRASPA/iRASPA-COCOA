@@ -180,6 +180,15 @@ final class CrystalBuilderViewController: NSViewController, StructureBuilder
       modeChanged()
       return
     }
+    if changed
+    {
+      mode.selectedSegment = 0
+      defect.selectItem(at: 0)
+      element.stringValue = "C"
+      occupancy.stringValue = "1"
+      for field in position { field.stringValue = "0" }
+      for (i, field) in matrix.enumerated() { field.stringValue = i % 4 == 0 ? "2" : "0" }
+    }
     let cell = structure.cell
     let hall = symmetry.spaceGroupSetting.number
     summary.stringValue = "\(structure.displayName)    ·    \(symmetry.spaceGroupSetting.HM)    ·    \(String(format: "%.3f", cell.volume)) Å³"

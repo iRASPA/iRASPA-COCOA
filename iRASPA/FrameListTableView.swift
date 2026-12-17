@@ -39,6 +39,12 @@ class FrameListTableView: NSTableView
     NSColor(named: "_sourceListBackgroundColor") ?? NSColor.textBackgroundColor
   }
   
+  override func menu(for event: NSEvent) -> NSMenu?
+  {
+    let row = row(at: convert(event.locationInWindow, from: nil))
+    return (delegate as? FrameListViewController)?.contextMenu(at: row) ?? super.menu(for: event)
+  }
+
   override var isOpaque: Bool
   {
     return true

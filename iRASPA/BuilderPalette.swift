@@ -177,6 +177,18 @@ final class BuilderPalette: NSView, NSTableViewDataSource, NSTableViewDelegate, 
     if !visibleIndices.isEmpty { table.scrollRowToVisible(0) }
   }
 
+  func clearSelection(resetFilters: Bool)
+  {
+    selectedIndex = nil
+    table.deselectAll(nil)
+    if resetFilters
+    {
+      search.stringValue = ""
+      category.selectItem(at: 0)
+      filterBlocks()
+    }
+  }
+
   /// Reveal even a newly saved block excluded by the current filters, without initiating placement.
   func selectBlock(_ index: Int, reveal: Bool = true)
   {

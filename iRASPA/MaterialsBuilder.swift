@@ -70,13 +70,15 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
   private static let libraryKey = "MaterialsBuilder.MyBlocks"
   private static var savedLibrary: Data? { UserDefaults.standard.data(forKey: libraryKey) }
   private var loadedLibrary: Data?
+  private weak var lastStructure: Structure?
+  private var hasBlock = false
   private var selection = 0
   private var current: BuilderBlock { palette.blocks[selection] }
   private var project: ProjectStructureNode? { renderer?.proxyProject?.representedObject.loadedProjectStructureNode }
   private var site: BuilderSite?
   private var dragging = false
   private var lastDragPoint: NSPoint?
-  var isPlacing: Bool { mode.selectedSegment != 0 }
+  var isPlacing: Bool { hasBlock && mode.selectedSegment != 0 }
   private var openPorts: [BuilderSite] = []
 
   override func viewDidLoad()
@@ -93,6 +95,14 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     builderTabs = tabs
     _ = view
     refreshLibraryIfNeeded()
+    if let structure = activeStructure, lastStructure !== structure || structure.atomTreeController.rootNodes.isEmpty
+    {
+      lastStructure = structure
+      let empty = structure.atomTreeController.rootNodes.isEmpty
+      mode.selectedSegment = empty ? 1 : 0
+      hasBlock = false
+      palette.clearSelection(resetFilters: empty)
+    }
   }
 
   func deactivate()
@@ -229,6 +239,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
   private func choose(_ index: Int, reveal: Bool = true)
   {
     guard palette.blocks.indices.contains(index) else { return }
+    hasBlock = true
     selection = index
     if reveal && mode.selectedSegment != 2 { mode.selectedSegment = 1 }
     palette.selectBlock(index, reveal: reveal)
@@ -257,9 +268,10 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
     thumbnail.isHidden = !isPlacing
     preview.sites = isPlacing && !current.ports.isEmpty ? openPorts : []
     options.isHidden = true
-    blockTitle.stringValue = isPlacing ? current.name : "Edit selection"
+    blockTitle.stringValue = isPlacing ? current.name : (mode.selectedSegment == 0 ? "Edit selection" : "Choose a building block")
     status.textColor = .secondaryLabelColor
-    if !isPlacing { status.stringValue = "Select atoms, then press T to move or R to rotate. Shift-drag selects a region." }
+    if !hasBlock && mode.selectedSegment != 0 { status.stringValue = "Select a block below or drag one into the render view." }
+    else if !isPlacing { status.stringValue = "Select atoms, then press T to move or R to rotate. Shift-drag selects a region." }
     else if preview.showNet { status.stringValue = "Choose a BDC linker, then click or drop on a bridge to exchange it." }
     else if activeStructure == nil { status.stringValue = "Select a structure or use + in Scenes to add one." }
     else if supportsLinkerExchange && BuilderTopology.supports(current) { status.stringValue = "Drop on a BDC linker to exchange it, on an atom to attach, or in empty space to place." }
@@ -303,7 +315,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
 
   func place(at point: NSPoint)
   {
-    guard let renderer, let host, renderer.canOpenBuilder, let project, let controller = renderer.currentRenderViewController else { return }
+    guard isPlacing, let renderer, let host, renderer.canOpenBuilder, let project, let controller = renderer.currentRenderViewController else { return }
     var target = preview.snap(at: point)
     if preview.showNet && (!BuilderTopology.supports(current) || target == nil)
     {
@@ -316,7 +328,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
       let structures = project.renderStructures
       let index = Int(pick[2])
       if structures.indices.contains(index), let structure = structures[index] as? Structure,
-         structure.isVisible, supports(structure)
+         structure === activeStructure, structure.isVisible, supports(structure)
       {
         let count = max(1, structure.numberOfReplicas())
         let nodes = structure.atomTreeController.flattenedLeafNodes()
@@ -349,7 +361,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
         target = BuilderSite(structure: structure, position: position, node: nil, copy: nil)
       }
     }
-    guard let target else
+    guard let target, target.structure === activeStructure else
     {
       invalidatePlacement()
       if pick.first != 0 { status.stringValue = "Drop on an editable atom or on empty space." }
@@ -435,7 +447,7 @@ class BlockBuilderViewController: NSViewController, StructureBuilder
 
   @objc private func commit()
   {
-    guard !dragging, let renderer, renderer.canOpenBuilder, let project, let site, site.structure.isVisible, supports(site.structure),
+    guard !dragging, let renderer, renderer.canOpenBuilder, let project, let site, site.structure === activeStructure, supports(site.structure),
           project.renderStructures.contains(where: { $0 as? Structure === site.structure }),
           renderer.windowController?.isPlayingMovie != true else { invalidatePlacement(); return }
     if let node = site.node, !site.structure.atomTreeController.flattenedLeafNodes().contains(node)

@@ -123,6 +123,13 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
   {
     tabs?.configure(heading)
     let structure = tabs?.activeStructure
+    if displayedStructure !== structure
+    {
+      mode.selectedSegment = 0
+      ions.selectItem(at: 0)
+      count.stringValue = "1"
+      for field in position { field.stringValue = "0" }
+    }
     displayedStructure = structure
     sitePanel.isHidden = mode.selectedSegment != 0
     ionPanel.isHidden = mode.selectedSegment != 1
@@ -132,7 +139,7 @@ final class ZeoliteBuilderViewController: NSViewController, StructureBuilder
     selection.stringValue = ""
     guard let structure, let net = ZeoliteFramework(structure) else
     {
-      status.stringValue = "Create a zeolite or open a fully occupied Si/Al framework with four bridging oxygens per T site."
+      status.stringValue = "Use Tools → Edit Lattice and Sites to build the framework. Substitutions and cations require a complete Si/Al framework with four bridging oxygens per T site."
       return
     }
     let si = net.total - net.aluminumCount

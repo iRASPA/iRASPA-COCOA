@@ -12,7 +12,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   private let tacticity = NSPopUpButton()
   private let shape = NSPopUpButton()
   private let periodic = NSButton(checkboxWithTitle: "Periodic chain", target: nil, action: nil)
-  private let count = field("Repeat units", "12")
+  private let count = field("Repeat units", "")
   private let secondCount = field("B units", "6")
   private let seed = field("Seed", "42")
   private let length = field("C–C length", "1.54")
@@ -23,10 +23,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   private let model = ChainPreviewView()
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
-  private let target = BuilderRecipeTarget()
-  private lazy var install = NSButton(title: "Use Preset", target: self, action: #selector(build))
-  private var chain: PolymerGeometry?
-  private var chainName = ""
+  private let target = BuilderRecipeTarget<PolymerRecipe>()
   private var pending: Task<Void, Never>?
   let preview = BuilderPreview(frame: .zero)
   let isPlacing = false
@@ -61,7 +58,23 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
   {
     guard let tabs else { return }
     tabs.configure(heading)
-    if target.bind(tabs.activeStructure, button: install) { previewRecipe() }
+    guard target.bind(tabs, model: model, summary: summary, status: status) else { return }
+    pending?.cancel()
+    guard target.editor.isHidden else { return }
+    let r = target.recipe ?? PolymerRecipe()
+    first.selectItem(withTitle: r.first.title)
+    second.selectItem(withTitle: r.second.title)
+    sequence.selectItem(withTitle: r.sequence.rawValue)
+    tacticity.selectItem(withTitle: r.tacticity.rawValue)
+    shape.selectItem(withTitle: r.shape.rawValue)
+    count.stringValue = target.recipe == nil ? "" : String(r.count)
+    secondCount.integerValue = r.secondCount
+    seed.stringValue = String(r.seed)
+    length.doubleValue = r.length
+    angle.doubleValue = r.angle
+    clearance.doubleValue = r.clearance
+    periodic.state = r.periodic ? .on : .off
+    previewRecipe(commit: false)
   }
 
   private static func field(_ label: String, _ text: String) -> NSTextField
@@ -109,13 +122,15 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     let stereo = row(label("Tacticity"), tacticity, label("Seed"), seed, shuffle)
     let geometry = row(label("Backbone"), label("C–C"), length, label("Å"), label("C–C–C"), angle, label("°"))
     let cell = row(periodic, label("Transverse gap"), clearance, label("Å"))
-    let actions = row(summary, NSView(), install)
+    let actions = row(summary, NSView())
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    for child in [header, settings, a, b, stereo, row(label("Conformation"), shape), geometry, cell, actions, status]
-    { stack.addArrangedSubview(child) }
+    target.controls = [settings, a, b, stereo, row(label("Conformation"), shape), geometry, cell]
+    stack.addArrangedSubview(header)
+    for control in target.controls { stack.addArrangedSubview(control) }
+    for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
     model.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(model)
     NSLayoutConstraint.activate([
@@ -142,17 +157,15 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
 
   @objc private func changed()
   {
-    target.inputChanged()
-    previewRecipe()
+    guard target.editor.isHidden else { return }
+    previewRecipe(commit: true)
   }
 
-  private func previewRecipe()
+  private func previewRecipe(commit: Bool)
   {
     pending?.cancel()
     pending = nil
-    chain = nil
     model.chain = nil
-    install.isEnabled = false
     var recipe = PolymerRecipe()
     recipe.first = PolymerRecipe.Monomer.allCases[first.indexOfSelectedItem]
     recipe.second = PolymerRecipe.Monomer.allCases[second.indexOfSelectedItem]
@@ -171,6 +184,14 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     tacticity.isEnabled = recipe.first.substituted || (second.isEnabled && recipe.second.substituted)
     seed.isEnabled = recipe.sequence == .random || recipe.shape == .coil || (tacticity.isEnabled && recipe.tacticity == .atactic)
     shuffle.isEnabled = seed.isEnabled
+    if count.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      status.textColor = .secondaryLabelColor
+      summary.stringValue = ""
+      status.stringValue = "Enter the number of repeat units to start a chain."
+      if commit, target.recipe != nil, let tabs { target.install(StructureAddition.polymer.make(), recipe: nil, in: tabs) }
+      return
+    }
     if seed.isEnabled
     {
       guard let value = UInt64(seed.stringValue) else
@@ -184,12 +205,12 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
       status.stringValue = "Building the preview…"
       pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in
         let result = Result { try recipe.geometry() }
-        await self?.display(result, for: recipe)
+        await self?.display(result, for: recipe, commit: commit)
       }
     }
     else
     {
-      display(Result { try recipe.geometry() }, for: recipe)
+      display(Result { try recipe.geometry() }, for: recipe, commit: commit)
     }
   }
 
@@ -200,7 +221,7 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     status.textColor = .systemRed
   }
 
-  private func display(_ result: Result<PolymerGeometry, Error>, for recipe: PolymerRecipe)
+  private func display(_ result: Result<PolymerGeometry, Error>, for recipe: PolymerRecipe, commit: Bool)
   {
     guard !Task.isCancelled else { return }
     switch result
@@ -208,35 +229,17 @@ final class PolymerBuilderViewController: NSViewController, StructureBuilder, NS
     case .failure(let error):
       showError(error.localizedDescription)
     case .success(let geometry):
-      chain = geometry
       // Keep side groups intact at the cell boundary and omit the periodic seam.
       model.chain = ChainPreviewView.Model(positions: geometry.previewPositions,
         atoms: geometry.atoms.map { ($0.element, $0.backbone) },
         bonds: geometry.bonds.filter { geometry.cell == nil || $0.b != 0 }.map { ($0.a, $0.b) })
-      install.isEnabled = true
-      chainName = recipe.name
       summary.stringValue = "\(recipe.name)   ·   \(geometry.atoms.count) atoms"
       let kind = recipe.periodic ? "P1 cell with a continuous chain along a." : "Hydrogen-capped chain."
       status.stringValue = kind + " Drag to rotate the heavy-atom preview."
       status.textColor = .secondaryLabelColor
-      if target.live { build() }
-    }
-  }
-
-  @objc private func build()
-  {
-    guard let tabs, let renderer = tabs.renderer, renderer.canOpenBuilder,
-          renderer.windowController?.isPlayingMovie != true,
-          let document = renderer.windowController?.currentDocument, let chain else { return }
-    do
-    {
-      let polymer = try chain.structure(name: chainName, document: document)
-      target.install(polymer, in: tabs, button: install)
-    }
-    catch
-    {
-      status.stringValue = error.localizedDescription
-      status.textColor = .systemRed
+      guard commit, let tabs, let document = tabs.renderer?.windowController?.currentDocument else { return }
+      do { target.install(try geometry.structure(name: recipe.name, document: document), recipe: recipe, in: tabs) }
+      catch { showError(error.localizedDescription) }
     }
   }
 }

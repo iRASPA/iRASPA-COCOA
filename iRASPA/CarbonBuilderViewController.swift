@@ -2,7 +2,7 @@ import Cocoa
 import simd
 import iRASPAKit
 
-/// Create a new molecule or a periodic P1 structure from a carbon lattice.
+/// Build a carbon lattice or edit the selected nanostructure.
 final class CarbonBuilderViewController: NSViewController, StructureBuilder, NSTextFieldDelegate
 {
   private weak var tabs: MaterialsBuilderTabViewController?
@@ -27,8 +27,7 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   private let summary = NSTextField(labelWithString: "")
   private let status = NSTextField(wrappingLabelWithString: "")
   private let model = ChainPreviewView()
-  private let target = BuilderRecipeTarget()
-  private lazy var install = NSButton(title: "Use Preset", target: self, action: #selector(build))
+  private let target = BuilderRecipeTarget<CarbonRecipe>()
   private lazy var dimensions = row(lengthLabel, length)
   private lazy var transverse = row(widthLabel, width)
   private lazy var ribbon = row(label("Edge"), edge)
@@ -38,7 +37,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   private lazy var wallCount = row(label("Walls"), walls)
   private lazy var vacuum = row(label("Vacuum gap"), gap, label("Å"))
   private var pending: Task<Void, Never>?
-  private var geometry: CarbonGeometry?
   let preview = BuilderPreview(frame: .zero)
   let isPlacing = false
 
@@ -70,7 +68,27 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
   {
     guard let tabs else { return }
     tabs.configure(heading)
-    if target.bind(tabs.activeStructure, button: install) { previewRecipe() }
+    guard target.bind(tabs, model: model, summary: summary, status: status) else { return }
+    pending?.cancel()
+    guard target.editor.isHidden else { return }
+    let r = target.recipe ?? CarbonRecipe()
+    if target.recipe == nil { kind.selectItem(at: 0) }
+    else { kind.selectItem(withTitle: r.kind.rawValue) }
+    edge.selectItem(withTitle: r.edge.rawValue)
+    stacking.selectItem(withTitle: r.stacking.rawValue)
+    cage.selectItem(withTitle: "C\(r.cage.rawValue)")
+    length.integerValue = r.length
+    width.integerValue = r.width
+    n.integerValue = r.n
+    m.integerValue = r.m
+    layers.integerValue = r.layers
+    walls.integerValue = r.walls
+    spacing.doubleValue = r.spacing
+    bond.doubleValue = r.bond
+    gap.doubleValue = r.gap
+    periodic.state = r.periodic ? .on : .off
+    hydrogen.state = r.hydrogen ? .on : .off
+    previewRecipe(commit: false)
   }
 
   private static func field(_ name: String, _ text: String) -> NSTextField
@@ -96,6 +114,9 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       popup.action = #selector(changed)
     }
     menu(kind, "Structure", CarbonRecipe.Kind.allCases.map(\.rawValue))
+    kind.insertItem(withTitle: "Choose a structure…", at: 0)
+    kind.autoenablesItems = false
+    kind.item(at: 0)?.isEnabled = false
     menu(edge, "Edge", CarbonRecipe.Edge.allCases.map(\.rawValue))
     menu(stacking, "Stacking", CarbonRecipe.Stacking.allCases.map(\.rawValue))
     menu(cage, "Cage", CarbonRecipe.Cage.allCases.map { "C\($0.rawValue)" })
@@ -121,14 +142,15 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     dimensions.addArrangedSubview(transverse)
     indices.addArrangedSubview(wallCount)
     let distances = row(label("C–C"), bond, label("Å"), vacuum)
-    let actions = row(summary, NSView(), install)
+    let actions = row(summary, NSView())
     summary.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
     summary.lineBreakMode = .byTruncatingMiddle
     summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    for child in [header, settings, dimensions, graphite, interlayer, indices, row(periodic, hydrogen),
-                  distances, actions, status]
-    { stack.addArrangedSubview(child) }
+    target.controls = [settings, dimensions, graphite, interlayer, indices, row(periodic, hydrogen), distances]
+    stack.addArrangedSubview(header)
+    for control in target.controls { stack.addArrangedSubview(control) }
+    for child in [target.editor, actions, status] { stack.addArrangedSubview(child) }
     model.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(model)
     NSLayoutConstraint.activate([
@@ -150,20 +172,28 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
 
   @objc private func changed()
   {
-    target.inputChanged()
-    previewRecipe()
+    guard target.editor.isHidden else { return }
+    previewRecipe(commit: true)
   }
 
-  private func previewRecipe()
+  private func previewRecipe(commit: Bool)
   {
     pending?.cancel()
     pending = nil
-    geometry = nil
     model.chain = nil
-    install.isEnabled = false
     summary.stringValue = ""
+    let empty = kind.indexOfSelectedItem <= 0
+    for control in target.controls.dropFirst() { control.isHidden = empty }
+    if empty
+    {
+      cage.isHidden = true
+      ribbon.isHidden = true
+      status.textColor = .secondaryLabelColor
+      status.stringValue = "Choose a carbon structure to begin."
+      return
+    }
     var recipe = CarbonRecipe()
-    recipe.kind = CarbonRecipe.Kind.allCases[kind.indexOfSelectedItem]
+    recipe.kind = CarbonRecipe.Kind.allCases[kind.indexOfSelectedItem - 1]
     recipe.periodic = periodic.state == .on
     recipe.hydrogen = hydrogen.state == .on
     recipe.edge = CarbonRecipe.Edge.allCases[edge.indexOfSelectedItem]
@@ -203,11 +233,11 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
     status.stringValue = "Building the preview…"
     pending = Task.detached(priority: .userInitiated) { [weak self, recipe] in
       let result = Result { try recipe.geometry() }
-      await self?.display(result, recipe: recipe)
+      await self?.display(result, recipe: recipe, commit: commit)
     }
   }
 
-  private func display(_ result: Result<CarbonGeometry, Error>, recipe: CarbonRecipe)
+  private func display(_ result: Result<CarbonGeometry, Error>, recipe: CarbonRecipe, commit: Bool)
   {
     guard !Task.isCancelled else { return }
     switch result
@@ -216,7 +246,6 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       status.stringValue = error.localizedDescription
       status.textColor = .systemRed
     case .success(let carbon):
-      geometry = carbon
       let tilt = simd_quatd(angle: recipe.kind.tubular ? 0.45 : 0.12, axis: SIMD3<Double>(0,1,0))
       let positions = carbon.previewPositions
       // Draw the unwrapped layers and omit the long bonds crossing the preview.
@@ -230,16 +259,8 @@ final class CarbonBuilderViewController: NSViewController, StructureBuilder, NST
       let formula = "C\(carbon.atoms.count - hydrogens)" + (hydrogens == 0 ? "" : "H\(hydrogens)")
       summary.stringValue = recipe.kind == .cage ? carbon.name : "\(carbon.name)   ·   \(formula)"
       status.stringValue = "\(carbon.details)  ·  \(carbon.bonds.count) bonds. Drag to rotate."
-      install.isEnabled = true
-      if target.live { build() }
+      guard commit, let tabs, let document = tabs.renderer?.windowController?.currentDocument else { return }
+      target.install(carbon.structure(document: document), recipe: recipe, in: tabs)
     }
-  }
-
-  @objc private func build()
-  {
-    guard let tabs, let renderer = tabs.renderer, renderer.canOpenBuilder,
-          renderer.windowController?.isPlayingMovie != true,
-          let document = renderer.windowController?.currentDocument, let geometry else { return }
-    target.install(geometry.structure(document: document), in: tabs, button: install)
   }
 }
